@@ -103,6 +103,34 @@ describe('lesson challenges (REQ-449)', () => {
     expect(q('challenge-ten')!.dataset.reached).toBe('false');
   });
 
+  it('TC-2624: a reached challenge keeps the explanation of the setting that reached it', () => {
+    mount(2);
+    click('plus');
+    expect(q('challenge-three-why')!.textContent).toBe('It is 3 now.');
+    click('minus');
+    click('minus');
+    click('minus');
+    // The controls moved on to 0: the explanation still describes 3, not the live value.
+    expect(q('challenge-three-why')!.textContent).toBe('It is 3 now.');
+    act(() => root!.unmount());
+    container!.remove();
+    mount(0);
+    expect(q('challenge-three-why')!.textContent).toBe('It is 3 now.');
+  });
+
+  it('TC-2625: a challenge saved by an older version, with no explanation, does not show the live one', () => {
+    window.localStorage.setItem(`netlab-challenges-${LESSON}`, JSON.stringify(['three']));
+    mount(0);
+    expect(q('challenge-three')!.dataset.reached).toBe('true');
+    expect(q('challenge-three-why')!.textContent).toBe(
+      'Reached earlier. Reach it again to see why that setting works.',
+    );
+    click('plus');
+    click('plus');
+    click('plus');
+    expect(q('challenge-three-why')!.textContent).toBe('It is 3 now.');
+  });
+
   it('TC-2623: starting again forgets what was reached', () => {
     mount(3);
     click('minus');

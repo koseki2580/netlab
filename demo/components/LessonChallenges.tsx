@@ -27,20 +27,43 @@ export interface Challenge {
 
 const storageKey = (lessonId: string) => `netlab-challenges-${lessonId}`;
 
-function readReached(lessonId: string): string[] {
+/**
+ * Reached challenges with the explanation they had when reached: the
+ * explanation describes the setting that reached the goal, so it must not
+ * follow the controls once the learner moves on to the next challenge.
+ * `null` means reached before explanations were kept (an older save).
+ */
+type Reached = Readonly<Record<string, Bilingual | null>>;
+
+function readReached(lessonId: string): Reached {
   try {
     const raw = window.localStorage.getItem(storageKey(lessonId));
-    const parsed: unknown = raw ? JSON.parse(raw) : [];
-    return Array.isArray(parsed) ? parsed.filter((id): id is string => typeof id === 'string') : [];
+    const parsed: unknown = raw ? JSON.parse(raw) : {};
+    // An older save is a list of ids.
+    if (Array.isArray(parsed)) {
+      return Object.fromEntries(
+        parsed.filter((id): id is string => typeof id === 'string').map((id) => [id, null]),
+      );
+    }
+    if (parsed && typeof parsed === 'object') {
+      const out: Record<string, Bilingual | null> = {};
+      for (const [id, why] of Object.entries(parsed as Record<string, unknown>)) {
+        const w = why as Partial<Bilingual> | null;
+        out[id] =
+          w && typeof w.en === 'string' && typeof w.ja === 'string' ? { en: w.en, ja: w.ja } : null;
+      }
+      return out;
+    }
+    return {};
   } catch {
-    return [];
+    return {};
   }
 }
 
-function writeReached(lessonId: string, ids: readonly string[]): void {
+function writeReached(lessonId: string, reached: Reached): void {
   try {
-    if (ids.length === 0) window.localStorage.removeItem(storageKey(lessonId));
-    else window.localStorage.setItem(storageKey(lessonId), JSON.stringify(ids));
+    if (Object.keys(reached).length === 0) window.localStorage.removeItem(storageKey(lessonId));
+    else window.localStorage.setItem(storageKey(lessonId), JSON.stringify(reached));
   } catch {
     // Storage may be unavailable (private window); the challenges still work for this visit.
   }
@@ -59,19 +82,29 @@ export function LessonChallenges({
   challenges: readonly Challenge[];
 }) {
   const t = useT();
-  const [remembered, setRemembered] = useState<readonly string[]>(() => readReached(lessonId));
+  const [remembered, setRemembered] = useState<Reached>(() => readReached(lessonId));
   const [hints, setHints] = useState<ReadonlySet<string>>(new Set());
 
-  const nowReached = challenges.filter((challenge) => challenge.reached).map((c) => c.id);
+  // Keep each newly reached challenge with the explanation of the setting that reached it.
+  const newlyReached = challenges.filter(
+    (challenge) =>
+      challenge.reached && (!(challenge.id in remembered) || !remembered[challenge.id]),
+  );
+  const newlyKey = newlyReached.map((c) => `${c.id}:${c.why.en}`).join('|');
   useEffect(() => {
-    const added = nowReached.filter((id) => !remembered.includes(id));
-    if (added.length === 0) return;
-    const next = [...remembered, ...added];
+    if (newlyReached.length === 0) return;
+    const next: Record<string, Bilingual | null> = { ...remembered };
+    for (const challenge of newlyReached) next[challenge.id] = challenge.why;
     setRemembered(next);
     writeReached(lessonId, next);
-  }, [lessonId, nowReached, remembered]);
+    // eslint-disable-next-line react-hooks/exhaustive-deps -- newlyKey stands for newlyReached
+  }, [lessonId, newlyKey]);
 
-  const isReached = (id: string) => remembered.includes(id) || nowReached.includes(id);
+  const isReached = (id: string) =>
+    id in remembered || challenges.some((c) => c.id === id && c.reached);
+  /** The explanation kept when reached; the live one only while the controls still reach it. */
+  const whyOf = (challenge: Challenge): Bilingual | null =>
+    remembered[challenge.id] ?? (challenge.reached ? challenge.why : null);
   const count = challenges.filter((challenge) => isReached(challenge.id)).length;
 
   return (
@@ -104,9 +137,19 @@ export function LessonChallenges({
                 {t(challenge.goal.en, challenge.goal.ja)}
               </div>
               {reached ? (
-                <p data-testid={`challenge-${challenge.id}-why`} style={{ margin: '4px 0 0' }}>
-                  {t(challenge.why.en, challenge.why.ja)}
-                </p>
+                (() => {
+                  const why = whyOf(challenge);
+                  return (
+                    <p data-testid={`challenge-${challenge.id}-why`} style={{ margin: '4px 0 0' }}>
+                      {why
+                        ? t(why.en, why.ja)
+                        : t(
+                            'Reached earlier. Reach it again to see why that setting works.',
+                            '以前に達成済みです。もう一度達成すると、その設定でうまくいく理由が出ます。',
+                          )}
+                    </p>
+                  );
+                })()
               ) : (
                 <>
                   <button
@@ -143,8 +186,8 @@ export function LessonChallenges({
           type="button"
           data-testid="challenges-reset"
           onClick={() => {
-            setRemembered([]);
-            writeReached(lessonId, []);
+            setRemembered({});
+            writeReached(lessonId, {});
           }}
           style={{ ...lessonChoice(false), marginTop: 12, width: 'auto' }}
         >

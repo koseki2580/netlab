@@ -109,7 +109,7 @@ export const LESSON_LABEL: CSSProperties = {
   fontWeight: 700,
   letterSpacing: 1,
   marginBottom: 8,
-  textTransform: 'uppercase',
+  // No uppercase transform: it turned names such as PoE, QoS and WebSocket into POE, QOS, WEBSOCKET.
 };
 
 /**
