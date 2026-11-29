@@ -48,3 +48,15 @@ describe('TC-2646: the MAC learning challenges are reached only by settings the 
     expect(challenge({ idleS: 70, ageingS: 60 }, 'flood-soon').reached).toBe(false);
   });
 });
+
+describe('TC-2726: the longest-silence challenge asks for an estimate in seconds, valued by the switch model', () => {
+  it('its value is the 290 s that reaches it; the other two ask for none', () => {
+    const [keep, longest, flood] = macLearningChallenges(INITIAL);
+    expect(longest!.estimate).toMatchObject({ unit: { en: 's', ja: '秒' }, value: 290 });
+    expect(challenge({ idleS: longest!.estimate!.value }, 'longest-silence').reached).toBe(true);
+    // The naive answer is the ageing time itself; an entry that old is already removed.
+    expect(longest!.estimate!.gap.en).toContain('300 s');
+    expect(keep!.estimate).toBeUndefined();
+    expect(flood!.estimate).toBeUndefined();
+  });
+});

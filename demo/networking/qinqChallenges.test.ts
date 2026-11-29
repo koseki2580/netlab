@@ -44,3 +44,21 @@ describe('TC-2654: the Q-in-Q challenges are reached by the settings the model s
     expect(challenge(INITIAL, 'fill-core').why.en).toContain('1496 bytes of payload');
   });
 });
+
+describe('TC-2754: fill-core asks for an estimate whose value is the model’s largest fitting payload', () => {
+  it('asks for 1496 bytes, the payload that reaches it, and names both tags and the FCS', () => {
+    const estimate = challenge(INITIAL, 'fill-core').estimate;
+    expect(estimate?.value).toBe(1496);
+    expect(estimate?.unit.en).toBe('bytes');
+    expect(
+      challenge({ ...INITIAL, payload: estimate!.value, coreLimit: 1522 }, 'fill-core').reached,
+    ).toBe(true);
+    expect(estimate?.gap.en).toContain('2 × 4');
+    expect(estimate?.gap.en).toContain('1500');
+    expect(estimate?.gap.ja).toContain('2 × 4');
+  });
+
+  it('leak makes a delivery happen, so it asks for no estimate', () => {
+    expect(challenge(INITIAL, 'leak').estimate).toBeUndefined();
+  });
+});

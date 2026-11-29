@@ -56,9 +56,12 @@ test('TC-2677: after the reveal, a 1 % loss limit moves video to LTE in the rush
   await expect(page.getByTestId('challenge-rush-off-mpls-hint')).toHaveCount(0);
   await page.getByTestId('challenge-rush-off-mpls-hint-button').click();
   await expect(page.getByTestId('challenge-rush-off-mpls-hint')).toBeVisible();
+  await page.getByTestId('challenge-rush-off-mpls-estimate-input').fill('3');
+  await page.getByTestId('challenge-rush-off-mpls-estimate-set').click();
   await page.getByTestId('sdwan-video-loss').fill('1');
   await expect(page.getByTestId('sdwan-cell-lte-video')).toHaveAttribute('data-chosen', 'true');
   await expect(first).toHaveAttribute('data-reached', 'true');
   await expect(page.getByTestId('challenge-rush-off-mpls-why')).toBeVisible();
+  await expect(page.getByTestId('challenge-rush-off-mpls-estimate-result')).toBeVisible();
   await expect(page.getByTestId('challenges-count')).toHaveAttribute('data-reached', '1');
 });

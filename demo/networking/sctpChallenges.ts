@@ -20,6 +20,17 @@ const MIN_RETRANS = 2;
 const secs = (ms: number) => Number((ms / 1000).toFixed(1));
 const tuned = (tuning: SctpTuning) => failover({ ...defaultFailoverParams(), ...tuning });
 
+/** The Path.Max.Retrans slider's range. */
+const PMR_MIN = 1;
+const PMR_MAX = 10;
+/** The largest Path.Max.Retrans on the slider with which the model fails over within FAST_MS at the default RTO.Min. */
+const MOST_PATIENT = Array.from({ length: PMR_MAX - PMR_MIN + 1 }, (_, i) => PMR_MIN + i)
+  .filter(
+    (pathMaxRetrans) =>
+      tuned({ pathMaxRetrans, rtoMinMs: RFC_DEFAULTS.rtoMinMs }).failoverMs <= FAST_MS,
+  )
+  .reduce((a, b) => Math.max(a, b), 0);
+
 export function sctpChallenges(tuning: SctpTuning): Challenge[] {
   const mine = tuned(tuning);
   const sum = mine.timeouts.map((x) => secs(x.rtoMs)).join(' + ');
@@ -38,6 +49,11 @@ export function sctpChallenges(tuning: SctpTuning): Challenge[] {
 
   // 3. Under 1 s while still tolerating two consecutive timeouts.
   const subSecond = tuning.pathMaxRetrans >= MIN_RETRANS && mine.failoverMs < SUB_SECOND_MS;
+
+  // The most patient setting's arithmetic, for the estimate.
+  const patient = tuned({ pathMaxRetrans: MOST_PATIENT, rtoMinMs: RFC_DEFAULTS.rtoMinMs });
+  const tooPatient = tuned({ pathMaxRetrans: MOST_PATIENT + 1, rtoMinMs: RFC_DEFAULTS.rtoMinMs });
+  const patientSum = patient.timeouts.map((x) => secs(x.rtoMs)).join(' + ');
 
   return [
     {
@@ -70,6 +86,17 @@ export function sctpChallenges(tuning: SctpTuning): Challenge[] {
       why: {
         en: `Path.Max.Retrans ${tuning.pathMaxRetrans} gives ${mine.timeouts.length} timeouts: ${sum} = ${secs(mine.failoverMs)} s. One more allowed error adds a timeout as long as all the others together plus one, and takes ${secs(more.failoverMs)} s.`,
         ja: `Path.Max.Retrans ${tuning.pathMaxRetrans} ではタイムアウトは ${mine.timeouts.length} 回で、${sum} = ${secs(mine.failoverMs)} 秒です。エラーをもう 1 つ許すと、それまでの合計より長いタイムアウトが 1 回増え、${secs(more.failoverMs)} 秒かかります。`,
+      },
+      estimate: {
+        unit: { en: 'errors (Path.Max.Retrans)', ja: '回（Path.Max.Retrans）' },
+        value: MOST_PATIENT,
+        // Zero: the sum of doubling timeouts gives the value exactly, and being one off is
+        // precisely the n versus n + 1 timeouts slip this challenge is about.
+        tolerance: 0,
+        gap: {
+          en: `Two terms decide it. Path.Max.Retrans counts the errors allowed, and A moves on the timeout after them, so ${MOST_PATIENT} means ${patient.timeouts.length} timeouts; and each timeout doubles the last instead of staying at ${secs(RFC_DEFAULTS.rtoMinMs)} s: ${patientSum} = ${secs(patient.failoverMs)} s. Allowing ${MOST_PATIENT + 1} adds one more timeout, of ${secs(tooPatient.failoverMs - patient.failoverMs)} s, and takes ${secs(tooPatient.failoverMs)} s.`,
+          ja: `決め手は 2 つです。Path.Max.Retrans は許すエラーの回数で、A はその次のタイムアウトで移るので、${MOST_PATIENT} ならタイムアウトは ${patient.timeouts.length} 回です。そしてタイムアウトは ${secs(RFC_DEFAULTS.rtoMinMs)} 秒のままではなく 1 回ごとに 2 倍になります。${patientSum} = ${secs(patient.failoverMs)} 秒です。${MOST_PATIENT + 1} にすると ${secs(tooPatient.failoverMs - patient.failoverMs)} 秒のタイムアウトが 1 回増え、${secs(tooPatient.failoverMs)} 秒かかります。`,
+        },
       },
     },
     {

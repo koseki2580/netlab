@@ -4,7 +4,17 @@
  * number in `why` comes from the budget model in optical.ts.
  */
 import type { Challenge } from '../components/LessonChallenges';
-import { ASKED_LINK, FIBRES, THIN_MARGIN_DB, budget, type Link } from './optical';
+import {
+  ASKED_LINK,
+  CONNECTOR_DB,
+  FIBRES,
+  SPLICE_DB,
+  SPLICE_EVERY_KM,
+  THIN_MARGIN_DB,
+  budget,
+  splicesFor,
+  type Link,
+} from './optical';
 
 /** The length slider's step, km. */
 const KM_STEP = 0.1;
@@ -12,6 +22,28 @@ const nextKm = (km: number) => Math.round((km + KM_STEP) * 10) / 10;
 /** The first challenge's connectors: a patch panel at each end adds two. */
 export const PATCHED_CONNECTORS = 4;
 const distance = (km: number) => (km < 1 ? `${Math.round(km * 1000)} m` : `${km} km`);
+
+/** Whether this link reaches challenge 2: the longest 1310 nm, 2-connector link that stays comfortable. */
+const isLongestComfortable = (link: Link) =>
+  link.fibre === ASKED_LINK.fibre &&
+  link.connectors === ASKED_LINK.connectors &&
+  budget(link).verdict === 'comfortable' &&
+  budget({ ...link, km: nextKm(link.km) }).verdict !== 'comfortable';
+
+/** Challenge 2's answer, km: the length slider (0.1 to 80 km) searched with the budget model. */
+const LONGEST_COMFORTABLE_KM = (() => {
+  for (let km = 800; km >= 1; km -= 1) {
+    if (isLongestComfortable({ ...ASKED_LINK, km: km / 10 })) return km / 10;
+  }
+  throw new Error('no length keeps the asked margin');
+})();
+/** The same budget without splices: what an estimate that forgets them lands on. */
+const FIBRE_ONLY_KM = (() => {
+  const fibre = FIBRES[ASKED_LINK.fibre];
+  const forFibre =
+    fibre.txDbm - fibre.sensitivityDbm - THIN_MARGIN_DB - ASKED_LINK.connectors * CONNECTOR_DB;
+  return Math.floor((forFibre / fibre.dbPerKm) * 10) / 10;
+})();
 
 export function opticalChallenges(link: Link): Challenge[] {
   const fibre = FIBRES[link.fibre];
@@ -26,11 +58,8 @@ export function opticalChallenges(link: Link): Challenge[] {
 
   // 2. The longest 1310 nm link, 2 connectors, that keeps 3 dB of margin, to 0.1 km.
   const next = budget({ ...link, km: nextKm(link.km) });
-  const longestComfortable =
-    link.fibre === ASKED_LINK.fibre &&
-    link.connectors === ASKED_LINK.connectors &&
-    mine.verdict === 'comfortable' &&
-    next.verdict !== 'comfortable';
+  const longestComfortable = isLongestComfortable(link);
+  const answerSplices = splicesFor(LONGEST_COMFORTABLE_KM);
 
   // 3. Enough light, and still down.
   const downWithLight = mine.limit === 'reach';
@@ -66,6 +95,17 @@ export function opticalChallenges(link: Link): Challenge[] {
       why: {
         en: `At ${distance(link.km)}: fibre ${mine.fibreLossDb} dB + ${mine.splices} splices ${mine.spliceLossDb} dB + connectors ${mine.connectorLossDb} dB = ${mine.totalLossDb} dB, leaving ${mine.marginDb} dB. At ${distance(nextKm(link.km))} the margin is ${next.marginDb} dB, under ${THIN_MARGIN_DB} dB.`,
         ja: `${distance(link.km)} では、ファイバ ${mine.fibreLossDb} dB + 融着 ${mine.splices} か所 ${mine.spliceLossDb} dB + コネクタ ${mine.connectorLossDb} dB = ${mine.totalLossDb} dB で、余裕は ${mine.marginDb} dB です。${distance(nextKm(link.km))} にすると余裕は ${next.marginDb} dB で、${THIN_MARGIN_DB} dB を下回ります。`,
+      },
+      estimate: {
+        unit: { en: 'km', ja: 'km' },
+        value: LONGEST_COMFORTABLE_KM,
+        // One splice (0.1 dB) is worth about 0.3 km of 1310 nm fibre: an estimate that counts the
+        // splices but rounds their number off by one is still the right mechanism.
+        tolerance: 0.3,
+        gap: {
+          en: `The budget for the fibre alone gives ${FIBRE_ONLY_KM} km, but a cable section ends every ${SPLICE_EVERY_KM} km and each splice costs ${SPLICE_DB} dB: ${answerSplices} splices take ${budget({ ...ASKED_LINK, km: LONGEST_COMFORTABLE_KM }).spliceLossDb} dB, so the glass gets less and the link is ${LONGEST_COMFORTABLE_KM} km.`,
+          ja: `ファイバだけでバジェットを使えば ${FIBRE_ONLY_KM} km ですが、ケーブルは ${SPLICE_EVERY_KM} km ごとに区切られ、融着 1 か所で ${SPLICE_DB} dB 失います。融着 ${answerSplices} か所で ${budget({ ...ASKED_LINK, km: LONGEST_COMFORTABLE_KM }).spliceLossDb} dB 使うので、ガラスに回せる分が減り、リンクは ${LONGEST_COMFORTABLE_KM} km になります。`,
+        },
       },
     },
     {

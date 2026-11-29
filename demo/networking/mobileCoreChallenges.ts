@@ -13,6 +13,14 @@ export interface MobileCoreChallengeState {
 const UE_MTU = 1500;
 /** The slider's step: the transport MTU moves 4 bytes at a time. */
 const STEP = 4;
+/** The transport MTU slider's range. */
+const MTU_MIN = 1400;
+const MTU_MAX = 1600;
+/** The smallest transport MTU on the slider that the model says carries a full UE packet over IPv4 with the container. */
+const SMALLEST_MTU = Array.from(
+  { length: (MTU_MAX - MTU_MIN) / STEP + 1 },
+  (_, i) => MTU_MIN + i * STEP,
+).find((mtu) => innerSizes(mtu, 'ipv4', true).innerMtu >= UE_MTU)!;
 
 export function mobileCoreChallenges(state: MobileCoreChallengeState): Challenge[] {
   const { outer, container, transportMtu } = state;
@@ -23,6 +31,8 @@ export function mobileCoreChallenges(state: MobileCoreChallengeState): Challenge
   const lessonMtu = innerSizes(1500, 'ipv4', true).innerMtu;
   const v4Overhead = innerSizes(0, 'ipv4', true).overhead.total;
   const family = outer === 'ipv4' ? 'IPv4' : 'IPv6';
+  const o = innerSizes(0, 'ipv4', true).overhead;
+  const basic = o.outerIp + o.udp + o.gtpMandatory;
 
   return [
     {
@@ -39,6 +49,17 @@ export function mobileCoreChallenges(state: MobileCoreChallengeState): Challenge
       why: {
         en: `${transportMtu} − ${now.overhead.total} bytes of tunnel (${family} ${now.overhead.outerIp}, UDP ${now.overhead.udp}, GTP-U ${now.overhead.gtpMandatory + now.overhead.gtpOptional}, container ${now.overhead.pduSessionContainer}) = ${now.innerMtu}. With an outer IPv6 header, 20 bytes larger, it would take ${UE_MTU + innerSizes(0, 'ipv6', true).overhead.total}.`,
         ja: `${transportMtu} からトンネルの ${now.overhead.total} バイト（${family} ${now.overhead.outerIp}、UDP ${now.overhead.udp}、GTP-U ${now.overhead.gtpMandatory + now.overhead.gtpOptional}、コンテナ ${now.overhead.pduSessionContainer}）を引くと ${now.innerMtu} です。外側を 20 バイト大きい IPv6 にすると、${UE_MTU + innerSizes(0, 'ipv6', true).overhead.total} が必要になります。`,
+      },
+      estimate: {
+        unit: { en: 'bytes', ja: 'バイト' },
+        value: SMALLEST_MTU,
+        // Zero: every header has a fixed size, so the sum is exact; the slider moves 4 bytes,
+        // and one step off is a whole 4-byte field left out.
+        tolerance: 0,
+        gap: {
+          en: `The term a header-by-header sum misses is the extension: IPv4 ${o.outerIp} + UDP ${o.udp} + the GTP-U header ${o.gtpMandatory} = ${basic} suggests ${UE_MTU + basic}. Carrying the PDU Session Container also turns on GTP-U’s ${o.gtpOptional}-byte optional field (sequence number, N-PDU number, next extension type) and adds the ${o.pduSessionContainer}-byte container itself: ${o.total} bytes, so ${SMALLEST_MTU}.`,
+          ja: `ヘッダを順に足すと抜けやすいのは拡張ヘッダの分です。IPv4 ${o.outerIp} + UDP ${o.udp} + GTP-U ヘッダ ${o.gtpMandatory} = ${basic} なら ${UE_MTU + basic} になりそうですが、PDU Session Container を運ぶと GTP-U の ${o.gtpOptional} バイトのオプション欄（シーケンス番号、N-PDU 番号、次の拡張ヘッダの種類）が付き、さらにコンテナ自体の ${o.pduSessionContainer} バイトが加わります。合計 ${o.total} バイトなので ${SMALLEST_MTU} です。`,
+        },
       },
     },
     {

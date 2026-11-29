@@ -36,3 +36,16 @@ describe('TC-2652: the mobile-core challenges are reached only by settings the m
     expect(why.ja).toContain(`MSS もまた ${innerSizes(1520, 'ipv6', true).tcpMss}`);
   });
 });
+
+describe('TC-2744: the smallest-transport-MTU challenge asks for an estimate in bytes, the model’s 1544', () => {
+  it('ue-keeps-1500’s estimate is the MTU that reaches it; the gap names the GTP-U extension bytes', () => {
+    const estimate = challenge({}, 'ue-keeps-1500').estimate;
+    expect(estimate?.value).toBe(1544);
+    expect(estimate?.tolerance).toBe(0);
+    expect(challenge({ transportMtu: estimate!.value }, 'ue-keeps-1500').reached).toBe(true);
+    expect(estimate?.gap.en).toContain('1536');
+    expect(estimate?.gap.en).toContain('44 bytes');
+    expect(estimate?.gap.ja).toContain('PDU Session Container');
+    expect(challenge({}, 'ipv6-same-mtu').estimate).toBeUndefined();
+  });
+});

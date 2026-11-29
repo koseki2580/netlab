@@ -19,6 +19,24 @@ export interface RouteReflectorChallengeState {
 }
 
 const MESH_LIMIT = 100;
+/** The session-count slider's range, as on the lesson page. */
+const ROUTERS_RANGE = { min: 3, max: 60 } as const;
+
+/** Whether n routers are the fewest whose full mesh needs more than MESH_LIMIT sessions. */
+const isFewestOverLimit = (n: number) =>
+  fullMeshSessions(n) > MESH_LIMIT && fullMeshSessions(n - 1) <= MESH_LIMIT;
+/** Challenge 1's answer, the router-count slider searched with the session count. */
+const FEWEST_OVER_LIMIT = (() => {
+  for (let n = ROUTERS_RANGE.min; n <= ROUTERS_RANGE.max; n += 1)
+    if (isFewestOverLimit(n)) return n;
+  throw new Error('the slider cannot reach the mesh challenge');
+})();
+/** Where counting n × (n − 1), forgetting that a session joins two routers, would stop. */
+const UNHALVED = (() => {
+  let n = ROUTERS_RANGE.min;
+  while (n * (n - 1) <= MESH_LIMIT) n += 1;
+  return n;
+})();
 
 export function routeReflectorChallenges(state: RouteReflectorChallengeState): Challenge[] {
   const { n, scenario, clients } = state;
@@ -44,10 +62,20 @@ export function routeReflectorChallenges(state: RouteReflectorChallengeState): C
         en: 'A new router needs a session to every router already there. How many does each added router add?',
         ja: '1 台足すと、すでにいる全ルータとのセッションが要ります。1 台足すごとに何本増えるでしょう。',
       },
-      reached: full > MESH_LIMIT && fullBefore <= MESH_LIMIT,
+      reached: isFewestOverLimit(n),
       why: {
         en: `${n} routers need ${n} × ${n - 1} / 2 = ${full} sessions; ${n - 1} routers need ${fullBefore}. The ${n}th router alone adds ${n - 1}, because it must peer with every router already in the AS.`,
         ja: `${n} 台なら ${n} × ${n - 1} ÷ 2 = ${full} セッション、${n - 1} 台なら ${fullBefore} です。${n} 台目はすでにいる全ルータと張るので、それだけで ${n - 1} 本増えます。`,
+      },
+      estimate: {
+        unit: { en: 'routers', ja: '台' },
+        value: FEWEST_OVER_LIMIT,
+        // A whole number that n(n − 1)/2 gives exactly; there is no measurement error to allow.
+        tolerance: 0,
+        gap: {
+          en: `Each router peers with the n − 1 others, but one session joins two routers, so the count is n(n − 1)/2: ${FEWEST_OVER_LIMIT - 1} routers have ${fullMeshSessions(FEWEST_OVER_LIMIT - 1)} sessions and ${FEWEST_OVER_LIMIT} have ${fullMeshSessions(FEWEST_OVER_LIMIT)}. Counting n × (n − 1) without halving stops at ${UNHALVED} routers, too early.`,
+          ja: `各ルータはほかの n − 1 台と張りますが、1 本のセッションは 2 台をつなぐので、本数は n(n − 1) を 2 で割った数です。${FEWEST_OVER_LIMIT - 1} 台なら ${fullMeshSessions(FEWEST_OVER_LIMIT - 1)} 本、${FEWEST_OVER_LIMIT} 台なら ${fullMeshSessions(FEWEST_OVER_LIMIT)} 本です。2 で割らずに n × (n − 1) で数えると ${UNHALVED} 台で止まってしまい、早すぎます。`,
+        },
       },
     },
     {

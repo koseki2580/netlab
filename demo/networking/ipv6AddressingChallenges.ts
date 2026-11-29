@@ -16,6 +16,14 @@ const NEEDED_LANS = 12;
 /** The prefix lengths the lesson offers, shortest (largest delegation) first. */
 const OFFERED = [48, 56, 60] as const;
 
+/** The longest offered prefix (the smallest delegation) that still has room for the LANs, by the model: /60. */
+export const SMALLEST_FOR_LANS = [...OFFERED]
+  .reverse()
+  .find((len) => subnetCount(len, 64) >= NEEDED_LANS)!;
+const neededBits = 64 - SMALLEST_FOR_LANS;
+/** The next larger delegation offered: /56. */
+const nextLarger = OFFERED[OFFERED.indexOf(SMALLEST_FOR_LANS) - 1]!;
+
 export function ipv6AddressingChallenges(state: Ipv6AddressingChallengeState): Challenge[] {
   const { delegated, lan } = state;
   const length = Number(delegated.split('/')[1]);
@@ -24,8 +32,6 @@ export function ipv6AddressingChallenges(state: Ipv6AddressingChallengeState): C
   const subnetId = lan - 1;
   const subnetHex = subnetId.toString(16);
   const count = subnetCount(length, 64);
-  // The longest offered prefix (the smallest delegation) that still has room for the LANs.
-  const smallest = [...OFFERED].reverse().find((len) => subnetCount(len, 64) >= NEEDED_LANS)!;
 
   return [
     {
@@ -54,10 +60,21 @@ export function ipv6AddressingChallenges(state: Ipv6AddressingChallengeState): C
         en: 'Every bit between the delegated length and /64 doubles the number of LANs. How many bits does 12 need?',
         ja: '委任の長さから /64 までの 1 ビットごとに、LAN の数は 2 倍になります。12 個には何ビット要るでしょう。',
       },
-      reached: length === smallest && lan === NEEDED_LANS,
+      reached: length === SMALLEST_FOR_LANS && lan === NEEDED_LANS,
       why: {
         en: `A /${length} leaves ${subnetBits} subnet bits, room for ${count} LANs, enough for ${NEEDED_LANS}; one bit fewer (a /${length + 1}) would hold only ${subnetCount(length + 1, 64)}. LAN ${lan} is subnet ID ${subnetId}, ${subnetHex} in hex: ${prefix}.`,
         ja: `/${length} ならサブネット ID は ${subnetBits} ビットで、LAN は ${count} 個まで入り、${NEEDED_LANS} 個に足ります。1 ビット少ない /${length + 1} では ${subnetCount(length + 1, 64)} 個しか入りません。LAN ${lan} はサブネット ID ${subnetId}、16 進で ${subnetHex} なので、${prefix} です。`,
+      },
+      // Tolerance 0: only /48, /56 and /60 are offered, at least 4 bits apart, so
+      // any other number is a different delegation, not a near miss.
+      estimate: {
+        unit: { en: '(prefix length /n)', ja: '（プレフィックス長 /n）' },
+        value: SMALLEST_FOR_LANS,
+        tolerance: 0,
+        gap: {
+          en: `A longer prefix is a smaller delegation: it leaves fewer subnet bits before /64. ${NEEDED_LANS} LANs need ${neededBits} subnet bits (${subnetCount(SMALLEST_FOR_LANS, 64)} LANs; ${neededBits - 1} bits hold only ${subnetCount(SMALLEST_FOR_LANS + 1, 64)}), so 64 − ${neededBits} = /${SMALLEST_FOR_LANS}. The /${nextLarger} holds ${subnetCount(nextLarger, 64)}, far more than needed.`,
+          ja: `プレフィックスが長いほど委任は小さくなり、/64 までに残るサブネットのビットが減ります。LAN ${NEEDED_LANS} 個には ${neededBits} ビット要るので（${subnetCount(SMALLEST_FOR_LANS, 64)} 個。${neededBits - 1} ビットでは ${subnetCount(SMALLEST_FOR_LANS + 1, 64)} 個しか入りません）、64 − ${neededBits} = /${SMALLEST_FOR_LANS} です。/${nextLarger} なら ${subnetCount(nextLarger, 64)} 個入り、必要よりずっと多くなります。`,
+        },
       },
     },
   ];

@@ -30,7 +30,7 @@ test('TC-2578: GR keeps traffic through a control-plane restart, but a C-bit-0 B
   await expect(page.getByTestId('bgpgr-row-gr-c0')).toHaveAttribute('data-loss-ms', '60900');
 });
 
-test('TC-2663: after the reveal, a session back at 120 s is the longest that GR still covers', async ({
+test('TC-2663, TC-2746: after the reveal and an estimate, a session back at 120 s is the longest that GR still covers', async ({
   page,
   demoPage,
 }) => {
@@ -43,9 +43,12 @@ test('TC-2663: after the reveal, a session back at 120 s is the longest that GR 
   await expect(page.getByTestId('challenge-longest-safe-restart-hint')).toHaveCount(0);
   await page.getByTestId('challenge-longest-safe-restart-hint-button').click();
   await expect(page.getByTestId('challenge-longest-safe-restart-hint')).toBeVisible();
+  await page.getByTestId('challenge-longest-safe-restart-estimate-input').fill('105');
+  await page.getByTestId('challenge-longest-safe-restart-estimate-set').click();
   await page.getByTestId('bgpgr-cp-restart').fill('120000');
   await expect(page.getByTestId('bgpgr-loss-gr')).toHaveAttribute('data-loss-ms', '0');
   await expect(first).toHaveAttribute('data-reached', 'true');
   await expect(page.getByTestId('challenge-longest-safe-restart-why')).toBeVisible();
+  await expect(page.getByTestId('challenge-longest-safe-restart-estimate-result')).toBeVisible();
   await expect(page.getByTestId('challenges-count')).toHaveAttribute('data-reached', '1');
 });

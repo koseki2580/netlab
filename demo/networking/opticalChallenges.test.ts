@@ -54,3 +54,18 @@ describe('TC-2630: the optical challenges are reached by the link the model says
     expect(challenge({ ...ASKED_LINK, km: 40 }, 'down-with-light').reached).toBe(false);
   });
 });
+
+describe('TC-2720: the longest-comfortable challenge asks for an estimate in km, valued by the budget model', () => {
+  it('its value is the 27.1 km that reaches it; the patch-panel and multimode goals ask for none', () => {
+    const [fibreOnly, longest, downWithLight] = opticalChallenges(ASKED_LINK);
+    expect(longest!.estimate).toMatchObject({ unit: { en: 'km', ja: 'km' }, value: 27.1 });
+    expect(
+      challenge({ ...ASKED_LINK, km: longest!.estimate!.value }, 'longest-comfortable').reached,
+    ).toBe(true);
+    // Splices are the term a fibre-only estimate (10 dB / 0.35 dB/km = 28.5 km) leaves out.
+    expect(longest!.estimate!.gap.en).toContain('splices');
+    expect(longest!.estimate!.gap.ja).toContain('融着');
+    expect(fibreOnly!.estimate).toBeUndefined();
+    expect(downWithLight!.estimate).toBeUndefined();
+  });
+});

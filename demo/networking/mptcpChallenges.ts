@@ -23,6 +23,20 @@ export interface MptcpState {
 export const ASKED_LOSS_S = 4;
 /** The subflow count of the fairness challenge. */
 const MANY_SUBFLOWS = 4;
+/** The Wi-Fi-loss slider's range, s. */
+const LOSS_RANGE_S = { min: 1, max: 12 } as const;
+
+/** With MP_CAPABLE kept, the file is complete before Wi-Fi goes at `s`. */
+const doneBefore = (s: number) => {
+  const outcome = failover('mptcp', s, true);
+  return outcome.finished && outcome.afterLossSeconds === null;
+};
+
+/** The earliest whole second that reaches the second challenge, by the model (REQ-450): 7 s. */
+export const EARLIEST_DONE_S =
+  Array.from({ length: LOSS_RANGE_S.max }, (_, i) => i + LOSS_RANGE_S.min).find(doneBefore) ??
+  LOSS_RANGE_S.max;
+const bothPaths = failover('mptcp', EARLIEST_DONE_S, true);
 
 export function mptcpChallenges(state: MptcpState): Challenge[] {
   const now = failover('mptcp', state.lossAtS, !state.stripped);
@@ -31,10 +45,6 @@ export function mptcpChallenges(state: MptcpState): Challenge[] {
   const breaks = state.lossAtS === ASKED_LOSS_S && !now.finished;
 
   // 2. With MP_CAPABLE kept: the earliest whole second at which the file is already complete.
-  const doneBefore = (s: number) => {
-    const outcome = failover('mptcp', s, true);
-    return outcome.finished && outcome.afterLossSeconds === null;
-  };
   const earliestDone =
     !state.stripped &&
     doneBefore(state.lossAtS) &&
@@ -77,6 +87,17 @@ export function mptcpChallenges(state: MptcpState): Challenge[] {
       why: {
         en: `Both subflows together carry ${WIFI.mbps} + ${LTE.mbps} = ${now.mbpsBefore} Mbit/s, so the ${FILE_MB} MB (${FILE_MB * 8} Mbit) are complete at ${now.finishSeconds} s, before Wi-Fi goes at ${state.lossAtS} s. One second earlier, at ${state.lossAtS - 1} s, only ${secondBefore.mbAtLoss} MB had arrived.`,
         ja: `2 本のサブフローは合わせて ${WIFI.mbps} + ${LTE.mbps} = ${now.mbpsBefore} Mbit/s で運ぶので、${FILE_MB} MB（${FILE_MB * 8} Mbit）は ${now.finishSeconds} 秒でそろい、${state.lossAtS} 秒に Wi-Fi が切れる前に終わっています。1 秒早い ${state.lossAtS - 1} 秒では、まだ ${secondBefore.mbAtLoss} MB しか届いていません。`,
+      },
+      // Tolerance 0.5 s: the exact finish, 6.67 s, is within half a second of 7 s,
+      // while rounding it down to 6 s (when the file is not yet complete) is not.
+      estimate: {
+        unit: { en: 's', ja: '秒' },
+        value: EARLIEST_DONE_S,
+        tolerance: 0.5,
+        gap: {
+          en: `Both subflows carry the file at once: ${WIFI.mbps} + ${LTE.mbps} = ${bothPaths.mbpsBefore} Mbit/s, so its ${FILE_MB * 8} Mbit take ${bothPaths.finishSeconds} s and ${EARLIEST_DONE_S} s is the first whole second after. Wi-Fi alone (${WIFI.mbps} Mbit/s) would need ${(FILE_MB * 8) / WIFI.mbps} s.`,
+          ja: `2 本のサブフローが同時にファイルを運びます。${WIFI.mbps} + ${LTE.mbps} = ${bothPaths.mbpsBefore} Mbit/s なので、${FILE_MB * 8} Mbit は ${bothPaths.finishSeconds} 秒でそろい、その後の最初の 1 秒単位の時刻は ${EARLIEST_DONE_S} 秒です。Wi-Fi だけ（${WIFI.mbps} Mbit/s）なら ${(FILE_MB * 8) / WIFI.mbps} 秒かかります。`,
+        },
       },
     },
     {

@@ -32,9 +32,12 @@ test('TC-2679: after the reveal, a 30-second SAMPLE interval reaches the first c
   await expect(page.getByTestId('challenge-burst-over-half-hint')).toHaveCount(0);
   await page.getByTestId('challenge-burst-over-half-hint-button').click();
   await expect(page.getByTestId('challenge-burst-over-half-hint')).toBeVisible();
+  await page.getByTestId('challenge-burst-over-half-estimate-input').fill('20');
+  await page.getByTestId('challenge-burst-over-half-estimate-set').click();
   await page.getByTestId('telemetry-interval-30').click();
   await expect(page.getByTestId('telemetry-stream')).toHaveAttribute('data-peak', '71.7');
   await expect(first).toHaveAttribute('data-reached', 'true');
   await expect(page.getByTestId('challenge-burst-over-half-why')).toBeVisible();
+  await expect(page.getByTestId('challenge-burst-over-half-estimate-result')).toBeVisible();
   await expect(page.getByTestId('challenges-count')).toHaveAttribute('data-reached', '1');
 });

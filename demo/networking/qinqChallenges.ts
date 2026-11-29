@@ -31,9 +31,20 @@ export const PAYLOAD_STEP = 4;
 /** The core frame (PE1 → P) of customer A's frame under Q-in-Q. */
 const coreFrame = (payload: number) => journey('A', 'qinq', payload).hops[1]!;
 
+/** The payload slider's range, bytes. */
+const PAYLOAD_RANGE = { min: 1000, max: 1500 } as const;
+
+/** The largest payload on the slider whose core frame fits the tight core, by the model (REQ-450): 1496 bytes. */
+export const FILL_CORE_PAYLOAD = (() => {
+  for (let payload = PAYLOAD_RANGE.max; payload > PAYLOAD_RANGE.min; payload -= PAYLOAD_STEP) {
+    if (coreFrame(payload).bytes <= TIGHT_CORE) return payload;
+  }
+  return PAYLOAD_RANGE.min;
+})();
+
 /** Settings that reach each challenge, used to explain one that is remembered but no longer set. */
 const REACHING = {
-  fill: { payload: 1496, coreLimit: TIGHT_CORE },
+  fill: { payload: FILL_CORE_PAYLOAD, coreLimit: TIGHT_CORE },
   leak: { customer: 'B', mode: 'shared-vlan' },
 } as const;
 
@@ -68,6 +79,17 @@ export function qinqChallenges(state: QinqChallengeState): Challenge[] {
       why: {
         en: `With ${fill.payload} bytes of payload the core frame is ${ETH_HEADER_BYTES} (header) + ${filled.tags.length} × ${TAG_BYTES} (S-tag and C-tag) + ${fill.payload} + ${FCS_BYTES} (FCS) = ${filled.bytes} bytes, exactly the core’s limit. ${fill.payload + PAYLOAD_STEP} bytes would make ${over.bytes} bytes, ${over.bytes - TIGHT_CORE} too many: the S-tag’s ${TAG_BYTES} bytes come out of the customer’s payload.`,
         ja: `ペイロードが ${fill.payload} バイトなら、コアでのフレームは ${ETH_HEADER_BYTES}（ヘッダ）+ ${filled.tags.length} × ${TAG_BYTES}（S タグと C タグ）+ ${fill.payload} + ${FCS_BYTES}（FCS）= ${filled.bytes} バイトで、ちょうどコアの上限です。${fill.payload + PAYLOAD_STEP} バイトにすると ${over.bytes} バイトになり、${over.bytes - TIGHT_CORE} バイト多すぎます。S タグの ${TAG_BYTES} バイトは顧客のペイロードから削られるのです。`,
+      },
+      // Tolerance 0: one 4-byte step of the slider is exactly the S-tag this
+      // challenge is about, so an estimate one step off has missed the mechanism.
+      estimate: {
+        unit: { en: 'bytes', ja: 'バイト' },
+        value: FILL_CORE_PAYLOAD,
+        tolerance: 0,
+        gap: {
+          en: `In the core the payload is wrapped in ${ETH_HEADER_BYTES} (header) + ${filled.tags.length} × ${TAG_BYTES} (the provider’s S-tag and the customer’s C-tag) + ${FCS_BYTES} (FCS) = ${filled.bytes - fill.payload} bytes, so ${TIGHT_CORE} − ${filled.bytes - fill.payload} = ${FILL_CORE_PAYLOAD}. The customer’s usual ${PAYLOAD_RANGE.max} would make a ${coreFrame(PAYLOAD_RANGE.max).bytes}-byte core frame.`,
+          ja: `コアではペイロードの周りに ${ETH_HEADER_BYTES}（ヘッダ）+ ${filled.tags.length} × ${TAG_BYTES}（事業者の S タグと顧客の C タグ）+ ${FCS_BYTES}（FCS）= ${filled.bytes - fill.payload} バイトが付くので、${TIGHT_CORE} − ${filled.bytes - fill.payload} = ${FILL_CORE_PAYLOAD} です。顧客がふだん送る ${PAYLOAD_RANGE.max} バイトでは、コアでのフレームが ${coreFrame(PAYLOAD_RANGE.max).bytes} バイトになります。`,
+        },
       },
     },
     {

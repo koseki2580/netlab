@@ -66,3 +66,38 @@ describe('TC-2666: the L4S challenges are reached by the sender and buffer the m
     expect(challenge({ scenario: 'l4s', bufferPackets: 50 }, 'classic-short').reached).toBe(false);
   });
 });
+
+describe('TC-2732: the three L4S find-the-buffer challenges ask for an estimate in packets, the model’s 80, 20 and 50', () => {
+  it('each value is the buffer that reaches the goal, within one 10-packet step', () => {
+    const cases = [
+      ['classic-full', 'classic-deep', 80],
+      ['l4s-lossless', 'l4s', 20],
+      ['classic-short', 'classic-shallow', 50],
+    ] as const;
+    for (const [id, scenario, value] of cases) {
+      const est = challenge(INITIAL, id).estimate;
+      expect(est?.value).toBe(value);
+      expect(est?.tolerance).toBe(10);
+      expect(est?.unit.en).toBe('packets');
+      expect(challenge({ scenario, bufferPackets: value }, id).reached).toBe(true);
+    }
+  });
+
+  it('each gap names the term a naive estimate misses, with the model’s numbers', () => {
+    const full = challenge(INITIAL, 'classic-full').estimate;
+    // The one-round-trip rule (100 packets) is for 100 %; 99 % allows a short dip.
+    expect(full?.gap.en).toContain('100 packets');
+    expect(full?.gap.en).toContain('99.3 %');
+    expect(full?.gap.en).toContain('98.6 %');
+    expect(full?.gap.ja).toContain('99.3 %');
+    const lossless = challenge(INITIAL, 'l4s-lossless').estimate;
+    // Marks start above 5 packets, but the queue settles at 14 where the back-off equals the growth.
+    expect(lossless?.gap.en).toContain('14 packets');
+    expect(lossless?.gap.en).toContain('5 packets');
+    expect(lossless?.gap.ja).toContain('14 パケット');
+    const short = challenge(INITIAL, 'classic-short').estimate;
+    expect(short?.gap.en).toContain('10 ms');
+    expect(short?.gap.en).toContain('12 ms');
+    expect(short?.gap.ja).toContain('12 ms');
+  });
+});

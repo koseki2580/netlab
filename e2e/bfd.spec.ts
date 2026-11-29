@@ -33,6 +33,8 @@ test('TC-2669: after the reveal, 100 ms × 3 reaches the first challenge and 150
   await expect(page.getByTestId('challenge-loss-limit-hint')).toHaveCount(0);
   await page.getByTestId('challenge-loss-limit-hint-button').click();
   await expect(page.getByTestId('challenge-loss-limit-hint')).toBeVisible();
+  await page.getByTestId('challenge-loss-limit-estimate-input').fill('150');
+  await page.getByTestId('challenge-loss-limit-estimate-set').click();
   await page.getByTestId('bfd-interval').fill('150');
   await expect(page.getByTestId('bfd-custom')).toHaveAttribute('data-detect', '450');
   await expect(first).toHaveAttribute('data-reached', 'false');
@@ -40,5 +42,6 @@ test('TC-2669: after the reveal, 100 ms × 3 reaches the first challenge and 150
   await expect(page.getByTestId('bfd-custom')).toHaveAttribute('data-detect', '300');
   await expect(first).toHaveAttribute('data-reached', 'true');
   await expect(page.getByTestId('challenge-loss-limit-why')).toBeVisible();
+  await expect(page.getByTestId('challenge-loss-limit-estimate-result')).toBeVisible();
   await expect(page.getByTestId('challenges-count')).toHaveAttribute('data-reached', '1');
 });

@@ -21,12 +21,20 @@ export const LONG_PATH_BUDGET_NS = 12_000;
 const us = (ns: number) => `${Number((ns / 1000).toFixed(3))} µs`;
 const rateName = (rate: number) => (rate >= 1000 ? `${rate / 1000} Gb/s` : `${rate} Mb/s`);
 
+/** The most switches on the hops slider (1 to MAX_HOPS) whose worst case the model keeps under `budgetNs`. */
+const mostHops = (scheme: 'priority' | 'qbv', rate: RateMbps, budgetNs: number) =>
+  Array.from({ length: MAX_HOPS }, (_, i) => i + 1)
+    .filter((hops) => bound(scheme, rate, hops).worstNs < budgetNs)
+    .reduce((a, b) => Math.max(a, b), 0);
+
 /** Settings that reach each challenge, used to explain one that is remembered but no longer set. */
 const REACHING = {
-  priorityHops: { rate: 1000, hops: 3 },
+  priorityHops: { rate: 1000, hops: mostHops('priority', 1000, PATH_BUDGET_NS) },
   fastLink: { rate: 10_000, hops: MAX_HOPS },
-  qbvHops: { rate: 100, hops: 7 },
+  qbvHops: { rate: 100, hops: mostHops('qbv', 100, PATH_BUDGET_NS) },
 } as const satisfies Record<string, TsnChallengeState>;
+
+const SWITCHES = { en: 'switches', ja: '台' } as const;
 
 /** The most hops `rate` allows with `scheme` under `budgetNs`, checked at the state's hops. */
 const isLongest = (state: TsnChallengeState, scheme: 'priority' | 'qbv', budgetNs: number) =>
@@ -49,6 +57,8 @@ export function tsnChallenges(state: TsnChallengeState): Challenge[] {
   const qRow = bound('qbv', q.rate, q.hops);
   const qNext = bound('qbv', q.rate, q.hops + 1);
   const qPriority = bound('priority', q.rate, 1);
+  const perHop = (row: { worstPerHopNs: number }) =>
+    Number((PATH_BUDGET_NS / row.worstPerHopNs).toFixed(1));
 
   return [
     {
@@ -65,6 +75,17 @@ export function tsnChallenges(state: TsnChallengeState): Challenge[] {
       why: {
         en: `Each switch can make it wait behind a whole ${BEST_EFFORT_FRAME_BYTES}-byte frame (${wireBytes(BEST_EFFORT_FRAME_BYTES)} bytes on the wire, ${us(pRow.blockingNs)}) before its own ${us(pRow.ownNs)}, ${us(pRow.worstPerHopNs)} per switch. ${p.hops} switches add up to ${us(pRow.worstNs)}; a ${p.hops + 1}th makes ${us(pNext.worstNs)}.`,
         ja: `スイッチごとに ${BEST_EFFORT_FRAME_BYTES} バイト（回線上 ${wireBytes(BEST_EFFORT_FRAME_BYTES)} バイト）のフレーム 1 つ分（${us(pRow.blockingNs)}）待たされたうえで自分の ${us(pRow.ownNs)} がかかり、1 台あたり ${us(pRow.worstPerHopNs)} です。${p.hops} 台で ${us(pRow.worstNs)}、${p.hops + 1} 台目を足すと ${us(pNext.worstNs)} になります。`,
+      },
+      estimate: {
+        unit: SWITCHES,
+        value: p.hops,
+        // Zero: switches are whole, and the per-switch cost gives the count exactly; one more
+        // is the switch that crosses the budget, which is the point of the challenge.
+        tolerance: 0,
+        gap: {
+          en: `The term a quick estimate misses is the wait: counting only the control frame’s own ${us(pRow.ownNs)} per switch would allow ${Math.floor(PATH_BUDGET_NS / pRow.ownNs)} switches. Each switch can first hold it behind a whole ${BEST_EFFORT_FRAME_BYTES}-byte frame already on the wire, ${us(pRow.blockingNs)}, so a switch costs ${us(pRow.worstPerHopNs)}: ${us(PATH_BUDGET_NS)} / ${us(pRow.worstPerHopNs)} = ${perHop(pRow)}, so ${p.hops} switches.`,
+          ja: `手早い見積もりで抜けやすいのは待ち時間です。制御フレーム自身の ${us(pRow.ownNs)} だけを数えると ${Math.floor(PATH_BUDGET_NS / pRow.ownNs)} 台まで入る計算になります。実際には各スイッチで、すでに送信中の ${BEST_EFFORT_FRAME_BYTES} バイトのフレーム 1 つ分（${us(pRow.blockingNs)}）待たされることがあるので、1 台あたり ${us(pRow.worstPerHopNs)} です。${us(PATH_BUDGET_NS)} ÷ ${us(pRow.worstPerHopNs)} = ${perHop(pRow)} なので ${p.hops} 台です。`,
+        },
       },
     },
     {
@@ -99,6 +120,16 @@ export function tsnChallenges(state: TsnChallengeState): Challenge[] {
       why: {
         en: `Under 802.1Qbv nothing blocks the control frame, so each switch costs only its own ${us(qRow.ownNs)} at ${rateName(q.rate)}: ${q.hops} switches make ${us(qRow.worstNs)} and ${q.hops + 1} make ${us(qNext.worstNs)}. Strict priority at this rate already takes ${us(qPriority.worstNs)} at one switch.`,
         ja: `802.1Qbv では制御フレームを待たせるものがないので、${rateName(q.rate)} ではスイッチごとに自分の ${us(qRow.ownNs)} だけがかかります。${q.hops} 台で ${us(qRow.worstNs)}、${q.hops + 1} 台で ${us(qNext.worstNs)} です。同じ速度の厳密な優先制御では、スイッチ 1 台だけで ${us(qPriority.worstNs)} かかります。`,
+      },
+      estimate: {
+        unit: SWITCHES,
+        value: q.hops,
+        // Zero, as for strict priority: the count follows exactly from the per-switch cost.
+        tolerance: 0,
+        gap: {
+          en: `The term to drop is the blocking frame: at ${rateName(q.rate)} a whole ${BEST_EFFORT_FRAME_BYTES}-byte frame would take ${us(qPriority.blockingNs)}, and with it not even one switch fits. Under 802.1Qbv the guard band closes the best-effort gate ${us(qRow.guardBandNs)} before the window, so the link is idle when the control frame starts: each switch costs only its own ${us(qRow.ownNs)}, and ${us(PATH_BUDGET_NS)} / ${us(qRow.ownNs)} = ${perHop(qRow)}, so ${q.hops} switches.`,
+          ja: `外すべきなのは待たせるフレームの項です。${rateName(q.rate)} では ${BEST_EFFORT_FRAME_BYTES} バイトのフレーム 1 つに ${us(qPriority.blockingNs)} かかり、これを足すとスイッチ 1 台も収まりません。802.1Qbv では窓の ${us(qRow.guardBandNs)} 前からガードバンドがベストエフォートのゲートを閉じるので、制御フレームが送り始めるときリンクは空いています。スイッチごとにかかるのは自分の ${us(qRow.ownNs)} だけで、${us(PATH_BUDGET_NS)} ÷ ${us(qRow.ownNs)} = ${perHop(qRow)} なので ${q.hops} 台です。`,
+        },
       },
     },
   ];

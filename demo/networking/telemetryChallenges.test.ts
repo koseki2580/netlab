@@ -35,3 +35,25 @@ describe('TC-2678: the telemetry challenges are reached by the SAMPLE interval t
     expect(challenge(5, 'outage-at-zero').reached).toBe(false);
   });
 });
+
+describe('TC-2751: the telemetry challenges ask for an estimate whose value is the model’s reaching interval', () => {
+  const estimateOf = (id: string) => challenge(SAMPLE_S, id).estimate;
+
+  it('burst-over-half asks for 30 s, the interval that reaches it, and names the baseline in the average', () => {
+    const estimate = estimateOf('burst-over-half');
+    expect(estimate?.value).toBe(30);
+    expect(estimate?.unit.en).toBe('s');
+    expect(challenge(estimate!.value, 'burst-over-half').reached).toBe(true);
+    expect(estimate?.gap.en).toContain('15 %');
+    expect(estimate?.gap.en).toContain('43.3 %');
+    expect(estimate?.gap.ja).toContain('15 %');
+  });
+
+  it('outage-at-zero asks for 20 s, the interval that reaches it, and names where the readings fall', () => {
+    const estimate = estimateOf('outage-at-zero');
+    expect(estimate?.value).toBe(20);
+    expect(challenge(estimate!.value, 'outage-at-zero').reached).toBe(true);
+    expect(estimate?.gap.en).toContain('6:40–7:00');
+    expect(estimate?.gap.ja).toContain('6:40〜7:00');
+  });
+});

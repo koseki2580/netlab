@@ -37,3 +37,21 @@ describe('TC-2670: the Happy Eyeballs challenges are reached by the delay the mo
     expect(challenge(60, 'quick-past-broken').reached).toBe(false);
   });
 });
+
+describe('TC-2733: the two Happy Eyeballs find-the-delay challenges ask for an estimate in ms, the model’s 270 and 70', () => {
+  it('each value is the delay that reaches the goal, within one 10 ms step, and the gap names IPv4’s own round trip', () => {
+    const slow = challenge(ATTEMPT_DELAY_MS, 'keep-slow-v6').estimate;
+    expect(slow?.value).toBe(270);
+    expect(slow?.tolerance).toBe(10);
+    expect(slow?.unit.en).toBe('ms');
+    expect(challenge(slow?.value ?? 0, 'keep-slow-v6').reached).toBe(true);
+    expect(slow?.gap.en).toContain('300 − 30 = 270 ms');
+    expect(slow?.gap.ja).toContain('300 − 30 = 270 ms');
+    const broken = challenge(ATTEMPT_DELAY_MS, 'quick-past-broken').estimate;
+    expect(broken?.value).toBe(70);
+    expect(broken?.tolerance).toBe(10);
+    expect(challenge(broken?.value ?? 0, 'quick-past-broken').reached).toBe(true);
+    expect(broken?.gap.en).toContain('100 − 30 = 70 ms');
+    expect(broken?.gap.ja).toContain('100 − 30 = 70 ms');
+  });
+});

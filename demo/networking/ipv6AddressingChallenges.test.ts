@@ -43,3 +43,19 @@ describe('TC-2650: the IPv6 addressing challenges are reached only by settings t
     expect(why.ja).toContain(lanPrefix(SLASH_60, 12)!);
   });
 });
+
+describe('TC-2753: smallest-for-12 asks for an estimate whose value is the model’s smallest fitting prefix length', () => {
+  it('asks for 60, the prefix length that reaches it, and names the bits 12 LANs need', () => {
+    const estimate = challenge(INITIAL, 'smallest-for-12').estimate;
+    expect(estimate?.value).toBe(60);
+    expect(challenge({ delegated: SLASH_60, lan: 12 }, 'smallest-for-12').reached).toBe(true);
+    expect(Number(SLASH_60.split('/')[1])).toBe(estimate?.value);
+    expect(estimate?.gap.en).toContain('4 subnet bits');
+    expect(estimate?.gap.en).toContain(`${subnetCount(56, 64)}`);
+    expect(estimate?.gap.ja).toContain('4 ビット');
+  });
+
+  it('subnet-10 names a prefix to reach, so it asks for no estimate', () => {
+    expect(challenge(INITIAL, 'subnet-10').estimate).toBeUndefined();
+  });
+});

@@ -51,3 +51,29 @@ describe('TC-2658: the TSN challenges are reached by the rate and path the model
     expect(challenge(INITIAL, 'qbv-hops').why.en).toContain('47.04 µs');
   });
 });
+
+describe('TC-2741: the TSN most-switches challenges ask for an estimate, the model’s 3 and 7 switches', () => {
+  it('priority-hops: 3 switches reach it; the gap names the 12.304 µs blocking frame', () => {
+    const estimate = challenge(INITIAL, 'priority-hops').estimate;
+    expect(estimate?.value).toBe(3);
+    expect(estimate?.tolerance).toBe(0);
+    expect(challenge({ rate: 1000, hops: estimate!.value }, 'priority-hops').reached).toBe(true);
+    expect(estimate?.gap.en).toContain('12.304 µs');
+    expect(estimate?.gap.en).toContain('12.976 µs');
+    expect(estimate?.gap.ja).toContain('12.304 µs');
+  });
+
+  it('qbv-hops: 7 switches reach it; the gap names the guard band and the 6.72 µs per switch', () => {
+    const estimate = challenge(INITIAL, 'qbv-hops').estimate;
+    expect(estimate?.value).toBe(7);
+    expect(estimate?.tolerance).toBe(0);
+    expect(challenge({ rate: 100, hops: estimate!.value }, 'qbv-hops').reached).toBe(true);
+    expect(estimate?.gap.en).toContain('guard band');
+    expect(estimate?.gap.en).toContain('6.72 µs');
+    expect(estimate?.gap.ja).toContain('ガードバンド');
+  });
+
+  it('fast-link asks for no estimate', () => {
+    expect(challenge(INITIAL, 'fast-link').estimate).toBeUndefined();
+  });
+});

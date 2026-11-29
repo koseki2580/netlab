@@ -43,7 +43,7 @@ test('TC-2468: too little headroom for the cable drops frames even with PFC', as
   await expect(tuned).toHaveAttribute('data-drops', '65');
 });
 
-test('TC-2633: after the reveal, the smallest headroom that loses nothing at 192 m reaches the first challenge', async ({
+test('TC-2633, TC-2722: after the reveal and an estimate, the smallest headroom that loses nothing at 192 m reaches the first challenge', async ({
   page,
   demoPage,
 }) => {
@@ -56,6 +56,8 @@ test('TC-2633: after the reveal, the smallest headroom that loses nothing at 192
   await expect(page.getByTestId('challenge-smallest-headroom-hint')).toHaveCount(0);
   await page.getByTestId('challenge-smallest-headroom-hint-button').click();
   await expect(page.getByTestId('challenge-smallest-headroom-hint')).toBeVisible();
+  await page.getByTestId('challenge-smallest-headroom-estimate-input').fill('18');
+  await page.getByTestId('challenge-smallest-headroom-estimate-set').click();
   await page.getByTestId('ll-cable').fill('192');
   await page.getByTestId('ll-headroom').fill('12');
   await expect(first).toHaveAttribute('data-reached', 'false');
@@ -63,6 +65,7 @@ test('TC-2633: after the reveal, the smallest headroom that loses nothing at 192
   await expect(page.getByTestId('ll-tuned')).toHaveAttribute('data-drops', '0');
   await expect(first).toHaveAttribute('data-reached', 'true');
   await expect(page.getByTestId('challenge-smallest-headroom-why')).toBeVisible();
+  await expect(page.getByTestId('challenge-smallest-headroom-estimate-result')).toBeVisible();
   await expect(page.getByTestId('challenges-count')).toHaveAttribute('data-reached', '1');
 });
 

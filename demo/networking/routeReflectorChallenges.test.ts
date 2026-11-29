@@ -54,3 +54,16 @@ describe('TC-2701: the non-client challenge is reached only when B stays a refle
     expect(at([]).why.ja).toContain('クライアントにしか渡しません');
   });
 });
+
+describe('TC-2724: the mesh-over-100 challenge asks for an estimate in routers, valued by the session count', () => {
+  it('its value is the 15 routers that reach it; the two design challenges ask for none', () => {
+    const [mesh, nonClient, comesBack] = routeReflectorChallenges(INITIAL);
+    expect(mesh!.estimate).toMatchObject({ unit: { en: 'routers' }, value: 15, tolerance: 0 });
+    expect(challenge({ ...INITIAL, n: mesh!.estimate!.value }, 'mesh-over-100').reached).toBe(true);
+    // Counting n × (n − 1) without halving lands at 11 routers.
+    expect(mesh!.estimate!.gap.en).toContain('11');
+    expect(mesh!.estimate!.gap.ja).toContain('2 で割');
+    expect(nonClient!.estimate).toBeUndefined();
+    expect(comesBack!.estimate).toBeUndefined();
+  });
+});

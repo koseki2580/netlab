@@ -1,5 +1,6 @@
 /** REQ-449 — the CUBIC and RACK-TLP lesson's challenges (TC-2640). */
 import { describe, expect, it } from 'vitest';
+import { renoRecovery, windowPackets } from './tcpCubic';
 import { RTT_MIN_MS, tcpCubicChallenges, type TcpCubicChallengeState } from './tcpCubicChallenges';
 
 /** The lesson's settings when its controls first appear: 10 Gb/s, 100 ms; SRTT 50 ms, 2 lost. */
@@ -58,5 +59,25 @@ describe('TC-2640: the CUBIC and RACK-TLP challenges are reached only by setting
     expect(challenge({ ...INITIAL, srttMs: 390, lost: 1 }, 'no-head-start').reached).toBe(false);
     // Two lost at 500 ms also fire together, but break the SRTT limit.
     expect(challenge({ ...INITIAL, srttMs: 500, lost: 2 }, 'no-head-start').reached).toBe(false);
+  });
+});
+
+describe('TC-2730: the "longest round trip under a minute" challenge asks for an estimate in ms, the model’s 11 ms', () => {
+  it('the estimate is the round trip that reaches the goal, one slider step, and its gap names the square law', () => {
+    const est = challenge(INITIAL, 'reno-minute').estimate;
+    expect(est).toBeDefined();
+    expect(est?.value).toBe(11);
+    expect(est?.unit).toEqual({ en: 'ms', ja: 'ms' });
+    expect(est?.tolerance).toBe(1);
+    // The estimate's value is the setting the existing test reaches it with.
+    expect(challenge({ ...INITIAL, rttMs: est?.value ?? 0 }, 'reno-minute').reached).toBe(true);
+    expect(renoRecovery(windowPackets(10e9, 11), 11).seconds).toBeLessThan(60);
+    expect(renoRecovery(windowPackets(10e9, 12), 12).seconds).toBeGreaterThanOrEqual(60);
+    expect(est?.gap.en).toContain('square');
+    expect(est?.gap.en).toContain('60.0 s');
+    expect(est?.gap.ja).toContain('2 乗');
+    // Only the find-the-value challenge asks for one.
+    expect(challenge(INITIAL, 'reno-first').estimate).toBeUndefined();
+    expect(challenge(INITIAL, 'no-head-start').estimate).toBeUndefined();
   });
 });

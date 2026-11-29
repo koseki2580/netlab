@@ -47,7 +47,7 @@ test('TC-2588: 802.1Qbv bounds it to 0.672 µs, and hops, rate and preemption ch
   await expect(page.getByTestId('tsn-row-qbv')).toHaveAttribute('data-guard-share', '0.49216');
 });
 
-test('TC-2659: after the reveals, three switches at 1 Gb/s reach the first challenge', async ({
+test('TC-2659, TC-2745: after the reveals and an estimate, three switches at 1 Gb/s reach the first challenge', async ({
   page,
   demoPage,
 }) => {
@@ -62,9 +62,12 @@ test('TC-2659: after the reveals, three switches at 1 Gb/s reach the first chall
   await expect(page.getByTestId('challenge-priority-hops-hint')).toHaveCount(0);
   await page.getByTestId('challenge-priority-hops-hint-button').click();
   await expect(page.getByTestId('challenge-priority-hops-hint')).toBeVisible();
+  await page.getByTestId('challenge-priority-hops-estimate-input').fill('8');
+  await page.getByTestId('challenge-priority-hops-estimate-set').click();
   await page.getByTestId('tsn-hops').fill('3');
   await expect(page.getByTestId('tsn-row-priority')).toHaveAttribute('data-worst', '38928');
   await expect(first).toHaveAttribute('data-reached', 'true');
   await expect(page.getByTestId('challenge-priority-hops-why')).toBeVisible();
+  await expect(page.getByTestId('challenge-priority-hops-estimate-result')).toBeVisible();
   await expect(page.getByTestId('challenges-count')).toHaveAttribute('data-reached', '1');
 });

@@ -74,6 +74,16 @@ export function plpmtudChallenges(pathMtu: number): Challenge[] {
         en: `On a ${pathMtu}-byte path the search settles at ${result.plpmtu} bytes while ${result.largestFitting} would fit: ${gap} bytes short. It stops as soon as the gap between good and bad is ${SEARCH_STEP} bytes or less, and here the size that fits sits just under bad.`,
         ja: `${pathMtu} バイトの経路では、通る最大は ${result.largestFitting} バイトなのに探索は ${result.plpmtu} バイトに落ち着き、${gap} バイト足りません。良と不可の差が ${SEARCH_STEP} バイト以下になった時点で止まり、ここでは通る最大のサイズが不可のすぐ下にあるからです。`,
       },
+      estimate: {
+        unit: { en: 'bytes', ja: 'バイト' },
+        value: WIDEST_GAP,
+        // A whole number of bytes that first principles give exactly: the stop rule bounds it.
+        tolerance: 0,
+        gap: {
+          en: `The search stops once bad − good ≤ ${SEARCH_STEP}, but the size that fits is always below bad (bad was lost), so it is at most ${SEARCH_STEP} − 1 = ${SEARCH_STEP - 1} bytes above good. The model’s widest gap on the slider is ${WIDEST_GAP} bytes.`,
+          ja: `探索は 不可 − 良 ≤ ${SEARCH_STEP} で止まりますが、通る最大のサイズは必ず不可より下（不可は失われたサイズ）なので、良より大きいのは最大 ${SEARCH_STEP} − 1 = ${SEARCH_STEP - 1} バイトです。モデルでのスライダー上の最大の差は ${WIDEST_GAP} バイトです。`,
+        },
+      },
     },
   ];
 }

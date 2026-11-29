@@ -54,3 +54,23 @@ describe('TC-2642: the real-time web challenges are reached only by settings the
     expect(challenge({ frameSize: 1_000, fromClient: true }, 'largest-header').reached).toBe(false);
   });
 });
+
+describe('TC-2731: the slowest-poll challenge asks for an estimate in seconds, the model’s 3 s', () => {
+  it('the value is the slowest poll whose delay stays under 2 s, and the gap names the travel time', () => {
+    const est = challenge({}, 'slowest-poll').estimate;
+    expect(est).toBeDefined();
+    expect(est?.value).toBe(3);
+    expect(est?.unit.en).toBe('s');
+    expect(challenge({ pollS: est?.value ?? 0 }, 'slowest-poll').reached).toBe(true);
+    expect(cost('short', 10, 3).averageDelayMs).toBeLessThan(2_000);
+    expect(cost('short', 10, 4).averageDelayMs).toBeGreaterThanOrEqual(2_000);
+    // Half the interval alone gives 4 s: not close; the continuous bound 3.95 s is.
+    expect(Math.abs(4 - (est?.value ?? 0))).toBeGreaterThan(est?.tolerance ?? 0);
+    expect(Math.abs(3.95 - (est?.value ?? 0))).toBeLessThanOrEqual(est?.tolerance ?? 0);
+    expect(est?.gap.en).toContain('25 ms');
+    expect(est?.gap.en).toContain('2025 ms');
+    expect(est?.gap.ja).toContain('25 ms');
+    expect(challenge({}, 'long-costs-more').estimate).toBeUndefined();
+    expect(challenge({}, 'largest-header').estimate).toBeUndefined();
+  });
+});

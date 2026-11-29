@@ -46,3 +46,22 @@ describe('TC-2676: the SD-WAN challenges are reached by the loss limit and momen
     expect(challenge({ period: 1, videoLossPct: 2 }, 'one-link-all-day').reached).toBe(false);
   });
 });
+
+describe('TC-2752: rush-off-mpls asks for an estimate whose value is the model’s smallest moving loss limit', () => {
+  it('asks for 1 %, the limit that reaches it, and names the internet line’s latency and jitter', () => {
+    const estimate = challenge(INITIAL_SDWAN, 'rush-off-mpls').estimate;
+    expect(estimate?.value).toBe(1);
+    expect(estimate?.unit.en).toBe('%');
+    expect(challenge({ period: 1, videoLossPct: estimate!.value }, 'rush-off-mpls').reached).toBe(
+      true,
+    );
+    expect(estimate?.gap.en).toContain('120 ms');
+    expect(estimate?.gap.en).toContain('1 %');
+    expect(estimate?.gap.ja).toContain('120 ms');
+  });
+
+  it('the make-it-happen challenges ask for no estimate', () => {
+    expect(challenge(INITIAL_SDWAN, 'evening-off-internet').estimate).toBeUndefined();
+    expect(challenge(INITIAL_SDWAN, 'one-link-all-day').estimate).toBeUndefined();
+  });
+});

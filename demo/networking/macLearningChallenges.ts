@@ -42,6 +42,14 @@ function isLongestSilence(state: MacLearningChallengeState): boolean {
   );
 }
 
+/** Challenge 2's answer, seconds: the silence slider searched with the switch model. */
+const LONGEST_SILENCE_S = (() => {
+  for (let idleS = IDLE_RANGE_S.max; idleS >= IDLE_RANGE_S.min; idleS -= IDLE_RANGE_S.step) {
+    if (isLongestSilence({ idleS, ageingS: AGEING_TIME_S })) return idleS;
+  }
+  throw new Error('the slider cannot reach the longest-silence challenge');
+})();
+
 function floodsSoon(state: MacLearningChallengeState): boolean {
   return state.idleS <= SHORT_SILENCE_S && frame(state).kind === 'flood';
 }
@@ -91,6 +99,16 @@ export function macLearningChallenges(state: MacLearningChallengeState): Challen
       why: {
         en: `After ${longest.idleS} s, A’s entry is younger than ${longest.ageingS} s and B → A leaves by port ${ports(longestStep)} only. After ${nextIdleS} s it has reached the ageing time, is removed, and B → A floods out of ports ${ports(nextStep)}.`,
         ja: `${longest.idleS} 秒後なら A のエントリは ${longest.ageingS} 秒より新しく、B → A はポート ${ports(longestStep)} からだけ出ます。${nextIdleS} 秒後にはエージングタイムに達して消され、B → A はポート ${ports(nextStep)} へフラッディングされます。`,
+      },
+      estimate: {
+        unit: { en: 's', ja: '秒' },
+        value: LONGEST_SILENCE_S,
+        // Half a slider step: closer to the answer than to the naive ageing time itself.
+        tolerance: IDLE_RANGE_S.step / 2,
+        gap: {
+          en: `The ageing time is ${AGEING_TIME_S} s, but an entry exactly ${AGEING_TIME_S} s old has reached it and is removed, so ${AGEING_TIME_S} s of silence already floods. The last ${IDLE_RANGE_S.step} s step before it, ${LONGEST_SILENCE_S} s, still forwards.`,
+          ja: `エージングタイムは ${AGEING_TIME_S} 秒ですが、最後の更新からちょうど ${AGEING_TIME_S} 秒たったエントリはエージングタイムに達して消されるので、${AGEING_TIME_S} 秒の沈黙ではもうフラッディングされます。その手前、${IDLE_RANGE_S.step} 秒刻みの ${LONGEST_SILENCE_S} 秒ならまだ転送されます。`,
+        },
       },
     },
     {

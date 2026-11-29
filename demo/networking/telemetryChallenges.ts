@@ -4,7 +4,7 @@
  * the counter model in telemetry.ts.
  */
 import type { Challenge } from '../components/LessonChallenges';
-import { BURST, OUTAGE, peak, readings } from './telemetry';
+import { BURST, OUTAGE, loadAt, peak, readings } from './telemetry';
 
 /** The SAMPLE intervals the lesson offers, s; each divides the ten minutes. */
 export const SAMPLE_CHOICES = [5, 10, 20, 30, 60, 120, 300] as const;
@@ -22,16 +22,26 @@ function nextLonger(interval: number): number {
   return SAMPLE_CHOICES.find((choice) => choice > interval) ?? interval;
 }
 
+// 1. The longest interval whose graph still shows the burst above half the link.
+const burstSeen = (interval: number) => peak(readings(interval)) >= 50;
+// 2. The longest interval at which some reading still shows the outage as 0 %.
+const outageSeen = (interval: number) => lowest(interval) === 0;
+
+/** The intervals that reach each challenge, by the model (REQ-450): 30 s and 20 s. */
+export const BURST_INTERVAL_S = longest(burstSeen);
+export const OUTAGE_INTERVAL_S = longest(outageSeen);
+
+/** The link's load outside the burst and the outage, %. */
+const BASELINE_PCT = loadAt(0) * 100;
+const burstReading = readings(BURST_INTERVAL_S).find(
+  (r) => r.utilPct === peak(readings(BURST_INTERVAL_S)),
+)!;
+const zeroAt = readings(OUTAGE_INTERVAL_S).find((r) => r.utilPct === 0)!.at;
+
 export function telemetryChallenges(sampleS: number): Challenge[] {
   const series = readings(sampleS);
   const next = nextLonger(sampleS);
-
-  // 1. The longest interval whose graph still shows the burst above half the link.
-  const burstSeen = (interval: number) => peak(readings(interval)) >= 50;
   const peakReading = series.find((r) => r.utilPct === peak(series));
-
-  // 2. The longest interval at which some reading still shows the outage as 0 %.
-  const outageSeen = (interval: number) => lowest(interval) === 0;
   const zeroReading = series.find((r) => r.utilPct === 0);
 
   return [
@@ -50,6 +60,18 @@ export function telemetryChallenges(sampleS: number): Challenge[] {
         en: `Every ${sampleS} seconds, the reading ending ${clock(peakReading?.at ?? 0)} covers ${clock((peakReading?.at ?? 0) - sampleS)}–${clock(peakReading?.at ?? 0)}, which holds the burst at 100 % for most of it: ${peak(series)} %. Every ${next} seconds the burst is diluted to ${peak(readings(next))} %. Note that alignment matters too: every 20 seconds the burst straddles two readings, so it peaks lower, at ${peak(readings(20))} %.`,
         ja: `${sampleS} 秒ごとだと、${clock(peakReading?.at ?? 0)} の値は ${clock((peakReading?.at ?? 0) - sampleS)}〜${clock(peakReading?.at ?? 0)} の平均で、その大半が 100 % のバーストなので ${peak(series)} % になります。${next} 秒ごとにすると、バーストは薄まって ${peak(readings(next))} % です。区切りの位置も効きます。20 秒ごとだとバーストが 2 つの値にまたがるので、最高値は ${peak(readings(20))} % にとどまります。`,
       },
+      // Tolerance 18 s: ignoring alignment, a 20 s burst at 100 % over a 15 %
+      // baseline stays above 50 % up to (20 − 0.15 × 20) / (0.5 − 0.15) ≈ 48 s,
+      // so any estimate from 30 s to 48 s uses the right mechanism; 60 s is past it.
+      estimate: {
+        unit: { en: 's', ja: '秒' },
+        value: BURST_INTERVAL_S,
+        tolerance: 18,
+        gap: {
+          en: `A reading averages its whole interval, and outside the burst the link is not idle: it carries ${BASELINE_PCT} %. Every ${BURST_INTERVAL_S} s, the reading ${clock(burstReading.at - BURST_INTERVAL_S)}–${clock(burstReading.at)} holds the ${BURST.to - BURST.from} s burst plus ${BURST_INTERVAL_S - (BURST.to - BURST.from)} s at ${BASELINE_PCT} %: ${burstReading.utilPct} %. Every ${nextLonger(BURST_INTERVAL_S)} s the burst is diluted to ${peak(readings(nextLonger(BURST_INTERVAL_S)))} %.`,
+          ja: `1 つの値は間隔全体の平均で、バースト以外のときも回線は空ではなく ${BASELINE_PCT} % 使われています。${BURST_INTERVAL_S} 秒ごとだと、${clock(burstReading.at - BURST_INTERVAL_S)}〜${clock(burstReading.at)} の値は ${BURST.to - BURST.from} 秒のバーストと ${BURST_INTERVAL_S - (BURST.to - BURST.from)} 秒分の ${BASELINE_PCT} % の平均で ${burstReading.utilPct} % です。${nextLonger(BURST_INTERVAL_S)} 秒ごとにすると、バーストは ${peak(readings(nextLonger(BURST_INTERVAL_S)))} % まで薄まります。`,
+        },
+      },
     },
     {
       id: 'outage-at-zero',
@@ -65,6 +87,17 @@ export function telemetryChallenges(sampleS: number): Challenge[] {
       why: {
         en: `Every ${sampleS} seconds, the reading for ${clock((zeroReading?.at ?? 0) - sampleS)}–${clock(zeroReading?.at ?? 0)} lies wholly inside the outage, so the counter did not move: 0 %. Every ${next} seconds each reading straddles an edge of the outage, and the lowest one is ${lowest(next)} %.`,
         ja: `${sampleS} 秒ごとだと、${clock((zeroReading?.at ?? 0) - sampleS)}〜${clock(zeroReading?.at ?? 0)} の値はまるごと障害の中にあり、カウンタが進まないので 0 % です。${next} 秒ごとにすると、どの値も障害の端をまたぎ、最低でも ${lowest(next)} % になります。`,
+      },
+      // Tolerance 0: the neighbouring offered intervals are 10 s and 30 s, and
+      // 30 s (the outage's own length) is exactly the estimate that forgets alignment.
+      estimate: {
+        unit: { en: 's', ja: '秒' },
+        value: OUTAGE_INTERVAL_S,
+        tolerance: 0,
+        gap: {
+          en: `Readings fall on multiples of the interval, counted from 0:00, so an interval as long as the outage only reads 0 % if it starts exactly at ${clock(OUTAGE.from)}. Every ${nextLonger(OUTAGE_INTERVAL_S)} s each reading straddles an edge of the outage, and the lowest is ${lowest(nextLonger(OUTAGE_INTERVAL_S))} %; every ${OUTAGE_INTERVAL_S} s the reading ${clock(zeroAt - OUTAGE_INTERVAL_S)}–${clock(zeroAt)} lies wholly inside it: 0 %.`,
+          ja: `値の区切りは 0:00 から数えた間隔の倍数に来ます。そのため障害と同じ長さの間隔では、ちょうど ${clock(OUTAGE.from)} から始まらない限り 0 % になりません。${nextLonger(OUTAGE_INTERVAL_S)} 秒ごとだとどの値も障害の端をまたぎ、最低でも ${lowest(nextLonger(OUTAGE_INTERVAL_S))} % です。${OUTAGE_INTERVAL_S} 秒ごとなら、${clock(zeroAt - OUTAGE_INTERVAL_S)}〜${clock(zeroAt)} の値がまるごと障害の中に入り、0 % になります。`,
+        },
       },
     },
   ];

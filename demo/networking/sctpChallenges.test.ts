@@ -50,3 +50,20 @@ describe('TC-2660: the SCTP challenges are reached by the tuning the failover mo
     expect(challenge({ pathMaxRetrans: 1, rtoMinMs: 200 }, 'sub-second').reached).toBe(false);
   });
 });
+
+describe('TC-2742: the SCTP most-patient challenge asks for an estimate, the model’s Path.Max.Retrans 2', () => {
+  it('most-patient’s estimate is the value that reaches it; the gap names n + 1 doubling timeouts', () => {
+    const estimate = challenge(DEFAULTS, 'most-patient').estimate;
+    expect(estimate?.value).toBe(2);
+    expect(estimate?.tolerance).toBe(0);
+    expect(
+      challenge({ ...DEFAULTS, pathMaxRetrans: estimate!.value }, 'most-patient').reached,
+    ).toBe(true);
+    expect(estimate?.gap.en).toContain('3 timeouts');
+    expect(estimate?.gap.en).toContain('1 + 2 + 4 = 7 s');
+    expect(estimate?.gap.en).toContain('15 s');
+    expect(estimate?.gap.ja).toContain('1 + 2 + 4 = 7 秒');
+    expect(challenge(DEFAULTS, 'rto-min-only').estimate).toBeUndefined();
+    expect(challenge(DEFAULTS, 'sub-second').estimate).toBeUndefined();
+  });
+});

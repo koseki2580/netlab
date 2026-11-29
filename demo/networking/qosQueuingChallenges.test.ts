@@ -70,3 +70,32 @@ describe('TC-2695: the policer challenge accepts the reasoned 1000 kbit — with
     expect(at1000.why.en).not.toContain('undefined');
   });
 });
+
+describe('TC-2734: the two find-the-depth challenges ask for an estimate in kbit, the model’s 1010 and 880', () => {
+  it('policer-no-drop: the smallest slider depth that drops nothing, within one 12 kbit packet; the gap names the refill', () => {
+    const est = challenge(INITIAL_QOS, 'policer-no-drop').estimate;
+    expect(est?.value).toBe(1010);
+    expect(est?.tolerance).toBe(12);
+    expect(est?.unit.en).toBe('kbit');
+    expect(challenge({ ...INITIAL_QOS, depthKbit: 1010 }, 'policer-no-drop').reached).toBe(true);
+    expect(police(traffic, CIR_BPS, 1_010_000).droppedPackets).toBe(0);
+    expect(police(traffic, CIR_BPS, 1_000_000).droppedPackets).toBeGreaterThan(0);
+    // The reasoned 1500 − 500 = 1000 kbit is close.
+    expect(Math.abs(1000 - (est?.value ?? 0))).toBeLessThanOrEqual(est?.tolerance ?? 0);
+    expect(est?.gap.en).toContain('496 kbit');
+    expect(est?.gap.en).toContain('1004 kbit');
+    expect(est?.gap.ja).toContain('496 kbit');
+  });
+
+  it('shaper-delay: the smallest slider depth holding nothing past 25 ms, within one 10 kbit step; the gap names the refill', () => {
+    const est = challenge(INITIAL_QOS, 'shaper-delay').estimate;
+    expect(est?.value).toBe(880);
+    expect(est?.tolerance).toBe(10);
+    expect(challenge({ ...INITIAL_QOS, depthKbit: 880 }, 'shaper-delay').reached).toBe(true);
+    expect(est?.gap.en).toContain('125 kbit');
+    expect(est?.gap.en).toContain('24.8 ms');
+    expect(est?.gap.en).toContain('26.8 ms');
+    expect(est?.gap.ja).toContain('24.8 ms');
+    expect(challenge(INITIAL_QOS, 'rogue-contained').estimate).toBeUndefined();
+  });
+});

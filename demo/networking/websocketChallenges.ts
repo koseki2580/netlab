@@ -3,7 +3,7 @@
  * lesson's own controls, each checked by the websocket model.
  */
 import type { Challenge } from '../components/LessonChallenges';
-import { cost, frameHeaderBytes } from './websocket';
+import { ONE_WAY_MS, cost, frameHeaderBytes } from './websocket';
 
 /** The lesson's controls after the reveal. */
 export interface WebSocketChallengeState {
@@ -86,6 +86,17 @@ export function websocketChallenges(state: WebSocketChallengeState): Challenge[]
       why: {
         en: `A message waits half the interval on average, then travels: polling every ${slowestPollS} s gives ${atSlowest.averageDelayMs} ms, and every ${slowestPollS + 1} s would give ${slower.averageDelayMs} ms. Halving the delay doubles the requests: ${atSlowest.requests} a minute here.`,
         ja: `メッセージは平均して間隔の半分待ってから届きます。${slowestPollS} 秒ごとなら ${atSlowest.averageDelayMs} ms、${slowestPollS + 1} 秒ごとなら ${slower.averageDelayMs} ms です。遅れを半分にするとリクエストは 2 倍になり、ここでは 1 分に ${atSlowest.requests} 回です。`,
+      },
+      estimate: {
+        unit: { en: 's', ja: '秒' },
+        value: slowestPollS,
+        // The error a correct estimate can have: the exact bound 2 × (2000 − 25) ms = 3.95 s rounds
+        // down to the whole-second slider's 3 s; "half the interval" alone (4 s) is outside it.
+        tolerance: (2 * (DELAY_LIMIT_MS - ONE_WAY_MS)) / 1000 - slowestPollS,
+        gap: {
+          en: `The delay is half the interval plus the ${ONE_WAY_MS} ms the answer takes to travel: polling every ${slowestPollS + 1} s gives ${slower.averageDelayMs} ms, just over the limit. The interval must be under 2 × (${DELAY_LIMIT_MS} − ${ONE_WAY_MS}) ms = ${(2 * (DELAY_LIMIT_MS - ONE_WAY_MS)) / 1000} s, and the slider moves in whole seconds: ${slowestPollS} s (${atSlowest.averageDelayMs} ms).`,
+          ja: `遅れは間隔の半分に、応答が届くまでの ${ONE_WAY_MS} ms を足したものです。${slowestPollS + 1} 秒ごとだと ${slower.averageDelayMs} ms で、わずかに上限を超えます。間隔は 2 × (${DELAY_LIMIT_MS} − ${ONE_WAY_MS}) ms = ${(2 * (DELAY_LIMIT_MS - ONE_WAY_MS)) / 1000} 秒未満でなければならず、スライダーは 1 秒刻みなので ${slowestPollS} 秒（${atSlowest.averageDelayMs} ms）になります。`,
+        },
       },
     },
     {

@@ -53,7 +53,7 @@ test('TC-2641: a challenge is reached by choosing a small, short path where Reno
   await expect(page.getByTestId('challenges-count')).toHaveAttribute('data-reached', '1');
 });
 
-test('TC-2706: the readouts next to the sliders show the recovery times and timers the challenges check', async ({
+test('TC-2706, TC-2735: the readouts next to the sliders show the recovery times and timers the challenges check, after an estimate', async ({
   page,
   demoPage,
 }) => {
@@ -63,12 +63,15 @@ test('TC-2706: the readouts next to the sliders show the recovery times and time
   await page.getByTestId('tlp-guess-few-rtts').click();
   await page.getByTestId('tlp-reveal-button').click();
 
+  await page.getByTestId('challenge-reno-minute-estimate-input').fill('12');
+  await page.getByTestId('challenge-reno-minute-estimate-set').click();
   await page.getByTestId('cubic-rtt').fill('12');
   await expect(page.getByTestId('cubic-rtt-readout')).toContainText('Reno 60.0 秒');
   await expect(page.getByTestId('challenge-reno-minute')).toHaveAttribute('data-reached', 'false');
   await page.getByTestId('cubic-rtt').fill('11');
   await expect(page.getByTestId('cubic-rtt-readout')).toContainText('Reno 50.4 秒');
   await expect(page.getByTestId('challenge-reno-minute')).toHaveAttribute('data-reached', 'true');
+  await expect(page.getByTestId('challenge-reno-minute-estimate-result')).toBeVisible();
 
   await page.getByTestId('tlp-srtt').fill('400');
   await page.getByTestId('tlp-lost').fill('1');

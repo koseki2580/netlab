@@ -75,3 +75,37 @@ describe('TC-2662: the BGP graceful restart challenges are reached by the timing
     );
   });
 });
+
+describe('TC-2743: the BGP GR find-the-time challenges ask for an estimate in seconds, the model’s 120 s and 180 s', () => {
+  it('longest-safe-restart: 120 s reaches it; the gap says End-of-RIB at 135 s need not fit', () => {
+    const estimate = challenge(DEFAULTS, 'longest-safe-restart').estimate;
+    expect(estimate?.value).toBe(120);
+    expect(estimate?.tolerance).toBe(0);
+    expect(
+      challenge({ ...DEFAULTS, cpRestartMs: estimate!.value * 1000 }, 'longest-safe-restart')
+        .reached,
+    ).toBe(true);
+    expect(estimate?.gap.en).toContain('End-of-RIB');
+    expect(estimate?.gap.en).toContain('135 s');
+    expect(estimate?.gap.ja).toContain('135 秒');
+  });
+
+  it('shortest-restart-time: 180 s reaches it; the gap names End-of-RIB at 195 s and 150 s losing 45 s', () => {
+    const estimate = challenge(DEFAULTS, 'shortest-restart-time').estimate;
+    expect(estimate?.value).toBe(180);
+    expect(estimate?.tolerance).toBe(0);
+    expect(
+      challenge(
+        { cpRestartMs: 180_000, restartTimeMs: estimate!.value * 1000 },
+        'shortest-restart-time',
+      ).reached,
+    ).toBe(true);
+    expect(estimate?.gap.en).toContain('195 s');
+    expect(estimate?.gap.en).toContain('45 s is lost');
+    expect(estimate?.gap.ja).toContain('45 秒の断');
+  });
+
+  it('saves-sixty asks for no estimate', () => {
+    expect(challenge(DEFAULTS, 'saves-sixty').estimate).toBeUndefined();
+  });
+});

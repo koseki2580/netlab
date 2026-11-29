@@ -43,7 +43,7 @@ test('TC-2438: C hears A’s route only through a reflector, and the loop checks
   await expect(page.locator('[data-to="A"][data-verdict="originator-id"]')).toHaveCount(2);
 });
 
-test('TC-2649: the smallest AS whose full mesh needs more than 100 sessions is reached by moving the router count', async ({
+test('TC-2649, TC-2725: after an estimate, the smallest AS whose full mesh needs more than 100 sessions is reached by moving the router count', async ({
   page,
   demoPage,
 }) => {
@@ -57,9 +57,12 @@ test('TC-2649: the smallest AS whose full mesh needs more than 100 sessions is r
   await expect(page.getByTestId('challenge-mesh-over-100-hint')).toHaveCount(0);
   await page.getByTestId('challenge-mesh-over-100-hint-button').click();
   await expect(page.getByTestId('challenge-mesh-over-100-hint')).toBeVisible();
+  await page.getByTestId('challenge-mesh-over-100-estimate-input').fill('11');
+  await page.getByTestId('challenge-mesh-over-100-estimate-set').click();
   await page.getByTestId('rr-n').fill('15');
   await expect(challenge).toHaveAttribute('data-reached', 'true');
   await expect(page.getByTestId('challenge-mesh-over-100-why')).toBeVisible();
+  await expect(page.getByTestId('challenge-mesh-over-100-estimate-result')).toBeVisible();
   await expect(page.getByTestId('challenges-count')).toHaveAttribute('data-reached', '1');
 });
 

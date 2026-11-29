@@ -32,6 +32,16 @@ const secondsEn = (value: number) => `${value.toFixed(1)} s`;
 const secondsJa = (value: number) => `${value.toFixed(1)} 秒`;
 const speed = (bps: number) => (bps >= 1e9 ? `${bps / 1e9} Gb/s` : `${bps / 1e6} Mb/s`);
 
+const renoSecondsAt = (rttMs: number) =>
+  renoRecovery(windowPackets(FAST_BPS, rttMs), rttMs).seconds;
+/** The longest round trip on the slider at which Reno recovers in under a minute at FAST_BPS (11 ms). */
+function longestRttUnderMinute(): number {
+  let rtt = RTT_MIN_MS;
+  while (renoSecondsAt(rtt + RTT_STEP_MS) < MINUTE_S) rtt += RTT_STEP_MS;
+  return rtt;
+}
+const MINUTE_RTT_MS = longestRttUnderMinute();
+
 export function tcpCubicChallenges(state: TcpCubicChallengeState): Challenge[] {
   const w = windowPackets(state.bps, state.rttMs);
   const reno = renoRecovery(w, state.rttMs);
@@ -73,6 +83,17 @@ export function tcpCubicChallenges(state: TcpCubicChallengeState): Challenge[] {
       why: {
         en: `At ${state.rttMs} ms the window is ${packets(w)} packets; Reno must win back ${packets(w - reno.after)} of them at one per ${state.rttMs} ms round trip: ${secondsEn(reno.seconds)}. At ${longerRtt} ms the window is ${packets(longerW)} and it takes ${secondsEn(longerReno.seconds)}, no longer under a minute. Both the window and the round trip grow with the RTT, so Reno’s recovery grows with its square: 69 min at 100 ms needs a round trip about √69 ≈ 8 times shorter. That is why a long fat path needs CUBIC (${secondsEn(cubic.seconds)} at ${state.rttMs} ms).`,
         ja: `${state.rttMs} ms ならウィンドウは ${packets(w)} パケットで、Reno は ${packets(w - reno.after)} パケットを 1 往復（${state.rttMs} ms）に 1 つずつ取り戻すので ${secondsJa(reno.seconds)} です。${longerRtt} ms にするとウィンドウは ${packets(longerW)} パケットになり、${secondsJa(longerReno.seconds)} かかって 1 分未満ではなくなります。ウィンドウも 1 往復の時間も往復時間に比例するので、Reno の回復時間は往復時間の 2 乗で伸びます。100 ms で 69 分なら、往復時間を約 √69 ≈ 8 分の 1 にする必要があります。だから遠くて速い経路には CUBIC（${state.rttMs} ms なら ${secondsJa(cubic.seconds)}）が要ります。`,
+      },
+      estimate: {
+        unit: { en: 'ms', ja: 'ms' },
+        value: MINUTE_RTT_MS,
+        // One slider step: the square-law estimate 100 ms ÷ √69 ≈ 12 ms is right but for the strict
+        // "under", since 12 ms gives exactly a minute.
+        tolerance: RTT_STEP_MS,
+        gap: {
+          en: `Reno’s recovery grows with the square of the round trip, not in proportion: the window (packets per round trip) and the time per round trip both grow with it. 69 min at 100 ms needs 100 ÷ √69 ≈ 12 ms, and 12 ms gives exactly ${secondsEn(renoSecondsAt(MINUTE_RTT_MS + RTT_STEP_MS))} — not under a minute — so the model’s answer is ${MINUTE_RTT_MS} ms (${secondsEn(renoSecondsAt(MINUTE_RTT_MS))}).`,
+          ja: `Reno の回復時間は往復時間に比例するのではなく、その 2 乗で伸びます。ウィンドウ（1 往復で送るパケット数）も 1 往復の時間も、往復時間とともに大きくなるからです。100 ms で 69 分なら 100 ÷ √69 ≈ 12 ms ですが、12 ms ではちょうど ${secondsJa(renoSecondsAt(MINUTE_RTT_MS + RTT_STEP_MS))}になり、1 分未満ではありません。そのためモデルの答えは ${MINUTE_RTT_MS} ms（${secondsJa(renoSecondsAt(MINUTE_RTT_MS))}）です。`,
+        },
       },
     },
     {

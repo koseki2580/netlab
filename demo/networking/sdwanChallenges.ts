@@ -32,6 +32,17 @@ export const videoPolicy = (lossPct: number): AppPolicy => ({
 
 const link = (id: Uplink['id']) => UPLINKS.find((entry) => entry.id === id)!;
 
+/** The smallest loss limit on the slider that moves video off MPLS in the rush, by the model (REQ-450): 1 %. */
+export const RUSH_OFF_MPLS_LOSS_PCT = (() => {
+  for (let i = 0; i <= Math.round(LOSS_MAX_PCT / LOSS_STEP_PCT); i++) {
+    const lossPct = tenth(i * LOSS_STEP_PCT);
+    if (choose(videoPolicy(lossPct), 1) !== 'mpls') return lossPct;
+  }
+  return LOSS_MAX_PCT;
+})();
+const rushInternet = link('internet').samples[1]!;
+const rushPick = link(choose(videoPolicy(RUSH_OFF_MPLS_LOSS_PCT), 1));
+
 export function sdwanChallenges(state: SdwanState): Challenge[] {
   const loss = tenth(state.videoLossPct);
   const tighter = tenth(loss - LOSS_STEP_PCT);
@@ -67,6 +78,17 @@ export function sdwanChallenges(state: SdwanState): Challenge[] {
       why: {
         en: `LTE measures ${lte.latencyMs} ms / ${lte.jitterMs} ms / ${lte.lossPct} %, inside video’s ${VIDEO.sla.latencyMs} ms and ${VIDEO.sla.jitterMs} ms; only its loss missed. At ${loss} % it meets all three and costs ${link('lte').cost}, less than MPLS’s ${mpls.cost}, so video moves to ${link(rush).name.en}. At ${tighter} % it would stay on ${link(rushTighter).name.en}.`,
         ja: `LTE の測定値は ${lte.latencyMs} ms／${lte.jitterMs} ms／${lte.lossPct} % で、ビデオ会議の ${VIDEO.sla.latencyMs} ms と ${VIDEO.sla.jitterMs} ms の内側です。足りなかったのは損失だけでした。${loss} % なら 3 つとも満たし、費用 ${link('lte').cost} は MPLS の ${mpls.cost} より安いので、ビデオ会議は ${link(rush).name.ja}へ移ります。${tighter} % では ${link(rushTighter).name.ja}のままです。`,
+      },
+      // Tolerance 0: the answer is a loss the table already shows (LTE's), so a
+      // reasoned estimate reads it off exactly; any other number names another link.
+      estimate: {
+        unit: { en: '%', ja: '%' },
+        value: RUSH_OFF_MPLS_LOSS_PCT,
+        tolerance: 0,
+        gap: {
+          en: `Loosening loss cannot move video to the internet line: in the rush it measures ${rushInternet.latencyMs} ms and ${rushInternet.jitterMs} ms, over video’s ${VIDEO.sla.latencyMs} ms and ${VIDEO.sla.jitterMs} ms. ${rushPick.name.en} already meets both and loses ${rushPick.samples[1]!.lossPct} %, so the limit has to reach ${RUSH_OFF_MPLS_LOSS_PCT} %; at cost ${rushPick.cost} it beats MPLS’s ${link('mpls').cost}.`,
+          ja: `損失をゆるめても、ビデオ会議はインターネット回線へは移れません。混雑時のインターネット回線は ${rushInternet.latencyMs} ms／${rushInternet.jitterMs} ms で、ビデオ会議の ${VIDEO.sla.latencyMs} ms と ${VIDEO.sla.jitterMs} ms を超えているからです。${rushPick.name.ja}はその 2 つをすでに満たし、損失は ${rushPick.samples[1]!.lossPct} % なので、上限を ${RUSH_OFF_MPLS_LOSS_PCT} % まで上げる必要があります。費用 ${rushPick.cost} は MPLS の ${link('mpls').cost} より安いので選ばれます。`,
+        },
       },
     },
     {

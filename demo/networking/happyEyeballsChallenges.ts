@@ -11,6 +11,20 @@ export const DELAY_RANGE_MS = { min: 10, max: 500, step: 10 } as const;
 /** How soon the second challenge wants the broken-IPv6 browser connected, ms. */
 const CONNECT_LIMIT_MS = 100;
 
+/** The delays on the slider, shortest first. */
+const DELAYS: readonly number[] = Array.from(
+  { length: (DELAY_RANGE_MS.max - DELAY_RANGE_MS.min) / DELAY_RANGE_MS.step + 1 },
+  (_, i) => DELAY_RANGE_MS.min + i * DELAY_RANGE_MS.step,
+);
+// The values the goals ask for, found by the race model across the slider.
+/** The shortest delay at which the slow IPv6 path still wins (270 ms). */
+const KEEP_V6_MS = DELAYS.find((d) => happyEyeballs('v6-slow', d).family === 'IPv6')!;
+/** The longest delay that connects past a broken IPv6 path within the limit (70 ms). */
+const PAST_BROKEN_MS = [...DELAYS]
+  .reverse()
+  .find((d) => happyEyeballs('v6-broken', d).connectedMs <= CONNECT_LIMIT_MS)!;
+const MS = { en: 'ms', ja: 'ms' } as const;
+
 export function happyEyeballsChallenges(delayMs: number): Challenge[] {
   const step = DELAY_RANGE_MS.step;
   const slow = happyEyeballs('v6-slow', delayMs);
@@ -46,6 +60,16 @@ export function happyEyeballsChallenges(delayMs: number): Challenge[] {
         en: `With a ${delayMs} ms delay, IPv4 would be up only at ${delayMs} + ${v4} = ${delayMs + v4} ms, no sooner than IPv6 at ${slow.connectedMs} ms, so IPv6 wins. At ${delayMs - step} ms IPv4 connects first, at ${slowShorter.connectedMs} ms.`,
         ja: `待ち時間が ${delayMs} ms なら、IPv4 がつながるのは ${delayMs} + ${v4} = ${delayMs + v4} ms で、IPv6 の ${slow.connectedMs} ms より早くはないので IPv6 が勝ちます。${delayMs - step} ms では IPv4 が ${slowShorter.connectedMs} ms で先につながります。`,
       },
+      estimate: {
+        unit: MS,
+        value: KEEP_V6_MS,
+        // One slider step: the delay moves in 10 ms steps.
+        tolerance: DELAY_RANGE_MS.step,
+        gap: {
+          en: `IPv6 need not answer within the delay: IPv4 starts only when the delay ends and then needs its own ${v4} ms round trip, so IPv6 wins whenever it is up by delay + ${v4} ms. The delay can be as short as ${v6Slow} − ${v4} = ${KEEP_V6_MS} ms (a tie goes to IPv6).`,
+          ja: `IPv6 が待ち時間のうちに答える必要はありません。IPv4 は待ち時間が終わってから始まり、そこから自分の往復 ${v4} ms がかかるので、待ち時間 + ${v4} ms までに IPv6 がつながれば IPv6 が勝ちます。待ち時間は ${v6Slow} − ${v4} = ${KEEP_V6_MS} ms まで短くできます（同時なら IPv6 です）。`,
+        },
+      },
     },
     {
       id: 'quick-past-broken',
@@ -61,6 +85,15 @@ export function happyEyeballsChallenges(delayMs: number): Challenge[] {
       why: {
         en: `A dead IPv6 path makes the delay pure waiting: ${delayMs} ms + IPv4's ${RTT['v6-broken'].v4} ms round trip = ${broken.connectedMs} ms (${delayMs + step} ms would give ${brokenLonger.connectedMs} ms). The cost of a short delay: the ${v6Slow} ms IPv6 path now loses to IPv4 (${slow.family}, ${slow.connectedMs} ms), the trade-off behind RFC 8305's recommended ${ATTEMPT_DELAY_MS} ms.`,
         ja: `IPv6 の経路が止まっていると、待ち時間はただの待ちになります。${delayMs} ms + IPv4 の往復 ${RTT['v6-broken'].v4} ms = ${broken.connectedMs} ms です（${delayMs + step} ms なら ${brokenLonger.connectedMs} ms）。短い待ち時間の代償として、${v6Slow} ms の IPv6 は IPv4 に負けます（${slow.family}、${slow.connectedMs} ms）。RFC 8305 が推奨する ${ATTEMPT_DELAY_MS} ms は、この釣り合いから来ています。`,
+      },
+      estimate: {
+        unit: MS,
+        value: PAST_BROKEN_MS,
+        tolerance: DELAY_RANGE_MS.step,
+        gap: {
+          en: `The delay is not the whole wait: after it, IPv4 still needs its ${RTT['v6-broken'].v4} ms round trip, so the delay can be at most ${CONNECT_LIMIT_MS} − ${RTT['v6-broken'].v4} = ${PAST_BROKEN_MS} ms.`,
+          ja: `待ち時間だけが待ちではありません。そのあと IPv4 の往復 ${RTT['v6-broken'].v4} ms がかかるので、待ち時間は最大で ${CONNECT_LIMIT_MS} − ${RTT['v6-broken'].v4} = ${PAST_BROKEN_MS} ms です。`,
+        },
       },
     },
   ];

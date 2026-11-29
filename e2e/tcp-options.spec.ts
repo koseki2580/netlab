@@ -63,9 +63,12 @@ test('TC-2687: after the reveal, stripping the option at a 50 ms round trip reac
   await expect(page.getByTestId('challenge-stripped-longest-hint')).toHaveCount(0);
   await page.getByTestId('challenge-stripped-longest-hint-button').click();
   await expect(page.getByTestId('challenge-stripped-longest-hint')).toBeVisible();
+  await page.getByTestId('challenge-stripped-longest-estimate-input').fill('50');
+  await page.getByTestId('challenge-stripped-longest-estimate-set').click();
   await page.getByTestId('tcpo-strip-on').click();
   await page.getByTestId('tcpo-rtt').fill('50');
   await expect(first).toHaveAttribute('data-reached', 'true');
   await expect(page.getByTestId('challenge-stripped-longest-why')).toBeVisible();
+  await expect(page.getByTestId('challenge-stripped-longest-estimate-result')).toBeVisible();
   await expect(page.getByTestId('challenges-count')).toHaveAttribute('data-reached', '1');
 });

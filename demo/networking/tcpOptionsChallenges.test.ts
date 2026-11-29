@@ -58,3 +58,36 @@ describe('TC-2686: the TCP options challenges are reached by the settings the mo
     );
   });
 });
+
+describe('TC-2755: the TCP options find-the-value challenges ask for an estimate whose value is the model’s reaching value', () => {
+  const estimateOf = (id: string) => challenge(INITIAL, id).estimate;
+
+  it('stripped-longest asks for 50 ms, the round trip that reaches it, and names the 65,535-byte cap', () => {
+    const estimate = estimateOf('stripped-longest');
+    expect(estimate?.value).toBe(50);
+    expect(estimate?.unit.en).toBe('ms');
+    expect(
+      challenge({ ...INITIAL, stripped: true, rttMs: estimate!.value }, 'stripped-longest').reached,
+    ).toBe(true);
+    expect(estimate?.gap.en).toContain('65,535');
+    expect(estimate?.gap.ja).toContain('65,535');
+  });
+
+  it('shift-ten asks for 270 ms, the round trip that reaches it, and names shift 9’s window', () => {
+    const estimate = estimateOf('shift-ten');
+    expect(estimate?.value).toBe(270);
+    expect(challenge({ ...INITIAL, rttMs: estimate!.value }, 'shift-ten').reached).toBe(true);
+    expect(estimate?.gap.en).toContain('33,553,920');
+    expect(estimate?.gap.ja).toContain('33,553,920');
+  });
+
+  it('too-many-blocks asks for 5 losses, as many as the reaching losses, and names the 2-byte SACK header', () => {
+    const estimate = estimateOf('too-many-blocks');
+    const lost = [5, 9, 14, 3, 11];
+    expect(estimate?.value).toBe(5);
+    expect(lost).toHaveLength(estimate!.value);
+    expect(challenge({ ...INITIAL, lost }, 'too-many-blocks').reached).toBe(true);
+    expect(estimate?.gap.en).toContain('2 + 8 × 4 = 34');
+    expect(estimate?.gap.ja).toContain('2 + 8 × 4 = 34');
+  });
+});

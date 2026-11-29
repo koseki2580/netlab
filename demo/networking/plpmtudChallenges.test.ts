@@ -41,3 +41,16 @@ describe('TC-2634: the PLPMTUD challenges are reached by the path MTU the search
     expect(challenge(1384, 'widest-gap').reached).toBe(false);
   });
 });
+
+describe('TC-2723: the widest-gap challenge asks for an estimate of the gap in bytes, valued by the search', () => {
+  it('its value is the 7 bytes the reaching 1388-byte path falls short; the other two ask for none', () => {
+    const [exact, costliest, widest] = plpmtudChallenges(ASKED_PATH_MTU);
+    expect(widest!.estimate).toMatchObject({ unit: { en: 'bytes' }, value: 7, tolerance: 0 });
+    const reaching = search(1388);
+    expect(reaching.largestFitting - reaching.plpmtu).toBe(widest!.estimate!.value);
+    // The step is 8, but the size that fits sits below bad: at most 8 − 1.
+    expect(widest!.estimate!.gap.en).toContain('8 − 1');
+    expect(exact!.estimate).toBeUndefined();
+    expect(costliest!.estimate).toBeUndefined();
+  });
+});

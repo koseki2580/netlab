@@ -64,3 +64,32 @@ describe('TC-2696: at the slider’s longest interval no explanation prints a mi
     }
   });
 });
+
+describe('TC-2750: the BFD find-the-interval challenges ask for an estimate whose value is the model’s reaching interval', () => {
+  const estimateOf = (id: string) => challenge(START_TIMERS, id).estimate;
+
+  it('loss-limit asks for 100 ms, the interval that reaches it, and names the recompute time', () => {
+    const estimate = estimateOf('loss-limit');
+    expect(estimate?.value).toBe(100);
+    expect(estimate?.unit.en).toBe('ms');
+    expect(challenge({ intervalMs: estimate!.value, multiplier: 3 }, 'loss-limit').reached).toBe(
+      true,
+    );
+    expect(estimate?.gap.en).toContain('200 ms');
+    expect(estimate?.gap.ja).toContain('200 ms');
+  });
+
+  it('patient-quick asks for 200 ms, the interval that reaches it, and names the worst case', () => {
+    const estimate = estimateOf('patient-quick');
+    expect(estimate?.value).toBe(200);
+    expect(challenge({ intervalMs: estimate!.value, multiplier: 5 }, 'patient-quick').reached).toBe(
+      true,
+    );
+    expect(estimate?.gap.en).toContain('1250 ms');
+    expect(estimate?.gap.ja).toContain('1250 ms');
+  });
+
+  it('same-detection makes a product happen, so it asks for no estimate', () => {
+    expect(estimateOf('same-detection')).toBeUndefined();
+  });
+});

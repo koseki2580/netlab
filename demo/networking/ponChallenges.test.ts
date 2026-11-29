@@ -62,3 +62,21 @@ describe('TC-2656: the PON challenges are reached by the plant the budget model 
     expect(challenge(ASKED_STATE, 'too-strong').why.en).toContain('11.50 dB');
   });
 });
+
+describe('TC-2740: the PON longest-fibre challenge asks for an estimate in km, the model’s 27 km', () => {
+  it('longest-n1’s estimate is the km that reaches it; the other challenges ask for none', () => {
+    const estimate = challenge(ASKED_STATE, 'longest-n1').estimate;
+    expect(estimate?.value).toBe(27);
+    expect(estimate?.unit.en).toBe('km');
+    expect(estimate?.tolerance).toBe(1);
+    expect(challenge(withPlant({ km: estimate!.value }), 'longest-n1').reached).toBe(true);
+    expect(challenge(withPlant({ km: estimate!.value + 1 }), 'longest-n1').reached).toBe(false);
+    // The gap names the splitter's real loss against an ideal one, with the model's numbers.
+    expect(estimate?.gap.en).toContain('15.05 dB');
+    expect(estimate?.gap.en).toContain('17.50 dB');
+    expect(estimate?.gap.en).toContain('27.1 km');
+    expect(estimate?.gap.ja).toContain('17.50 dB');
+    expect(challenge(ASKED_STATE, 'split-64').estimate).toBeUndefined();
+    expect(challenge(ASKED_STATE, 'too-strong').estimate).toBeUndefined();
+  });
+});

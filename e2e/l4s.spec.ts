@@ -21,7 +21,7 @@ test('TC-1833: a wrong prediction is marked; only L4S is both full and short-que
   await expect(page.getByTestId('l4s-chart')).toHaveAttribute('aria-label', /最大 2.8 ms/);
 });
 
-test('TC-2667: after the reveal, an 80-packet classic buffer reaches the first challenge', async ({
+test('TC-2667, TC-2736: after the reveal and an estimate, an 80-packet classic buffer reaches the first challenge', async ({
   page,
   demoPage,
 }) => {
@@ -34,6 +34,8 @@ test('TC-2667: after the reveal, an 80-packet classic buffer reaches the first c
   await expect(page.getByTestId('challenge-classic-full-hint')).toHaveCount(0);
   await page.getByTestId('challenge-classic-full-hint-button').click();
   await expect(page.getByTestId('challenge-classic-full-hint')).toBeVisible();
+  await page.getByTestId('challenge-classic-full-estimate-input').fill('100');
+  await page.getByTestId('challenge-classic-full-estimate-set').click();
   await page.getByTestId('l4s-buffer').fill('70');
   await expect(page.getByTestId('l4s-mine')).toHaveAttribute('data-used', '98.6');
   await expect(first).toHaveAttribute('data-reached', 'false');
@@ -41,5 +43,6 @@ test('TC-2667: after the reveal, an 80-packet classic buffer reaches the first c
   await expect(page.getByTestId('l4s-mine')).toHaveAttribute('data-used', '99.3');
   await expect(first).toHaveAttribute('data-reached', 'true');
   await expect(page.getByTestId('challenge-classic-full-why')).toBeVisible();
+  await expect(page.getByTestId('challenge-classic-full-estimate-result')).toBeVisible();
   await expect(page.getByTestId('challenges-count')).toHaveAttribute('data-reached', '1');
 });

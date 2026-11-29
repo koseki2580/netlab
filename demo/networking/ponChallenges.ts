@@ -4,7 +4,15 @@
  * `reached` and every number in `why` comes from the budget model in pon.ts.
  */
 import type { Challenge } from '../components/LessonChallenges';
-import { CLASSES, CONNECTOR_DB, FIBRE_DB_PER_KM, budget, type Plant } from './pon';
+import {
+  CLASSES,
+  CONNECTOR_DB,
+  FIBRE_DB_PER_KM,
+  STAGE_DB,
+  budget,
+  splitterLoss,
+  type Plant,
+} from './pon';
 
 /** The budget card's controls. */
 export interface PonChallengeState {
@@ -24,10 +32,23 @@ const classOf = (id: string) => CLASSES.find((c) => c.id === id)!;
 const result = (state: PonChallengeState) => budget(state.plant, classOf(state.classId));
 const db = (value: number) => `${value.toFixed(2)} dB`;
 
+/** The fibre slider's range, km. */
+const KM_MIN = 0;
+const KM_MAX = 40;
+/** The asked plant at `km`, in the asked class. */
+const askedAt = (km: number): PonChallengeState => ({
+  ...ASKED_STATE,
+  plant: { ...ASKED_STATE.plant, km },
+});
+/** The longest whole km on the slider that the budget model keeps within class N1 on the asked plant. */
+export const LONGEST_KM = Array.from({ length: KM_MAX - KM_MIN + 1 }, (_, i) => KM_MIN + i)
+  .filter((km) => result(askedAt(km)).verdict === 'ok')
+  .reduce((a, b) => Math.max(a, b));
+
 /** Settings that reach each challenge, used to explain one that is remembered but no longer set. */
 const REACHING = {
   split: { plant: { split: BIG_SPLIT, km: 20, connectors: 2 }, classId: 'N1' },
-  longest: { plant: { split: 32, km: 27, connectors: 4 }, classId: 'N1' },
+  longest: askedAt(LONGEST_KM),
   strong: { plant: { split: 8, km: 0, connectors: 2 }, classId: 'N1' },
 } as const satisfies Record<string, PonChallengeState>;
 
@@ -65,6 +86,11 @@ export function ponChallenges(state: PonChallengeState): Challenge[] {
   const stClass = classOf(strong.classId);
 
   const n1 = classOf(ASKED_STATE.classId);
+  // The estimate's arithmetic: what the class's maximum leaves for fibre after the splitter and connectors.
+  const fixed = result(askedAt(0));
+  const leftDb = n1.maxDb - fixed.splitterDb - fixed.connectorDb;
+  const idealLeftDb = n1.maxDb - splitterLoss(asked.split).idealDb - fixed.connectorDb;
+  const kmFor = (dbLeft: number) => (dbLeft / FIBRE_DB_PER_KM).toFixed(1);
   return [
     {
       id: 'split-64',
@@ -96,6 +122,17 @@ export function ponChallenges(state: PonChallengeState): Challenge[] {
       why: {
         en: `At ${l.plant.km} km: splitter ${db(lBudget.splitterDb)} + fibre ${db(lBudget.fibreDb)} + connectors ${db(lBudget.connectorDb)} = ${db(lBudget.totalDb)}, ${db(lBudget.marginDb)} under the ${n1.maxDb} dB maximum. At ${l.plant.km + 1} km the total is ${db(lNext.totalDb)}, over it.`,
         ja: `${l.plant.km} km では、スプリッタ ${db(lBudget.splitterDb)} + ファイバ ${db(lBudget.fibreDb)} + コネクタ ${db(lBudget.connectorDb)} = ${db(lBudget.totalDb)} で、上限 ${n1.maxDb} dB まで ${db(lBudget.marginDb)} あります。${l.plant.km + 1} km にすると合計 ${db(lNext.totalDb)} で、上限を超えます。`,
+      },
+      estimate: {
+        unit: { en: 'km', ja: 'km' },
+        value: LONGEST_KM,
+        // One km: the answer is (maximum − splitter − connectors) / 0.35 rounded down to whole km,
+        // and a correct estimate can still be one km off from rounding that quotient the wrong way.
+        tolerance: 1,
+        gap: {
+          en: `The splitter is the term to check: an ideal 1:${asked.split} loses ${db(splitterLoss(asked.split).idealDb)}, which would leave ${db(idealLeftDb)} for ${kmFor(idealLeftDb)} km of fibre. A real one is ${Math.log2(asked.split)} stages of ${STAGE_DB} dB, ${db(fixed.splitterDb)}, so with the connectors’ ${db(fixed.connectorDb)} only ${db(leftDb)} is left: ${kmFor(leftDb)} km at ${FIBRE_DB_PER_KM} dB/km, ${LONGEST_KM} in whole km.`,
+          ja: `見直すべきなのはスプリッタの損失です。理想的な 1:${asked.split} なら ${db(splitterLoss(asked.split).idealDb)} で、ファイバに ${db(idealLeftDb)}（${kmFor(idealLeftDb)} km 分）残ります。実際のスプリッタは ${STAGE_DB} dB の段が ${Math.log2(asked.split)} 段で ${db(fixed.splitterDb)} かかるので、コネクタの ${db(fixed.connectorDb)} を引くと残りは ${db(leftDb)} だけです。${FIBRE_DB_PER_KM} dB/km で ${kmFor(leftDb)} km、1 km 単位では ${LONGEST_KM} km です。`,
+        },
       },
     },
     {

@@ -56,3 +56,22 @@ describe('TC-2684: the Multipath TCP challenges are reached by the settings the 
     expect(challenge({ ...state, subflows: 3 }, 'fair-four').reached).toBe(false);
   });
 });
+
+describe('TC-2756: done-before-loss asks for an estimate whose value is the model’s earliest finished second', () => {
+  it('asks for 7 s, the second that reaches it, and names the two subflows’ combined rate', () => {
+    const estimate = challenge(INITIAL, 'done-before-loss').estimate;
+    expect(estimate?.value).toBe(7);
+    expect(estimate?.unit.en).toBe('s');
+    expect(challenge({ ...INITIAL, lossAtS: estimate!.value }, 'done-before-loss').reached).toBe(
+      true,
+    );
+    expect(estimate?.gap.en).toContain('40 + 20 = 60 Mbit/s');
+    expect(estimate?.gap.en).toContain('6.67 s');
+    expect(estimate?.gap.ja).toContain('6.67 秒');
+  });
+
+  it('the make-it-happen challenges ask for no estimate', () => {
+    expect(challenge(INITIAL, 'break-it').estimate).toBeUndefined();
+    expect(challenge(INITIAL, 'fair-four').estimate).toBeUndefined();
+  });
+});

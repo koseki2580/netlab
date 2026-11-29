@@ -62,10 +62,13 @@ test('TC-2655: after the reveals, a 1496-byte payload on the 1522-byte core reac
   await expect(page.getByTestId('challenge-fill-core-hint')).toHaveCount(0);
   await page.getByTestId('challenge-fill-core-hint-button').click();
   await expect(page.getByTestId('challenge-fill-core-hint')).toBeVisible();
+  await page.getByTestId('challenge-fill-core-estimate-input').fill('1500');
+  await page.getByTestId('challenge-fill-core-estimate-set').click();
   await page.getByTestId('qq-core-1522').click();
   await page.getByTestId('qq-payload').fill('1496');
   await expect(page.getByTestId('qq-hop-PE1-P')).toHaveAttribute('data-bytes', '1522');
   await expect(first).toHaveAttribute('data-reached', 'true');
   await expect(page.getByTestId('challenge-fill-core-why')).toBeVisible();
+  await expect(page.getByTestId('challenge-fill-core-estimate-result')).toBeVisible();
   await expect(page.getByTestId('challenges-count')).toHaveAttribute('data-reached', '1');
 });

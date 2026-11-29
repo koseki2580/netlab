@@ -27,6 +27,28 @@ export interface BfdTimers {
 const worst = ({ intervalMs, multiplier }: BfdTimers) =>
   outage(bfdDetector(intervalMs, multiplier), 0);
 
+/** The longest interval on the slider for which `holds` is true (REQ-450's reaching value). */
+function longestInterval(holds: (intervalMs: number) => boolean): number {
+  for (let ms = INTERVAL_RANGE_MS.max; ms > INTERVAL_RANGE_MS.min; ms -= INTERVAL_RANGE_MS.step) {
+    if (holds(ms)) return ms;
+  }
+  return INTERVAL_RANGE_MS.min;
+}
+
+/** The interval that reaches the first challenge, by the model: 100 ms. */
+export const LOSS_LIMIT_INTERVAL_MS = longestInterval(
+  (intervalMs) =>
+    worst({ intervalMs, multiplier: START_TIMERS.multiplier }).lostPackets <= LOSS_LIMIT,
+);
+/** The interval that reaches the third challenge, by the model: 200 ms. */
+export const PATIENT_QUICK_INTERVAL_MS = longestInterval(
+  (intervalMs) =>
+    worst({ intervalMs, multiplier: MULTIPLIER_RANGE.max }).detectMs <= DETECT_LIMIT_MS,
+);
+
+/** The outage the loss limit allows, ms: 500 packets at 1000 a second. */
+const LOSS_BUDGET_MS = (LOSS_LIMIT * 1000) / PACKETS_PER_SECOND;
+
 export function bfdChallenges(timers: BfdTimers): Challenge[] {
   const mine = worst(timers);
   const slower: BfdTimers = { ...timers, intervalMs: timers.intervalMs + INTERVAL_RANGE_MS.step };
@@ -68,6 +90,18 @@ export function bfdChallenges(timers: BfdTimers): Challenge[] {
         en: `${timers.intervalMs} ms × ${timers.multiplier} = ${mine.detectMs} ms to detect, plus ${RECONVERGE_MS} ms to recompute, is ${mine.outageMs} ms: ${mine.lostPackets} packets at ${PACKETS_PER_SECOND} a second.${next ? ` At ${slower.intervalMs} ms it would be ${next.lostPackets}.` : ''}`,
         ja: `${timers.intervalMs} ms × ${timers.multiplier} = ${mine.detectMs} ms で検出し、計算し直しに ${RECONVERGE_MS} ms かかるので、断は ${mine.outageMs} ms です。毎秒 ${PACKETS_PER_SECOND} パケットなら ${mine.lostPackets} パケットです。${next ? `${slower.intervalMs} ms にすると ${next.lostPackets} パケットになります。` : ''}`,
       },
+      // Tolerance 0: first principles give exactly (500 − 200) / 3 = 100 ms, and
+      // the naive estimate that forgets the 200 ms recompute (500 / 3 ≈ 167, so
+      // 150) is only one 50 ms step away, so a step of slack would hide it.
+      estimate: {
+        unit: { en: 'ms', ja: 'ms' },
+        value: LOSS_LIMIT_INTERVAL_MS,
+        tolerance: 0,
+        gap: {
+          en: `The ${LOSS_LIMIT} packets pay for the whole outage, not only detection: at ${PACKETS_PER_SECOND} a second they last ${LOSS_BUDGET_MS} ms, and recomputing routes takes ${RECONVERGE_MS} ms of that. Only ${LOSS_BUDGET_MS - RECONVERGE_MS} ms are left for ${START_TIMERS.multiplier} intervals: ${LOSS_LIMIT_INTERVAL_MS} ms each.`,
+          ja: `${LOSS_LIMIT} パケットは、検出だけでなく断の全体で失われます。毎秒 ${PACKETS_PER_SECOND} パケットなら ${LOSS_BUDGET_MS} ms 分で、そのうち ${RECONVERGE_MS} ms は経路の計算し直しに使われます。${START_TIMERS.multiplier} 回分の間隔に残るのは ${LOSS_BUDGET_MS - RECONVERGE_MS} ms だけなので、1 回は ${LOSS_LIMIT_INTERVAL_MS} ms です。`,
+        },
+      },
     },
     {
       id: 'same-detection',
@@ -99,6 +133,17 @@ export function bfdChallenges(timers: BfdTimers): Challenge[] {
       why: {
         en: `${timers.intervalMs} ms × ${timers.multiplier} = ${mine.detectMs} ms, with ${perSecond} BFD packets a second.${next ? ` At ${slower.intervalMs} ms detection takes ${next.detectMs} ms${next.detectMs > DETECT_LIMIT_MS ? ', over the limit' : ''}.` : ''}`,
         ja: `${timers.intervalMs} ms × ${timers.multiplier} = ${mine.detectMs} ms で、BFD は毎秒 ${perSecond} パケットです。${next ? `${slower.intervalMs} ms にすると検出に ${next.detectMs} ms ${next.detectMs > DETECT_LIMIT_MS ? 'かかり、制限を超えます' : 'です'}。` : ''}`,
+      },
+      // Tolerance 0: 1000 / 5 = 200 ms is exact, and the next step (250 ms)
+      // already misses the limit, so being one step off is the wrong answer.
+      estimate: {
+        unit: { en: 'ms', ja: 'ms' },
+        value: PATIENT_QUICK_INTERVAL_MS,
+        tolerance: 0,
+        gap: {
+          en: `A failure just after a BFD packet waits the full ${MULTIPLIER_RANGE.max} intervals before the neighbour is declared down, so all ${MULTIPLIER_RANGE.max} must fit in ${DETECT_LIMIT_MS} ms: ${MULTIPLIER_RANGE.max} × ${PATIENT_QUICK_INTERVAL_MS} ms = ${worst({ intervalMs: PATIENT_QUICK_INTERVAL_MS, multiplier: MULTIPLIER_RANGE.max }).detectMs} ms. One step longer, ${PATIENT_QUICK_INTERVAL_MS + INTERVAL_RANGE_MS.step} ms, takes ${worst({ intervalMs: PATIENT_QUICK_INTERVAL_MS + INTERVAL_RANGE_MS.step, multiplier: MULTIPLIER_RANGE.max }).detectMs} ms.`,
+          ja: `BFD パケットの直後に障害が起きると、ネイバーを止まったと判断するまで丸ごと ${MULTIPLIER_RANGE.max} 回分の間隔を待ちます。そのため ${MULTIPLIER_RANGE.max} 回分が ${DETECT_LIMIT_MS} ms に収まる必要があり、${MULTIPLIER_RANGE.max} × ${PATIENT_QUICK_INTERVAL_MS} ms = ${worst({ intervalMs: PATIENT_QUICK_INTERVAL_MS, multiplier: MULTIPLIER_RANGE.max }).detectMs} ms です。1 段長い ${PATIENT_QUICK_INTERVAL_MS + INTERVAL_RANGE_MS.step} ms では ${worst({ intervalMs: PATIENT_QUICK_INTERVAL_MS + INTERVAL_RANGE_MS.step, multiplier: MULTIPLIER_RANGE.max }).detectMs} ms かかります。`,
+        },
       },
     },
   ];

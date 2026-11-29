@@ -48,7 +48,7 @@ test('TC-1927: voice waits 121 ms in FIFO, 1.3 ms with LLQ; the priority policer
   await expect(page.getByTestId('qq-voice-loss')).toHaveText('0 %');
 });
 
-test('TC-2675: after the reveal, a 1010 kbit bucket reaches the first challenge — the policer drops nothing', async ({
+test('TC-2675, TC-2738: after the reveal and an estimate, a 1010 kbit bucket reaches the first challenge — the policer drops nothing', async ({
   page,
   demoPage,
 }) => {
@@ -61,10 +61,13 @@ test('TC-2675: after the reveal, a 1010 kbit bucket reaches the first challenge 
   await expect(page.getByTestId('challenge-policer-no-drop-hint')).toHaveCount(0);
   await page.getByTestId('challenge-policer-no-drop-hint-button').click();
   await expect(page.getByTestId('challenge-policer-no-drop-hint')).toBeVisible();
+  await page.getByTestId('challenge-policer-no-drop-estimate-input').fill('1000');
+  await page.getByTestId('challenge-policer-no-drop-estimate-set').click();
   await page.getByTestId('qq-depth').fill('1010');
   await expect(page.getByTestId('qq-police-dropped')).toHaveText('0');
   await expect(page.getByTestId('qq-depth-readout')).toContainText('ポリサーが捨てた 0 個');
   await expect(first).toHaveAttribute('data-reached', 'true');
   await expect(page.getByTestId('challenge-policer-no-drop-why')).toBeVisible();
+  await expect(page.getByTestId('challenge-policer-no-drop-estimate-result')).toBeVisible();
   await expect(page.getByTestId('challenges-count')).toHaveAttribute('data-reached', '1');
 });

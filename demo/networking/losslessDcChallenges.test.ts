@@ -52,3 +52,33 @@ describe('TC-2632: the lossless-DC challenges are reached by the settings the si
     expect(challenge({ cable: 144, headroom: 11 }, 'longest-cable').reached).toBe(false);
   });
 });
+
+describe('TC-2721: the three lossless-DC challenges ask for estimates valued by the PFC simulation', () => {
+  const byId = (id: string) => challenge(INITIAL, id).estimate!;
+
+  it('smallest-headroom: 13 frames, the setting that reaches it; the one-port 18 is named in the gap', () => {
+    expect(byId('smallest-headroom')).toMatchObject({ unit: { en: 'frames' }, value: 13 });
+    expect(
+      challenge({ cable: 192, headroom: byId('smallest-headroom').value }, 'smallest-headroom')
+        .reached,
+    ).toBe(true);
+    expect(byId('smallest-headroom').gap.en).toContain('18');
+    expect(byId('smallest-headroom').gap.ja).toContain('共有バッファ');
+  });
+
+  it('kindest-to-v: 7 frames, the setting that reaches it', () => {
+    expect(byId('kindest-to-v')).toMatchObject({ unit: { en: 'frames' }, value: 7 });
+    expect(
+      challenge({ cable: 96, headroom: byId('kindest-to-v').value }, 'kindest-to-v').reached,
+    ).toBe(true);
+    expect(byId('kindest-to-v').gap.en).toContain('XOFF');
+  });
+
+  it('longest-cable: 144 m, the setting that reaches it; the one-port 96 m is named in the gap', () => {
+    expect(byId('longest-cable')).toMatchObject({ unit: { en: 'm' }, value: 144 });
+    expect(
+      challenge({ cable: byId('longest-cable').value, headroom: 10 }, 'longest-cable').reached,
+    ).toBe(true);
+    expect(byId('longest-cable').gap.en).toContain('96 m');
+  });
+});

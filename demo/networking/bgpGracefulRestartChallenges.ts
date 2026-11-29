@@ -25,6 +25,23 @@ const SAVED_MS = 60_000;
 const secs = (ms: number) => Number((ms / 1000).toFixed(1));
 const run = (gr: boolean, tuning: RestartTuning) => simulate(scenario({ gr, ...tuning }));
 
+/** A slider's values, ms. */
+const sliderValues = (min: number, max: number, step: number) =>
+  Array.from({ length: (max - min) / step + 1 }, (_, i) => min + i * step);
+/** The model's answers to the two find-the-value challenges, ms. */
+const LONGEST_SAFE_MS = sliderValues(CP_STEP_MS, 240_000, CP_STEP_MS)
+  .filter(
+    (cpRestartMs) =>
+      run(true, { cpRestartMs, restartTimeMs: LESSON_DEFAULTS.restartTimeMs }).lossMs === 0,
+  )
+  .reduce((a, b) => Math.max(a, b));
+const SHORTEST_RT_MS = sliderValues(RT_STEP_MS, 300_000, RT_STEP_MS)
+  .filter(
+    (restartTimeMs) => run(true, { cpRestartMs: SLOW_RESTART_MS, restartTimeMs }).lossMs === 0,
+  )
+  .reduce((a, b) => Math.min(a, b));
+const SECONDS = { en: 's', ja: '秒' } as const;
+
 export function bgpGracefulRestartChallenges(tuning: RestartTuning): Challenge[] {
   const d = LESSON_DEFAULTS;
   const gr = run(true, tuning);
@@ -32,6 +49,13 @@ export function bgpGracefulRestartChallenges(tuning: RestartTuning): Challenge[]
   const laterSession = run(true, { ...tuning, cpRestartMs: tuning.cpRestartMs + CP_STEP_MS });
   const shorterRt = run(true, { ...tuning, restartTimeMs: tuning.restartTimeMs - RT_STEP_MS });
   const saved = noGr.lossMs - gr.lossMs;
+  // The answers' runs, and one step past each, for the estimates' explanations.
+  const safe = run(true, { cpRestartMs: LONGEST_SAFE_MS, restartTimeMs: d.restartTimeMs });
+  const tight = run(true, { cpRestartMs: SLOW_RESTART_MS, restartTimeMs: SHORTEST_RT_MS });
+  const tooTight = run(true, {
+    cpRestartMs: SLOW_RESTART_MS,
+    restartTimeMs: SHORTEST_RT_MS - RT_STEP_MS,
+  });
 
   // 1. Restart Time as advertised by default; the slowest session that GR still covers.
   const longestSafe =
@@ -60,6 +84,17 @@ export function bgpGracefulRestartChallenges(tuning: RestartTuning): Challenge[]
         en: `The session is back at ${secs(tuning.cpRestartMs)} s, within the ${secs(tuning.restartTimeMs)} s Restart Time, so R2 keeps the stale routes until End-of-RIB at ${secs(gr.refreshedMs ?? 0)} s and loses nothing. Back at ${secs(tuning.cpRestartMs + CP_STEP_MS)} s, R2 deletes the stale routes at ${secs(laterSession.deletedMs ?? 0)} s and ${secs(laterSession.lossMs)} s is lost until End-of-RIB at ${secs(laterSession.refreshedMs ?? 0)} s.`,
         ja: `セッションは ${secs(tuning.cpRestartMs)} 秒で戻り、Restart Time ${secs(tuning.restartTimeMs)} 秒以内なので、R2 は ${secs(gr.refreshedMs ?? 0)} 秒の End-of-RIB まで stale の経路を残し、通信は失われません。${secs(tuning.cpRestartMs + CP_STEP_MS)} 秒で戻ると、R2 は ${secs(laterSession.deletedMs ?? 0)} 秒に stale の経路を消し、${secs(laterSession.refreshedMs ?? 0)} 秒の End-of-RIB まで ${secs(laterSession.lossMs)} 秒の断になります。`,
       },
+      estimate: {
+        unit: SECONDS,
+        value: secs(LONGEST_SAFE_MS),
+        // Zero: the answer is the Restart Time itself, which a correct reading gives exactly;
+        // one slider step later already loses traffic.
+        tolerance: 0,
+        gap: {
+          en: `The term to leave out is End-of-RIB: the ${secs(d.restartTimeMs)} s Restart Time only has to cover the session coming back, not the routes being refreshed. A session back at ${secs(LONGEST_SAFE_MS)} s is in time even though End-of-RIB comes ${secs(d.eorAfterMs)} s later, at ${secs(safe.refreshedMs ?? 0)} s: once the session is up, R2 keeps the stale routes until End-of-RIB.`,
+          ja: `外してよいのは End-of-RIB の項です。Restart Time ${secs(d.restartTimeMs)} 秒が間に合わせる必要があるのはセッションが戻ることだけで、経路の更新までではありません。セッションが ${secs(LONGEST_SAFE_MS)} 秒で戻れば、End-of-RIB がその ${secs(d.eorAfterMs)} 秒後の ${secs(safe.refreshedMs ?? 0)} 秒になっても間に合っています。セッションが戻れば、R2 は End-of-RIB まで stale の経路を残します。`,
+        },
+      },
     },
     {
       id: 'shortest-restart-time',
@@ -75,6 +110,17 @@ export function bgpGracefulRestartChallenges(tuning: RestartTuning): Challenge[]
       why: {
         en: `A Restart Time of ${secs(tuning.restartTimeMs)} s covers a session that is back at ${secs(tuning.cpRestartMs)} s, so the stale routes last until End-of-RIB at ${secs(gr.refreshedMs ?? 0)} s. With ${secs(tuning.restartTimeMs - RT_STEP_MS)} s, R2 deletes them at ${secs(shorterRt.deletedMs ?? 0)} s and ${secs(shorterRt.lossMs)} s is lost. End-of-RIB may come later than the Restart Time: it only has to cover the session coming back.`,
         ja: `Restart Time ${secs(tuning.restartTimeMs)} 秒なら ${secs(tuning.cpRestartMs)} 秒で戻るセッションに間に合い、stale の経路は ${secs(gr.refreshedMs ?? 0)} 秒の End-of-RIB まで残ります。${secs(tuning.restartTimeMs - RT_STEP_MS)} 秒にすると R2 は ${secs(shorterRt.deletedMs ?? 0)} 秒に経路を消し、${secs(shorterRt.lossMs)} 秒の断になります。End-of-RIB は Restart Time より後でもかまいません。間に合えばよいのはセッションが戻ることだけです。`,
+      },
+      estimate: {
+        unit: SECONDS,
+        value: secs(SHORTEST_RT_MS),
+        // Zero: it equals the restart's own length, which a correct reading gives exactly;
+        // one slider step shorter already loses traffic.
+        tolerance: 0,
+        gap: {
+          en: `End-of-RIB is the term that need not fit: the session is back at ${secs(SLOW_RESTART_MS)} s and End-of-RIB follows at ${secs(tight.refreshedMs ?? 0)} s, but a Restart Time of ${secs(SHORTEST_RT_MS)} s is enough, because it only has to cover the session coming back. With ${secs(SHORTEST_RT_MS - RT_STEP_MS)} s, R2 deletes the stale routes at ${secs(tooTight.deletedMs ?? 0)} s and ${secs(tooTight.lossMs)} s is lost.`,
+          ja: `間に合わせなくてよいのは End-of-RIB の項です。セッションは ${secs(SLOW_RESTART_MS)} 秒で戻り、End-of-RIB は ${secs(tight.refreshedMs ?? 0)} 秒に来ますが、Restart Time はセッションが戻るまでを覆えばよいので ${secs(SHORTEST_RT_MS)} 秒で足ります。${secs(SHORTEST_RT_MS - RT_STEP_MS)} 秒にすると R2 は ${secs(tooTight.deletedMs ?? 0)} 秒に stale の経路を消し、${secs(tooTight.lossMs)} 秒の断になります。`,
+        },
       },
     },
     {

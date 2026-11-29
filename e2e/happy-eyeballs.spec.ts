@@ -24,7 +24,7 @@ test('TC-1903: with IPv6 silently broken the browser is on IPv4 at 280 ms, and D
   await expect(page.getByTestId('he-v4')).toHaveText('203.0.113.1 → 198.51.100.7');
 });
 
-test('TC-2671: after the reveal, a 270 ms delay keeps the slow IPv6 path and reaches the first challenge', async ({
+test('TC-2671, TC-2737: after the reveal and an estimate, a 270 ms delay keeps the slow IPv6 path and reaches the first challenge', async ({
   page,
   demoPage,
 }) => {
@@ -37,6 +37,8 @@ test('TC-2671: after the reveal, a 270 ms delay keeps the slow IPv6 path and rea
   await expect(page.getByTestId('challenge-keep-slow-v6-hint')).toHaveCount(0);
   await page.getByTestId('challenge-keep-slow-v6-hint-button').click();
   await expect(page.getByTestId('challenge-keep-slow-v6-hint')).toBeVisible();
+  await page.getByTestId('challenge-keep-slow-v6-estimate-input').fill('300');
+  await page.getByTestId('challenge-keep-slow-v6-estimate-set').click();
   const slow = page.getByTestId('he-happy-v6-slow');
   await page.getByTestId('he-delay').fill('260');
   await expect(slow).toHaveAttribute('data-family', 'IPv4');
@@ -46,5 +48,6 @@ test('TC-2671: after the reveal, a 270 ms delay keeps the slow IPv6 path and rea
   await expect(slow).toHaveAttribute('data-ms', '300');
   await expect(first).toHaveAttribute('data-reached', 'true');
   await expect(page.getByTestId('challenge-keep-slow-v6-why')).toBeVisible();
+  await expect(page.getByTestId('challenge-keep-slow-v6-estimate-result')).toBeVisible();
   await expect(page.getByTestId('challenges-count')).toHaveAttribute('data-reached', '1');
 });
