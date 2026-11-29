@@ -63,3 +63,34 @@ test('TC-2637: a challenge is reached by setting smaller blocks with a higher pe
   await expect(page.getByTestId('challenge-many-subscribers-why')).toBeVisible();
   await expect(page.getByTestId('challenges-count')).toHaveAttribute('data-reached', '1');
 });
+
+test('TC-2794: without the per-subscriber port limit the busy household takes a second block from a neighbour, and restoring it gives it back', async ({
+  page,
+  demoPage,
+}) => {
+  await demoPage.goto('/networking/cgnat');
+  await page.getByTestId('cgnat-guess-63').click();
+  await page.getByTestId('cgnat-reveal-button').click();
+  await page.getByTestId('cgnat-flows-guess-from-1025').click();
+  await page.getByTestId('cgnat-flows-reveal-button').click();
+  const result = page.getByTestId('cgnat-result');
+  await expect(result).toHaveAttribute('data-blocks', '1');
+  await expect(result).toHaveAttribute('data-served', '63');
+
+  await expect(page.getByTestId('rulebreak-cgnat-toggle')).toBeDisabled();
+  await page.getByTestId('rulebreak-cgnat-guess-household-only').click();
+  await page.getByTestId('rulebreak-cgnat-toggle').click();
+  await expect(page.getByTestId('rulebreak-cgnat-result')).toHaveAttribute('data-right', 'false');
+  await expect(page.getByTestId('rulebreak-cgnat-with')).toContainText('48,976');
+  await expect(page.getByTestId('rulebreak-cgnat-without')).toContainText('15 人');
+  await expect(page.getByTestId('rulebreak-cgnat-protects')).toContainText('48 人');
+  await expect(result).toHaveAttribute('data-blocks', '2');
+  await expect(result).toHaveAttribute('data-first-refused', 'none');
+  await expect(result).toHaveAttribute('data-served', '62');
+
+  await page.getByTestId('rulebreak-cgnat-toggle').click();
+  await expect(page.getByTestId('rulebreak-cgnat-result')).toHaveCount(0);
+  await expect(result).toHaveAttribute('data-blocks', '1');
+  await expect(result).toHaveAttribute('data-first-refused', '1025');
+  await expect(result).toHaveAttribute('data-served', '63');
+});

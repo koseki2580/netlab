@@ -8,6 +8,7 @@ import {
   predictionMark,
 } from '../components/lessonStyles';
 import { LessonChallenges } from '../components/LessonChallenges';
+import { RuleBreak } from '../components/RuleBreak';
 import DemoShell from '../DemoShell';
 import { useT } from '../localeContext';
 import {
@@ -18,6 +19,7 @@ import {
   type LeaseOutcome,
 } from './dhcpLease';
 import { dhcpLeaseChallenges } from './dhcpLeaseChallenges';
+import { dhcpLeaseRuleBreak } from './dhcpLeaseRuleBreak';
 
 const H = 3600;
 const ASKED = { leaseH: 8, downH: 1 } as const;
@@ -145,6 +147,13 @@ function DhcpLeaseLesson() {
   const [leaseH, setLeaseH] = useState<number>(ASKED.leaseH);
   const [downH, setDownH] = useState<number>(ASKED.downH);
   const [serverB, setServerB] = useState(false);
+  const [broken, setBroken] = useState(false);
+  const ruleBreak = dhcpLeaseRuleBreak();
+  // The rule break is asked with server B up, so turning the rule off shows it.
+  const breakRule = (off: boolean) => {
+    setBroken(off);
+    if (off) setServerB(true);
+  };
 
   const askedOutcome = simulateLease({
     leaseS: ASKED.leaseH * H,
@@ -161,6 +170,7 @@ function DhcpLeaseLesson() {
     leaseS: leaseH * H,
     serverDownS: effectiveDownH * H,
     serverB,
+    rebinds: !broken,
   });
   const times = leaseTimes(leaseH * H);
 
@@ -360,6 +370,18 @@ function DhcpLeaseLesson() {
                   `T1 ${jaHours(times.t1S)}、T2 ${jaHours(times.t2S)}。最初の無応答は ${jaHours(outcome.firstUnansweredS)}後、アドレスを失うのは ${jaHours(outcome.addressLostS)}後です。`,
                 )}
           </p>
+          <RuleBreak
+            id={ruleBreak.id}
+            rule={ruleBreak.rule}
+            question={ruleBreak.question}
+            options={ruleBreak.options}
+            answer={ruleBreak.answer}
+            broken={broken}
+            onBreak={breakRule}
+            withRule={ruleBreak.withRule}
+            withoutRule={ruleBreak.withoutRule}
+            protects={ruleBreak.protects}
+          />
           <div style={{ marginTop: 10 }}>
             <LessonChallenges
               lessonId="dhcp-lease"

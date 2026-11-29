@@ -83,3 +83,31 @@ test('TC-2707: next to the sliders, the XOFF level, V’s sends and the drops fo
   await expect(readout).toContainText('XOFF 水位 104/160');
   await expect(readout).toContainText('V が送れた回数 187/350');
 });
+
+test('TC-2786: PFC with no headroom drops 257 of 512 frames, as many as plain Ethernet, and restoring the rule brings back the headroom', async ({
+  page,
+  demoPage,
+}) => {
+  await demoPage.goto('/networking/lossless-dc');
+  await page.getByTestId('ll-guess-slowed').click();
+  await page.getByTestId('ll-reveal-button').click();
+  await expect(page.getByTestId('ll-tuned')).toHaveAttribute('data-drops', '0');
+
+  const toggle = page.getByTestId('rulebreak-lossless-dc-toggle');
+  await expect(toggle).toBeDisabled();
+  await page.getByTestId('rulebreak-lossless-dc-guess-nothing').click();
+  await toggle.click();
+  await expect(page.getByTestId('rulebreak-lossless-dc-result')).toHaveAttribute(
+    'data-right',
+    'false',
+  );
+  await expect(page.getByTestId('rulebreak-lossless-dc-with')).toContainText('512');
+  await expect(page.getByTestId('rulebreak-lossless-dc-without')).toContainText('257');
+  await expect(page.getByTestId('rulebreak-lossless-dc-protects')).toContainText('96 m');
+  await expect(page.getByTestId('ll-tuned')).toHaveAttribute('data-drops', '257');
+
+  await toggle.click();
+  await expect(page.getByTestId('rulebreak-lossless-dc-result')).toHaveCount(0);
+  await expect(page.getByTestId('ll-tuned')).toHaveAttribute('data-drops', '0');
+  await expect(page.getByTestId('ll-headroom')).toHaveValue('10');
+});

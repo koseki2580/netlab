@@ -1,5 +1,6 @@
 import { useMemo, useState } from 'react';
 import { LessonChallenges } from '../components/LessonChallenges';
+import { RuleBreak } from '../components/RuleBreak';
 import {
   LESSON_CARD,
   LESSON_LABEL,
@@ -24,6 +25,7 @@ import {
   type Verdict,
 } from './routeReflector';
 import { routeReflectorChallenges } from './routeReflectorChallenges';
+import { RULE_BREAK_SCENARIO, routeReflectorRuleBreak } from './routeReflectorRuleBreak';
 
 const ASKED_N = 10;
 
@@ -135,6 +137,8 @@ function RouteReflectorLesson() {
   const [reachRevealed, setReachRevealed] = useState(false);
   const [shown, setShown] = useState<ScenarioId>('one-rr');
   const [clients, setClients] = useState<readonly ('A' | 'C')[]>(ONE_RR_CLIENTS);
+  const [broken, setBroken] = useState(false);
+  const ruleBreak = routeReflectorRuleBreak();
 
   const asked = sessionCounts(ASKED_N);
   const countTruth = COUNT_ANSWERS.find((answer) => countOf(answer, ASKED_N) === asked.fullMesh)!;
@@ -149,7 +153,15 @@ function RouteReflectorLesson() {
     () => (shown === 'one-rr' ? oneRrScenario(clients) : SCENARIOS[shown]),
     [shown, clients],
   );
-  const result = useMemo(() => propagate(shownTopology), [shownTopology]);
+  const result = useMemo(
+    () => propagate(shownTopology, { loopChecks: !broken }),
+    [shownTopology, broken],
+  );
+  // Turning the checks off shows the design the rule break is asked about.
+  const breakRule = (off: boolean) => {
+    setBroken(off);
+    if (off) setShown(RULE_BREAK_SCENARIO);
+  };
   const toggleClient = (id: 'A' | 'C') =>
     setClients((now) =>
       now.includes(id)
@@ -443,6 +455,7 @@ function RouteReflectorLesson() {
             data-testid="rr-c-result"
             data-scenario={shown}
             data-reaches={String(result.installed.has('C'))}
+            data-updates={result.deliveries.length}
             style={{ margin: '4px 0 8px', fontWeight: 700 }}
           >
             {result.installed.has('C')
@@ -506,6 +519,21 @@ function RouteReflectorLesson() {
           </p>
         </div>
       ) : null}
+
+      {reachRevealed && (
+        <RuleBreak
+          id={ruleBreak.id}
+          rule={ruleBreak.rule}
+          question={ruleBreak.question}
+          options={ruleBreak.options}
+          answer={ruleBreak.answer}
+          broken={broken}
+          onBreak={breakRule}
+          withRule={ruleBreak.withRule}
+          withoutRule={ruleBreak.withoutRule}
+          protects={ruleBreak.protects}
+        />
+      )}
 
       {reachRevealed && (
         <LessonChallenges

@@ -8,6 +8,7 @@ import {
   predictionMark,
 } from '../components/lessonStyles';
 import { LessonChallenges } from '../components/LessonChallenges';
+import { RuleBreak } from '../components/RuleBreak';
 import DemoShell from '../DemoShell';
 import { useT } from '../localeContext';
 import {
@@ -25,6 +26,7 @@ import {
   windowPackets,
 } from './tcpCubic';
 import { RTT_MIN_MS, RTT_STEP_MS, tcpCubicChallenges } from './tcpCubicChallenges';
+import { RULE_BREAK_BPS, RULE_BREAK_RTT_MS, tcpCubicRuleBreak } from './tcpCubicRuleBreak';
 
 type RenoAnswer = 'seconds' | 'minute' | 'ten-minutes' | 'hour';
 const RENO_ANSWERS: readonly RenoAnswer[] = ['seconds', 'minute', 'ten-minutes', 'hour'];
@@ -69,11 +71,19 @@ const CHART_W = 360;
 const CHART_H = 140;
 
 /** Both windows from the loss to 2·K, as lines. */
-function WindowChart({ wMax, rttMs }: { wMax: number; rttMs: number }) {
+function WindowChart({
+  wMax,
+  rttMs,
+  renoFriendly,
+}: {
+  wMax: number;
+  rttMs: number;
+  renoFriendly: boolean;
+}) {
   const t = useT();
   const untilS = 2 * cubicK(wMax);
   const top = 1.25 * wMax;
-  const points = curves(wMax, rttMs, untilS);
+  const points = curves(wMax, rttMs, untilS, 60, renoFriendly);
   const x = (s: number) => (s / untilS) * CHART_W;
   const y = (w: number) => CHART_H - (Math.min(w, top) / top) * CHART_H;
   const line = (pick: 'reno' | 'cubic') =>
@@ -175,6 +185,20 @@ function TcpCubicLesson() {
   const [tailRevealed, setTailRevealed] = useState(false);
   const [srttMs, setSrttMs] = useState(ASKED_SRTT_MS);
   const [lost, setLost] = useState(ASKED_LOST);
+  // REQ-451: the path chosen before the Reno-friendly region was turned off; null while it is on.
+  const [beforeBreak, setBeforeBreak] = useState<{ bps: number; rttMs: number } | null>(null);
+  const ruleBroken = beforeBreak !== null;
+  const onBreak = (broken: boolean) => {
+    if (broken) {
+      setBeforeBreak({ bps, rttMs });
+      setBps(RULE_BREAK_BPS);
+      setRttMs(RULE_BREAK_RTT_MS);
+    } else if (beforeBreak) {
+      setBps(beforeBreak.bps);
+      setRttMs(beforeBreak.rttMs);
+      setBeforeBreak(null);
+    }
+  };
 
   const askedW = windowPackets(ASKED_BPS, ASKED_RTT_MS);
   const askedReno = renoRecovery(askedW, ASKED_RTT_MS);
@@ -182,7 +206,7 @@ function TcpCubicLesson() {
   const truth = renoAnswerOf(askedReno.seconds);
   const w = windowPackets(bps, rttMs);
   const reno = renoRecovery(w, rttMs);
-  const cubic = cubicRecovery(w, rttMs);
+  const cubic = cubicRecovery(w, rttMs, !ruleBroken);
 
   const askedTail = tailLoss(ASKED_SRTT_MS, ASKED_LOST);
   const tailTruth = tailAnswerOf(askedTail.tlp.firstResendMs, ASKED_SRTT_MS);
@@ -376,7 +400,7 @@ function TcpCubicLesson() {
             </table>
           </div>
           <div style={{ overflowX: 'auto' }}>
-            <WindowChart wMax={w} rttMs={rttMs} />
+            <WindowChart wMax={w} rttMs={rttMs} renoFriendly={!ruleBroken} />
           </div>
           <p style={{ margin: '4px 0 0', lineHeight: 1.7 }}>
             {t(
@@ -391,6 +415,10 @@ function TcpCubicLesson() {
             )}
           </p>
         </div>
+      ) : null}
+
+      {revealed ? (
+        <RuleBreak {...tcpCubicRuleBreak()} broken={ruleBroken} onBreak={onBreak} />
       ) : null}
 
       <div style={LESSON_CARD}>
@@ -557,7 +585,7 @@ function TcpCubicLesson() {
       {revealed && tailRevealed && (
         <LessonChallenges
           lessonId="tcp-cubic"
-          challenges={tcpCubicChallenges({ bps, rttMs, srttMs, lost })}
+          challenges={tcpCubicChallenges({ ...(beforeBreak ?? { bps, rttMs }), srttMs, lost })}
         />
       )}
     </div>

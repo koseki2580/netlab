@@ -52,3 +52,30 @@ test('TC-2645: after the reveal, a 24 h lease with only server A reaches the fir
   await expect(page.getByTestId('challenge-survive-outage-why')).toBeVisible();
   await expect(page.getByTestId('challenges-count')).toHaveAttribute('data-reached', '1');
 });
+
+test('TC-2782: a client that never rebinds loses its address at 8 h even with server B up; restoring rebinding keeps it', async ({
+  page,
+  demoPage,
+}) => {
+  await demoPage.goto('/networking/dhcp-lease');
+  await page.getByTestId('dhcp-lease-guess-t1').click();
+  await page.getByTestId('dhcp-lease-reveal-button').click();
+  const id = 'rulebreak-dhcp-lease-rebind';
+  await expect(page.getByTestId(`${id}-toggle`)).toBeDisabled();
+  await page.getByTestId(`${id}-guess-kept`).click();
+  await page.getByTestId(`${id}-toggle`).click();
+  await expect(page.getByTestId(`${id}-result`)).toHaveAttribute('data-right', 'false');
+  await expect(page.getByTestId(`${id}-with`)).toContainText('7 時間後');
+  await expect(page.getByTestId(`${id}-with`)).toContainText('15 時間後');
+  await expect(page.getByTestId(`${id}-without`)).toContainText('9 回');
+  await expect(page.getByTestId(`${id}-without`)).toContainText('8 時間後');
+  await expect(page.getByTestId(`${id}-protects`)).toContainText('15 時間後');
+  const result = page.getByTestId('dhcp-lease-result');
+  await expect(page.getByTestId('dhcp-lease-with-b')).toHaveAttribute('aria-selected', 'true');
+  await expect(result).toHaveAttribute('data-address-lost', '28800');
+  await expect(result).toHaveAttribute('data-lease-from', 'none');
+  await page.getByTestId(`${id}-toggle`).click();
+  await expect(page.getByTestId(`${id}-result`)).toHaveCount(0);
+  await expect(result).toHaveAttribute('data-address-lost', 'none');
+  await expect(result).toHaveAttribute('data-lease-from', 'B');
+});

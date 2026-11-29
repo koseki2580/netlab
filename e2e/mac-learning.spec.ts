@@ -103,3 +103,35 @@ test('TC-2690: the moved-host part shows the table the answer refers to, and its
   await expect(page.getByTestId('ml2-aged-result')).toBeVisible();
   await expect(page.getByTestId('challenge-keep-entry')).toHaveAttribute('data-reached', 'false');
 });
+
+test('TC-2781: with ageing off, A’s entry outlives any silence and a silently moved A is never reached; restoring ageing floods again', async ({
+  page,
+  demoPage,
+}) => {
+  await demoPage.goto('/networking/mac-learning');
+  for (let frame = 1; frame <= 5; frame += 1) {
+    await page.getByTestId('ml-guess-flood').click();
+    await page.getByTestId('ml-reveal-button').click();
+    if (frame < 5) await page.getByTestId('ml-next').click();
+  }
+  await page.getByTestId('ml2-tab-aged').click();
+  await page.getByTestId('ml2-guess-port-1').click();
+  await page.getByTestId('ml2-reveal-button').click();
+  const aged = page.getByTestId('ml2-aged-result');
+  await expect(aged).toHaveAttribute('data-kind', 'flood');
+  const id = 'rulebreak-mac-learning-ageing';
+  await expect(page.getByTestId(`${id}-toggle`)).toBeDisabled();
+  await page.getByTestId(`${id}-guess-still-delivered`).click();
+  await page.getByTestId(`${id}-toggle`).click();
+  await expect(page.getByTestId(`${id}-result`)).toHaveAttribute('data-right', 'false');
+  await expect(page.getByTestId(`${id}-with`)).toContainText('3 個のうち 2 個');
+  await expect(page.getByTestId(`${id}-with`)).toContainText('303 秒');
+  await expect(page.getByTestId(`${id}-without`)).toContainText('3 個のうち届くのは 0 個');
+  await expect(page.getByTestId(`${id}-protects`)).toContainText('最大 300 秒');
+  await expect(aged).toHaveAttribute('data-kind', 'forward');
+  await expect(aged).toHaveAttribute('data-egress', '1');
+  await page.getByTestId(`${id}-toggle`).click();
+  await expect(page.getByTestId(`${id}-result`)).toHaveCount(0);
+  await expect(aged).toHaveAttribute('data-kind', 'flood');
+  await expect(aged).toHaveAttribute('data-egress', '1,3,4');
+});

@@ -8,6 +8,7 @@ import {
   predictionMark,
 } from '../components/lessonStyles';
 import { LessonChallenges } from '../components/LessonChallenges';
+import { RuleBreak } from '../components/RuleBreak';
 import DemoShell from '../DemoShell';
 import { useT } from '../localeContext';
 import {
@@ -31,6 +32,7 @@ import {
   IDLE_RANGE_S,
   macLearningChallenges,
 } from './macLearningChallenges';
+import { macLearningRuleBreak } from './macLearningRuleBreak';
 
 type Answer = 'flood' | 'drop' | `port-${number}`;
 type Situation = 'moved' | 'aged';
@@ -231,7 +233,10 @@ function MacLearningLesson() {
   const moved = useMemo(() => movedScene(), []);
   const asked2 = situation === 'moved' ? moved[0]! : agedScene(AGED_IDLE_S);
   const truth2 = answerOf(asked2);
-  const custom = agedScene(idleS, ageingS);
+  const [broken, setBroken] = useState(false);
+  const ruleBreak = macLearningRuleBreak();
+  // With ageing turned off, no amount of silence removes A's entry.
+  const custom = agedScene(idleS, broken ? Number.POSITIVE_INFINITY : ageingS);
 
   const home = Object.fromEntries(HOST_IDS.map((id) => [id, HOSTS[id].port])) as Record<
     HostId,
@@ -582,6 +587,18 @@ function MacLearningLesson() {
                       `まだテーブルにあります。B → A はポート ${ports(custom.egress)} からだけ出ます。`,
                     )}
               </p>
+              <RuleBreak
+                id={ruleBreak.id}
+                rule={ruleBreak.rule}
+                question={ruleBreak.question}
+                options={ruleBreak.options}
+                answer={ruleBreak.answer}
+                broken={broken}
+                onBreak={setBroken}
+                withRule={ruleBreak.withRule}
+                withoutRule={ruleBreak.withoutRule}
+                protects={ruleBreak.protects}
+              />
               <div style={{ marginTop: 10 }}>
                 <LessonChallenges
                   lessonId="mac-learning"

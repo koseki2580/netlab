@@ -8,6 +8,7 @@ import {
   predictionMark,
 } from '../components/lessonStyles';
 import { LessonChallenges } from '../components/LessonChallenges';
+import { RuleBreak } from '../components/RuleBreak';
 import DemoShell from '../DemoShell';
 import { useT } from '../localeContext';
 import {
@@ -25,6 +26,7 @@ import {
   type Mode,
 } from './losslessDc';
 import { CABLE_RANGE, HEADROOM_RANGE, losslessDcChallenges } from './losslessDcChallenges';
+import { losslessDcRuleBreak } from './losslessDcRuleBreak';
 
 type Answer = 'unaffected' | 'slowed' | 'drops';
 const ANSWERS: readonly Answer[] = ['unaffected', 'slowed', 'drops'];
@@ -125,6 +127,20 @@ function LosslessDcLesson() {
   const [shown, setShown] = useState<Mode>('pfc');
   const [cable, setCable] = useState(DEFAULT_CONFIG.cableMetres);
   const [headroom, setHeadroom] = useState(DEFAULT_CONFIG.headroomFrames);
+  // REQ-451: the cable and headroom chosen before headroom was taken away; null while it is kept.
+  const [beforeBreak, setBeforeBreak] = useState<{ cable: number; headroom: number } | null>(null);
+  const ruleBroken = beforeBreak !== null;
+  const onBreak = (broken: boolean) => {
+    if (broken) {
+      setBeforeBreak({ cable, headroom });
+      setCable(DEFAULT_CONFIG.cableMetres);
+      setHeadroom(0);
+    } else if (beforeBreak) {
+      setCable(beforeBreak.cable);
+      setHeadroom(beforeBreak.headroom);
+      setBeforeBreak(null);
+    }
+  };
   const outcomes = useMemo(
     () =>
       Object.fromEntries(MODES.map((mode) => [mode, simulate(mode)])) as Record<
@@ -140,7 +156,10 @@ function LosslessDcLesson() {
     () => simulate('pfc', { ...DEFAULT_CONFIG, cableMetres: cable, headroomFrames: headroom }),
     [cable, headroom],
   );
-  const challenges = useMemo(() => losslessDcChallenges({ cable, headroom }), [cable, headroom]);
+  const challenges = useMemo(
+    () => losslessDcChallenges(beforeBreak ?? { cable, headroom }),
+    [beforeBreak, cable, headroom],
+  );
   const needed = headroomFrames(cable);
   const tunedXoff = Math.max(0, bufferFrames - senders * headroom);
   const neededBytes = headroomBytes(cable);
@@ -410,6 +429,10 @@ function LosslessDcLesson() {
             )}
           </p>
         </div>
+      ) : null}
+
+      {revealed ? (
+        <RuleBreak {...losslessDcRuleBreak()} broken={ruleBroken} onBreak={onBreak} />
       ) : null}
 
       {revealed ? <LessonChallenges lessonId="lossless-dc" challenges={challenges} /> : null}

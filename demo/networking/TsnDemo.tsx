@@ -8,6 +8,7 @@ import {
   predictionMark,
 } from '../components/lessonStyles';
 import { LessonChallenges } from '../components/LessonChallenges';
+import { RuleBreak } from '../components/RuleBreak';
 import DemoShell from '../DemoShell';
 import { useT } from '../localeContext';
 import {
@@ -27,6 +28,7 @@ import {
   type Scheme,
 } from './tsn';
 import { tsnChallenges } from './tsnChallenges';
+import { tsnRuleBreak } from './tsnRuleBreak';
 
 /** The lesson's scene: one 1 Gb/s egress port. */
 const RATE: RateMbps = 1000;
@@ -192,6 +194,9 @@ function TsnLesson() {
   const [secondShown, setSecondShown] = useState(false);
   const [rate, setRate] = useState<RateMbps>(RATE);
   const [hops, setHops] = useState(1);
+  // REQ-451: the guard band turned off in the comparison table.
+  const [broken, setBroken] = useState(false);
+  const ruleBreak = tsnRuleBreak();
 
   const priority = bound('priority', RATE);
   const qbv = bound('qbv', RATE);
@@ -368,6 +373,18 @@ function TsnLesson() {
                   `${us(qbv.worstPerHopNs)}、自分が回線に乗る時間だけです。ガードバンドは最大のベストエフォートのフレームと同じ ${us(qbv.guardBandNs)} なので、ゲートが閉じる前に送り始めたフレームは窓が開く前に終わっています。回線は空いており、制御フレームは毎周期すぐに送られ、揺らぎはありません。代わりにベストエフォートが代償を払います。各周期の ${pct(shares.guardBand)} にあたるガードバンドの間は、はみ出さないフレームであっても送り始められません。`,
                 )}
               </p>
+              <RuleBreak
+                id={ruleBreak.id}
+                rule={ruleBreak.rule}
+                question={ruleBreak.question}
+                options={ruleBreak.options}
+                answer={ruleBreak.answer}
+                broken={broken}
+                onBreak={setBroken}
+                withRule={ruleBreak.withRule}
+                withoutRule={ruleBreak.withoutRule}
+                protects={ruleBreak.protects}
+              />
               <CycleDiagram entries={gateControlList(RATE, false)} />
               <div style={{ overflowX: 'auto' }}>
                 <table
@@ -466,11 +483,12 @@ function TsnLesson() {
               </thead>
               <tbody>
                 {SCHEMES.map((scheme) => {
-                  const row = bound(scheme, rate, hops);
+                  const row = bound(scheme, rate, hops, !broken);
                   const scheduled = scheme === 'qbv' || scheme === 'qbv-preempt';
-                  const guardShare = scheduled
-                    ? cycleShares(rate, scheme === 'qbv-preempt').guardBand
-                    : 0;
+                  const guardShare =
+                    scheduled && !broken
+                      ? cycleShares(rate, scheme === 'qbv-preempt').guardBand
+                      : 0;
                   return (
                     <tr
                       key={scheme}

@@ -71,3 +71,29 @@ test('TC-2659, TC-2745: after the reveals and an estimate, three switches at 1 G
   await expect(page.getByTestId('challenge-priority-hops-estimate-result')).toBeVisible();
   await expect(page.getByTestId('challenges-count')).toHaveAttribute('data-reached', '1');
 });
+
+test('TC-2792: turning the guard band off brings back the strict-priority worst case, and restoring it brings the table back', async ({
+  page,
+  demoPage,
+}) => {
+  await demoPage.goto('/networking/tsn');
+  await page.getByTestId('tsn-guess-blocked').click();
+  await page.getByTestId('tsn-reveal-button').click();
+  await page.getByTestId('tsn-qbv-guess-own').click();
+  await page.getByTestId('tsn-qbv-reveal-button').click();
+  await expect(page.getByTestId('tsn-row-qbv')).toHaveAttribute('data-worst', '672');
+
+  await expect(page.getByTestId('rulebreak-tsn-toggle')).toBeDisabled();
+  await page.getByTestId('rulebreak-tsn-guess-same').click();
+  await page.getByTestId('rulebreak-tsn-toggle').click();
+  await expect(page.getByTestId('rulebreak-tsn-result')).toHaveAttribute('data-right', 'false');
+  await expect(page.getByTestId('rulebreak-tsn-with')).toContainText('0.672 µs');
+  await expect(page.getByTestId('rulebreak-tsn-without')).toContainText('12.976 µs');
+  await expect(page.getByTestId('rulebreak-tsn-protects')).toContainText('12.304 µs');
+  await expect(page.getByTestId('tsn-row-qbv')).toHaveAttribute('data-worst', '12976');
+
+  await page.getByTestId('rulebreak-tsn-toggle').click();
+  await expect(page.getByTestId('rulebreak-tsn-result')).toHaveCount(0);
+  await expect(page.getByTestId('tsn-row-qbv')).toHaveAttribute('data-worst', '672');
+  await expect(page.getByTestId('tsn-row-qbv')).toHaveAttribute('data-guard-share', '0.049216');
+});

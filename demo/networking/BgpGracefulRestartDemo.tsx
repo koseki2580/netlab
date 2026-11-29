@@ -8,6 +8,7 @@ import {
   predictionMark,
 } from '../components/lessonStyles';
 import { LessonChallenges } from '../components/LessonChallenges';
+import { RuleBreak } from '../components/RuleBreak';
 import DemoShell from '../DemoShell';
 import { useT } from '../localeContext';
 import {
@@ -19,6 +20,7 @@ import {
   type RouteState,
 } from './bgpGracefulRestart';
 import { bgpGracefulRestartChallenges } from './bgpGracefulRestartChallenges';
+import { bgpGracefulRestartRuleBreak } from './bgpGracefulRestartRuleBreak';
 
 type CpAnswer = 'both' | 'without-only' | 'with-only' | 'neither';
 const CP_ANSWERS: readonly CpAnswer[] = ['both', 'without-only', 'with-only', 'neither'];
@@ -111,6 +113,7 @@ function BgpGracefulRestartLesson() {
   const [deadGuess, setDeadGuess] = useState<DeadAnswer | null>(null);
   const [deadRevealed, setDeadRevealed] = useState(false);
   const [restartTimeMs, setRestartTimeMs] = useState<number>(LESSON_DEFAULTS.restartTimeMs);
+  const [restartTimeBroken, setRestartTimeBroken] = useState(false);
 
   const d = LESSON_DEFAULTS;
   const en = (ms: number) => (Number.isFinite(ms) ? `${secs(ms)} s` : 'never');
@@ -131,8 +134,22 @@ function BgpGracefulRestartLesson() {
   const tunedGr = simulate(scenario({ gr: true, cpRestartMs, restartTimeMs: cpRestartTimeMs }));
 
   // Part 2: R1 dies entirely; a backup path through R3.
-  const dead = (gr: boolean, detection: Detection, rt: number = d.restartTimeMs) =>
-    simulate(scenario({ gr, detection, failure: 'whole-router', backup: true, restartTimeMs: rt }));
+  const dead = (
+    gr: boolean,
+    detection: Detection,
+    rt: number = d.restartTimeMs,
+    ignoreRestartTime = false,
+  ) =>
+    simulate(
+      scenario({
+        gr,
+        detection,
+        failure: 'whole-router',
+        backup: true,
+        restartTimeMs: rt,
+        ignoreRestartTime,
+      }),
+    );
   const askedDead = dead(true, 'bfd-c0');
   const deadValue: Record<DeadAnswer, number> = {
     'under-second': d.bfdDetectMs,
@@ -142,11 +159,12 @@ function BgpGracefulRestartLesson() {
   };
   const deadTruth = DEAD_ANSWERS.find((answer) => deadValue[answer] === askedDead.lossMs);
   const rows = [
-    { id: 'nogr-bfd', outcome: dead(false, 'bfd-c0', restartTimeMs) },
-    { id: 'gr-nobfd', outcome: dead(true, 'none', restartTimeMs) },
-    { id: 'gr-c0', outcome: dead(true, 'bfd-c0', restartTimeMs) },
-    { id: 'gr-c1', outcome: dead(true, 'bfd-c1', restartTimeMs) },
+    { id: 'nogr-bfd', outcome: dead(false, 'bfd-c0', restartTimeMs, restartTimeBroken) },
+    { id: 'gr-nobfd', outcome: dead(true, 'none', restartTimeMs, restartTimeBroken) },
+    { id: 'gr-c0', outcome: dead(true, 'bfd-c0', restartTimeMs, restartTimeBroken) },
+    { id: 'gr-c1', outcome: dead(true, 'bfd-c1', restartTimeMs, restartTimeBroken) },
   ] as const;
+  const ruleBreak = bgpGracefulRestartRuleBreak(restartTimeMs);
   const rowName = (id: (typeof rows)[number]['id']) =>
     ({
       'nogr-bfd': t('No GR, BFD', 'GR なし、BFD あり'),
@@ -490,6 +508,10 @@ function BgpGracefulRestartLesson() {
             )}
           </p>
         </div>
+      ) : null}
+
+      {deadRevealed ? (
+        <RuleBreak {...ruleBreak} broken={restartTimeBroken} onBreak={setRestartTimeBroken} />
       ) : null}
     </div>
   );

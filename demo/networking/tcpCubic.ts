@@ -47,9 +47,14 @@ export function renoWindow(wMax: number, rttMs: number, tS: number): number {
   return Math.min(wMax, wMax / 2 + (tS * 1000) / rttMs);
 }
 
-/** CUBIC's window `tS` seconds after the loss, packets: the larger of the cubic curve and W_est. */
-export function cubicWindow(wMax: number, rttMs: number, tS: number): number {
+/**
+ * CUBIC's window `tS` seconds after the loss, packets: the larger of the cubic
+ * curve and W_est. `renoFriendly: false` drops the Reno-friendly region
+ * (RFC 9438 §4.3) for the "what if a rule broke?" panel: the cubic curve alone.
+ */
+export function cubicWindow(wMax: number, rttMs: number, tS: number, renoFriendly = true): number {
   const cubic = C_CUBIC * (tS - cubicK(wMax)) ** 3 + wMax;
+  if (!renoFriendly) return cubic;
   const est = wMax * BETA_CUBIC + (ALPHA_CUBIC * tS * 1000) / rttMs;
   return Math.max(cubic, est);
 }
@@ -69,9 +74,13 @@ export function renoRecovery(wMax: number, rttMs: number): Recovery {
   return { wMax, after, seconds: ((wMax - after) * rttMs) / 1000 };
 }
 
-/** CUBIC after one loss: down to 0.7·W_max, back at K (or sooner if W_est gets there first). */
-export function cubicRecovery(wMax: number, rttMs: number): Recovery {
+/**
+ * CUBIC after one loss: down to 0.7·W_max, back at K (or sooner if W_est gets
+ * there first). `renoFriendly: false` ignores W_est (RFC 9438 §4.3).
+ */
+export function cubicRecovery(wMax: number, rttMs: number, renoFriendly = true): Recovery {
   const after = wMax * BETA_CUBIC;
+  if (!renoFriendly) return { wMax, after, seconds: cubicK(wMax) };
   const estSeconds = (((wMax - after) / ALPHA_CUBIC) * rttMs) / 1000;
   return { wMax, after, seconds: Math.min(cubicK(wMax), estSeconds) };
 }
@@ -82,10 +91,15 @@ export function curves(
   rttMs: number,
   untilS: number,
   steps = 60,
+  renoFriendly = true,
 ): readonly { readonly t: number; readonly reno: number; readonly cubic: number }[] {
   return Array.from({ length: steps + 1 }, (_, i) => {
     const t = (untilS * i) / steps;
-    return { t, reno: renoWindow(wMax, rttMs, t), cubic: cubicWindow(wMax, rttMs, t) };
+    return {
+      t,
+      reno: renoWindow(wMax, rttMs, t),
+      cubic: cubicWindow(wMax, rttMs, t, renoFriendly),
+    };
   });
 }
 

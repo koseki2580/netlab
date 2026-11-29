@@ -80,3 +80,33 @@ test('TC-2665: in the explore card, NodePort under Cluster entering node-b reach
   await expect(page.getByTestId('challenge-cluster-no-hop-why')).toBeVisible();
   await expect(page.getByTestId('challenges-count')).toHaveAttribute('data-reached', '1');
 });
+
+test('TC-2790: without conntrack reverse-NAT the ClusterIP reply comes from 10.244.2.7:8080; restoring it brings back the reverse hop', async ({
+  page,
+  demoPage,
+}) => {
+  await demoPage.goto('/networking/k8s-networking');
+  await page.getByTestId('k8s-guess-pod').click();
+  await page.getByTestId('k8s-reveal-button').click();
+  const reverse = page.getByTestId('k8s-hops').locator('tr[data-change="reverse"]');
+  await expect(reverse).toHaveCount(1);
+  await expect(page.getByTestId('rulebreak-k8s-reverse-nat-toggle')).toBeDisabled();
+  await page.getByTestId('rulebreak-k8s-reverse-nat-guess-works').click();
+  await page.getByTestId('rulebreak-k8s-reverse-nat-toggle').click();
+  await expect(page.getByTestId('rulebreak-k8s-reverse-nat-result')).toHaveAttribute(
+    'data-right',
+    'false',
+  );
+  await expect(page.getByTestId('rulebreak-k8s-reverse-nat-with')).toContainText('10.96.0.10:80');
+  await expect(page.getByTestId('rulebreak-k8s-reverse-nat-without')).toContainText(
+    '10.244.2.7:8080',
+  );
+  await expect(page.getByTestId('rulebreak-k8s-reverse-nat-protects')).toContainText(
+    '10.96.0.10:80',
+  );
+  await expect(reverse).toHaveCount(0);
+  await expect(page.getByTestId('k8s-reveal')).toHaveAttribute('data-reply-from', '10.96.0.10');
+  await page.getByTestId('rulebreak-k8s-reverse-nat-toggle').click();
+  await expect(page.getByTestId('rulebreak-k8s-reverse-nat-result')).toHaveCount(0);
+  await expect(reverse).toHaveCount(1);
+});

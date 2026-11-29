@@ -8,6 +8,7 @@ import {
   predictionMark,
 } from '../components/lessonStyles';
 import { LessonChallenges } from '../components/LessonChallenges';
+import { RuleBreak } from '../components/RuleBreak';
 import DemoShell from '../DemoShell';
 import { useT } from '../localeContext';
 import {
@@ -24,6 +25,7 @@ import {
   type Search,
 } from './plpmtud';
 import { PATH_MTU_RANGE, plpmtudChallenges } from './plpmtudChallenges';
+import { plpmtudRuleBreak } from './plpmtudRuleBreak';
 
 /** REQ-440 — the lesson page. Every size and count shown is computed by plpmtud.ts. */
 
@@ -150,6 +152,7 @@ function PlpmtudLesson() {
   const [guess, setGuess] = useState<Answer | null>(null);
   const [revealed, setRevealed] = useState(false);
   const [pathMtu, setPathMtu] = useState(ASKED_PATH_MTU);
+  const [maxProbesBroken, setMaxProbesBroken] = useState(false);
 
   const asked = search(ASKED_PATH_MTU);
   const options = claims(ASKED_PATH_MTU);
@@ -157,6 +160,9 @@ function PlpmtudLesson() {
     (id) => options[id].sizes === asked.probes.length && options[id].ends === asked.plpmtu,
   );
   const result = search(pathMtu);
+  // The probes card shows the search with the rule broken, if it is (REQ-451).
+  const probed = search(pathMtu, maxProbesBroken ? { maxProbes: 1, congestionLoss: true } : {});
+  const ruleBreak = plpmtudRuleBreak();
   const slow = searchByteByByte(pathMtu);
   const withIcmp = classic(pathMtu, true);
   const blackHole = classic(pathMtu, false);
@@ -319,17 +325,17 @@ function PlpmtudLesson() {
           </label>
           <p
             data-testid="plpmtud-result"
-            data-probes={result.probes.length}
-            data-plpmtu={result.plpmtu}
-            data-datagrams={result.datagrams}
+            data-probes={probed.probes.length}
+            data-plpmtu={probed.plpmtu}
+            data-datagrams={probed.datagrams}
             style={{ margin: '8px 0', fontWeight: 700 }}
           >
             {t(
-              `${result.probes.length} probe sizes, ${result.datagrams} probe packets sent; settles at ${result.plpmtu} bytes (${result.largestFitting} would fit).`,
-              `プローブ ${result.probes.length} サイズ、送ったプローブは ${result.datagrams} 個。${result.plpmtu} バイトに落ち着きます（通る最大は ${result.largestFitting}）。`,
+              `${probed.probes.length} probe sizes, ${probed.datagrams} probe packets sent; settles at ${probed.plpmtu} bytes (${probed.largestFitting} would fit).`,
+              `プローブ ${probed.probes.length} サイズ、送ったプローブは ${probed.datagrams} 個。${probed.plpmtu} バイトに落ち着きます（通る最大は ${probed.largestFitting}）。`,
             )}
           </p>
-          <ProbeChart result={result} />
+          <ProbeChart result={probed} />
           <div style={{ overflowX: 'auto', marginTop: 8 }}>
             <table style={{ width: '100%', borderCollapse: 'collapse' }}>
               <thead>
@@ -342,7 +348,7 @@ function PlpmtudLesson() {
                 </tr>
               </thead>
               <tbody>
-                {result.probes.map((probe, index) => (
+                {probed.probes.map((probe, index) => (
                   <tr
                     key={`${probe.size}-${index}`}
                     data-testid={`plpmtud-probe-${index + 1}`}
@@ -370,6 +376,10 @@ function PlpmtudLesson() {
             )}
           </p>
         </div>
+      ) : null}
+
+      {revealed ? (
+        <RuleBreak {...ruleBreak} broken={maxProbesBroken} onBreak={setMaxProbesBroken} />
       ) : null}
 
       {revealed ? (

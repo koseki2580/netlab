@@ -8,6 +8,7 @@ import {
   predictionMark,
 } from '../components/lessonStyles';
 import { LessonChallenges } from '../components/LessonChallenges';
+import { RuleBreak } from '../components/RuleBreak';
 import DemoShell from '../DemoShell';
 import { useT } from '../localeContext';
 import {
@@ -23,6 +24,7 @@ import {
   sharedSpaceSize,
 } from './cgnat';
 import { cgnatChallenges } from './cgnatChallenges';
+import { NO_LIMIT, cgnatRuleBreak } from './cgnatRuleBreak';
 
 const ASKED_BLOCK = 1024;
 const ASKED_FLOWS = 1200;
@@ -101,6 +103,9 @@ function CgnatLesson() {
   const [flows, setFlows] = useState(ASKED_FLOWS);
   const [view, setView] = useState<'blocks' | 'map'>('blocks');
   const [psidBits, setPsidBits] = useState(6);
+  // REQ-451: the per-subscriber port limit turned off in the lab.
+  const [broken, setBroken] = useState(false);
+  const ruleBreak = cgnatRuleBreak();
 
   const asked = blocksPerAddress(ASKED_BLOCK);
   const countTruth = String(asked.blocks) as CountAnswer;
@@ -108,7 +113,7 @@ function CgnatLesson() {
   const flowTruth: FlowAnswer = askedHeavy.firstRefusedFlow === null ? 'all-ok' : 'from-1025';
 
   const lab = blocksPerAddress(blockSize);
-  const heavy = heavySubscriber(blockSize, maxBlocks, flows);
+  const heavy = heavySubscriber(blockSize, broken ? NO_LIMIT : maxBlocks, flows);
   const map = mapPortSet(psidBits, 1);
 
   const flowName = (answer: FlowAnswer) =>
@@ -243,23 +248,37 @@ function CgnatLesson() {
             ))}
           </div>
           {flowRevealed ? (
-            <p
-              data-testid="cgnat-flows-reveal"
-              data-right={String(flowGuess === flowTruth)}
-              data-first-refused={askedHeavy.firstRefusedFlow ?? 'none'}
-              role="status"
-              style={{ margin: '8px 0 0', lineHeight: 1.7 }}
-            >
-              <strong>
-                {flowGuess === flowTruth
-                  ? t('As you predicted. ', '予想どおりです。')
-                  : t('Not what you predicted. ', '予想とちがいました。')}
-              </strong>
-              {t(
-                `Flows from number ${n(askedHeavy.firstRefusedFlow ?? 0)} on get no port, so ${askedHeavy.refusedFlows} new connections fail. Each connection opens from its own inside port, and each inside port needs its own outside port: the CGN maps each inside address and port to one outside port whatever the destination (endpoint-independent mapping, which RFC 6888 requires), so ${n(askedHeavy.ports)} ports carry ${n(askedHeavy.ports)} flows. The first ${n(askedHeavy.ports)} keep working, and the other ${askedHeavy.subscribersServed - 1} subscribers are untouched: their ports are in their own blocks.`,
-                `${n(askedHeavy.firstRefusedFlow ?? 0)} 本目以降はポートがもらえず、${askedHeavy.refusedFlows} 本の新しい接続が失敗します。接続はそれぞれ別の内側ポートから開かれ、内側ポートごとに外側のポートが 1 つずつ要ります。CGN は内側のアドレスとポートの組を、宛先にかかわらず外側の 1 ポートに対応付ける（エンドポイント非依存マッピング。RFC 6888 が求めています）ので、${n(askedHeavy.ports)} ポートで運べるのは ${n(askedHeavy.ports)} 本です。最初の ${n(askedHeavy.ports)} 本は動き続け、ほかの ${askedHeavy.subscribersServed - 1} 人には影響しません。それぞれのポートは自分のブロックにあるからです。`,
-              )}
-            </p>
+            <>
+              <p
+                data-testid="cgnat-flows-reveal"
+                data-right={String(flowGuess === flowTruth)}
+                data-first-refused={askedHeavy.firstRefusedFlow ?? 'none'}
+                role="status"
+                style={{ margin: '8px 0 0', lineHeight: 1.7 }}
+              >
+                <strong>
+                  {flowGuess === flowTruth
+                    ? t('As you predicted. ', '予想どおりです。')
+                    : t('Not what you predicted. ', '予想とちがいました。')}
+                </strong>
+                {t(
+                  `Flows from number ${n(askedHeavy.firstRefusedFlow ?? 0)} on get no port, so ${askedHeavy.refusedFlows} new connections fail. Each connection opens from its own inside port, and each inside port needs its own outside port: the CGN maps each inside address and port to one outside port whatever the destination (endpoint-independent mapping, which RFC 6888 requires), so ${n(askedHeavy.ports)} ports carry ${n(askedHeavy.ports)} flows. The first ${n(askedHeavy.ports)} keep working, and the other ${askedHeavy.subscribersServed - 1} subscribers are untouched: their ports are in their own blocks.`,
+                  `${n(askedHeavy.firstRefusedFlow ?? 0)} 本目以降はポートがもらえず、${askedHeavy.refusedFlows} 本の新しい接続が失敗します。接続はそれぞれ別の内側ポートから開かれ、内側ポートごとに外側のポートが 1 つずつ要ります。CGN は内側のアドレスとポートの組を、宛先にかかわらず外側の 1 ポートに対応付ける（エンドポイント非依存マッピング。RFC 6888 が求めています）ので、${n(askedHeavy.ports)} ポートで運べるのは ${n(askedHeavy.ports)} 本です。最初の ${n(askedHeavy.ports)} 本は動き続け、ほかの ${askedHeavy.subscribersServed - 1} 人には影響しません。それぞれのポートは自分のブロックにあるからです。`,
+                )}
+              </p>
+              <RuleBreak
+                id={ruleBreak.id}
+                rule={ruleBreak.rule}
+                question={ruleBreak.question}
+                options={ruleBreak.options}
+                answer={ruleBreak.answer}
+                broken={broken}
+                onBreak={setBroken}
+                withRule={ruleBreak.withRule}
+                withoutRule={ruleBreak.withoutRule}
+                protects={ruleBreak.protects}
+              />
+            </>
           ) : (
             <button
               type="button"

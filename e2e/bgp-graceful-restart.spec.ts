@@ -52,3 +52,30 @@ test('TC-2663, TC-2746: after the reveal and an estimate, a session back at 120 
   await expect(page.getByTestId('challenge-longest-safe-restart-estimate-result')).toBeVisible();
   await expect(page.getByTestId('challenges-count')).toHaveAttribute('data-reached', '1');
 });
+
+test('TC-2789: a helper that ignores the Restart Time never deletes a dead router’s stale routes; restoring it brings back 120.9 s', async ({
+  page,
+  demoPage,
+}) => {
+  await demoPage.goto('/networking/bgp-graceful-restart');
+  await page.getByTestId('bgpgr-dead-guess-restart').click();
+  await page.getByTestId('bgpgr-dead-reveal-button').click();
+  await expect(page.getByTestId('bgpgr-row-gr-c0')).toHaveAttribute('data-loss-ms', '120900');
+  await expect(page.getByTestId('rulebreak-bgpgr-restart-time-toggle')).toBeDisabled();
+  await page.getByTestId('rulebreak-bgpgr-restart-time-guess-same').click();
+  await page.getByTestId('rulebreak-bgpgr-restart-time-toggle').click();
+  await expect(page.getByTestId('rulebreak-bgpgr-restart-time-result')).toHaveAttribute(
+    'data-right',
+    'false',
+  );
+  await expect(page.getByTestId('rulebreak-bgpgr-restart-time-with')).toContainText('120.9 秒');
+  await expect(page.getByTestId('rulebreak-bgpgr-restart-time-without')).toContainText(
+    '回復しません',
+  );
+  await expect(page.getByTestId('rulebreak-bgpgr-restart-time-protects')).toContainText('120.9 秒');
+  await expect(page.getByTestId('bgpgr-row-gr-c0')).toHaveAttribute('data-loss-ms', 'Infinity');
+  await expect(page.getByTestId('bgpgr-dead-reveal')).toHaveAttribute('data-right', 'true');
+  await page.getByTestId('rulebreak-bgpgr-restart-time-toggle').click();
+  await expect(page.getByTestId('rulebreak-bgpgr-restart-time-result')).toHaveCount(0);
+  await expect(page.getByTestId('bgpgr-row-gr-c0')).toHaveAttribute('data-loss-ms', '120900');
+});

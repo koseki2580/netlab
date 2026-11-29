@@ -57,3 +57,34 @@ test('TC-2635: after the reveal, a 1492-byte path makes the search land exactly 
   await expect(page.getByTestId('challenge-exact-why')).toBeVisible();
   await expect(page.getByTestId('challenges-count')).toHaveAttribute('data-reached', '1');
 });
+
+test('TC-2791: giving up a size after one congestion loss settles at 1318 bytes; restoring MAX_PROBES brings back 1349', async ({
+  page,
+  demoPage,
+}) => {
+  await demoPage.goto('/networking/plpmtud');
+  await page.getByTestId('plpmtud-guess-binary').click();
+  await page.getByTestId('plpmtud-reveal-button').click();
+  const result = page.getByTestId('plpmtud-result');
+  await expect(result).toHaveAttribute('data-plpmtu', '1349');
+  await expect(page.getByTestId('rulebreak-plpmtud-max-probes-toggle')).toBeDisabled();
+  await page.getByTestId('rulebreak-plpmtud-max-probes-guess-same').click();
+  await page.getByTestId('rulebreak-plpmtud-max-probes-toggle').click();
+  await expect(page.getByTestId('rulebreak-plpmtud-max-probes-result')).toHaveAttribute(
+    'data-right',
+    'false',
+  );
+  await expect(page.getByTestId('rulebreak-plpmtud-max-probes-with')).toContainText('1349 バイト');
+  await expect(page.getByTestId('rulebreak-plpmtud-max-probes-without')).toContainText(
+    '1318 バイト',
+  );
+  await expect(page.getByTestId('rulebreak-plpmtud-max-probes-protects')).toContainText(
+    '1318 バイト',
+  );
+  await expect(result).toHaveAttribute('data-plpmtu', '1318');
+  await expect(page.getByTestId('plpmtud-row-binary')).toContainText('1349 B');
+  await page.getByTestId('rulebreak-plpmtud-max-probes-toggle').click();
+  await expect(page.getByTestId('rulebreak-plpmtud-max-probes-result')).toHaveCount(0);
+  await expect(result).toHaveAttribute('data-plpmtu', '1349');
+  await expect(result).toHaveAttribute('data-datagrams', '12');
+});

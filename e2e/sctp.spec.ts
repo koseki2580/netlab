@@ -50,3 +50,27 @@ test('TC-2661: after the reveal, lowering only RTO.Min to 100 ms reaches the fir
   await expect(page.getByTestId('challenge-rto-min-only-why')).toBeVisible();
   await expect(page.getByTestId('challenges-count')).toHaveAttribute('data-reached', '1');
 });
+
+test('TC-2788: with the RTO not doubled, a 10-s outage makes A give up on the primary at 6 s; restoring it brings back 63 s', async ({
+  page,
+  demoPage,
+}) => {
+  await demoPage.goto('/networking/sctp');
+  await page.getByTestId('sctp-guess-five').click();
+  await page.getByTestId('sctp-reveal-button').click();
+  await expect(page.getByTestId('sctp-failover')).toHaveAttribute('data-failover-ms', '63000');
+  await expect(page.getByTestId('rulebreak-sctp-backoff-toggle')).toBeDisabled();
+  await page.getByTestId('rulebreak-sctp-backoff-guess-kept').click();
+  await page.getByTestId('rulebreak-sctp-backoff-toggle').click();
+  await expect(page.getByTestId('rulebreak-sctp-backoff-result')).toHaveAttribute(
+    'data-right',
+    'false',
+  );
+  await expect(page.getByTestId('rulebreak-sctp-backoff-with')).toContainText('1、2、4、8 秒');
+  await expect(page.getByTestId('rulebreak-sctp-backoff-without')).toContainText('6 秒');
+  await expect(page.getByTestId('rulebreak-sctp-backoff-protects')).toContainText('63 秒');
+  await expect(page.getByTestId('sctp-failover')).toHaveAttribute('data-failover-ms', '6000');
+  await page.getByTestId('rulebreak-sctp-backoff-toggle').click();
+  await expect(page.getByTestId('rulebreak-sctp-backoff-result')).toHaveCount(0);
+  await expect(page.getByTestId('sctp-failover')).toHaveAttribute('data-failover-ms', '63000');
+});

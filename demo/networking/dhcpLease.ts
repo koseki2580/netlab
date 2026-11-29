@@ -67,6 +67,13 @@ export interface LeaseScenario {
   readonly serverDownS: number;
   /** Whether a second server, B, can answer the broadcast rebind. */
   readonly serverB: boolean;
+  /**
+   * Whether the client broadcasts a REBINDING request at T2 (RFC 2131 §4.4.5;
+   * default true). False breaks the rule for "what if a rule broke?"
+   * (REQ-451): the client only ever unicasts renewals to the server that gave
+   * it the lease, retrying until the lease expires.
+   */
+  readonly rebinds?: boolean;
 }
 
 export interface LeaseOutcome {
@@ -83,7 +90,7 @@ export interface LeaseOutcome {
 
 /** Follow the client from its first lease until it is rebound by B or loses its address. */
 export function simulateLease(scenario: LeaseScenario): LeaseOutcome {
-  const { leaseS, serverDownS, serverB } = scenario;
+  const { leaseS, serverDownS, serverB, rebinds = true } = scenario;
   const events: LeaseEvent[] = [{ atS: 0, kind: 'ack', answeredBy: 'A' }];
   const aliveAt = (atS: number) => atS < serverDownS;
   let lease = leaseTimes(leaseS, 0);
@@ -100,7 +107,7 @@ export function simulateLease(scenario: LeaseScenario): LeaseOutcome {
   // eventually, so the loop ends; the bound only guards against a bad input.
   for (let pass = 0; pass < 1000; pass += 1) {
     let renewed = false;
-    for (const atS of retryTimes(lease.t1S, lease.t2S)) {
+    for (const atS of retryTimes(lease.t1S, rebinds ? lease.t2S : lease.expiryS)) {
       logDown(atS);
       if (aliveAt(atS)) {
         events.push({ atS, kind: 'renew', answeredBy: 'A' });
@@ -113,7 +120,7 @@ export function simulateLease(scenario: LeaseScenario): LeaseOutcome {
     }
     if (renewed) continue;
 
-    for (const atS of retryTimes(lease.t2S, lease.expiryS)) {
+    for (const atS of rebinds ? retryTimes(lease.t2S, lease.expiryS) : []) {
       logDown(atS);
       if (serverB) {
         events.push({ atS, kind: 'rebind', answeredBy: 'B' });

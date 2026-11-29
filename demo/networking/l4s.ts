@@ -59,8 +59,16 @@ export interface Outcome {
 
 const round1 = (value: number) => Math.round(value * 10) / 10;
 
-/** `buffer` overrides the scenario's own buffer, packets. */
-export function simulate(scenario: L4sScenario, buffer: number = BUFFER[scenario]): Outcome {
+/**
+ * `buffer` overrides the scenario's own buffer, packets. `respondToLoss: false`
+ * breaks RFC 9331 §4.3 (an L4S sender MUST respond to loss like a classic one)
+ * for the "what if a rule broke?" panel: the sender then reacts to marks only.
+ */
+export function simulate(
+  scenario: L4sScenario,
+  buffer: number = BUFFER[scenario],
+  respondToLoss = true,
+): Outcome {
   let window = CAPACITY;
   const rounds: Round[] = [];
   for (let index = 0; index < ROUNDS; index++) {
@@ -74,7 +82,7 @@ export function simulate(scenario: L4sScenario, buffer: number = BUFFER[scenario
     // An L4S router marks every packet that finds the queue above the threshold.
     const marked = scenario === 'l4s' ? Math.max(0, queue - MARK_THRESHOLD) : 0;
     const roundWindow = window;
-    if (dropped > 0) {
+    if (dropped > 0 && respondToLoss) {
       // A loss halves the window, for classic and L4S senders alike.
       window = Math.max(1, Math.floor(window / 2));
     } else {

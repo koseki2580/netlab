@@ -186,8 +186,18 @@ export interface Step {
  * The browser loads every resource at each of `times` (seconds, ascending),
  * through one CDN to the origin. When `deployTime` is set, the origin serves
  * version 2 of the DEPLOYED resources from then on.
+ *
+ * `useValidators` (default on) is the rule that a cache keeps a response's
+ * validator and revalidates a stale copy with a conditional request, which the
+ * origin may answer 304 with no body (RFC 9111 §4.3.1, RFC 9110 §13.1). With it
+ * off, neither cache keeps a validator, so every stored copy that may not be
+ * used as it is gets fetched whole again.
  */
-export function simulate(times: readonly number[], deployTime: number | null = null): Step[] {
+export function simulate(
+  times: readonly number[],
+  deployTime: number | null = null,
+  useValidators = true,
+): Step[] {
   const browserStore = new Map<Resource['id'], Entry>();
   const cdnStore = new Map<Resource['id'], Entry>();
   const versionAt = (resource: Resource, now: number) =>
@@ -234,7 +244,7 @@ export function simulate(times: readonly number[], deployTime: number | null = n
           if (storable && status === 200)
             cdnStore.set(resource.id, {
               version: originVersion,
-              validator: originCurrent,
+              validator: useValidators ? originCurrent : null,
               storedAt: now,
               ageAtStore: 0,
             });
@@ -270,8 +280,9 @@ export function simulate(times: readonly number[], deployTime: number | null = n
         if (isStorable(directives, false))
           browserStore.set(resource.id, {
             version,
-            validator:
-              status === 304 && entry
+            validator: !useValidators
+              ? null
+              : status === 304 && entry
                 ? entry.validator
                 : originValidator(resource, version, deployTime ?? 0),
             storedAt: now,

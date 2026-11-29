@@ -8,6 +8,7 @@ import {
   predictionMark,
 } from '../components/lessonStyles';
 import { LessonChallenges } from '../components/LessonChallenges';
+import { RuleBreak } from '../components/RuleBreak';
 import DemoShell from '../DemoShell';
 import { useT } from '../localeContext';
 import {
@@ -20,6 +21,7 @@ import {
   type Detector,
 } from './bfd';
 import { INTERVAL_RANGE_MS, MULTIPLIER_RANGE, START_TIMERS, bfdChallenges } from './bfdChallenges';
+import { OSPF_DEFAULT, bfdRuleBreak } from './bfdRuleBreak';
 
 type Answer = 'quarter-second' | 'ten-seconds' | 'forty-seconds' | 'none';
 const ANSWERS: readonly Answer[] = ['quarter-second', 'ten-seconds', 'forty-seconds', 'none'];
@@ -49,7 +51,13 @@ function BfdLesson() {
   const ospf = DETECTORS[0]!;
   const asked = outage(ospf, 0);
   const truth = answerOf(asked.outageMs);
-  const custom = outage(bfdDetector(intervalMs, multiplier), 0);
+  const [broken, setBroken] = useState(false);
+  const ruleBreak = bfdRuleBreak({ intervalMs, multiplier });
+  // With the rule off, OSPF ignores BFD's down and waits for its own dead timer.
+  const routing = broken ? OSPF_DEFAULT : undefined;
+  const custom = outage(bfdDetector(intervalMs, multiplier), 0, routing);
+  /** When BFD itself notices, whether or not OSPF acts on it. */
+  const bfdDetectMs = outage(bfdDetector(intervalMs, multiplier), 0).detectMs;
   const detectorName = (detector: Detector) =>
     ({
       'ospf-default': t(
@@ -170,7 +178,11 @@ function BfdLesson() {
               <tbody>
                 {DETECTORS.map((detector) => {
                   const range = detectionRange(detector);
-                  const worst = outage(detector, 0);
+                  const worst = outage(
+                    detector,
+                    0,
+                    detector.id.startsWith('bfd') ? routing : undefined,
+                  );
                   return (
                     <tr
                       key={detector.id}
@@ -242,12 +254,18 @@ function BfdLesson() {
           <p
             data-testid="bfd-custom"
             data-detect={custom.detectMs}
+            data-bfd-detect={bfdDetectMs}
             style={{ margin: '8px 0 0', fontWeight: 700 }}
           >
-            {t(
-              `Detected after ${duration(custom.detectMs)}; ${custom.lostPackets.toLocaleString('en')} packets lost.`,
-              `${duration(custom.detectMs)} で検出、失われるのは ${custom.lostPackets.toLocaleString('ja')} パケット。`,
-            )}
+            {broken
+              ? t(
+                  `BFD noticed after ${duration(bfdDetectMs)}, but OSPF took the neighbour down only after ${duration(custom.detectMs)}; ${custom.lostPackets.toLocaleString('en')} packets lost.`,
+                  `BFD は ${duration(bfdDetectMs)} で気づきましたが、OSPF が隣接を落としたのは ${duration(custom.detectMs)} 後です。失われるのは ${custom.lostPackets.toLocaleString('ja')} パケット。`,
+                )
+              : t(
+                  `Detected after ${duration(custom.detectMs)}; ${custom.lostPackets.toLocaleString('en')} packets lost.`,
+                  `${duration(custom.detectMs)} で検出、失われるのは ${custom.lostPackets.toLocaleString('ja')} パケット。`,
+                )}
           </p>
           <p style={{ margin: '8px 0 0', lineHeight: 1.7 }}>
             {t(
@@ -256,6 +274,20 @@ function BfdLesson() {
             )}
           </p>
         </div>
+      ) : null}
+      {revealed ? (
+        <RuleBreak
+          id={ruleBreak.id}
+          rule={ruleBreak.rule}
+          question={ruleBreak.question}
+          options={ruleBreak.options}
+          answer={ruleBreak.answer}
+          broken={broken}
+          onBreak={setBroken}
+          withRule={ruleBreak.withRule}
+          withoutRule={ruleBreak.withoutRule}
+          protects={ruleBreak.protects}
+        />
       ) : null}
       {revealed ? (
         <LessonChallenges lessonId="bfd" challenges={bfdChallenges({ intervalMs, multiplier })} />

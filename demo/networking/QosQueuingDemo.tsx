@@ -1,5 +1,6 @@
 import { useMemo, useState } from 'react';
 import { LessonChallenges } from '../components/LessonChallenges';
+import { RuleBreak } from '../components/RuleBreak';
 import {
   LESSON_CARD,
   LESSON_LABEL,
@@ -34,6 +35,7 @@ import {
   DEPTH_STEP_KBIT,
   qosQueuingChallenges,
 } from './qosQueuingChallenges';
+import { qosQueuingRuleBreak } from './qosQueuingRuleBreak';
 
 type ConditionGuess = 'policer-drops' | 'shaper-drops' | 'both-drop' | 'neither';
 const CONDITION_GUESSES: readonly ConditionGuess[] = [
@@ -203,12 +205,24 @@ function QosQueuingLesson() {
   const [delayShown, setDelayShown] = useState(false);
   const [scheduler, setScheduler] = useState<Scheduler>('fifo');
   const [rogueEf, setRogueEf] = useState(false);
+  // REQ-451: LLQ's priority policer turned off; the link then runs strict priority unpoliced.
+  const [broken, setBroken] = useState(false);
+  const ruleBreak = useMemo(() => qosQueuingRuleBreak(), []);
+  const breakRule = (off: boolean) => {
+    setBroken(off);
+    // Turning the rule off shows its scene: LLQ with the backup marked EF.
+    if (off) {
+      setScheduler('llq');
+      setRogueEf(true);
+    }
+  };
+  const running: Scheduler = broken && scheduler === 'llq' ? 'priority-unpoliced' : scheduler;
   const fifo = useMemo(() => runLink({ scheduler: 'fifo', rogueEf: false }), []);
-  const link = useMemo(() => runLink({ scheduler, rogueEf }), [scheduler, rogueEf]);
+  const link = useMemo(() => runLink({ scheduler: running, rogueEf }), [running, rogueEf]);
   const delayTruth = delayBucket(fifo.voice.maxDelayUs / 1000);
   const challenges = useMemo(
-    () => qosQueuingChallenges({ depthKbit, scheduler, rogueEf }),
-    [depthKbit, scheduler, rogueEf],
+    () => qosQueuingChallenges({ depthKbit, scheduler: running, rogueEf }),
+    [depthKbit, running, rogueEf],
   );
 
   const conditionTruth: ConditionGuess =
@@ -508,6 +522,18 @@ function QosQueuingLesson() {
                 `${ms(fifo.voice.maxDelayUs)} です。転送がバッファを満たすと、音声も含めどのパケットも ${BUFFER_BYTES / 1000} KB の後ろに並びます。${LINK_BPS / 1e6} Mbit/s で送り切るのに 120 ms かかり、満杯のときに着いた音声は捨てられます（${fifo.voice.lossPct} %）。ITU-T G.114 は片道全体を 150 ms 未満に抑えるよう勧めていますが、この 1 ホップだけでその大半を使います。次は音声に専用のキューを与えてみましょう。`,
               )}
             </Reveal>
+            <RuleBreak
+              id={ruleBreak.id}
+              rule={ruleBreak.rule}
+              question={ruleBreak.question}
+              options={ruleBreak.options}
+              answer={ruleBreak.answer}
+              broken={broken}
+              onBreak={breakRule}
+              withRule={ruleBreak.withRule}
+              withoutRule={ruleBreak.withoutRule}
+              protects={ruleBreak.protects}
+            />
             <div
               role="group"
               aria-label={t('Scheduler', 'スケジューラ')}
@@ -587,12 +613,12 @@ function QosQueuingLesson() {
               ]}
             />
             <p style={{ margin: '8px 0 0', lineHeight: 1.7 }} data-testid="qq-schedule-note">
-              {scheduler === 'fifo'
+              {running === 'fifo'
                 ? t(
                     'One queue: voice shares the bulk transfer’s wait and its drops.',
                     'キューが 1 本なので、音声もバルク転送と同じだけ待ち、同じように捨てられます。',
                   )
-                : scheduler === 'llq'
+                : running === 'llq'
                   ? t(
                       `Low-latency queuing: EF goes first, so while only voice is EF a voice packet waits at most for the 1500-byte packet already on the wire (1.2 ms) plus its own 0.16 ms. The priority class is policed to ${PRIORITY_BPS / 1e6} Mbit/s, so it can never take more; everything else waits in its own class queue (CBWFQ would share the rest among several classes by weight). With the backup marked EF, the policer holds EF to ${PRIORITY_BPS / 1e6} Mbit/s and bulk keeps the rest — but it cannot tell calls from the backup, so calls lose packets too. Fix the marking.`,
                       `低遅延キューイング（LLQ）：EF が先に送られるので、EF が音声だけなら音声が待つのは送信中の 1500 バイト（1.2 ms）と自分の 0.16 ms だけです。優先クラスは ${PRIORITY_BPS / 1e6} Mbit/s にポリシングされ、それ以上は使えません。残りは自分のクラスキューで待ちます（CBWFQ なら複数のクラスで重みに応じて残りを分けます）。バックアップまで EF だと、ポリサーが EF を ${PRIORITY_BPS / 1e6} Mbit/s に抑えるのでバルクは残りを使えますが、通話とバックアップを区別できないため通話も損失します。直すべきはマーキングです。`,

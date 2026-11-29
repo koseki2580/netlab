@@ -35,6 +35,12 @@ export interface FailoverParams {
   readonly srttMs: number;
   /** Round-trip variation on the primary, ms. */
   readonly rttvarMs: number;
+  /**
+   * Whether each T3-rtx timeout doubles the RTO ("back off the timer",
+   * RFC 9260 §6.3.3 rule E2). Defaults to true; false keeps the RTO fixed,
+   * the rule the lesson's "what if a rule broke?" turns off (REQ-451).
+   */
+  readonly backoff?: boolean;
 }
 
 /** The lesson's association: a 50 ms round trip that varies by 10 ms. */
@@ -71,7 +77,7 @@ export function failover(params: FailoverParams): Failover {
   for (let n = 1; n <= params.pathMaxRetrans + 1; n += 1) {
     at += rto;
     timeouts.push({ n, rtoMs: rto, atMs: at });
-    rto = Math.min(params.rtoMaxMs, rto * 2);
+    if (params.backoff !== false) rto = Math.min(params.rtoMaxMs, rto * 2);
   }
   return { startRtoMs, timeouts, failoverMs: at };
 }

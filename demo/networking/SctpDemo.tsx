@@ -8,6 +8,7 @@ import {
   predictionMark,
 } from '../components/lessonStyles';
 import { LessonChallenges } from '../components/LessonChallenges';
+import { RuleBreak } from '../components/RuleBreak';
 import DemoShell from '../DemoShell';
 import { useT } from '../localeContext';
 import {
@@ -25,6 +26,7 @@ import {
   type MessageId,
 } from './sctp';
 import { sctpChallenges } from './sctpChallenges';
+import { sctpRuleBreak } from './sctpRuleBreak';
 
 type FailoverAnswer = 'one' | 'five' | 'thirty-one' | 'sixty-three';
 const FAILOVER_ANSWERS: readonly FailoverAnswer[] = ['one', 'five', 'thirty-one', 'sixty-three'];
@@ -125,10 +127,17 @@ function SctpLesson() {
   const [holGuess, setHolGuess] = useState<HolAnswer | null>(null);
   const [holRevealed, setHolRevealed] = useState(false);
   const [lost, setLost] = useState<MessageId>('A1');
+  const [backoffBroken, setBackoffBroken] = useState(false);
 
   const asked = failover(defaultFailoverParams());
   const truth = failoverAnswerOf(asked.failoverMs);
-  const tuned = failover({ ...defaultFailoverParams(), pathMaxRetrans, rtoMinMs });
+  const tuned = failover({
+    ...defaultFailoverParams(),
+    pathMaxRetrans,
+    rtoMinMs,
+    backoff: !backoffBroken,
+  });
+  const ruleBreak = sctpRuleBreak();
   const askedDelayed = delayed('sctp', 'A1');
   const holTruth = HOL_ANSWERS.find((answer) => sameSet(HOL_SETS[answer], askedDelayed));
   const tcpDelayedAsked = delayed('tcp', 'A1');
@@ -348,6 +357,10 @@ function SctpLesson() {
             )}
           </p>
         </div>
+      ) : null}
+
+      {revealed ? (
+        <RuleBreak {...ruleBreak} broken={backoffBroken} onBreak={setBackoffBroken} />
       ) : null}
 
       {revealed ? (

@@ -85,3 +85,32 @@ test('TC-2702: with neither A nor C a client of B, C never hears the route and t
   await expect(challenge).toHaveAttribute('data-reached', 'true');
   await expect(page.getByTestId('challenge-non-client-stops-why')).toBeVisible();
 });
+
+test('TC-2780: with the loop checks off, two RRs sharing a cluster send A its own route back, and restoring them brings back 6 updates', async ({
+  page,
+  demoPage,
+}) => {
+  await demoPage.goto('/networking/route-reflector');
+  await page.getByTestId('rr-guess-pairs').click();
+  await page.getByTestId('rr-reveal-button').click();
+  await page.getByTestId('rr-prop-guess-rr-only').click();
+  await page.getByTestId('rr-prop-reveal-button').click();
+  const id = 'rulebreak-route-reflector-loop-checks';
+  await expect(page.getByTestId(`${id}-toggle`)).toBeDisabled();
+  await expect(page.getByTestId(`${id}-result`)).toHaveCount(0);
+  await page.getByTestId(`${id}-guess-c-loses`).click();
+  await page.getByTestId(`${id}-toggle`).click();
+  await expect(page.getByTestId(`${id}-result`)).toHaveAttribute('data-right', 'false');
+  await expect(page.getByTestId(`${id}-with`)).toContainText('6 回');
+  await expect(page.getByTestId(`${id}-without`)).toContainText('10 回');
+  await expect(page.getByTestId(`${id}-without`)).toContainText('2 本');
+  await expect(page.getByTestId(`${id}-protects`)).toContainText('4 回');
+  const result = page.getByTestId('rr-c-result');
+  await expect(result).toHaveAttribute('data-scenario', 'two-rr-same');
+  await expect(result).toHaveAttribute('data-updates', '10');
+  await expect(page.locator('[data-to="A"][data-verdict="accepted"]')).toHaveCount(2);
+  await page.getByTestId(`${id}-toggle`).click();
+  await expect(page.getByTestId(`${id}-result`)).toHaveCount(0);
+  await expect(result).toHaveAttribute('data-updates', '6');
+  await expect(page.locator('[data-verdict="cluster-list"]')).toHaveCount(2);
+});

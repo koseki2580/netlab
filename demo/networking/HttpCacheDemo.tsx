@@ -8,6 +8,7 @@ import {
   predictionMark,
 } from '../components/lessonStyles';
 import { LessonChallenges } from '../components/LessonChallenges';
+import { RuleBreak } from '../components/RuleBreak';
 import DemoShell from '../DemoShell';
 import { useT } from '../localeContext';
 import {
@@ -26,6 +27,7 @@ import {
   type Row,
 } from './httpCache';
 import { LAST_VISIT, httpCacheChallenges, visits } from './httpCacheChallenges';
+import { httpCacheRuleBreak } from './httpCacheRuleBreak';
 
 type Answer = 'cache' | 'cdn' | 'revalidate' | 'download';
 const ANSWERS: readonly Answer[] = ['revalidate', 'cache', 'cdn', 'download'];
@@ -60,10 +62,13 @@ function HttpCacheLesson() {
   const [slot, setSlot] = useState(0);
   const [lastVisit, setLastVisit] = useState<number>(LAST_VISIT.max);
   const [deploy, setDeploy] = useState(false);
+  // REQ-451: neither cache keeps validators in the timeline.
+  const [broken, setBroken] = useState(false);
+  const ruleBreak = httpCacheRuleBreak();
   const asked = simulate([0, PREDICT_AT])[1]!.rows.find((r) => r.resource.id === 'index')!;
   const truth = answerOf(asked);
   const times = visits(lastVisit);
-  const steps = simulate(times, deploy ? DEPLOY_TIME : null);
+  const steps = simulate(times, deploy ? DEPLOY_TIME : null, !broken);
   const step = steps[slot]!;
 
   const answerName = (answer: Answer) =>
@@ -215,23 +220,37 @@ function HttpCacheLesson() {
           ))}
         </div>
         {revealed ? (
-          <p
-            data-testid="cache-reveal"
-            data-right={String(guess === truth)}
-            data-status={asked.status ?? ''}
-            role="status"
-            style={{ margin: '8px 0 0', lineHeight: 1.7 }}
-          >
-            <strong>
-              {guess === truth
-                ? t('As you predicted. ', '予想どおりです。')
-                : t('Not what you predicted. ', '予想とちがいました。')}
-            </strong>
-            {t(
-              `The browser sends a conditional request (If-None-Match: "index-v1"); the CDN, bound by no-cache too, forwards its own to the origin, which answers ${asked.status} Not Modified: ${kb(asked.browserBytes)} of body instead of ${kb(asked.resource.size)}. no-cache does not mean “do not store”: both caches stored the page, but must check with the origin before every use. “Do not store” is no-store.`,
-              `ブラウザは条件付きリクエスト（If-None-Match: "index-v1"）を送り、同じく no-cache に従う CDN もオリジンに確認します。オリジンの答えは ${asked.status} Not Modified で、本文は ${kb(asked.resource.size)} ではなく ${kb(asked.browserBytes)} です。no-cache は「保存するな」ではありません。2 つのキャッシュはどちらもページを保存していますが、使う前に毎回オリジンへ確認しなければなりません。「保存するな」は no-store です。`,
-            )}
-          </p>
+          <>
+            <p
+              data-testid="cache-reveal"
+              data-right={String(guess === truth)}
+              data-status={asked.status ?? ''}
+              role="status"
+              style={{ margin: '8px 0 0', lineHeight: 1.7 }}
+            >
+              <strong>
+                {guess === truth
+                  ? t('As you predicted. ', '予想どおりです。')
+                  : t('Not what you predicted. ', '予想とちがいました。')}
+              </strong>
+              {t(
+                `The browser sends a conditional request (If-None-Match: "index-v1"); the CDN, bound by no-cache too, forwards its own to the origin, which answers ${asked.status} Not Modified: ${kb(asked.browserBytes)} of body instead of ${kb(asked.resource.size)}. no-cache does not mean “do not store”: both caches stored the page, but must check with the origin before every use. “Do not store” is no-store.`,
+                `ブラウザは条件付きリクエスト（If-None-Match: "index-v1"）を送り、同じく no-cache に従う CDN もオリジンに確認します。オリジンの答えは ${asked.status} Not Modified で、本文は ${kb(asked.resource.size)} ではなく ${kb(asked.browserBytes)} です。no-cache は「保存するな」ではありません。2 つのキャッシュはどちらもページを保存していますが、使う前に毎回オリジンへ確認しなければなりません。「保存するな」は no-store です。`,
+              )}
+            </p>
+            <RuleBreak
+              id={ruleBreak.id}
+              rule={ruleBreak.rule}
+              question={ruleBreak.question}
+              options={ruleBreak.options}
+              answer={ruleBreak.answer}
+              broken={broken}
+              onBreak={setBroken}
+              withRule={ruleBreak.withRule}
+              withoutRule={ruleBreak.withoutRule}
+              protects={ruleBreak.protects}
+            />
+          </>
         ) : (
           <button
             type="button"

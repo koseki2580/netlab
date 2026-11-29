@@ -51,3 +51,34 @@ test('TC-2671, TC-2737: after the reveal and an estimate, a 270 ms delay keeps t
   await expect(page.getByTestId('challenge-keep-slow-v6-estimate-result')).toBeVisible();
   await expect(page.getByTestId('challenges-count')).toHaveAttribute('data-reached', '1');
 });
+
+test('TC-2787: with no Connection Attempt Delay a working IPv6 path still wins at 20 ms but opens 2 connections, and restoring the rule brings back 1', async ({
+  page,
+  demoPage,
+}) => {
+  await demoPage.goto('/networking/happy-eyeballs');
+  await page.getByTestId('he-guess-v4-slow').click();
+  await page.getByTestId('he-reveal-button').click();
+  await expect(page.getByTestId('he-happy-v6-ok')).toHaveAttribute('data-attempts', '1');
+  await expect(page.getByTestId('he-happy-v6-broken')).toHaveAttribute('data-ms', '280');
+
+  const toggle = page.getByTestId('rulebreak-happy-eyeballs-toggle');
+  await expect(toggle).toBeDisabled();
+  await page.getByTestId('rulebreak-happy-eyeballs-guess-v4-wins').click();
+  await toggle.click();
+  await expect(page.getByTestId('rulebreak-happy-eyeballs-result')).toHaveAttribute(
+    'data-right',
+    'false',
+  );
+  await expect(page.getByTestId('rulebreak-happy-eyeballs-with')).toContainText('250 ms');
+  await expect(page.getByTestId('rulebreak-happy-eyeballs-without')).toContainText('2 回');
+  await expect(page.getByTestId('rulebreak-happy-eyeballs-protects')).toBeVisible();
+  await expect(page.getByTestId('he-happy-v6-ok')).toHaveAttribute('data-attempts', '2');
+  await expect(page.getByTestId('he-happy-v6-ok')).toHaveAttribute('data-ms', '20');
+  await expect(page.getByTestId('he-happy-v6-broken')).toHaveAttribute('data-ms', '30');
+
+  await toggle.click();
+  await expect(page.getByTestId('rulebreak-happy-eyeballs-result')).toHaveCount(0);
+  await expect(page.getByTestId('he-happy-v6-ok')).toHaveAttribute('data-attempts', '1');
+  await expect(page.getByTestId('he-happy-v6-broken')).toHaveAttribute('data-ms', '280');
+});

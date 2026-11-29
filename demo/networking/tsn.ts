@@ -68,16 +68,25 @@ export interface Bound {
   readonly guardBandNs: number;
 }
 
-/** The worst-case delay of the control frame over `hops` egress ports. */
-export function bound(scheme: Scheme, rateMbps: number, hops = 1): Bound {
+/**
+ * The worst-case delay of the control frame over `hops` egress ports.
+ *
+ * `guardBand` (default on) is the rule that a best-effort gate closes early
+ * enough for any frame it let start to finish before the protected window
+ * opens: IEEE 802.1Q-2018 §8.6.8.4 lets a queue start a frame only if it can be
+ * sent completely before its gate closes. With it off under 802.1Qbv, a
+ * best-effort frame that started just before the window overruns into it, and
+ * the control frame waits behind it as under strict priority.
+ */
+export function bound(scheme: Scheme, rateMbps: number, hops = 1, guardBand = true): Bound {
   const ownNs = frameTimeNs(CONTROL_FRAME_BYTES, rateMbps);
   const fullFrame = frameTimeNs(BEST_EFFORT_FRAME_BYTES, rateMbps);
   const piece = frameTimeNs(UNSPLITTABLE_BYTES, rateMbps);
   const preempt = scheme === 'priority-preempt' || scheme === 'qbv-preempt';
   const scheduled = scheme === 'qbv' || scheme === 'qbv-preempt';
   // Under 802.1Qbv the guard band keeps the link idle when the window opens.
-  const blockingNs = scheduled ? 0 : preempt ? piece : fullFrame;
-  const guardBandNs = scheduled ? (preempt ? piece : fullFrame) : 0;
+  const blockingNs = scheduled && guardBand ? 0 : preempt ? piece : fullFrame;
+  const guardBandNs = scheduled && guardBand ? (preempt ? piece : fullFrame) : 0;
   const worstPerHopNs = blockingNs + ownNs;
   return {
     scheme,

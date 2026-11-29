@@ -75,8 +75,22 @@ const swap = (packet: Packet): Packet => ({
   dstPort: packet.srcPort,
 });
 
-/** Where the request goes, every rewrite on the way, and the reply the sender gets. */
-export function trace(target: Target, entry: NodeId = 'node-a', policy: Policy = 'Cluster'): Trace {
+/**
+ * Where the request goes, every rewrite on the way, and the reply the sender gets.
+ *
+ * `reverseNat` (default true): conntrack rewrites the reply back to the
+ * address the client asked, as NAT must for the replies of a session it
+ * translated (RFC 2663 §2.2, RFC 3022 §2). False breaks that rule on the
+ * ClusterIP path for the lesson's "what if a rule broke?" (REQ-451): the
+ * reply reaches the client from the backend Pod's own address. It has no
+ * effect on the other targets.
+ */
+export function trace(
+  target: Target,
+  entry: NodeId = 'node-a',
+  policy: Policy = 'Cluster',
+  reverseNat = true,
+): Trace {
   const backend = { dst: BACKEND_POD.ip, dstPort: BACKEND_POD.port };
   if (target !== 'node-port') {
     const sent: Packet = {
@@ -87,15 +101,17 @@ export function trace(target: Target, entry: NodeId = 'node-a', policy: Policy =
     const atBackend: Packet = { ...sent, ...backend };
     const fromBackend = swap(atBackend);
     // conntrack on the client's node undoes the DNAT on the way back.
-    const reply = target === 'pod' ? fromBackend : swap(sent);
+    const reverses = target === 'cluster-ip' && reverseNat;
+    const reply = reverses ? swap(sent) : fromBackend;
     const hops: Hop[] = [
       { at: 'client-pod', change: 'sent', packet: sent },
       { at: CLIENT_POD.node, change: target === 'pod' ? 'forward' : 'dnat', packet: atBackend },
       { at: 'backend-pod', change: 'deliver', packet: atBackend },
       { at: 'backend-pod', change: 'reply', packet: fromBackend },
     ];
-    if (target === 'cluster-ip')
-      hops.push({ at: CLIENT_POD.node, change: 'reverse', packet: reply });
+    if (reverses) hops.push({ at: CLIENT_POD.node, change: 'reverse', packet: reply });
+    else if (target === 'cluster-ip')
+      hops.push({ at: CLIENT_POD.node, change: 'forward', packet: reply });
     return { delivered: true, hops, backendSees: atBackend.src, reply, extraHops: 0 };
   }
 

@@ -71,3 +71,31 @@ test('TC-2675, TC-2738: after the reveal and an estimate, a 1010 kbit bucket rea
   await expect(page.getByTestId('challenge-policer-no-drop-estimate-result')).toBeVisible();
   await expect(page.getByTestId('challenges-count')).toHaveAttribute('data-reached', '1');
 });
+
+test('TC-2793: without the priority policer the mis-marked backup starves bulk, and restoring it brings bulk back', async ({
+  page,
+  demoPage,
+}) => {
+  await demoPage.goto('/networking/qos-queuing');
+  await page.getByTestId('qq-delay-120').click();
+  await page.getByTestId('qq-delay-button').click();
+
+  await expect(page.getByTestId('rulebreak-qos-queuing-toggle')).toBeDisabled();
+  await page.getByTestId('rulebreak-qos-queuing-guess-same').click();
+  await page.getByTestId('rulebreak-qos-queuing-toggle').click();
+  await expect(page.getByTestId('rulebreak-qos-queuing-result')).toHaveAttribute(
+    'data-right',
+    'false',
+  );
+  await expect(page.getByTestId('rulebreak-qos-queuing-with')).toContainText('7.99 Mbit/s');
+  await expect(page.getByTestId('rulebreak-qos-queuing-without')).toContainText('1.04 Mbit/s');
+  await expect(page.getByTestId('rulebreak-qos-queuing-protects')).toContainText('1.04 Mbit/s');
+  await expect(page.getByTestId('qq-sched-llq')).toHaveAttribute('aria-pressed', 'true');
+  await expect(page.getByTestId('qq-rogue')).toBeChecked();
+  await expect(page.getByTestId('qq-bulk-rate')).toHaveText('1.0 Mbit/s');
+
+  await page.getByTestId('rulebreak-qos-queuing-toggle').click();
+  await expect(page.getByTestId('rulebreak-qos-queuing-result')).toHaveCount(0);
+  await expect(page.getByTestId('qq-bulk-rate')).toHaveText('8.0 Mbit/s');
+  await expect(page.getByTestId('qq-rogue-rate')).toHaveText('1.1 Mbit/s');
+});

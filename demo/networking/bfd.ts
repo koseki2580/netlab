@@ -52,9 +52,17 @@ export interface Outage {
   readonly lostPackets: number;
 }
 
-/** Traffic is lost from the failure until routes are recomputed around it. */
-export function outage(detector: Detector, phaseMs: number): Outage {
-  const detectMs = detectionMs(detector, phaseMs);
+/**
+ * Traffic is lost from the failure until routes are recomputed around it.
+ *
+ * `ignoredBy` breaks the rule for "what if a rule broke?" (REQ-451): when BFD
+ * declares the session down it tells its client, the routing protocol, which
+ * takes the neighbour down at once (RFC 5882 §4.3). Given a routing-protocol
+ * detector here, that notice is ignored and the neighbour goes down only when
+ * the routing protocol's own dead timer runs out.
+ */
+export function outage(detector: Detector, phaseMs: number, ignoredBy?: Detector): Outage {
+  const detectMs = detectionMs(ignoredBy ?? detector, phaseMs);
   const outageMs = detectMs + RECONVERGE_MS;
   return { detectMs, outageMs, lostPackets: Math.round((outageMs * PACKETS_PER_SECOND) / 1000) };
 }

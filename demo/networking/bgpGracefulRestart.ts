@@ -40,6 +40,13 @@ export interface Scenario {
   readonly holdTimeMs: number;
   /** BFD detection time (interval × multiplier), ms. */
   readonly bfdDetectMs: number;
+  /**
+   * The helper keeps stale routes past the Restart Time. Off (undefined) by
+   * default: RFC 4724 §4.2 has the helper delete the stale routes when the
+   * session is not back within the Restart Time. True breaks that rule for
+   * the lesson's "what if a rule broke?" (REQ-451).
+   */
+  readonly ignoreRestartTime?: boolean;
 }
 
 /**
@@ -126,8 +133,8 @@ export function simulate(s: Scenario): Outcome {
   let deletedMs: number | null;
   if (keptStale) {
     events.push({ atMs: noticedMs, kind: 'stale-kept' });
-    const deadline = noticedMs + s.restartTimeMs;
-    if (sessionUpMs !== null && sessionUpMs <= deadline) {
+    const deadline = s.ignoreRestartTime ? Infinity : noticedMs + s.restartTimeMs;
+    if ((sessionUpMs !== null && sessionUpMs <= deadline) || deadline === Infinity) {
       deletedMs = null;
     } else {
       deletedMs = deadline;

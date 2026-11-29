@@ -110,7 +110,16 @@ function advertises(router: IbgpRouter, from: string | 'ebgp', to: string): bool
   return clients.includes(to); // from a non-client: to the clients only
 }
 
-export function propagate(topology: Topology): Propagation {
+/**
+ * `loopChecks: false` breaks the rule for "what if a rule broke?" (REQ-451):
+ * no router drops a route carrying its own ORIGINATOR_ID and no reflector
+ * drops one whose CLUSTER_LIST holds its own CLUSTER_ID (RFC 4456 §8), so a
+ * reflected route can come back to the router that brought it in.
+ */
+export function propagate(
+  topology: Topology,
+  { loopChecks = true }: { readonly loopChecks?: boolean } = {},
+): Propagation {
   const byId = new Map(topology.routers.map((router) => [router.id, router]));
   const peers = (id: string) =>
     topology.sessions.flatMap(([a, b]) => (a === id ? [b] : b === id ? [a] : []));
@@ -140,8 +149,9 @@ export function propagate(topology: Topology): Propagation {
           clusterList: reflected ? [router.rr!.clusterId, ...copy.clusterList] : copy.clusterList,
         };
         const peer = byId.get(peerId)!;
-        const verdict: Verdict =
-          sent.originatorId === peer.routerId
+        const verdict: Verdict = !loopChecks
+          ? 'accepted'
+          : sent.originatorId === peer.routerId
             ? 'originator-id'
             : peer.rr && sent.clusterList.includes(peer.rr.clusterId)
               ? 'cluster-list'

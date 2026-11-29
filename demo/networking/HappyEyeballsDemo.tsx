@@ -8,6 +8,7 @@ import {
   predictionMark,
 } from '../components/lessonStyles';
 import { LessonChallenges } from '../components/LessonChallenges';
+import { RuleBreak } from '../components/RuleBreak';
 import DemoShell from '../DemoShell';
 import { useT } from '../localeContext';
 import {
@@ -15,6 +16,7 @@ import {
   NAIVE_TIMEOUT_MS,
   RTT,
   SCENARIOS,
+  connectionAttempts,
   happyEyeballs,
   oneAtATime,
   synthesize,
@@ -23,6 +25,7 @@ import {
   type Scenario,
 } from './happyEyeballs';
 import { DELAY_RANGE_MS, happyEyeballsChallenges } from './happyEyeballsChallenges';
+import { happyEyeballsRuleBreak } from './happyEyeballsRuleBreak';
 
 type Answer = 'v6-fast' | 'v4-fast' | 'v4-slow' | 'never';
 const ANSWERS: readonly Answer[] = ['v6-fast', 'v4-fast', 'v4-slow', 'never'];
@@ -50,6 +53,9 @@ function HappyEyeballsLesson() {
   const [revealed, setRevealed] = useState(false);
   const [site, setSite] = useState<(typeof SITES)[number]>(SITES[0]);
   const [delayMs, setDelayMs] = useState(ATTEMPT_DELAY_MS);
+  // REQ-451: with the rule off, IPv6 and IPv4 start together (no Connection Attempt Delay).
+  const [ruleBroken, setRuleBroken] = useState(false);
+  const effectiveDelayMs = ruleBroken ? 0 : delayMs;
   const broken = happyEyeballs('v6-broken');
   const truth = answerOf(broken);
   const scenarioName = (scenario: Scenario) =>
@@ -172,10 +178,11 @@ function HappyEyeballsLesson() {
               step={DELAY_RANGE_MS.step}
               value={delayMs}
               data-testid="he-delay"
+              disabled={ruleBroken}
               onChange={(event) => setDelayMs(Number(event.target.value))}
               style={{ minHeight: 44 }}
             />
-            <span style={{ fontFamily: 'monospace' }}>{`${delayMs} ms`}</span>
+            <span style={{ fontFamily: 'monospace' }}>{`${effectiveDelayMs} ms`}</span>
           </label>
           <div style={{ overflowX: 'auto' }}>
             <table style={{ width: '100%', borderCollapse: 'collapse' }}>
@@ -189,7 +196,7 @@ function HappyEyeballsLesson() {
               </thead>
               <tbody>
                 {SCENARIOS.map((scenario) => {
-                  const happy = happyEyeballs(scenario, delayMs);
+                  const happy = happyEyeballs(scenario, effectiveDelayMs);
                   const naive = oneAtATime(scenario);
                   const { v6, v4 } = RTT[scenario];
                   return (
@@ -203,6 +210,7 @@ function HappyEyeballsLesson() {
                         data-testid={`he-happy-${scenario}`}
                         data-family={happy.family}
                         data-ms={happy.connectedMs}
+                        data-attempts={connectionAttempts(scenario, effectiveDelayMs)}
                       >
                         {`${happy.family}, ${seconds(happy.connectedMs)}`}
                       </td>
@@ -227,6 +235,10 @@ function HappyEyeballsLesson() {
             )}
           </p>
         </div>
+      ) : null}
+
+      {revealed ? (
+        <RuleBreak {...happyEyeballsRuleBreak()} broken={ruleBroken} onBreak={setRuleBroken} />
       ) : null}
 
       {revealed ? (

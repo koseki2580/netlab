@@ -8,6 +8,7 @@ import {
   predictionMark,
 } from '../components/lessonStyles';
 import { LessonChallenges } from '../components/LessonChallenges';
+import { RuleBreak } from '../components/RuleBreak';
 import DemoShell from '../DemoShell';
 import { useT } from '../localeContext';
 import {
@@ -20,6 +21,7 @@ import {
   type L4sScenario,
 } from './l4s';
 import { BUFFER_RANGE, l4sChallenges } from './l4sChallenges';
+import { RULE_BREAK_BUFFER, l4sRuleBreak } from './l4sRuleBreak';
 
 const NAMES: Record<L4sScenario, readonly [string, string]> = {
   'classic-deep': ['Classic TCP, deep buffer', '従来の TCP・深いバッファ'],
@@ -38,9 +40,20 @@ const CHART_H = 120;
 const CHART_MAX_MS = 20;
 
 /** The queueing delay, round by round, as a line. */
-function DelayChart({ scenario, buffer }: { scenario: L4sScenario; buffer: number }) {
+function DelayChart({
+  scenario,
+  buffer,
+  respondToLoss,
+}: {
+  scenario: L4sScenario;
+  buffer: number;
+  respondToLoss: boolean;
+}) {
   const t = useT();
-  const outcome = useMemo(() => simulate(scenario, buffer), [scenario, buffer]);
+  const outcome = useMemo(
+    () => simulate(scenario, buffer, respondToLoss),
+    [scenario, buffer, respondToLoss],
+  );
   const step = CHART_W / (outcome.rounds.length - 1);
   const points = outcome.rounds
     .map(
@@ -98,7 +111,25 @@ function L4sLesson() {
   const [revealed, setRevealed] = useState(false);
   const [shown, setShown] = useState<L4sScenario>('classic-deep');
   const [buffer, setBuffer] = useState(BUFFER['classic-deep']);
-  const mine = simulate(shown, buffer);
+  // REQ-451: what was shown before the L4S sender stopped responding to loss; null while it responds.
+  const [beforeBreak, setBeforeBreak] = useState<{ shown: L4sScenario; buffer: number } | null>(
+    null,
+  );
+  const ruleBroken = beforeBreak !== null;
+  const onBreak = (broken: boolean) => {
+    if (broken) {
+      setBeforeBreak({ shown, buffer });
+      setShown('l4s');
+      setBuffer(RULE_BREAK_BUFFER);
+    } else if (beforeBreak) {
+      setShown(beforeBreak.shown);
+      setBuffer(beforeBreak.buffer);
+      setBeforeBreak(null);
+    }
+  };
+  // Only the L4S sender's rule is broken; classic senders always halve on loss.
+  const respondToLoss = !(ruleBroken && shown === 'l4s');
+  const mine = simulate(shown, buffer, respondToLoss);
   const outcomes = useMemo(
     () =>
       Object.fromEntries(SCENARIOS.map((id) => [id, simulate(id)])) as Record<
@@ -277,7 +308,7 @@ function L4sLesson() {
               `使用率 ${mine.utilisationPct} %・遅延 ${mine.averageDelayMs} / ${mine.maxDelayMs} ms・捨てられた ${mine.drops}`,
             )}
           </p>
-          <DelayChart scenario={shown} buffer={buffer} />
+          <DelayChart scenario={shown} buffer={buffer} respondToLoss={respondToLoss} />
           <p style={{ margin: '4px 0 0', fontSize: 13, color: 'var(--netlab-text-secondary)' }}>
             {t(
               `If a buffer is too small even for L4S’s short queue, packets are still dropped, and an L4S sender then halves like classic TCP (RFC 9331). In a real network L4S and classic traffic share the line through a dual-queue AQM (RFC 9332), which keeps classic flows from being starved. The marks reach the sender in the ACKs, counted by Accurate ECN. Simplified: whole packets, the window grows by ${INCREASE} packets a round, and a round always lasts the base round trip.`,
@@ -286,10 +317,15 @@ function L4sLesson() {
           </p>
         </div>
       ) : null}
+      {revealed ? <RuleBreak {...l4sRuleBreak()} broken={ruleBroken} onBreak={onBreak} /> : null}
       {revealed ? (
         <LessonChallenges
           lessonId="l4s"
-          challenges={l4sChallenges({ scenario: shown, bufferPackets: buffer })}
+          challenges={l4sChallenges(
+            beforeBreak
+              ? { scenario: beforeBreak.shown, bufferPackets: beforeBreak.buffer }
+              : { scenario: shown, bufferPackets: buffer },
+          )}
         />
       ) : null}
     </div>

@@ -9,7 +9,8 @@
  * §14.3) and the local link is 1500-byte Ethernet.
  *
  * Simplified: the path MTU never changes during the search, probes are lost
- * only for being too big (never for congestion), and the search strategy is
+ * only for being too big (never for congestion, unless `congestionLoss` asks
+ * for one), and the search strategy is
  * this lesson's own: RFC 8899 leaves the choice of probe sizes open. It is
  * defined in `search` below.
  */
@@ -35,7 +36,10 @@ export function fits(size: number, pathMtu: number): boolean {
 export interface Probe {
   readonly size: number;
   readonly acked: boolean;
-  /** Datagrams sent at this size: 1 when acknowledged, MAX_PROBES when lost. */
+  /**
+   * Datagrams sent at this size: 1 when acknowledged at once (2 when a
+   * congestion loss took the first), `maxProbes` when lost.
+   */
   readonly sent: number;
 }
 
@@ -49,17 +53,38 @@ export interface Search {
   readonly datagrams: number;
 }
 
+export interface SearchOptions {
+  /**
+   * Probes sent at one size before it is given up: MAX_PROBES by default
+   * (RFC 8899 §5.1.2). 1 breaks the rule for the lesson's "what if a rule
+   * broke?" (REQ-451): one lost probe rules its size out.
+   */
+  readonly maxProbes?: number;
+  /**
+   * A full queue drops the first datagram of the first probe that would fit
+   * (a loss that has nothing to do with its size). Off by default.
+   */
+  readonly congestionLoss?: boolean;
+}
+
 /**
  * The lesson's search. Probe MAX_PLPMTU first; if it is lost, binary-search
  * between `lo` (largest size known to work, starting at BASE_PLPMTU) and `hi`
  * (smallest size known to fail): probe lo + ⌊(hi − lo) / 2⌋, raise lo on an
  * acknowledgement, lower hi on a loss, and stop once hi − lo ≤ SEARCH_STEP.
  */
-export function search(pathMtu: number): Search {
+export function search(pathMtu: number, options: SearchOptions = {}): Search {
+  const maxProbes = options.maxProbes ?? MAX_PROBES;
+  let congestionPending = options.congestionLoss === true;
   const probes: Probe[] = [];
   const probe = (size: number) => {
-    const acked = fits(size, pathMtu);
-    probes.push({ size, acked, sent: acked ? 1 : MAX_PROBES });
+    const fitting = fits(size, pathMtu);
+    const congested = fitting && congestionPending;
+    if (congested) congestionPending = false;
+    // A congestion loss costs one datagram; the retry, if any is left, gets through.
+    const acked = fitting && (!congested || maxProbes > 1);
+    const sent = !acked ? maxProbes : congested ? 2 : 1;
+    probes.push({ size, acked, sent });
     return acked;
   };
   let lo = BASE_PLPMTU;

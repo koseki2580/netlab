@@ -8,6 +8,7 @@ import {
   predictionMark,
 } from '../components/lessonStyles';
 import { LessonChallenges } from '../components/LessonChallenges';
+import { RuleBreak } from '../components/RuleBreak';
 import DemoShell from '../DemoShell';
 import { useT } from '../localeContext';
 import {
@@ -26,6 +27,7 @@ import {
   type Trace,
 } from './k8sNetworking';
 import { k8sNetworkingChallenges } from './k8sNetworkingChallenges';
+import { k8sNetworkingRuleBreak } from './k8sNetworkingRuleBreak';
 
 type First = 'pod' | 'node' | 'cluster-ip';
 const FIRSTS: readonly First[] = ['node', 'cluster-ip', 'pod'];
@@ -302,8 +304,12 @@ function K8sNetworkingLesson() {
   const [entry, setEntry] = useState<NodeId>('node-b');
   const [policy, setPolicy] = useState<Policy>('Local');
   const [sourceGuess, setSourceGuess] = useState<string | null>(null);
+  const [reverseNatBroken, setReverseNatBroken] = useState(false);
 
   const viaService = trace('cluster-ip');
+  // The hop table shows the trace with the rule broken, if it is (REQ-451).
+  const shownService = trace('cluster-ip', 'node-a', 'Cluster', !reverseNatBroken);
+  const ruleBreak = k8sNetworkingRuleBreak();
   const firstAddress: Record<First, string> = {
     pod: CLIENT_POD.ip,
     node: NODE_IP[CLIENT_POD.node],
@@ -438,7 +444,8 @@ function K8sNetworkingLesson() {
                 `${viaService.backendSees}、クライアント Pod 自身です。${SERVICE.clusterIp} で応答するものは何もありません。kube-proxy が node-a のカーネルにルールを書き込んでおり、パケットが Pod を出るときに宛先を選んだバックエンド ${endpoint(BACKEND_POD.ip, BACKEND_POD.port)} へ書き換えます（DNAT）。Pod 同士の通信に NAT は要らないので、送信元はそのままです。帰りは node-a の conntrack が DNAT を戻すので、クライアントには自分が尋ねたアドレス ${viaService.reply ? endpoint(viaService.reply.src, viaService.reply.srcPort) : ''} から返事が来たように見えます。`,
               )}
             </p>
-            <HopTable result={viaService} testId="k8s-hops" />
+            <HopTable result={shownService} testId="k8s-hops" />
+            <RuleBreak {...ruleBreak} broken={reverseNatBroken} onBreak={setReverseNatBroken} />
           </>
         ) : (
           <RevealButton

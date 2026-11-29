@@ -46,3 +46,28 @@ test('TC-2667, TC-2736: after the reveal and an estimate, an 80-packet classic b
   await expect(page.getByTestId('challenge-classic-full-estimate-result')).toBeVisible();
   await expect(page.getByTestId('challenges-count')).toHaveAttribute('data-reached', '1');
 });
+
+test('TC-2785: an L4S sender that ignores loss behind a 10-packet buffer drops 13,500 packets, and restoring the rule brings back the shown sender', async ({
+  page,
+  demoPage,
+}) => {
+  await demoPage.goto('/networking/l4s');
+  await page.getByTestId('l4s-guess-l4s').click();
+  await page.getByTestId('l4s-reveal-button').click();
+  await expect(page.getByTestId('l4s-mine')).toHaveAttribute('data-worst', '20');
+
+  const toggle = page.getByTestId('rulebreak-l4s-toggle');
+  await expect(toggle).toBeDisabled();
+  await page.getByTestId('rulebreak-l4s-guess-nothing').click();
+  await toggle.click();
+  await expect(page.getByTestId('rulebreak-l4s-result')).toHaveAttribute('data-right', 'false');
+  await expect(page.getByTestId('rulebreak-l4s-with')).toContainText('14');
+  await expect(page.getByTestId('rulebreak-l4s-without')).toContainText('13,500');
+  await expect(page.getByTestId('rulebreak-l4s-without')).toContainText('344');
+  await expect(page.getByTestId('rulebreak-l4s-protects')).toBeVisible();
+  await expect(page.getByTestId('l4s-mine')).toContainText('13500');
+
+  await toggle.click();
+  await expect(page.getByTestId('rulebreak-l4s-result')).toHaveCount(0);
+  await expect(page.getByTestId('l4s-mine')).toHaveAttribute('data-worst', '20');
+});

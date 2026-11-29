@@ -78,3 +78,31 @@ test('TC-2706, TC-2735: the readouts next to the sliders show the recovery times
   await expect(page.getByTestId('tlp-timers-readout')).toContainText('PTO 1000 ms・RTO 1000 ms');
   await expect(page.getByTestId('challenge-no-head-start')).toHaveAttribute('data-reached', 'true');
 });
+
+test('TC-2784: turning off the Reno-friendly region after a wrong prediction shows CUBIC back after 4.0 s on a 100 Mb/s, 10 ms path, and restoring it brings back the path', async ({
+  page,
+  demoPage,
+}) => {
+  await demoPage.goto('/networking/tcp-cubic');
+  await page.getByTestId('cubic-guess-hour').click();
+  await page.getByTestId('cubic-reveal-button').click();
+  await expect(page.getByTestId('cubic-row-cubic')).toHaveAttribute('data-ms', '39685');
+
+  const toggle = page.getByTestId('rulebreak-tcp-cubic-toggle');
+  await expect(toggle).toBeDisabled();
+  await page.getByTestId('rulebreak-tcp-cubic-guess-same').click();
+  await toggle.click();
+  await expect(page.getByTestId('rulebreak-tcp-cubic-result')).toHaveAttribute(
+    'data-right',
+    'false',
+  );
+  await expect(page.getByTestId('rulebreak-tcp-cubic-with')).toContainText('470 ms');
+  await expect(page.getByTestId('rulebreak-tcp-cubic-without')).toContainText('4.0 秒');
+  await expect(page.getByTestId('rulebreak-tcp-cubic-without')).toContainText('415 ms');
+  await expect(page.getByTestId('rulebreak-tcp-cubic-protects')).toBeVisible();
+  await expect(page.getByTestId('cubic-row-cubic')).toHaveAttribute('data-ms', '3963');
+
+  await toggle.click();
+  await expect(page.getByTestId('rulebreak-tcp-cubic-result')).toHaveCount(0);
+  await expect(page.getByTestId('cubic-row-cubic')).toHaveAttribute('data-ms', '39685');
+});

@@ -45,3 +45,34 @@ test('TC-2669: after the reveal, 100 ms × 3 reaches the first challenge and 150
   await expect(page.getByTestId('challenge-loss-limit-estimate-result')).toBeVisible();
   await expect(page.getByTestId('challenges-count')).toHaveAttribute('data-reached', '1');
 });
+
+test('TC-2783: if OSPF ignores BFD going down, BFD 300 ms × 3 loses 40,200 packets like plain OSPF; restoring the rule brings back 900 ms', async ({
+  page,
+  demoPage,
+}) => {
+  await demoPage.goto('/networking/bfd');
+  await page.getByTestId('bfd-guess-ten-seconds').click();
+  await page.getByTestId('bfd-reveal-button').click();
+  const id = 'rulebreak-bfd-tells-routing';
+  await expect(page.getByTestId(`${id}-toggle`)).toBeDisabled();
+  await page.getByTestId(`${id}-guess-as-with-bfd`).click();
+  await page.getByTestId(`${id}-toggle`).click();
+  await expect(page.getByTestId(`${id}-result`)).toHaveAttribute('data-right', 'false');
+  await expect(page.getByTestId(`${id}-with`)).toContainText('900 ms');
+  await expect(page.getByTestId(`${id}-with`)).toContainText('1,100 個');
+  await expect(page.getByTestId(`${id}-without`)).toContainText('40.2 秒');
+  await expect(page.getByTestId(`${id}-without`)).toContainText('40,200 個');
+  await expect(page.getByTestId(`${id}-protects`)).toContainText('40,200 個');
+  const custom = page.getByTestId('bfd-custom');
+  await expect(custom).toHaveAttribute('data-detect', '40000');
+  await expect(custom).toHaveAttribute('data-bfd-detect', '900');
+  await expect(custom).toContainText('BFD は 900 ms で気づきましたが');
+  await expect(custom).toContainText('40.0 s 後');
+  await expect(page.getByTestId('bfd-row-bfd-300')).toHaveAttribute('data-outage', '40200');
+  await expect(page.getByTestId('bfd-row-ospf-default')).toHaveAttribute('data-outage', '40200');
+  await page.getByTestId(`${id}-toggle`).click();
+  await expect(page.getByTestId(`${id}-result`)).toHaveCount(0);
+  await expect(custom).toHaveAttribute('data-detect', '900');
+  await expect(custom).not.toContainText('気づきましたが');
+  await expect(page.getByTestId('bfd-row-bfd-300')).toHaveAttribute('data-outage', '1100');
+});
