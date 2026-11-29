@@ -23,9 +23,47 @@ export interface Challenge {
   readonly reached: boolean;
   /** Why a setting that reaches the goal works, with the model's numbers. */
   readonly why: Bilingual;
+  /**
+   * Ask for a number before the controls count (REQ-450): the value the model
+   * says reaches the goal, how far an estimate may be off and still be close,
+   * and the term of the mechanism that explains a larger gap.
+   */
+  readonly estimate?: {
+    readonly unit: Bilingual;
+    readonly value: number;
+    readonly tolerance: number;
+    readonly gap: Bilingual;
+  };
 }
 
 const storageKey = (lessonId: string) => `netlab-challenges-${lessonId}`;
+const estimateKey = (lessonId: string) => `netlab-challenge-estimates-${lessonId}`;
+
+type Estimates = Readonly<Record<string, number>>;
+
+function readEstimates(lessonId: string): Estimates {
+  try {
+    const parsed: unknown = JSON.parse(window.localStorage.getItem(estimateKey(lessonId)) ?? '{}');
+    if (!parsed || typeof parsed !== 'object' || Array.isArray(parsed)) return {};
+    return Object.fromEntries(
+      Object.entries(parsed as Record<string, unknown>).filter(
+        (entry): entry is [string, number] =>
+          typeof entry[1] === 'number' && Number.isFinite(entry[1]),
+      ),
+    );
+  } catch {
+    return {};
+  }
+}
+
+function writeEstimates(lessonId: string, estimates: Estimates): void {
+  try {
+    if (Object.keys(estimates).length === 0) window.localStorage.removeItem(estimateKey(lessonId));
+    else window.localStorage.setItem(estimateKey(lessonId), JSON.stringify(estimates));
+  } catch {
+    // Storage may be unavailable; the estimate still counts for this visit.
+  }
+}
 
 /**
  * Reached challenges with the explanation they had when reached: the
@@ -84,11 +122,16 @@ export function LessonChallenges({
   const t = useT();
   const [remembered, setRemembered] = useState<Reached>(() => readReached(lessonId));
   const [hints, setHints] = useState<ReadonlySet<string>>(new Set());
+  const [estimates, setEstimates] = useState<Estimates>(() => readEstimates(lessonId));
+  const [drafts, setDrafts] = useState<Readonly<Record<string, string>>>({});
+  /** The controls reach the goal, and an estimate came first when one is asked for. */
+  const counts = (challenge: Challenge) =>
+    challenge.reached && (!challenge.estimate || challenge.id in estimates);
 
   // Keep each newly reached challenge with the explanation of the setting that reached it.
   const newlyReached = challenges.filter(
     (challenge) =>
-      challenge.reached && (!(challenge.id in remembered) || !remembered[challenge.id]),
+      counts(challenge) && (!(challenge.id in remembered) || !remembered[challenge.id]),
   );
   const newlyKey = newlyReached.map((c) => `${c.id}:${c.why.en}`).join('|');
   useEffect(() => {
@@ -101,10 +144,10 @@ export function LessonChallenges({
   }, [lessonId, newlyKey]);
 
   const isReached = (id: string) =>
-    id in remembered || challenges.some((c) => c.id === id && c.reached);
+    id in remembered || challenges.some((c) => c.id === id && counts(c));
   /** The explanation kept when reached; the live one only while the controls still reach it. */
   const whyOf = (challenge: Challenge): Bilingual | null =>
-    remembered[challenge.id] ?? (challenge.reached ? challenge.why : null);
+    remembered[challenge.id] ?? (counts(challenge) ? challenge.why : null);
   const count = challenges.filter((challenge) => isReached(challenge.id)).length;
 
   return (
@@ -139,19 +182,116 @@ export function LessonChallenges({
               {reached ? (
                 (() => {
                   const why = whyOf(challenge);
+                  const guess = estimates[challenge.id];
+                  const est = challenge.estimate;
                   return (
-                    <p data-testid={`challenge-${challenge.id}-why`} style={{ margin: '4px 0 0' }}>
-                      {why
-                        ? t(why.en, why.ja)
-                        : t(
-                            'Reached earlier. Reach it again to see why that setting works.',
-                            '以前に達成済みです。もう一度達成すると、その設定でうまくいく理由が出ます。',
-                          )}
-                    </p>
+                    <>
+                      <p
+                        data-testid={`challenge-${challenge.id}-why`}
+                        style={{ margin: '4px 0 0' }}
+                      >
+                        {why
+                          ? t(why.en, why.ja)
+                          : t(
+                              'Reached earlier. Reach it again to see why that setting works.',
+                              '以前に達成済みです。もう一度達成すると、その設定でうまくいく理由が出ます。',
+                            )}
+                      </p>
+                      {est && guess !== undefined && (
+                        <p
+                          data-testid={`challenge-${challenge.id}-estimate-result`}
+                          data-close={String(Math.abs(guess - est.value) <= est.tolerance)}
+                          style={{ margin: '4px 0 0' }}
+                        >
+                          {t(
+                            `Your estimate: ${guess} ${est.unit.en}. The model: ${est.value} ${est.unit.en}.`,
+                            `あなたの予想：${guess} ${est.unit.ja}。モデルの値：${est.value} ${est.unit.ja}。`,
+                          )}{' '}
+                          {Math.abs(guess - est.value) <= est.tolerance
+                            ? t(
+                                'Close: the mechanism you used is the one at work.',
+                                '近い値です。使った考え方が、そのまま働いています。',
+                              )
+                            : t(est.gap.en, est.gap.ja)}
+                        </p>
+                      )}
+                    </>
                   );
                 })()
               ) : (
                 <>
+                  {challenge.estimate &&
+                    (challenge.id in estimates ? (
+                      <p
+                        data-testid={`challenge-${challenge.id}-estimate`}
+                        style={{ margin: '4px 0 0' }}
+                      >
+                        {t(
+                          `Your estimate: ${estimates[challenge.id]} ${challenge.estimate.unit.en}. Now reach it with the controls.`,
+                          `あなたの予想：${estimates[challenge.id]} ${challenge.estimate.unit.ja}。操作で確かめてください。`,
+                        )}
+                      </p>
+                    ) : (
+                      <div
+                        style={{
+                          display: 'flex',
+                          gap: 8,
+                          flexWrap: 'wrap',
+                          alignItems: 'center',
+                          marginTop: 6,
+                        }}
+                      >
+                        <label style={{ display: 'flex', gap: 6, alignItems: 'center' }}>
+                          {t('First, estimate:', 'まず予想：')}
+                          <input
+                            type="number"
+                            inputMode="decimal"
+                            data-testid={`challenge-${challenge.id}-estimate-input`}
+                            value={drafts[challenge.id] ?? ''}
+                            onChange={(event) =>
+                              setDrafts((d) => ({ ...d, [challenge.id]: event.target.value }))
+                            }
+                            style={{
+                              width: 110,
+                              minHeight: 44,
+                              fontSize: 16,
+                              background: 'var(--netlab-bg-surface)',
+                              color: 'var(--netlab-text-primary)',
+                              border: '1px solid var(--netlab-border-strong)',
+                              borderRadius: 6,
+                              padding: '0 8px',
+                            }}
+                          />
+                          {t(challenge.estimate.unit.en, challenge.estimate.unit.ja)}
+                        </label>
+                        <button
+                          type="button"
+                          data-testid={`challenge-${challenge.id}-estimate-set`}
+                          disabled={!Number.isFinite(Number.parseFloat(drafts[challenge.id] ?? ''))}
+                          onClick={() => {
+                            const value = Number.parseFloat(drafts[challenge.id] ?? '');
+                            if (!Number.isFinite(value)) return;
+                            const next = { ...estimates, [challenge.id]: value };
+                            setEstimates(next);
+                            writeEstimates(lessonId, next);
+                          }}
+                          style={{ ...lessonChoice(false), width: 'auto' }}
+                        >
+                          {t('Lock in the estimate', '予想を決める')}
+                        </button>
+                        {challenge.reached && (
+                          <p
+                            data-testid={`challenge-${challenge.id}-estimate-first`}
+                            style={{ margin: 0, flexBasis: '100%' }}
+                          >
+                            {t(
+                              'The settings reach the goal, but it counts only after an estimate: estimate first, then check.',
+                              '設定は目標に届いていますが、予想を決めてから確かめたときだけ達成になります。先に予想してください。',
+                            )}
+                          </p>
+                        )}
+                      </div>
+                    ))}
                   <button
                     type="button"
                     data-testid={`challenge-${challenge.id}-hint-button`}
@@ -188,6 +328,9 @@ export function LessonChallenges({
           onClick={() => {
             setRemembered({});
             writeReached(lessonId, {});
+            setEstimates({});
+            writeEstimates(lessonId, {});
+            setDrafts({});
           }}
           style={{ ...lessonChoice(false), marginTop: 12, width: 'auto' }}
         >
