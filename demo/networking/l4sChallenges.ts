@@ -54,8 +54,8 @@ export function l4sChallenges({ scenario, bufferPackets }: L4sState): Challenge[
       },
       reached: smallestFull,
       why: {
-        en: `With ${bufferPackets} packets of buffer the line is ${mine.utilisationPct} % used: the queue built up before the drop keeps feeding the line after the window halves. With ${smaller} it is ${below?.utilisationPct} %. The price is the queue itself: up to ${mine.maxDelayMs} ms of delay.`,
-        ja: `バッファが ${bufferPackets} パケットなら、使用率は ${mine.utilisationPct} % です。捨てられる前にたまった待ち行列が、送る量が半分になったあとも回線に送り続けるからです。${smaller} パケットでは ${below?.utilisationPct} % です。その代わり、待ち行列そのものが最大 ${mine.maxDelayMs} ms の遅延になります。`,
+        en: `With ${bufferPackets} packets of buffer the line is ${mine.utilisationPct} % used: the window reaches about ${CAPACITY} + ${bufferPackets} packets before the drop, so half of it is close to the line rate and the line is idle only briefly. With ${smaller} it is ${below?.utilisationPct} %. A buffer of one round trip’s worth (${CAPACITY} packets) keeps the halved window at the line rate. The price is the queue itself: up to ${mine.maxDelayMs} ms of delay.`,
+        ja: `バッファが ${bufferPackets} パケットなら、使用率は ${mine.utilisationPct} % です。捨てられる前にウィンドウは約 ${CAPACITY} + ${bufferPackets} パケットまで育つので、半分にしても回線はほとんど空きません。${smaller} パケットでは ${below?.utilisationPct} % です。1 往復分（${CAPACITY} パケット）のバッファがあれば、半分にしたウィンドウでもちょうど回線を埋められます。その代わり、待ち行列そのものが最大 ${mine.maxDelayMs} ms の遅延になります。`,
       },
     },
     {
@@ -70,8 +70,8 @@ export function l4sChallenges({ scenario, bufferPackets }: L4sState): Challenge[
       },
       reached: smallestLossless,
       why: {
-        en: `The marks hold the L4S queue near the threshold: at most ${mine.maxDelayMs} ms, so ${bufferPackets} packets of buffer is never overflowed and the line stays ${mine.utilisationPct} % used. With ${smaller} packets the queue does not fit, and it overflows (${below?.drops.toFixed(2)} packets dropped).`,
-        ja: `マークによって L4S の待ち行列はしきい値の近くに保たれ、遅延は最大 ${mine.maxDelayMs} ms です。そのため ${bufferPackets} パケットのバッファは一度もあふれず、使用率は ${mine.utilisationPct} % のままです。${smaller} パケットでは待ち行列が収まらずにあふれます（捨てられるのは ${below?.drops.toFixed(2)} パケット分）。`,
+        en: `The marks hold the L4S queue near the threshold: at most ${mine.maxDelayMs} ms, so ${bufferPackets} packets of buffer is never overflowed and the line stays ${mine.utilisationPct} % used. With ${smaller} packets the queue does not fit and it overflows (${below?.drops} packets dropped); an L4S sender must treat a drop like a classic one (RFC 9331), so each drop halves its window and the line falls to ${below?.utilisationPct} %.`,
+        ja: `マークによって L4S の待ち行列はしきい値の近くに保たれ、遅延は最大 ${mine.maxDelayMs} ms です。そのため ${bufferPackets} パケットのバッファは一度もあふれず、使用率は ${mine.utilisationPct} % のままです。${smaller} パケットでは待ち行列が収まらずにあふれます（捨てられるのは ${below?.drops} パケット）。L4S の送り手もパケットが捨てられたら従来の TCP と同じく反応する決まり（RFC 9331）なので、そのたびにウィンドウを半分にし、使用率は ${below?.utilisationPct} % に落ちます。`,
       },
     },
     {

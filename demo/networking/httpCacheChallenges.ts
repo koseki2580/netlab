@@ -117,8 +117,8 @@ export function httpCacheChallenges(state: HttpCacheState): Challenge[] {
       },
       reached: mixed,
       why: {
-        en: `At ${atMin.en}, index.html (no-cache) is revalidated on every use, and since the deploy at t = ${minutes(DEPLOY_TIME).en} its ETag has changed, so the browser gets ${kb(index2.browserBytes)} of v${index2.version}. style.css is ${ageBefore(index, 'style')} s old, under its ${styleMaxAge} s, so the browser uses v${style2.version} without asking. The new page runs with the old stylesheet.`,
-        ja: `${atMin.ja}の時点で、index.html（no-cache）は使うたびに再検証され、t = ${minutes(DEPLOY_TIME).ja}の公開で ETag が変わっているので、ブラウザは v${index2.version} を ${kb(index2.browserBytes)} 受け取ります。style.css は経過時間 ${ageBefore(index, 'style')} 秒で ${styleMaxAge} 秒未満なので、ブラウザは確認せずに v${style2.version} を使います。新しいページが古いスタイルシートで動くことになります。`,
+        en: `At ${atMin.en}, index.html (no-cache) is revalidated on every use, and since the deploy at t = ${minutes(DEPLOY_TIME).en} its ETag has changed, so the browser gets ${kb(index2.browserBytes)} of v${index2.version}. style.css is ${ageBefore(index, 'style')} s old, under its ${styleMaxAge} s, so the browser uses v${style2.version} without asking. The new page runs with the old stylesheet. That is why sites give a long max-age only to files whose name changes with their content (style.3f2a.css).`,
+        ja: `${atMin.ja}の時点で、index.html（no-cache）は使うたびに再検証され、t = ${minutes(DEPLOY_TIME).ja}の公開で ETag が変わっているので、ブラウザは v${index2.version} を ${kb(index2.browserBytes)} 受け取ります。style.css は経過時間 ${ageBefore(index, 'style')} 秒で ${styleMaxAge} 秒未満なので、ブラウザは確認せずに v${style2.version} を使います。新しいページが古いスタイルシートで動くことになります。だからサイトは、内容が変わると名前も変わるファイル（style.3f2a.css）にだけ長い max-age を付けます。`,
       },
     },
     {

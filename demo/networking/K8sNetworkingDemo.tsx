@@ -301,6 +301,7 @@ function K8sNetworkingLesson() {
   const [target, setTarget] = useState<Target>('node-port');
   const [entry, setEntry] = useState<NodeId>('node-b');
   const [policy, setPolicy] = useState<Policy>('Local');
+  const [sourceGuess, setSourceGuess] = useState<string | null>(null);
 
   const viaService = trace('cluster-ip');
   const firstAddress: Record<First, string> = {
@@ -533,6 +534,33 @@ function K8sNetworkingLesson() {
               </tbody>
             </table>
           </div>
+          {target === 'node-port' ? (
+            <div style={{ marginTop: 8 }}>
+              <div style={{ margin: '0 0 6px' }}>
+                {t('Source the backend sees', 'バックエンドに見える送信元')}
+              </div>
+              <div
+                role="radiogroup"
+                aria-label={t('Source the backend sees', 'バックエンドに見える送信元')}
+                style={{ display: 'flex', gap: 6, flexWrap: 'wrap' }}
+              >
+                {[EXTERNAL.ip, NODE_IP['node-a'], NODE_IP['node-b']].map((address) => (
+                  <button
+                    key={address}
+                    type="button"
+                    role="radio"
+                    aria-checked={sourceGuess === address}
+                    data-testid={`k8s-source-${address}`}
+                    onClick={() => setSourceGuess(address)}
+                    style={lessonChoice(sourceGuess === address)}
+                  >
+                    {sourceGuess === address ? '✓ ' : ''}
+                    {address}
+                  </button>
+                ))}
+              </div>
+            </div>
+          ) : null}
           <p style={{ margin: '8px 0 0', fontSize: 13, color: 'var(--netlab-text-secondary)' }}>
             {t(
               'Simplified: two nodes and one backend; source ports are kept through SNAT (a real masquerade may change them); the trip between nodes is one hop, whatever the CNI plugin does on the way. The rewrites are those of kube-proxy in iptables or IPVS mode, which is an implementation, not part of the model: kube-proxy can be set to masquerade Pod-to-ClusterIP traffic too, and CNI plugins that replace kube-proxy (for example with eBPF) may keep the client address under Cluster or let the backend answer directly. The health-check port is allocated by Kubernetes for a Local Service of type LoadBalancer; a NodePort-only Service has no load balancer to read it. SNAT is shown as the node’s address; strictly it is the address of the interface the packet leaves by, which with some CNI plugins is a bridge or tunnel address.',
@@ -545,7 +573,7 @@ function K8sNetworkingLesson() {
       {localShown ? (
         <LessonChallenges
           lessonId="k8s-networking"
-          challenges={k8sNetworkingChallenges({ target, entry, policy })}
+          challenges={k8sNetworkingChallenges({ target, entry, policy, sourceGuess })}
         />
       ) : null}
     </div>

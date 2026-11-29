@@ -62,8 +62,8 @@ export function losslessDcChallenges({ cable, headroom }: HeadroomSetting): Chal
       },
       reached: smallestAtLong,
       why: {
-        en: `At ${cable} m the frames still on the cable after a PAUSE fit in ${headroom} frames per port, and none is dropped; with ${headroom - 1} frames, ${less?.drops ?? 0} are dropped. The simplified estimate asks for ${headroomFrames(cable)}; this switch needed ${headroom}.`,
-        ja: `${cable} m では、PAUSE のあとケーブル上に残るフレームがポートごと ${headroom} フレームに収まり、ドロップは 0 です。${headroom - 1} フレームでは ${less?.drops ?? 0} フレームが捨てられます。簡略化した見積もりは ${headroomFrames(cable)} フレームですが、このスイッチで要ったのは ${headroom} フレームでした。`,
+        en: `At ${cable} m the frames still on the cable after a PAUSE fit in ${headroom} frames per port, and none is dropped; with ${headroom - 1} frames, ${less?.drops ?? 0} are dropped. The one-port estimate asks for ${headroomFrames(cable)}; this switch needed only ${headroom}, because the ${DEFAULT_CONFIG.senders} ports’ headroom is pooled in one shared buffer and E1 keeps sending one frame per frame time while they are paused.`,
+        ja: `${cable} m では、PAUSE のあとケーブル上に残るフレームがポートごと ${headroom} フレームに収まり、ドロップは 0 です。${headroom - 1} フレームでは ${less?.drops ?? 0} フレームが捨てられます。1 ポート単独の見積もりは ${headroomFrames(cable)} フレームですが、このスイッチで要ったのは ${headroom} フレームだけでした。${DEFAULT_CONFIG.senders} ポート分のヘッドルームが共有バッファにまとまり、PAUSE 中も E1 が 1 フレーム時間に 1 フレームずつ送り出すからです。`,
       },
     },
     {

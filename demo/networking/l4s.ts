@@ -1,12 +1,18 @@
 /**
  * The L4S lesson (REQ-377): one bottleneck shared round by round (one round is
  * the base RTT) by a sender that grows its window by a few packets a round.
- * A classic sender halves on a drop, so its buffer decides the trade-off:
- * deep keeps the line full but delay high, shallow keeps delay low but leaves
- * the line idle. An L4S sender is told early, by ECN marks from a shallow
- * threshold, and backs off in proportion to them (as DCTCP/Prague do; simplified: α
- * from one round, not DCTCP's moving average), so the
- * queue stays short and the line stays full.
+ * The window is the packets in flight: what the line carries in one round
+ * (CAPACITY) plus what waits in the buffer; anything beyond the buffer is
+ * dropped. A classic sender halves on a drop, so its buffer decides the
+ * trade-off: deep keeps the line full but delay high, shallow keeps delay low
+ * but leaves the line idle. An L4S sender is told early, by ECN marks from a
+ * shallow threshold, and backs off in proportion to them (as DCTCP/Prague do;
+ * simplified: α from one round, not DCTCP's moving average), so the queue
+ * stays short and the line stays full. On a drop it halves like a classic
+ * sender, as RFC 9331 §4.3 requires.
+ *
+ * Simplified: packets are whole; a round always lasts the base RTT, even with
+ * a queue; the window grows by INCREASE packets a round, not one segment.
  */
 export type L4sScenario = 'classic-deep' | 'classic-shallow' | 'l4s';
 
@@ -30,6 +36,7 @@ export const BUFFER: Record<L4sScenario, number> = {
 };
 
 export interface Round {
+  /** Packets in flight this round. */
   readonly window: number;
   /** Packets waiting at the end of the round. */
   readonly queue: number;
@@ -55,34 +62,32 @@ const round1 = (value: number) => Math.round(value * 10) / 10;
 /** `buffer` overrides the scenario's own buffer, packets. */
 export function simulate(scenario: L4sScenario, buffer: number = BUFFER[scenario]): Outcome {
   let window = CAPACITY;
-  let queue = 0;
   const rounds: Round[] = [];
   for (let index = 0; index < ROUNDS; index++) {
-    const offered = queue + window;
-    const used = Math.min(1, offered / CAPACITY);
-    let next = Math.max(0, offered - CAPACITY);
+    const used = Math.min(1, window / CAPACITY);
+    let queue = Math.max(0, window - CAPACITY);
     let dropped = 0;
-    let marked = 0;
-    if (next > buffer) {
-      dropped = next - buffer;
-      next = buffer;
+    if (queue > buffer) {
+      dropped = queue - buffer;
+      queue = buffer;
     }
-    if (scenario === 'l4s') {
-      // Every packet that finds the queue above the threshold is marked CE.
-      marked = Math.max(0, next - MARK_THRESHOLD);
-      // Back off by half the marked packets: cwnd × (1 − α/2), α = marked / cwnd.
-      window = Math.max(1, window + INCREASE - marked / 2);
+    // An L4S router marks every packet that finds the queue above the threshold.
+    const marked = scenario === 'l4s' ? Math.max(0, queue - MARK_THRESHOLD) : 0;
+    const roundWindow = window;
+    if (dropped > 0) {
+      // A loss halves the window, for classic and L4S senders alike.
+      window = Math.max(1, Math.floor(window / 2));
     } else {
-      window = dropped > 0 ? Math.max(1, Math.floor(window / 2)) : window + INCREASE;
+      // L4S backs off by half the marked packets: cwnd × (1 − α/2), α = marked / cwnd.
+      window = Math.max(1, window + INCREASE - Math.ceil(marked / 2));
     }
-    queue = next;
     rounds.push({
-      window: round1(window),
-      queue: round1(queue),
+      window: roundWindow,
+      queue,
       delayMs: round1((queue / CAPACITY) * BASE_RTT_MS),
       used,
       dropped,
-      marked: round1(marked),
+      marked,
     });
   }
   // The first rounds are the start, not the steady state.
@@ -93,6 +98,6 @@ export function simulate(scenario: L4sScenario, buffer: number = BUFFER[scenario
     maxDelayMs: Math.max(...steady.map((r) => r.delayMs)),
     utilisationPct: round1((steady.reduce((sum, r) => sum + r.used, 0) / steady.length) * 100),
     drops: steady.reduce((sum, r) => sum + r.dropped, 0),
-    marks: round1(steady.reduce((sum, r) => sum + r.marked, 0)),
+    marks: steady.reduce((sum, r) => sum + r.marked, 0),
   };
 }

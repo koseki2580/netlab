@@ -1,11 +1,12 @@
 import { useState } from 'react';
 import { LessonChallenges } from '../components/LessonChallenges';
 import {
-  LESSON_BUTTON,
   LESSON_CARD,
   LESSON_LABEL,
   LESSON_TEAL_BUTTON,
   LESSON_TEAL_BUTTON_DISABLED,
+  lessonChoice,
+  predictionMark,
 } from '../components/lessonStyles';
 import DemoShell from '../DemoShell';
 import { useT } from '../localeContext';
@@ -51,13 +52,6 @@ const COLUMN: React.CSSProperties = {
 const CELL: React.CSSProperties = { padding: 4, borderBottom: '1px solid var(--netlab-border)' };
 const MONO: React.CSSProperties = { ...CELL, fontFamily: 'monospace', fontWeight: 700 };
 
-function choiceStyle(selected: boolean): React.CSSProperties {
-  return {
-    ...LESSON_BUTTON,
-    outline: selected ? '2px solid var(--netlab-accent-cyan)' : undefined,
-  };
-}
-
 /** Part 1: speed and duplex. */
 function DuplexPart() {
   const t = useT();
@@ -69,17 +63,39 @@ function DuplexPart() {
   const truth: DuplexAnswer = '100-half';
   const outcome = negotiate(toSetting(a), toSetting(b));
   const counters = errorCounters(outcome, load);
-  const label = (key: SettingKey) =>
-    key === 'auto'
+  const duplexName = (duplex: 'full' | 'half') =>
+    duplex === 'full' ? t('full duplex', '全二重') : t('half duplex', '半二重');
+  const label = (key: SettingKey) => {
+    const setting = toSetting(key);
+    return setting.mode === 'auto'
       ? t('Auto', '自動')
-      : t(`Fixed ${key.replace('-', ' Mbit/s ')}`, `固定 ${key.replace('-', ' Mbit/s ')}`);
+      : t(
+          `Fixed ${setting.speed} Mbit/s ${duplexName(setting.duplex)}`,
+          `固定 ${setting.speed} Mbit/s ${duplexName(setting.duplex)}`,
+        );
+  };
+  /** What one side concluded, and from what: the readout the challenges check. */
+  const concluded = (self: PortSetting, other: PortSetting, result: SideResult | null) => {
+    if (!result) return t('→ no link', '→ リンクなし');
+    const got = side(result);
+    if (self.mode === 'fixed') return t(`→ ${got} (as set)`, `→ ${got}（設定どおり）`);
+    if (other.mode === 'auto')
+      return t(
+        `→ ${got} (negotiated with the other end)`,
+        `→ ${got}（相手とネゴシエーションで決定）`,
+      );
+    return t(
+      `→ ${got} (speed read from the signal; duplex unknown, so half)`,
+      `→ ${got}（速度は信号から検出、二重は分からないので半二重）`,
+    );
+  };
   const answerLabel = (answer: DuplexAnswer) =>
     answer === 'none'
       ? t('No link', 'リンクしない')
       : answer
           .replace('-', ' Mbit/s ')
-          .replace('full', t('full', '全二重'))
-          .replace('half', t('half', '半二重'));
+          .replace('full', t('full duplex', '全二重'))
+          .replace('half', t('half duplex', '半二重'));
   const side = (result: SideResult) =>
     `${result.speed} Mbit/s ${result.duplex === 'full' ? t('full', '全二重') : t('half', '半二重')}`;
   const counterRows: readonly [keyof ErrorCounters, string][] = [
@@ -97,8 +113,8 @@ function DuplexPart() {
         </div>
         <p style={{ margin: '0 0 8px', lineHeight: 1.7 }}>
           {t(
-            'Both ports can run 10 or 100 Mbit/s. Someone hard-set the switch port to 100 Mbit/s full duplex; the PC is left on auto. A fixed port sends no autonegotiation pulses. What does the PC end up with?',
-            'どちらのポートも 10 か 100 Mbit/s で動けます。スイッチのポートは 100 Mbit/s 全二重に固定され、PC は自動のままです。固定したポートはオートネゴシエーションの信号を送りません。PC はどうなる？',
+            'Full duplex: a port sends and receives at the same time. Half duplex: the two ends take turns, and if both send at once it counts a "collision" and sends again. Both ports can run 10 or 100 Mbit/s. Someone hard-set the switch port to 100 Mbit/s full duplex; the PC is left on auto. A fixed port sends no autonegotiation pulses. What does the PC end up with?',
+            '全二重＝送りながら同時に受け取れる。半二重＝片方ずつ交代で話し、同時に来たら"衝突"として送り直す。どちらのポートも 10 か 100 Mbit/s で動けます。スイッチのポートは 100 Mbit/s 全二重に固定され、PC は自動のままです。固定したポートはオートネゴシエーションの信号を送りません。PC はどうなる？',
           )}
         </p>
         <div
@@ -115,8 +131,9 @@ function DuplexPart() {
               data-testid={`phy-guess-${answer}`}
               disabled={revealed}
               onClick={() => setGuess(answer)}
-              style={choiceStyle(guess === answer)}
+              style={lessonChoice(guess === answer)}
             >
+              {predictionMark(answer, guess, truth, revealed)}
               {answerLabel(answer)}
             </button>
           ))}
@@ -162,21 +179,33 @@ function DuplexPart() {
                 [t('PC', 'PC'), b, setB, 'b'],
               ] as const
             ).map(([name, value, set, id]) => (
-              <label key={id} style={{ display: 'flex', gap: 6, alignItems: 'center' }}>
-                {name}
-                <select
-                  data-testid={`phy-${id}-setting`}
-                  value={value}
-                  onChange={(event) => set(event.target.value as SettingKey)}
-                  style={{ minHeight: 44 }}
+              <div key={id} style={{ display: 'grid', gap: 4 }}>
+                <label style={{ display: 'flex', gap: 6, alignItems: 'center' }}>
+                  {name}
+                  <select
+                    data-testid={`phy-${id}-setting`}
+                    value={value}
+                    onChange={(event) => set(event.target.value as SettingKey)}
+                    style={{ minHeight: 44 }}
+                  >
+                    {SETTINGS.map((key) => (
+                      <option key={key} value={key}>
+                        {label(key)}
+                      </option>
+                    ))}
+                  </select>
+                </label>
+                <span
+                  data-testid={`phy-${id}-concluded`}
+                  style={{ fontFamily: 'monospace', fontSize: 13 }}
                 >
-                  {SETTINGS.map((key) => (
-                    <option key={key} value={key}>
-                      {label(key)}
-                    </option>
-                  ))}
-                </select>
-              </label>
+                  {concluded(
+                    toSetting(value),
+                    toSetting(id === 'a' ? b : a),
+                    outcome.link ? outcome[id] : null,
+                  )}
+                </span>
+              </div>
             ))}
             <label style={{ display: 'flex', gap: 6, alignItems: 'center' }}>
               {t('Load', '負荷')}
@@ -296,8 +325,9 @@ function PoePart() {
               data-testid={`phy-poe-guess-${answer}`}
               disabled={revealed}
               onClick={() => setGuess(answer)}
-              style={choiceStyle(guess === answer)}
+              style={lessonChoice(guess === answer)}
             >
+              {predictionMark(answer, guess, truth, revealed)}
               {answer === 'yes'
                 ? t('Yes, it powers up', '起動する')
                 : t('No, it stays off', '起動しない')}
@@ -350,8 +380,9 @@ function PoePart() {
                 aria-pressed={mode === key}
                 data-testid={`phy-poe-mode-${key}`}
                 onClick={() => setMode(key)}
-                style={choiceStyle(mode === key)}
+                style={lessonChoice(mode === key)}
               >
+                {mode === key ? '✓ ' : ''}
                 {key === 'class'
                   ? t('By class', 'クラスで確保')
                   : t('Negotiated over LLDP', 'LLDP で交渉')}
@@ -461,8 +492,9 @@ function LldpPart() {
             aria-pressed={device === entry.name}
             data-testid={`phy-lldp-${entry.name}`}
             onClick={() => setDevice(entry.name)}
-            style={choiceStyle(device === entry.name)}
+            style={lessonChoice(device === entry.name)}
           >
+            {device === entry.name ? '✓ ' : ''}
             {entry.name}
           </button>
         ))}

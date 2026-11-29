@@ -2,8 +2,8 @@ import type { Challenge } from '../components/LessonChallenges';
 import {
   SCENARIOS,
   fullMeshSessions,
+  oneRrScenario,
   propagate,
-  twoRrSessions,
   type ScenarioId,
 } from './routeReflector';
 
@@ -14,22 +14,20 @@ export interface RouteReflectorChallengeState {
   readonly n: number;
   /** The design shown in the propagation table. */
   readonly scenario: ScenarioId;
+  /** Which of A and C are B's clients in the one-reflector design. */
+  readonly clients: readonly ('A' | 'C')[];
 }
 
 const MESH_LIMIT = 100;
 
-/** Whether two reflectors need at most a tenth of the full mesh's sessions. */
-const twoRrTenth = (n: number) => 10 * twoRrSessions(n) <= fullMeshSessions(n);
-
 export function routeReflectorChallenges(state: RouteReflectorChallengeState): Challenge[] {
-  const { n, scenario } = state;
+  const { n, scenario, clients } = state;
   const full = fullMeshSessions(n);
   const fullBefore = fullMeshSessions(n - 1);
-  const two = twoRrSessions(n);
-  const twoBefore = twoRrSessions(n - 1);
 
-  const result = propagate(SCENARIOS[scenario]);
-  const origin = SCENARIOS[scenario].origin;
+  const topology = scenario === 'one-rr' ? oneRrScenario(clients) : SCENARIOS[scenario];
+  const result = propagate(topology);
+  const origin = topology.origin;
   const back = result.deliveries.filter(
     (delivery) => delivery.to === origin && delivery.verdict === 'originator-id',
   );
@@ -39,8 +37,8 @@ export function routeReflectorChallenges(state: RouteReflectorChallengeState): C
     {
       id: 'mesh-over-100',
       goal: {
-        en: `Find the smallest AS whose full iBGP mesh needs more than ${MESH_LIMIT} sessions.`,
-        ja: `フルメッシュの iBGP セッションが ${MESH_LIMIT} を超える、いちばん小さい AS を見つけてください。`,
+        en: `Find the fewest routers whose full iBGP mesh needs more than ${MESH_LIMIT} sessions.`,
+        ja: `フルメッシュの iBGP セッションが ${MESH_LIMIT} を超える、いちばん少ないルータ台数を見つけてください。`,
       },
       hint: {
         en: 'A new router needs a session to every router already there. How many does each added router add?',
@@ -53,19 +51,19 @@ export function routeReflectorChallenges(state: RouteReflectorChallengeState): C
       },
     },
     {
-      id: 'two-rr-tenth',
+      id: 'non-client-stops',
       goal: {
-        en: 'Find the smallest AS in which two redundant route reflectors need no more than one tenth of the full mesh’s sessions.',
-        ja: '冗長な 2 台のルートリフレクタで、セッション数がフルメッシュの 10 分の 1 以下になる、いちばん小さい AS を見つけてください。',
+        en: 'Keep B a route reflector, and change only which routers are its clients so that C never hears A’s route.',
+        ja: 'B はルートリフレクタのまま、どのルータをクライアントにするかだけを変えて、C に A の経路が届かないようにしてください。',
       },
       hint: {
-        en: 'One count grows with n, the other with n². Watch how their ratio moves as the AS grows.',
-        ja: '一方は n に比例して、もう一方は n の 2 乗で増えます。台数を増やすと比がどう動くかを見てください。',
+        en: 'A reflector passes a client’s route to every peer, and a non-client’s route to the clients only. Which combination leaves B nobody to pass it to?',
+        ja: 'リフレクタは、クライアントからの経路はすべての相手へ、非クライアントからの経路はクライアントだけへ渡します。B が誰にも渡せなくなるのはどの組み合わせですか？',
       },
-      reached: twoRrTenth(n) && !twoRrTenth(n - 1),
+      reached: scenario === 'one-rr' && !result.installed.has('C'),
       why: {
-        en: `At ${n} routers two reflectors need ${two} sessions against ${full} for the mesh, ${((100 * two) / full).toFixed(1)}%; at ${n - 1} they need ${twoBefore} against ${fullBefore}, ${((100 * twoBefore) / fullBefore).toFixed(1)}%. Reflector sessions grow by 2 per router, mesh sessions by n − 1, so the saving keeps growing with the AS.`,
-        ja: `${n} 台では RR 2 台で ${two} セッション、フルメッシュは ${full} で、${((100 * two) / full).toFixed(1)}% です。${n - 1} 台では ${twoBefore} 対 ${fullBefore} で ${((100 * twoBefore) / fullBefore).toFixed(1)}% です。RR のセッションは 1 台につき 2 本ずつ、フルメッシュは n − 1 本ずつ増えるので、AS が大きいほど差が開きます。`,
+        en: 'Neither A nor C is a client. The route reaches B from non-client A, so B passes it to its clients only, and C is not one: B keeps it, just like a plain iBGP router. Make A a client and the route goes to every peer; make C a client and a non-client’s route goes to it. Either one is enough.',
+        ja: 'A も C もクライアントではありません。経路は非クライアントの A から B に届くので、B はクライアントにしか渡しませんが、C もクライアントではありません。だから B は普通の iBGP ルータと同じく経路を止めます。A をクライアントにすればすべての相手へ渡り、C をクライアントにすれば非クライアントからの経路も C へ渡ります。どちらか一方で足ります。',
       },
     },
     {

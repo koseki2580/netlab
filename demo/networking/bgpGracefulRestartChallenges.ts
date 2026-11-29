@@ -48,8 +48,8 @@ export function bgpGracefulRestartChallenges(tuning: RestartTuning): Challenge[]
     {
       id: 'longest-safe-restart',
       goal: {
-        en: `Keep the Restart Time at ${secs(d.restartTimeMs)} s and find the longest time for the session to come back, to ${secs(CP_STEP_MS)} s, with which GR still loses no traffic.`,
-        ja: `Restart Time は ${secs(d.restartTimeMs)} 秒のままで、GR でも通信が失われない、セッションが戻るまでの最長の時間を ${secs(CP_STEP_MS)} 秒単位で見つけてください。`,
+        en: `Keep “Restart Time (with GR)” at ${secs(d.restartTimeMs)} s and find the longest time for the session to come back, to ${secs(CP_STEP_MS)} s, with which GR still loses no traffic.`,
+        ja: `「Restart Time（GR あり）」は ${secs(d.restartTimeMs)} 秒のままで、GR でも通信が失われない、セッションが戻るまでの最長の時間を ${secs(CP_STEP_MS)} 秒単位で見つけてください。`,
       },
       hint: {
         en: 'What does the helper do with the stale routes if the session is not back in time, and from when does that time count?',
@@ -64,8 +64,8 @@ export function bgpGracefulRestartChallenges(tuning: RestartTuning): Challenge[]
     {
       id: 'shortest-restart-time',
       goal: {
-        en: `Set the session to come back after ${secs(SLOW_RESTART_MS)} s, then find the shortest Restart Time with which GR loses no traffic.`,
-        ja: `セッションが戻るまでを ${secs(SLOW_RESTART_MS)} 秒にしてから、GR で通信が失われない最短の Restart Time を見つけてください。`,
+        en: `Set the session to come back after ${secs(SLOW_RESTART_MS)} s, then find the shortest “Restart Time (with GR)” with which GR loses no traffic.`,
+        ja: `セッションが戻るまでを ${secs(SLOW_RESTART_MS)} 秒にしてから、GR で通信が失われない最短の「Restart Time（GR あり）」を見つけてください。`,
       },
       hint: {
         en: 'The Restart Time is a promise about one moment of the restart. Which one?',
@@ -80,8 +80,8 @@ export function bgpGracefulRestartChallenges(tuning: RestartTuning): Challenge[]
     {
       id: 'saves-sixty',
       goal: {
-        en: `Make GR lose some traffic, yet still lose exactly ${secs(SAVED_MS)} s less than without GR.`,
-        ja: `GR でも通信が失われるようにしつつ、GR なしより失われる時間がちょうど ${secs(SAVED_MS)} 秒短くなるようにしてください。`,
+        en: `With “Session back after” and “Restart Time (with GR)”, make GR lose some traffic, yet still lose exactly ${secs(SAVED_MS)} s less than without GR.`,
+        ja: `「セッションが戻るまで」と「Restart Time（GR あり）」で、GR でも通信が失われるようにしつつ、GR なしより失われる時間がちょうど ${secs(SAVED_MS)} 秒短くなるようにしてください。`,
       },
       hint: {
         en: 'When the session is late, for how long does the helper keep forwarding on the stale routes?',

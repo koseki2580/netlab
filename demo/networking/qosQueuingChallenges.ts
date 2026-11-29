@@ -7,6 +7,9 @@
 import type { Challenge } from '../components/LessonChallenges';
 import {
   BC_BITS,
+  BULK_BYTES,
+  BURST_MBPS,
+  BURST_ON_US,
   CIR_BPS,
   PRIORITY_BPS,
   customerTraffic,
@@ -39,6 +42,14 @@ export const INITIAL_QOS: QosState = {
 };
 
 const traffic = customerTraffic();
+/** One bulk packet, kbit: the policer's granularity (12 kbit). */
+export const PACKET_KBIT = (BULK_BYTES * 8) / 1000;
+/** The last packet of a burst arrives one packet gap before the burst ends (99.2 ms). */
+const LAST_ARRIVAL_US = BURST_ON_US - (PACKET_KBIT * 1000) / BURST_MBPS;
+const BURST_KBIT = (BURST_MBPS * BURST_ON_US) / 1000;
+const REFILL_KBIT = (CIR_BPS * LAST_ARRIVAL_US) / 1e9;
+/** The exact depth at which the policer stops dropping (1004 kbit, between two slider steps). */
+const NEEDED_KBIT = BURST_KBIT - REFILL_KBIT;
 const ms = (us: number) => Math.round(us / 100) / 10;
 const one = (value: number) => Math.round(value * 10) / 10;
 
@@ -51,9 +62,8 @@ export function qosQueuingChallenges(state: QosState): Challenge[] {
   const shapedBelow = shape(traffic, CIR_BPS, below * 1000);
   const link = runLink({ scheduler: state.scheduler, rogueEf: state.rogueEf });
 
-  // 1. The smallest depth at which the policer drops nothing.
-  const policerSmallest =
-    policed.droppedPackets === 0 && below >= DEPTH_MIN_KBIT && policedBelow.droppedPackets > 0;
+  // 1. The smallest depth at which the policer drops nothing, within one packet (1000 or 1010 kbit).
+  const policerSmallest = Math.abs(depth - NEEDED_KBIT) <= PACKET_KBIT;
   // 2. Backup wrongly EF: bulk keeps ≥ 7.5 Mbit/s and voice waits < 5 ms.
   const rogueContained =
     state.rogueEf &&
@@ -68,8 +78,8 @@ export function qosQueuingChallenges(state: QosState): Challenge[] {
     {
       id: 'policer-no-drop',
       goal: {
-        en: `Find the smallest bucket depth (Bc), to ${DEPTH_STEP_KBIT} kbit, at which the policer drops no packet of the customer's bursts.`,
-        ja: `顧客のバーストを 1 パケットも捨てずにポリサーが通せる、いちばん小さいバケットの深さ（Bc）を ${DEPTH_STEP_KBIT} kbit 単位で見つけてください。`,
+        en: `Find the smallest bucket depth (Bc) at which the policer drops no packet of the customer's bursts. The slider moves in ${DEPTH_STEP_KBIT} kbit steps and a packet is ${BULK_BYTES} bytes (${PACKET_KBIT} kbit), so a depth within one packet of the exact answer counts.`,
+        ja: `顧客のバーストを 1 パケットも捨てずにポリサーが通せる、いちばん小さいバケットの深さ（Bc）を見つけてください。スライダーは ${DEPTH_STEP_KBIT} kbit 刻みで、パケット 1 個は ${BULK_BYTES} バイト（${PACKET_KBIT} kbit）なので、正確な答えとの差が 1 パケット以内なら正解です。`,
       },
       hint: {
         en: `A burst sends 15 Mbit/s for 100 ms while the bucket refills at ${CIR_BPS / 1e6} Mbit/s. How many bits arrive beyond what the refill covers?`,
@@ -77,8 +87,8 @@ export function qosQueuingChallenges(state: QosState): Challenge[] {
       },
       reached: policerSmallest,
       why: {
-        en: `A 100 ms burst at 15 Mbit/s is 1500 kbit; the ${CIR_BPS / 1e6} Mbit/s refill covers about 500 kbit of it, so the bucket must hold the other 1000 kbit or so. At ${depth} kbit the policer drops ${policed.droppedPackets} of ${policed.offeredPackets} packets; at ${below} kbit it drops ${policedBelow.droppedPackets}.`,
-        ja: `15 Mbit/s で 100 ms のバーストは 1500 kbit です。${CIR_BPS / 1e6} Mbit/s の補充で賄えるのは約 500 kbit なので、残りの約 1000 kbit をバケットが持っていなければなりません。${depth} kbit ではポリサーが捨てるのは ${policed.offeredPackets} 個中 ${policed.droppedPackets} 個、${below} kbit では ${policedBelow.droppedPackets} 個です。`,
+        en: `A 100 ms burst at 15 Mbit/s is ${BURST_KBIT} kbit; the ${CIR_BPS / 1e6} Mbit/s refill covers about 500 kbit of it, so the bucket must hold the other 1000 kbit or so. Exactly: the last packet of each burst arrives at ${LAST_ARRIVAL_US / 1000} ms, when the refill has added only ${REFILL_KBIT} kbit, so the bucket needs ${NEEDED_KBIT} kbit — between two slider steps. At ${depth} kbit the policer drops ${policed.droppedPackets} of ${policed.offeredPackets} packets${policed.droppedPackets > 0 ? ` (the last packet of each burst finds the bucket ${Math.round(NEEDED_KBIT - depth)} kbit short)` : ''}; at ${below} kbit it drops ${policedBelow.droppedPackets}. Any depth within one ${PACKET_KBIT} kbit packet of ${NEEDED_KBIT} kbit counts, so ${depth} kbit does.`,
+        ja: `15 Mbit/s で 100 ms のバーストは ${BURST_KBIT} kbit です。${CIR_BPS / 1e6} Mbit/s の補充で賄えるのは約 500 kbit なので、残りの約 1000 kbit をバケットが持っていなければなりません。正確には、各バーストの最後のパケットは ${LAST_ARRIVAL_US / 1000} ms に着き、それまでの補充は ${REFILL_KBIT} kbit だけなので、必要な深さは ${NEEDED_KBIT} kbit です（スライダーの目盛りの間）。${depth} kbit ではポリサーが捨てるのは ${policed.offeredPackets} 個中 ${policed.droppedPackets} 個${policed.droppedPackets > 0 ? `（各バーストの最後のパケットのとき、バケットが ${Math.round(NEEDED_KBIT - depth)} kbit 足りません）` : ''}、${below} kbit では ${policedBelow.droppedPackets} 個です。${NEEDED_KBIT} kbit との差が 1 パケット（${PACKET_KBIT} kbit）以内なら正解なので、${depth} kbit も正解です。`,
       },
     },
     {

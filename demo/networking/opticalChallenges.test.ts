@@ -14,16 +14,18 @@ describe('TC-2630: the optical challenges are reached by the link the model says
     expect(opticalChallenges(ASKED_LINK).map((c) => c.reached)).toEqual([false, false, false]);
   });
 
-  it('fibre-only: 1550 nm reaches it with 5 dB; a longer 1550 nm link or 1310 nm does not', () => {
-    const at1550: Link = { ...ASKED_LINK, fibre: 'smf-1550' };
+  it('fibre-only: with 4 connectors at 30 km, 1550 nm keeps 4 dB; 1310 nm, 2 connectors or a longer link do not', () => {
+    const at1550: Link = { ...ASKED_LINK, fibre: 'smf-1550', connectors: 4 };
     const reached = challenge(at1550, 'fibre-only');
     expect(reached.reached).toBe(true);
-    expect(budget(at1550).marginDb).toBe(5);
-    expect(reached.why.en).toContain('5 dB');
+    expect(budget(at1550).marginDb).toBe(4);
     expect(reached.why.en).toContain('7.5 dB');
-    expect(reached.why.ja).toContain('5 dB');
+    expect(reached.why.en).toContain('margin is 4 dB');
+    expect(reached.why.ja).toContain('余裕は 4 dB');
+    // The text above the challenges states 1550 nm with 2 connectors; that is not the goal.
+    expect(challenge({ ...at1550, connectors: 2 }, 'fibre-only').reached).toBe(false);
+    expect(challenge({ ...at1550, fibre: 'smf-1310' }, 'fibre-only').reached).toBe(false);
     expect(challenge({ ...at1550, km: 30.1 }, 'fibre-only').reached).toBe(false);
-    expect(challenge({ ...at1550, connectors: 3 }, 'fibre-only').reached).toBe(false);
   });
 
   it('longest-comfortable: 27.1 km keeps 3.01 dB; 27.2 km falls to 2.98 dB; 27 km is not the longest', () => {

@@ -15,13 +15,13 @@ test('TC-1833: a wrong prediction is marked; only L4S is both full and short-que
   await expect(page.getByTestId('l4s-reveal')).toHaveAttribute('data-right', 'false');
   await expect(page.getByTestId('l4s-row-l4s')).toContainText('100 %');
   await expect(page.getByTestId('l4s-row-classic-deep')).toContainText('/ 20 ms');
-  await expect(page.getByTestId('l4s-row-classic-shallow')).toContainText('85 %');
+  await expect(page.getByTestId('l4s-row-classic-shallow')).toContainText('86.6 %');
   await expect(page.getByTestId('l4s-chart')).toHaveAttribute('aria-label', /最大 20 ms/);
   await page.getByTestId('l4s-show-l4s').click();
-  await expect(page.getByTestId('l4s-chart')).toHaveAttribute('aria-label', /最大 5.8 ms/);
+  await expect(page.getByTestId('l4s-chart')).toHaveAttribute('aria-label', /最大 2.8 ms/);
 });
 
-test('TC-2667: after the reveal, a 120-packet classic buffer reaches the first challenge', async ({
+test('TC-2667: after the reveal, an 80-packet classic buffer reaches the first challenge', async ({
   page,
   demoPage,
 }) => {
@@ -34,11 +34,11 @@ test('TC-2667: after the reveal, a 120-packet classic buffer reaches the first c
   await expect(page.getByTestId('challenge-classic-full-hint')).toHaveCount(0);
   await page.getByTestId('challenge-classic-full-hint-button').click();
   await expect(page.getByTestId('challenge-classic-full-hint')).toBeVisible();
-  await page.getByTestId('l4s-buffer').fill('110');
-  await expect(page.getByTestId('l4s-mine')).toHaveAttribute('data-used', '98.4');
+  await page.getByTestId('l4s-buffer').fill('70');
+  await expect(page.getByTestId('l4s-mine')).toHaveAttribute('data-used', '98.6');
   await expect(first).toHaveAttribute('data-reached', 'false');
-  await page.getByTestId('l4s-buffer').fill('120');
-  await expect(page.getByTestId('l4s-mine')).toHaveAttribute('data-used', '99.6');
+  await page.getByTestId('l4s-buffer').fill('80');
+  await expect(page.getByTestId('l4s-mine')).toHaveAttribute('data-used', '99.3');
   await expect(first).toHaveAttribute('data-reached', 'true');
   await expect(page.getByTestId('challenge-classic-full-why')).toBeVisible();
   await expect(page.getByTestId('challenges-count')).toHaveAttribute('data-reached', '1');

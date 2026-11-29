@@ -15,10 +15,12 @@ import {
   PREFIX,
   SCENARIOS,
   SCENARIO_IDS,
+  oneRrScenario,
   propagate,
   reachesC,
   sessionCounts,
   type ScenarioId,
+  type Topology,
   type Verdict,
 } from './routeReflector';
 import { routeReflectorChallenges } from './routeReflectorChallenges';
@@ -50,9 +52,11 @@ const POSITION: Record<string, readonly [number, number]> = {
   C: [310, 70],
 };
 
-function TopologyPicture({ scenario }: { scenario: ScenarioId }) {
+const ONE_RR_CLIENTS: readonly ('A' | 'C')[] = ['A', 'C'];
+
+function TopologyPicture({ topology }: { topology: Topology }) {
   const t = useT();
-  const topology = SCENARIOS[scenario];
+  const clients = topology.routers.flatMap((router) => router.rr?.clients ?? []);
   return (
     <svg
       viewBox="0 0 360 140"
@@ -100,6 +104,17 @@ function TopologyPicture({ scenario }: { scenario: ScenarioId }) {
             >
               {router.id}
             </text>
+            {clients.includes(router.id) ? (
+              <text
+                x={x}
+                y={y + 34}
+                textAnchor="middle"
+                fontSize={11}
+                fill="var(--netlab-text-secondary)"
+              >
+                {t('client', 'クライアント')}
+              </text>
+            ) : null}
           </g>
         );
       })}
@@ -119,6 +134,7 @@ function RouteReflectorLesson() {
   const [reachGuess, setReachGuess] = useState<ReachAnswer | null>(null);
   const [reachRevealed, setReachRevealed] = useState(false);
   const [shown, setShown] = useState<ScenarioId>('one-rr');
+  const [clients, setClients] = useState<readonly ('A' | 'C')[]>(ONE_RR_CLIENTS);
 
   const asked = sessionCounts(ASKED_N);
   const countTruth = COUNT_ANSWERS.find((answer) => countOf(answer, ASKED_N) === asked.fullMesh)!;
@@ -129,7 +145,17 @@ function RouteReflectorLesson() {
   const reachTruth: ReachAnswer =
     plainReaches && rrReaches ? 'both' : rrReaches ? 'rr-only' : 'neither';
   const atC = propagate(SCENARIOS['one-rr']).installed.get('C');
-  const result = useMemo(() => propagate(SCENARIOS[shown]), [shown]);
+  const shownTopology = useMemo(
+    () => (shown === 'one-rr' ? oneRrScenario(clients) : SCENARIOS[shown]),
+    [shown, clients],
+  );
+  const result = useMemo(() => propagate(shownTopology), [shownTopology]);
+  const toggleClient = (id: 'A' | 'C') =>
+    setClients((now) =>
+      now.includes(id)
+        ? now.filter((c) => c !== id)
+        : ONE_RR_CLIENTS.filter((c) => c === id || now.includes(c)),
+    );
 
   const reachName = (answer: ReachAnswer) =>
     ({
@@ -305,7 +331,7 @@ function RouteReflectorLesson() {
       {countRevealed ? (
         <div style={LESSON_CARD} data-testid="rr-prop-predict">
           <div style={LESSON_LABEL}>{t('Predict again', 'もう一度予想')}</div>
-          <TopologyPicture scenario="plain" />
+          <TopologyPicture topology={SCENARIOS.plain} />
           <p style={{ margin: '0 0 8px', lineHeight: 1.7 }}>
             {t(
               `Three routers with iBGP sessions A–B and B–C only; there is no session between A and C. A learns ${PREFIX} from its eBGP neighbour. Does C learn the route — when B is a plain iBGP router, and when B is a route reflector with A and C as its clients?`,
@@ -390,7 +416,29 @@ function RouteReflectorLesson() {
               </button>
             ))}
           </div>
-          <TopologyPicture scenario={shown} />
+          {shown === 'one-rr' ? (
+            <div
+              role="group"
+              aria-label={t('B’s clients', 'B のクライアント')}
+              style={{ display: 'flex', gap: 6, flexWrap: 'wrap', marginTop: 8 }}
+            >
+              {ONE_RR_CLIENTS.map((id) => (
+                <button
+                  key={id}
+                  type="button"
+                  aria-pressed={clients.includes(id)}
+                  data-testid={`rr-client-${id}`}
+                  onClick={() => toggleClient(id)}
+                  style={lessonChoice(clients.includes(id))}
+                >
+                  {clients.includes(id)
+                    ? t(`✓ ${id} is a client of B`, `✓ ${id} は B のクライアント`)
+                    : t(`${id} is not a client`, `${id} はクライアントではない`)}
+                </button>
+              ))}
+            </div>
+          ) : null}
+          <TopologyPicture topology={shownTopology} />
           <p
             data-testid="rr-c-result"
             data-scenario={shown}
@@ -446,8 +494,8 @@ function RouteReflectorLesson() {
           </div>
           <p style={{ margin: '8px 0 0', lineHeight: 1.7, fontSize: 14 }}>
             {t(
-              'The reflection rules (RFC 4456): a route from a client goes to every other peer; a route from a non-client goes to the clients only; a route from eBGP goes to everyone. Two attributes stop loops: a router drops a route carrying its own router ID as ORIGINATOR_ID, and a reflector drops a route whose CLUSTER_LIST already holds its own cluster ID. Two reflectors sharing a cluster ID drop each other’s reflections at once; with separate IDs they accept them, and the copy that comes back to A is stopped by ORIGINATOR_ID.',
-              'リフレクトの決まり（RFC 4456）：クライアントからの経路はほかのすべての相手へ、非クライアントからの経路はクライアントだけへ、eBGP からの経路は全員へ渡します。ループを止める属性は 2 つです。ルータは ORIGINATOR_ID が自分のルータ ID の経路を捨て、リフレクタは CLUSTER_LIST に自分のクラスタ ID がすでにある経路を捨てます。同じクラスタ ID の RR 2 台は互いのリフレクトをすぐに捨てます。別々の ID なら受け入れますが、A に戻ってきた経路は ORIGINATOR_ID で止まります。',
+              'The reflection rules (RFC 4456): a route from a client goes to every other peer; a route from a non-client goes to the clients only; a route from eBGP goes to everyone. Two attributes stop loops: a router drops a route carrying its own router ID as ORIGINATOR_ID, and a reflector drops a route whose CLUSTER_LIST already holds its own cluster ID. Try the designs and watch the last column for what each check stops.',
+              'リフレクトの決まり（RFC 4456）：クライアントからの経路はほかのすべての相手へ、非クライアントからの経路はクライアントだけへ、eBGP からの経路は全員へ渡します。ループを止める属性は 2 つです。ルータは ORIGINATOR_ID が自分のルータ ID の経路を捨て、リフレクタは CLUSTER_LIST に自分のクラスタ ID がすでにある経路を捨てます。構成を切り替えて、表の最後の列でどちらの確認が何を止めるかを見てください。',
             )}
           </p>
           <p style={{ margin: '8px 0 0', fontSize: 13, color: 'var(--netlab-text-secondary)' }}>
@@ -462,7 +510,7 @@ function RouteReflectorLesson() {
       {reachRevealed && (
         <LessonChallenges
           lessonId="route-reflector"
-          challenges={routeReflectorChallenges({ n, scenario: shown })}
+          challenges={routeReflectorChallenges({ n, scenario: shown, clients })}
         />
       )}
     </div>

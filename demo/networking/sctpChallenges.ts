@@ -59,8 +59,8 @@ export function sctpChallenges(tuning: SctpTuning): Challenge[] {
     {
       id: 'most-patient',
       goal: {
-        en: `Keep RTO.Min at ${secs(RFC_DEFAULTS.rtoMinMs)} s and find the largest Path.Max.Retrans with which A still moves to the secondary within ${secs(FAST_MS)} s.`,
-        ja: `RTO.Min を ${secs(RFC_DEFAULTS.rtoMinMs)} 秒のままにして、A が ${secs(FAST_MS)} 秒以内にセカンダリへ移れる最大の Path.Max.Retrans を見つけてください。`,
+        en: `Keep RTO.Min at ${secs(RFC_DEFAULTS.rtoMinMs)} s. Before moving Path.Max.Retrans, add up the doubling timeouts (${secs(RFC_DEFAULTS.rtoMinMs)} s, then twice the last, …) to predict the largest value with which A still moves to the secondary within ${secs(FAST_MS)} s, then set it and check your sum against the table.`,
+        ja: `RTO.Min は ${secs(RFC_DEFAULTS.rtoMinMs)} 秒のままにします。Path.Max.Retrans を動かす前に、2 倍ずつ伸びるタイムアウト（${secs(RFC_DEFAULTS.rtoMinMs)} 秒、その次は前の 2 倍、…）を足し合わせて、A が ${secs(FAST_MS)} 秒以内にセカンダリへ移れる最大の値を予想してください。そのあとその値にして、表で自分の合計を確かめてください。`,
       },
       hint: {
         en: 'Path.Max.Retrans = n means n + 1 timeouts. How does the total grow when each timeout is twice the last?',

@@ -25,6 +25,9 @@ describe('TC-2632: the lossless-DC challenges are reached by the settings the si
     expect(reached.why.en).toContain('with 12 frames, 13 are dropped');
     expect(reached.why.en).toContain('estimate asks for 18');
     expect(reached.why.ja).toContain('13 フレームが捨てられます');
+    // Why the switch needs less than the one-port estimate.
+    expect(reached.why.ja).toContain('共有バッファ');
+    expect(reached.why.en).toContain('one shared buffer');
     expect(challenge({ cable: 192, headroom: 12 }, 'smallest-headroom').reached).toBe(false);
     expect(challenge({ cable: 192, headroom: 14 }, 'smallest-headroom').reached).toBe(false);
   });

@@ -9,6 +9,8 @@ import { ASKED_LINK, FIBRES, THIN_MARGIN_DB, budget, type Link } from './optical
 /** The length slider's step, km. */
 const KM_STEP = 0.1;
 const nextKm = (km: number) => Math.round((km + KM_STEP) * 10) / 10;
+/** The first challenge's connectors: a patch panel at each end adds two. */
+export const PATCHED_CONNECTORS = 4;
 const distance = (km: number) => (km < 1 ? `${Math.round(km * 1000)} m` : `${km} km`);
 
 export function opticalChallenges(link: Link): Challenge[] {
@@ -16,11 +18,10 @@ export function opticalChallenges(link: Link): Challenge[] {
   const mine = budget(link);
   const asked = budget(ASKED_LINK);
 
-  // 1. Same length and connectors, another fibre, 3 dB of margin or more.
+  // 1. Same length, two more connectors, a fibre that still leaves 3 dB of margin or more.
   const onlyFibre =
     link.km === ASKED_LINK.km &&
-    link.connectors === ASKED_LINK.connectors &&
-    link.fibre !== ASKED_LINK.fibre &&
+    link.connectors === PATCHED_CONNECTORS &&
     mine.verdict === 'comfortable';
 
   // 2. The longest 1310 nm link, 2 connectors, that keeps 3 dB of margin, to 0.1 km.
@@ -38,8 +39,8 @@ export function opticalChallenges(link: Link): Challenge[] {
     {
       id: 'fibre-only',
       goal: {
-        en: `Bring the ${ASKED_LINK.km} km link to ${THIN_MARGIN_DB} dB of margin or more by changing only the fibre (keep ${ASKED_LINK.km} km and ${ASKED_LINK.connectors} connectors).`,
-        ja: `ファイバだけを変えて（${ASKED_LINK.km} km・コネクタ ${ASKED_LINK.connectors} 個のまま）、${ASKED_LINK.km} km のリンクの余裕を ${THIN_MARGIN_DB} dB 以上に戻してください。`,
+        en: `A patch panel at each end adds two connectors (${PATCHED_CONNECTORS} in all). Keeping ${ASKED_LINK.km} km, choose the fibre so the link still keeps ${THIN_MARGIN_DB} dB of margin or more.`,
+        ja: `両端にパッチパネルを入れると、コネクタが 2 個増えて ${PATCHED_CONNECTORS} 個になります。長さは ${ASKED_LINK.km} km のまま、ファイバを選んで ${THIN_MARGIN_DB} dB 以上の余裕を残してください。`,
       },
       hint: {
         en: 'Which line of the budget grows with every kilometre, and what sets how much it grows?',
@@ -47,8 +48,8 @@ export function opticalChallenges(link: Link): Challenge[] {
       },
       reached: onlyFibre,
       why: {
-        en: `At ${fibre.wavelengthNm} nm the glass loses ${fibre.dbPerKm} dB/km, so ${ASKED_LINK.km} km costs ${mine.fibreLossDb} dB instead of ${asked.fibreLossDb} dB. The splices and connectors are unchanged, and the margin is ${mine.marginDb} dB.`,
-        ja: `${fibre.wavelengthNm} nm ではガラスの損失が ${fibre.dbPerKm} dB/km なので、${ASKED_LINK.km} km の損失は ${asked.fibreLossDb} dB ではなく ${mine.fibreLossDb} dB です。融着とコネクタは同じままで、余裕は ${mine.marginDb} dB になります。`,
+        en: `At ${fibre.wavelengthNm} nm the glass loses ${fibre.dbPerKm} dB/km, so ${ASKED_LINK.km} km costs ${mine.fibreLossDb} dB instead of ${asked.fibreLossDb} dB. With ${mine.splices} splices (${mine.spliceLossDb} dB) and ${link.connectors} connectors (${mine.connectorLossDb} dB) the total is ${mine.totalLossDb} dB, and the margin is ${mine.marginDb} dB. At ${FIBRES[ASKED_LINK.fibre].wavelengthNm} nm the two extra connectors would leave only ${budget({ ...link, fibre: ASKED_LINK.fibre }).marginDb} dB.`,
+        ja: `${fibre.wavelengthNm} nm ではガラスの損失が ${fibre.dbPerKm} dB/km なので、${ASKED_LINK.km} km の損失は ${asked.fibreLossDb} dB ではなく ${mine.fibreLossDb} dB です。融着 ${mine.splices} か所（${mine.spliceLossDb} dB）とコネクタ ${link.connectors} 個（${mine.connectorLossDb} dB）を足すと合計 ${mine.totalLossDb} dB で、余裕は ${mine.marginDb} dB です。${FIBRES[ASKED_LINK.fibre].wavelengthNm} nm のままだと、コネクタが 2 個増えた分で余裕は ${budget({ ...link, fibre: ASKED_LINK.fibre }).marginDb} dB しか残りません。`,
       },
     },
     {
@@ -79,8 +80,8 @@ export function opticalChallenges(link: Link): Challenge[] {
       },
       reached: downWithLight,
       why: {
-        en: `${distance(link.km)} of multimode fibre leaves ${mine.marginDb} dB of margin, but it is longer than the optic’s ${distance(fibre.reachKm ?? 0)} reach: modal dispersion smears the pulses before the light runs out.`,
-        ja: `マルチモードファイバ ${distance(link.km)} でも余裕は ${mine.marginDb} dB ありますが、モジュールの到達距離 ${distance(fibre.reachKm ?? 0)} を超えています。光が足りなくなる前に、モード分散でパルスがにじむからです。`,
+        en: `${distance(link.km)} of multimode fibre leaves ${mine.marginDb} dB of margin, but it is longer than the optic’s ${distance(fibre.reachKm ?? 0)} reach (10GBASE-SR over OM3, IEEE 802.3): in the wide core light takes many paths of different lengths (modal dispersion), so the pulses smear before the light runs out.`,
+        ja: `マルチモードファイバ ${distance(link.km)} でも余裕は ${mine.marginDb} dB ありますが、モジュールの到達距離 ${distance(fibre.reachKm ?? 0)}（OM3 での 10GBASE-SR、IEEE 802.3）を超えています。太いコアの中を光が長さの違う多くの経路で進む（モード分散）ので、光が足りなくなる前にパルスがにじむからです。`,
       },
     },
   ];

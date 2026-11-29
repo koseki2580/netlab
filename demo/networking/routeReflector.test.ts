@@ -3,6 +3,7 @@ import { describe, expect, it } from 'vitest';
 import {
   EBGP_NEXT_HOP,
   SCENARIOS,
+  oneRrScenario,
   propagate,
   reachesC,
   sessionCounts,
@@ -110,5 +111,22 @@ describe('TC-2436: the route coming back to the router that brought it in is dro
     expect(result.installed.get('C')).toMatchObject({ from: 'RR1', nextHop: EBGP_NEXT_HOP });
     // Each RR accepts the other's copy (different cluster) but sends it to clients only.
     expect(result.deliveries.filter((d) => d.verdict === 'cluster-list')).toEqual([]);
+  });
+});
+
+describe('TC-2700: which of A and C are B’s clients decides whether C hears the route', () => {
+  it('C hears it while A or C is a client, and not when both are non-clients', () => {
+    const reaches = (clients: readonly ('A' | 'C')[]) =>
+      propagate(oneRrScenario(clients)).installed.has('C');
+    expect(reaches(['A', 'C'])).toBe(true);
+    // From a client: to every peer, non-client C too.
+    expect(reaches(['A'])).toBe(true);
+    // From a non-client: to the clients, and C is one.
+    expect(reaches(['C'])).toBe(true);
+    // From a non-client to a non-client: B keeps it, like a plain iBGP router.
+    expect(reaches([])).toBe(false);
+  });
+  it('the lesson’s one-RR design has both A and C as clients', () => {
+    expect(oneRrScenario(['A', 'C'])).toEqual(SCENARIOS['one-rr']);
   });
 });

@@ -217,8 +217,8 @@ function DhcpLeaseLesson() {
         <div style={LESSON_LABEL}>{t('A DHCP lease', 'DHCP のリース')}</div>
         <p style={{ margin: 0, lineHeight: 1.7 }}>
           {t(
-            'A DHCP server does not give an address away: it lends it for a fixed time, the lease. The client must get the lease extended before it runs out, or give the address up.',
-            'DHCP サーバはアドレスを譲るのではなく、決まった時間だけ貸します。これがリースです。クライアントはリースが切れる前に延長してもらうか、アドレスを手放さなければなりません。',
+            'DHCP is the system that hands an IP address automatically to a PC you plug in. A DHCP server does not give an address away: it lends it for a fixed time, the lease. The client must get the lease extended before it runs out, or give the address up.',
+            'DHCP は、つないだ PC に IP アドレスを自動で配るしくみです。DHCP サーバはアドレスを譲るのではなく、決まった時間だけ貸します。これがリースです。クライアントはリースが切れる前に延長してもらうか、アドレスを手放さなければなりません。',
           )}
         </p>
       </div>
@@ -360,6 +360,12 @@ function DhcpLeaseLesson() {
                   `T1 ${jaHours(times.t1S)}、T2 ${jaHours(times.t2S)}。最初の無応答は ${jaHours(outcome.firstUnansweredS)}後、アドレスを失うのは ${jaHours(outcome.addressLostS)}後です。`,
                 )}
           </p>
+          <div style={{ marginTop: 10 }}>
+            <LessonChallenges
+              lessonId="dhcp-lease"
+              challenges={dhcpLeaseChallenges({ leaseH, downH: effectiveDownH, serverB })}
+            />
+          </div>
           <Timeline outcome={outcome} />
           <p style={{ margin: '0 0 8px', fontSize: 13, color: 'var(--netlab-text-secondary)' }}>
             {t(
@@ -405,13 +411,6 @@ function DhcpLeaseLesson() {
             )}
           </p>
         </div>
-      ) : null}
-
-      {revealed ? (
-        <LessonChallenges
-          lessonId="dhcp-lease"
-          challenges={dhcpLeaseChallenges({ leaseH, downH: effectiveDownH, serverB })}
-        />
       ) : null}
     </div>
   );

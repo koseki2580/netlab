@@ -18,6 +18,14 @@ describe('TC-2306: l4s deck facts', () => {
     expect(shallow.maxDelayMs).toBeLessThan(deep.maxDelayMs);
     expect(shallow.utilisationPct).toBeLessThan(90);
     expect(shallow.utilisationPct).toBeLessThan(deep.utilisationPct);
+    // The deck quotes the model's utilisations.
+    const shallowPct = `${Math.round(shallow.utilisationPct)} %`;
+    const deepPct = `${Math.round(deep.utilisationPct)} %`;
+    for (const catalog of [en, ja]) {
+      expect(catalog['learning.concept.l4s.q2.why']).toContain(shallowPct);
+      expect(catalog['learning.concept.l4s.q2.b.why']).toContain(deepPct);
+      expect(catalog['learning.concept.l4s.q2.b.why']).toContain(shallowPct);
+    }
   });
 
   it('q3: the L4S sender is told by CE marks, not drops', () => {

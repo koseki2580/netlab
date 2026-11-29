@@ -7,7 +7,6 @@
 import type { Challenge } from '../components/LessonChallenges';
 import {
   BACKEND_POD,
-  SERVICE,
   healthCheck,
   trace,
   type NodeId,
@@ -19,6 +18,8 @@ export interface ExploreState {
   readonly target: Target;
   readonly entry: NodeId;
   readonly policy: Policy;
+  /** The source address the learner says the backend sees, or null before choosing. */
+  readonly sourceGuess: string | null;
 }
 
 const endpoint = (address: string, port: number) => `${address}:${port}`;
@@ -28,23 +29,30 @@ export function k8sNetworkingChallenges(state: ExploreState): Challenge[] {
   const nodePort = state.target === 'node-port';
   const health = nodePort ? healthCheck(state.entry, state.policy) : null;
   const backendReply = result.hops.find((hop) => hop.change === 'reply')?.packet;
+  const undone = result.hops.find((hop) => hop.change === 'reverse');
+  const sender = result.hops[0]?.packet.src;
 
-  // 1. Cluster, delivered, and no extra hop: the request entered the backend's node.
+  // 1. Cluster, delivered, no extra hop, and the learner names the source the backend sees.
   const clusterNoHop =
-    nodePort && state.policy === 'Cluster' && result.delivered && result.extraHops === 0;
+    nodePort &&
+    state.policy === 'Cluster' &&
+    result.delivered &&
+    result.extraHops === 0 &&
+    state.sourceGuess === result.backendSees;
 
   // 2. A health check that takes a node out of the load balancer.
   const healthDown = health === 503;
 
-  // 3. A reply from an address that neither a Pod nor a node holds.
-  const virtualReply = result.reply?.src === SERVICE.clusterIp;
+  // 3. A node other than the backend's undoes the reply, and the backend still sees the sender.
+  const undoneElsewhere =
+    undone !== undefined && undone.at !== BACKEND_POD.node && result.backendSees === sender;
 
   return [
     {
       id: 'cluster-no-hop',
       goal: {
-        en: 'Keep externalTrafficPolicy: Cluster and get a NodePort request to the backend with no extra node-to-node hop. Then look at the source the backend sees.',
-        ja: 'externalTrafficPolicy: Cluster のまま、NodePort への要求を余分なノード間ホップなしでバックエンドへ届けてください。そのうえで、バックエンドに見える送信元を確かめてください。',
+        en: 'Keep externalTrafficPolicy: Cluster and get a NodePort request to the backend with no extra node-to-node hop. Then choose, under “Source the backend sees”, the address the backend sees on that path: only the right one counts.',
+        ja: 'externalTrafficPolicy: Cluster のまま、NodePort への要求を余分なノード間ホップなしでバックエンドへ届けてください。そのうえで「バックエンドに見える送信元」で、その経路でバックエンドに見えるアドレスを選んでください。正しいアドレスを選んだときだけ達成です。',
       },
       hint: {
         en: 'The extra hop is the trip from the node the request entered to the node that runs the backend.',
@@ -73,19 +81,19 @@ export function k8sNetworkingChallenges(state: ExploreState): Challenge[] {
       },
     },
     {
-      id: 'virtual-reply',
+      id: 'undone-elsewhere',
       goal: {
-        en: 'Get a reply whose source address is held by no Pod and no node.',
-        ja: 'どの Pod もどのノードも持っていないアドレスから返信が届くようにしてください。',
+        en: 'The backend must log the real sender’s address, and the rewrite on the reply must be undone on a node other than the one the backend runs on. Find the request (and, for a NodePort, the node and policy) that does both.',
+        ja: 'バックエンドが本当の送信元のアドレスを記録でき、しかも返信の書き換えを戻すのがバックエンドの動くノード以外のノードになるようにしてください。両方を満たす要求（NodePort ならノードとポリシーも）を見つけてください。',
       },
       hint: {
-        en: 'Which address in this cluster exists only as rules in the kernel, and what undoes the rewrite on the way back?',
-        ja: 'このクラスタで、カーネルのルールの中にしか存在しないアドレスはどれですか。帰りに書き換えを戻すのは何でしょう。',
+        en: 'conntrack undoes a rewrite on the node that made it. Which rewrite hides the sender, and on which path is the rewrite made on the sender’s side?',
+        ja: 'conntrack は、書き換えをしたノードでそれを戻します。送信元を隠してしまうのはどの書き換えで、書き換えを送信側でするのはどの経路でしょう。',
       },
-      reached: virtualReply,
+      reached: undoneElsewhere,
       why: {
-        en: `The backend replies from ${backendReply ? endpoint(backendReply.src, backendReply.srcPort) : ''}, its own address. conntrack on the client’s node remembers the DNAT and rewrites the reply’s source back to ${result.reply ? endpoint(result.reply.src, result.reply.srcPort) : ''}, the ClusterIP the client asked for, which no interface holds.`,
-        ja: `バックエンドは自分のアドレス ${backendReply ? endpoint(backendReply.src, backendReply.srcPort) : ''} から返信します。クライアントのノードの conntrack が DNAT を覚えていて、返信の送信元を、クライアントが尋ねた ClusterIP ${result.reply ? endpoint(result.reply.src, result.reply.srcPort) : ''} に戻します。このアドレスはどのインターフェースも持っていません。`,
+        en: `The backend sees ${result.backendSees}, the sender itself: the only rewrite is the DNAT to ${backendReply ? endpoint(backendReply.src, backendReply.srcPort) : ''}, made by the kube-proxy rules on ${undone?.at ?? ''}, the sender’s own node. So conntrack on ${undone?.at ?? ''} undoes it, putting back ${result.reply ? endpoint(result.reply.src, result.reply.srcPort) : ''} as the reply’s source. A NodePort under Local keeps the sender too, but the rewrite is made and undone on ${BACKEND_POD.node}; under Cluster on another node, that node also SNATs and the sender is lost.`,
+        ja: `バックエンドに見えるのは送信元そのものの ${result.backendSees} です。書き換えは ${backendReply ? endpoint(backendReply.src, backendReply.srcPort) : ''} への DNAT だけで、送信側のノード ${undone?.at ?? ''} の kube-proxy のルールが行います。そのため ${undone?.at ?? ''} の conntrack がそれを戻し、返信の送信元を ${result.reply ? endpoint(result.reply.src, result.reply.srcPort) : ''} にします。Local の NodePort でも送信元は残りますが、書き換えをして戻すのは ${BACKEND_POD.node} です。Cluster でほかのノードから入ると、そのノードが SNAT もするので送信元は失われます。`,
       },
     },
   ];

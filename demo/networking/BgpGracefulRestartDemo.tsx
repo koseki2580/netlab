@@ -462,7 +462,7 @@ function BgpGracefulRestartLesson() {
               marginTop: 8,
             }}
           >
-            Restart Time
+            {t('Restart Time (power-loss scenario)', 'Restart Time（電源断のシナリオ）')}
             <input
               type="range"
               min={30_000}

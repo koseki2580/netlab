@@ -72,6 +72,10 @@ test('TC-2665: in the explore card, NodePort under Cluster entering node-b reach
   await expect(page.getByTestId('challenge-cluster-no-hop-hint')).toBeVisible();
   await page.getByTestId('k8s-policy-Cluster').click();
   await expect(page.getByTestId('k8s-trace')).toHaveAttribute('data-extra-hops', '0');
+  await expect(first).toHaveAttribute('data-reached', 'false');
+  await page.getByTestId('k8s-source-203.0.113.9').click();
+  await expect(first).toHaveAttribute('data-reached', 'false');
+  await page.getByTestId('k8s-source-10.0.0.2').click();
   await expect(first).toHaveAttribute('data-reached', 'true');
   await expect(page.getByTestId('challenge-cluster-no-hop-why')).toBeVisible();
   await expect(page.getByTestId('challenges-count')).toHaveAttribute('data-reached', '1');

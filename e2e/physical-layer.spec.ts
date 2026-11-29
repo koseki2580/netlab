@@ -81,3 +81,29 @@ test('TC-2673: after the reveal, fixing only the PC at 100 Mbit/s full reaches t
   await expect(page.getByTestId('challenge-pc-only-why')).toBeVisible();
   await expect(page.getByTestId('challenges-count')).toHaveAttribute('data-reached', '1');
 });
+
+test('TC-2692: next to each dropdown the page says what that side concluded and from what, and the reveal marks the guess', async ({
+  page,
+  demoPage,
+}) => {
+  await demoPage.goto('/networking/physical-layer');
+  await page.getByTestId('phy-guess-100-full').click();
+  await expect(page.getByTestId('phy-guess-100-full')).toHaveAttribute('aria-checked', 'true');
+  await expect(page.getByTestId('phy-guess-100-half')).toHaveAttribute('aria-checked', 'false');
+  await page.getByTestId('phy-reveal-button').click();
+  await expect(page.getByTestId('phy-guess-100-full')).toContainText('✗');
+  await expect(page.getByTestId('phy-guess-100-half')).toContainText('✓');
+  await expect(page.getByTestId('phy-a-setting').locator('option[value="100-full"]')).toHaveText(
+    '固定 100 Mbit/s 全二重',
+  );
+  await expect(page.getByTestId('phy-a-concluded')).toContainText(
+    '100 Mbit/s 全二重（設定どおり）',
+  );
+  await expect(page.getByTestId('phy-b-concluded')).toContainText('100 Mbit/s 半二重');
+  await expect(page.getByTestId('phy-b-concluded')).toContainText('信号から検出');
+  await page.getByTestId('phy-a-setting').selectOption('auto');
+  await expect(page.getByTestId('phy-b-concluded')).toContainText('ネゴシエーション');
+  await page.getByTestId('phy-a-setting').selectOption('10-full');
+  await page.getByTestId('phy-b-setting').selectOption('100-full');
+  await expect(page.getByTestId('phy-a-concluded')).toContainText('リンクなし');
+});

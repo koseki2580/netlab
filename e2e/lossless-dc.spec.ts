@@ -65,3 +65,18 @@ test('TC-2633: after the reveal, the smallest headroom that loses nothing at 192
   await expect(page.getByTestId('challenge-smallest-headroom-why')).toBeVisible();
   await expect(page.getByTestId('challenges-count')).toHaveAttribute('data-reached', '1');
 });
+
+test('TC-2707: next to the sliders, the XOFF level, V’s sends and the drops follow the headroom', async ({
+  page,
+  demoPage,
+}) => {
+  await demoPage.goto('/networking/lossless-dc');
+  await page.getByTestId('ll-guess-slowed').click();
+  await page.getByTestId('ll-reveal-button').click();
+  const readout = page.getByTestId('ll-tuned-readout');
+  await expect(readout).toContainText('XOFF 水位 80/160');
+  await expect(readout).toContainText('ドロップ 0');
+  await page.getByTestId('ll-headroom').fill('7');
+  await expect(readout).toContainText('XOFF 水位 104/160');
+  await expect(readout).toContainText('V が送れた回数 187/350');
+});

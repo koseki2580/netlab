@@ -65,8 +65,8 @@ export function bfdChallenges(timers: BfdTimers): Challenge[] {
       },
       reached: longestUnderLoss,
       why: {
-        en: `${timers.intervalMs} ms × ${timers.multiplier} = ${mine.detectMs} ms to detect, plus ${RECONVERGE_MS} ms to recompute, is ${mine.outageMs} ms: ${mine.lostPackets} packets at ${PACKETS_PER_SECOND} a second. At ${slower.intervalMs} ms it would be ${next?.lostPackets}.`,
-        ja: `${timers.intervalMs} ms × ${timers.multiplier} = ${mine.detectMs} ms で検出し、計算し直しに ${RECONVERGE_MS} ms かかるので、断は ${mine.outageMs} ms です。毎秒 ${PACKETS_PER_SECOND} パケットなら ${mine.lostPackets} パケットです。${slower.intervalMs} ms にすると ${next?.lostPackets} パケットになります。`,
+        en: `${timers.intervalMs} ms × ${timers.multiplier} = ${mine.detectMs} ms to detect, plus ${RECONVERGE_MS} ms to recompute, is ${mine.outageMs} ms: ${mine.lostPackets} packets at ${PACKETS_PER_SECOND} a second.${next ? ` At ${slower.intervalMs} ms it would be ${next.lostPackets}.` : ''}`,
+        ja: `${timers.intervalMs} ms × ${timers.multiplier} = ${mine.detectMs} ms で検出し、計算し直しに ${RECONVERGE_MS} ms かかるので、断は ${mine.outageMs} ms です。毎秒 ${PACKETS_PER_SECOND} パケットなら ${mine.lostPackets} パケットです。${next ? `${slower.intervalMs} ms にすると ${next.lostPackets} パケットになります。` : ''}`,
       },
     },
     {
@@ -97,8 +97,8 @@ export function bfdChallenges(timers: BfdTimers): Challenge[] {
       },
       reached: patientButQuick,
       why: {
-        en: `${timers.intervalMs} ms × ${timers.multiplier} = ${mine.detectMs} ms, with ${perSecond} BFD packets a second. At ${slower.intervalMs} ms detection takes ${next?.detectMs} ms, over the limit.`,
-        ja: `${timers.intervalMs} ms × ${timers.multiplier} = ${mine.detectMs} ms で、BFD は毎秒 ${perSecond} パケットです。${slower.intervalMs} ms にすると検出に ${next?.detectMs} ms かかり、制限を超えます。`,
+        en: `${timers.intervalMs} ms × ${timers.multiplier} = ${mine.detectMs} ms, with ${perSecond} BFD packets a second.${next ? ` At ${slower.intervalMs} ms detection takes ${next.detectMs} ms${next.detectMs > DETECT_LIMIT_MS ? ', over the limit' : ''}.` : ''}`,
+        ja: `${timers.intervalMs} ms × ${timers.multiplier} = ${mine.detectMs} ms で、BFD は毎秒 ${perSecond} パケットです。${next ? `${slower.intervalMs} ms にすると検出に ${next.detectMs} ms ${next.detectMs > DETECT_LIMIT_MS ? 'かかり、制限を超えます' : 'です'}。` : ''}`,
       },
     },
   ];

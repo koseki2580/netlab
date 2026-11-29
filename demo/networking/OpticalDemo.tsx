@@ -46,6 +46,11 @@ const mono: React.CSSProperties = { ...cell, fontFamily: 'monospace', whiteSpace
 
 const db = (value: number) => `${value.toFixed(1)} dB`;
 const dbm = (value: number) => `${value.toFixed(1)} dBm`;
+const KM_MIN = 0.1;
+const KM_STEP = 0.1;
+/** One step of the length, kept on the 0.1 km grid and inside the slider's range. */
+const stepKm = (km: number, sign: -1 | 1, max: number) =>
+  Math.min(max, Math.max(KM_MIN, Math.round((km + sign * KM_STEP) * 10) / 10));
 const distance = (km: number) => (km < 1 ? `${Math.round(km * 1000)} m` : `${km} km`);
 
 /** The option nearest a channel count, on a log scale. */
@@ -193,6 +198,7 @@ function OpticalLesson() {
   const truth2 = countAnswerOf(grid100.count);
   const grid = dwdmGrid(spacingGhz);
   const at1550 = { ...ASKED_LINK, fibre: 'smf-1550' as const };
+  const kmMax = link.fibre === 'mmf-850' ? 2 : 80;
 
   const verdictName = (verdict: Verdict) =>
     ({
@@ -254,8 +260,8 @@ function OpticalLesson() {
         <div style={LESSON_LABEL}>{t('Predict first', 'まず予想')}</div>
         <p style={{ margin: '0 0 8px', lineHeight: 1.7 }}>
           {t(
-            `A pair of optics, transmitting at ${dbm(askedFibre.txDbm)} with a receiver sensitivity of ${dbm(askedFibre.sensitivityDbm)}, is joined by ${ASKED_LINK.km} km of single-mode fibre at ${askedFibre.wavelengthNm} nm (${askedFibre.dbPerKm} dB/km). There is a connector at each end (${CONNECTOR_DB} dB each) and a splice every ${SPLICE_EVERY_KM} km where cable sections meet (${SPLICE_DB} dB each). Designers like at least ${THIN_MARGIN_DB} dB of margin for ageing, repairs and dirty connectors. Does the link come up?`,
-            `送信 ${dbm(askedFibre.txDbm)}、受信感度 ${dbm(askedFibre.sensitivityDbm)} の光モジュールの組を、${askedFibre.wavelengthNm} nm のシングルモードファイバ ${ASKED_LINK.km} km（${askedFibre.dbPerKm} dB/km）でつなぎます。両端にコネクタが 1 つずつ（各 ${CONNECTOR_DB} dB）、ケーブルの継ぎ目に ${SPLICE_EVERY_KM} km ごとに融着接続（各 ${SPLICE_DB} dB）があります。設計では、経年劣化・修理・コネクタの汚れに備えて ${THIN_MARGIN_DB} dB 以上の余裕を取りたいところです。リンクは上がる？`,
+            `A pair of optics, transmitting at ${dbm(askedFibre.txDbm)} with a receiver sensitivity of ${dbm(askedFibre.sensitivityDbm)}, is joined by ${ASKED_LINK.km} km of single-mode fibre at ${askedFibre.wavelengthNm} nm (${askedFibre.dbPerKm} dB/km). There is a connector at each end (${CONNECTOR_DB} dB each). Along the way the cable has a join every ${SPLICE_EVERY_KM} km (${asked.splices} of them in ${ASKED_LINK.km} km), each a fusion splice (${SPLICE_DB} dB each). Designers like at least ${THIN_MARGIN_DB} dB of margin for ageing, repairs and dirty connectors. Does the link come up?`,
+            `送信 ${dbm(askedFibre.txDbm)}、受信感度 ${dbm(askedFibre.sensitivityDbm)} の光モジュールの組を、${askedFibre.wavelengthNm} nm のシングルモードファイバ ${ASKED_LINK.km} km（${askedFibre.dbPerKm} dB/km）でつなぎます。両端にコネクタが 1 つずつ（各 ${CONNECTOR_DB} dB）あります。ケーブルの途中 ${SPLICE_EVERY_KM} km ごとに継ぎ目（${ASKED_LINK.km} km なら ${asked.splices} か所）があり、それぞれ融着接続（各 ${SPLICE_DB} dB）です。設計では、経年劣化・修理・コネクタの汚れに備えて ${THIN_MARGIN_DB} dB 以上の余裕を取りたいところです。リンクは上がる？`,
           )}
         </p>
         <div
@@ -346,20 +352,39 @@ function OpticalLesson() {
               marginTop: 8,
             }}
           >
-            <label style={{ display: 'flex', gap: 6, alignItems: 'center' }}>
-              {t('Length', '長さ')}
-              <input
-                type="range"
-                min={0.1}
-                max={link.fibre === 'mmf-850' ? 2 : 80}
-                step={0.1}
-                value={link.km}
-                data-testid="op-km"
-                onChange={(event) => setLink((l) => ({ ...l, km: Number(event.target.value) }))}
-                style={{ minHeight: 44 }}
-              />
-              <span style={{ fontFamily: 'monospace' }}>{distance(link.km)}</span>
-            </label>
+            <div style={{ display: 'flex', gap: 6, alignItems: 'center', flexWrap: 'wrap' }}>
+              <label style={{ display: 'flex', gap: 6, alignItems: 'center' }}>
+                {t('Length', '長さ')}
+                <input
+                  type="range"
+                  min={KM_MIN}
+                  max={kmMax}
+                  step={KM_STEP}
+                  value={link.km}
+                  data-testid="op-km"
+                  onChange={(event) => setLink((l) => ({ ...l, km: Number(event.target.value) }))}
+                  style={{ minHeight: 44 }}
+                />
+                <span style={{ fontFamily: 'monospace' }}>{distance(link.km)}</span>
+              </label>
+              {([-1, 1] as const).map((sign) => (
+                <button
+                  key={sign}
+                  type="button"
+                  data-testid={sign < 0 ? 'op-km-down' : 'op-km-up'}
+                  aria-label={
+                    sign < 0
+                      ? t(`${KM_STEP} km shorter`, `${KM_STEP} km 短く`)
+                      : t(`${KM_STEP} km longer`, `${KM_STEP} km 長く`)
+                  }
+                  disabled={sign < 0 ? link.km <= KM_MIN : link.km >= kmMax}
+                  onClick={() => setLink((l) => ({ ...l, km: stepKm(l.km, sign, kmMax) }))}
+                  style={{ ...lessonChoice(false), minWidth: 44 }}
+                >
+                  {sign < 0 ? `−${KM_STEP}` : `+${KM_STEP}`}
+                </button>
+              ))}
+            </div>
             <label style={{ display: 'flex', gap: 6, alignItems: 'center' }}>
               {t('Connectors', 'コネクタ')}
               <input
@@ -443,8 +468,8 @@ function OpticalLesson() {
           </p>
           <p style={{ margin: '8px 0 0', lineHeight: 1.7 }}>
             {t(
-              `At 1550 nm the same glass loses less (${FIBRES['smf-1550'].dbPerKm} dB/km), so the same ${ASKED_LINK.km} km leaves ${db(budget(at1550).marginDb)}. Multimode fibre loses far more per kilometre, yet that is rarely what limits it: light takes many paths of different lengths through its wide core (modal dispersion), and the pulses smear. 10GBASE-SR is specified for ${distance(FIBRES['mmf-850'].reachKm ?? 0)} over OM3 (IEEE 802.3), where the loss is under 2 dB. Single-mode fibre has one path and reaches tens of kilometres.`,
-              `1550 nm では同じガラスでも損失が小さい（${FIBRES['smf-1550'].dbPerKm} dB/km）ので、同じ ${ASKED_LINK.km} km でも余裕は ${db(budget(at1550).marginDb)} になります。マルチモードファイバは 1 km あたりの損失がずっと大きいのですが、限界を決めるのはたいていそこではありません。太いコアの中を光が長さの違う多くの経路で進み（モード分散）、パルスがにじむからです。10GBASE-SR は OM3 で ${distance(FIBRES['mmf-850'].reachKm ?? 0)} まで規定されていて（IEEE 802.3）、その損失は 2 dB 未満です。シングルモードファイバは経路が 1 つで、数十 km 届きます。`,
+              `At 1550 nm the same glass loses less (${FIBRES['smf-1550'].dbPerKm} dB/km), so the same ${ASKED_LINK.km} km leaves ${db(budget(at1550).marginDb)}. Multimode fibre has a wide core and loses far more per kilometre; single-mode fibre has a narrow core with one path for the light and reaches tens of kilometres.`,
+              `1550 nm では同じガラスでも損失が小さい（${FIBRES['smf-1550'].dbPerKm} dB/km）ので、同じ ${ASKED_LINK.km} km でも余裕は ${db(budget(at1550).marginDb)} になります。マルチモードファイバはコアが太く、1 km あたりの損失がずっと大きくなります。シングルモードファイバはコアが細く光の通り道が 1 つで、数十 km 届きます。`,
             )}
           </p>
           <p
@@ -471,8 +496,8 @@ function OpticalLesson() {
         <div style={LESSON_LABEL}>{t('Many colours on one fibre', '1 本のファイバに多くの色')}</div>
         <p style={{ margin: '0 0 8px', lineHeight: 1.7 }}>
           {t(
-            `DWDM sends many wavelengths down one fibre, each its own channel. The channels sit on the ITU-T G.694.1 grid: ${GRID_ANCHOR_THZ} THz plus a whole number of steps of the spacing. Take the C-band as ${C_BAND_NM.lo}–${C_BAND_NM.hi} nm, where erbium amplifiers work. On a 100 GHz grid, about how many channels fit?`,
-            `DWDM は 1 本のファイバに多くの波長を流し、それぞれを 1 つのチャネルにします。チャネルは ITU-T G.694.1 のグリッド、つまり ${GRID_ANCHOR_THZ} THz に間隔の整数倍を足した周波数に並びます。C バンドを、エルビウム添加ファイバ増幅器が働く ${C_BAND_NM.lo}〜${C_BAND_NM.hi} nm とします。100 GHz 間隔のグリッドなら、だいたい何チャネル入る？`,
+            `DWDM sends many wavelengths down one fibre, each its own channel. The channels sit on the ITU-T G.694.1 grid: ${GRID_ANCHOR_THZ} THz plus a whole number of steps of the spacing. Take the C-band as ${C_BAND_NM.lo}–${C_BAND_NM.hi} nm, where erbium amplifiers work. In frequency (frequency = speed of light ÷ wavelength) that is ${thzOf(C_BAND_NM.hi).toFixed(2)} THz to ${thzOf(C_BAND_NM.lo).toFixed(2)} THz, and 100 GHz is 0.1 THz. On a 100 GHz grid, about how many channels fit?`,
+            `DWDM は 1 本のファイバに多くの波長を流し、それぞれを 1 つのチャネルにします。チャネルは ITU-T G.694.1 のグリッド、つまり ${GRID_ANCHOR_THZ} THz に間隔の整数倍を足した周波数に並びます。C バンドを、エルビウム添加ファイバ増幅器が働く ${C_BAND_NM.lo}〜${C_BAND_NM.hi} nm とします。周波数（周波数 = 光速 ÷ 波長）にすると ${thzOf(C_BAND_NM.hi).toFixed(2)} THz から ${thzOf(C_BAND_NM.lo).toFixed(2)} THz で、100 GHz は 0.1 THz です。100 GHz 間隔のグリッドなら、だいたい何チャネル入る？`,
           )}
         </p>
         <div

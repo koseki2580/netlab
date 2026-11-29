@@ -30,8 +30,8 @@ export function cgnatChallenges(state: CgnatChallengeState): Challenge[] {
         ja: `世帯の接続数を ${n(BUSY_FLOWS)} 本以上にしたまま、すべての接続を通し、しかもこのアドレスで ${MANY_SUBSCRIBERS} 人以上を収容してください。`,
       },
       hint: {
-        en: 'A big block costs everyone else ports. What if the blocks were smaller, and the household could hold more of them?',
-        ja: '大きなブロックは、ほかの加入者の分のポートを使ってしまいます。ブロックを小さくして、その世帯だけが何個も持てるようにしたら？',
+        en: 'Count both: how many ports that household needs, and how many blocks are left for the other subscribers.',
+        ja: 'その世帯に要るポート数と、ほかの加入者が使えるブロック数を両方数えてください。',
       },
       reached:
         state.flows >= BUSY_FLOWS &&

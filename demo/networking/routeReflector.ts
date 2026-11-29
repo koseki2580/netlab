@@ -175,6 +175,19 @@ export const EBGP_NEXT_HOP = '198.51.100.1';
 const A: IbgpRouter = { id: 'A', routerId: '10.0.0.1' };
 const C: IbgpRouter = { id: 'C', routerId: '10.0.0.3' };
 
+/** Sessions A–B and B–C, with B a route reflector whose clients are `clients`. */
+export function oneRrScenario(clients: readonly ('A' | 'C')[]): Topology {
+  return {
+    routers: [A, { id: 'B', routerId: '10.0.0.2', rr: { clusterId: '10.0.0.2', clients } }, C],
+    sessions: [
+      ['A', 'B'],
+      ['B', 'C'],
+    ],
+    origin: 'A',
+    nextHop: EBGP_NEXT_HOP,
+  };
+}
+
 export const SCENARIOS: Record<ScenarioId, Topology> = {
   // B is an ordinary iBGP router: sessions A–B and B–C, no A–C.
   plain: {
@@ -187,19 +200,7 @@ export const SCENARIOS: Record<ScenarioId, Topology> = {
     nextHop: EBGP_NEXT_HOP,
   },
   // The same sessions, with B a route reflector and A and C its clients.
-  'one-rr': {
-    routers: [
-      A,
-      { id: 'B', routerId: '10.0.0.2', rr: { clusterId: '10.0.0.2', clients: ['A', 'C'] } },
-      C,
-    ],
-    sessions: [
-      ['A', 'B'],
-      ['B', 'C'],
-    ],
-    origin: 'A',
-    nextHop: EBGP_NEXT_HOP,
-  },
+  'one-rr': oneRrScenario(['A', 'C']),
   // Two reflectors sharing one CLUSTER_ID; A and C are clients of both.
   'two-rr-same': {
     routers: [

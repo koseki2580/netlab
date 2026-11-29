@@ -319,6 +319,12 @@ function SctpLesson() {
               <span style={{ fontFamily: 'monospace' }}>{t(en(rtoMinMs), ja(rtoMinMs))}</span>
             </label>
           </div>
+          <p style={{ margin: '8px 0 0', fontSize: 13, color: 'var(--netlab-text-secondary)' }}>
+            {t(
+              `RTTVAR is taken to be small enough that the computed RTO (SRTT + 4 × RTTVAR = ${LESSON_PATH.srttMs} + 4 × ${LESSON_PATH.rttvarMs} = ${LESSON_PATH.srttMs + 4 * LESSON_PATH.rttvarMs} ms) is below RTO.Min, so the first RTO is RTO.Min.`,
+              `RTTVAR は十分小さく、計算した RTO（SRTT + 4 × RTTVAR = ${LESSON_PATH.srttMs} + 4 × ${LESSON_PATH.rttvarMs} = ${LESSON_PATH.srttMs + 4 * LESSON_PATH.rttvarMs} ms）は RTO.Min を下回るものとします。そのため最初の RTO は RTO.Min です。`,
+            )}
+          </p>
           <p
             data-testid="sctp-failover"
             data-failover-ms={tuned.failoverMs}

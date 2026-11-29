@@ -266,8 +266,8 @@ function WebSocketLesson() {
           <div style={LESSON_LABEL}>{t('A WebSocket frame', 'WebSocket のフレーム')}</div>
           <p style={{ margin: '0 0 8px', lineHeight: 1.7 }}>
             {t(
-              'The connection starts as an HTTP/1.1 GET with “Upgrade: websocket”; the server answers 101 Switching Protocols, and from then on both sides send frames (RFC 6455). A frame’s header holds the length in 7 bits, or 16 or 64 more; frames from the client are also masked with a 4-byte key, so that proxies on the way cannot be tricked into treating them as HTTP.',
-              '接続は「Upgrade: websocket」付きの HTTP/1.1 の GET で始まり、サーバーが 101 Switching Protocols と答えると、そこから先は両方がフレームを送ります（RFC 6455）。フレームのヘッダーは長さを 7 ビット、または追加の 16 か 64 ビットで表します。クライアントから送るフレームはさらに 4 バイトの鍵でマスクされます。悪意のあるページが、途中のプロキシにフレームを HTTP のリクエストと誤解させられないようにするためです。',
+              'The connection starts as an HTTP/1.1 GET with “Upgrade: websocket”; the server answers 101 Switching Protocols, and from then on both sides send frames (RFC 6455). A frame’s header always starts with 2 bytes. If the payload is 125 bytes or less, its length fits in 7 bits of that header; up to 65,535 bytes it takes 2 more bytes, and anything larger takes 8 more bytes. Frames from the client are also masked with a 4-byte key, so that proxies on the way cannot be tricked into treating them as HTTP.',
+              '接続は「Upgrade: websocket」付きの HTTP/1.1 の GET で始まり、サーバーが 101 Switching Protocols と答えると、そこから先は両方がフレームを送ります（RFC 6455）。フレームのヘッダーは最低 2 バイトです。ペイロードが 125 バイト以下なら長さはヘッダー内の 7 ビットで表し、65,535 バイト以下なら追加の 2 バイト、それより大きければ追加の 8 バイトを使います。クライアントから送るフレームはさらに 4 バイトの鍵でマスクされます。悪意のあるページが、途中のプロキシにフレームを HTTP のリクエストと誤解させられないようにするためです。',
             )}
           </p>
           <div
@@ -339,6 +339,31 @@ function WebSocketLesson() {
             'クライアントが下のリクエストをそれぞれ送り、応答が返る前に接続が切れました。サーバーが受け取ったかどうか、クライアントにはわかりません。それぞれについて予想してください。利用者に聞かずに自動で送り直してよい？',
           )}
         </p>
+        <ul
+          style={{ margin: '0 0 8px', paddingLeft: 20, lineHeight: 1.7 }}
+          data-testid="idem-methods"
+        >
+          <li>{t('GET: read something.', 'GET：読み出します。')}</li>
+          <li>
+            {t(
+              'PUT: store the whole thing as sent, replacing what was there.',
+              'PUT：送った内容で丸ごと置き換えます。',
+            )}
+          </li>
+          <li>{t('DELETE: remove it.', 'DELETE：削除します。')}</li>
+          <li>
+            {t(
+              'POST: hand data to the server to process, such as placing a new order.',
+              'POST：新しい注文のように、データをサーバーに渡して処理させます。',
+            )}
+          </li>
+          <li>
+            {t(
+              'PATCH: change part of it, as the request describes.',
+              'PATCH：リクエストに書いた変更で一部だけを書き換えます。',
+            )}
+          </li>
+        </ul>
         <div style={{ display: 'grid', gap: 8 }}>
           {REQUESTS.map((request) => {
             const right = isIdempotent(request.method);

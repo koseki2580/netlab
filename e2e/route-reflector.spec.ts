@@ -62,3 +62,23 @@ test('TC-2649: the smallest AS whose full mesh needs more than 100 sessions is r
   await expect(page.getByTestId('challenge-mesh-over-100-why')).toBeVisible();
   await expect(page.getByTestId('challenges-count')).toHaveAttribute('data-reached', '1');
 });
+
+test('TC-2702: with neither A nor C a client of B, C never hears the route and the client challenge is reached', async ({
+  page,
+  demoPage,
+}) => {
+  await demoPage.goto('/networking/route-reflector');
+  await page.getByTestId('rr-guess-pairs').click();
+  await page.getByTestId('rr-reveal-button').click();
+  await page.getByTestId('rr-prop-guess-rr-only').click();
+  await page.getByTestId('rr-prop-reveal-button').click();
+  const challenge = page.getByTestId('challenge-non-client-stops');
+  await expect(challenge).toHaveAttribute('data-reached', 'false');
+  await page.getByTestId('rr-client-A').click();
+  await expect(page.getByTestId('rr-client-A')).toHaveAttribute('aria-pressed', 'false');
+  await expect(page.getByTestId('rr-c-result')).toHaveAttribute('data-reaches', 'true');
+  await page.getByTestId('rr-client-C').click();
+  await expect(page.getByTestId('rr-c-result')).toHaveAttribute('data-reaches', 'false');
+  await expect(challenge).toHaveAttribute('data-reached', 'true');
+  await expect(page.getByTestId('challenge-non-client-stops-why')).toBeVisible();
+});

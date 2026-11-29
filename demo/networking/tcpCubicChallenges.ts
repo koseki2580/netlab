@@ -21,6 +21,9 @@ export interface TcpCubicChallengeState {
 /** The bandwidth the "under a minute" challenge holds fixed. */
 const FAST_BPS = 10e9;
 const MINUTE_S = 60;
+/** The round-trip slider: its lowest value and its step, ms. */
+export const RTT_MIN_MS = 5;
+export const RTT_STEP_MS = 1;
 /** The no-head-start challenge's limit on SRTT, ms. */
 const SRTT_LIMIT_MS = 500;
 
@@ -34,6 +37,10 @@ export function tcpCubicChallenges(state: TcpCubicChallengeState): Challenge[] {
   const reno = renoRecovery(w, state.rttMs);
   const cubic = cubicRecovery(w, state.rttMs);
   const tail = tailLoss(state.srttMs, state.lost);
+  // One slider step longer, for the "longest round trip" goal.
+  const longerRtt = state.rttMs + RTT_STEP_MS;
+  const longerW = windowPackets(state.bps, longerRtt);
+  const longerReno = renoRecovery(longerW, longerRtt);
 
   return [
     {
@@ -55,17 +62,17 @@ export function tcpCubicChallenges(state: TcpCubicChallengeState): Challenge[] {
     {
       id: 'reno-minute',
       goal: {
-        en: `At ${speed(FAST_BPS)}, bring Reno’s recovery under one minute by changing only the round trip.`,
-        ja: `${speed(FAST_BPS)} のまま、往復時間だけを変えて、Reno が戻るまでの時間を 1 分未満にしてください。`,
+        en: `Keep ${speed(FAST_BPS)} and find the longest round trip that still brings Reno’s recovery under one minute.`,
+        ja: `${speed(FAST_BPS)} のまま、Reno が戻るまでの時間を 1 分未満にできる最も長い往復時間を見つけてください。`,
       },
       hint: {
-        en: 'A shorter round trip makes the window smaller and each round trip quicker. How do those two combine?',
-        ja: '往復時間が短いと、ウィンドウは小さくなり、1 往復も速くなります。この 2 つを合わせるとどうなりますか？',
+        en: 'A longer round trip makes the window bigger and each round trip slower, so Reno’s recovery grows with the square of the round trip. At 100 ms it is about 69 min: by how much must the round trip shrink to make that a minute?',
+        ja: '往復時間が長いと、ウィンドウは大きくなり、1 往復も遅くなるので、Reno の回復時間は往復時間の 2 乗に比例します。100 ms で約 69 分なら、1 分にするには往復時間を何分の 1 にすればよいですか？',
       },
-      reached: state.bps === FAST_BPS && reno.seconds < MINUTE_S,
+      reached: state.bps === FAST_BPS && reno.seconds < MINUTE_S && longerReno.seconds >= MINUTE_S,
       why: {
-        en: `At ${state.rttMs} ms the window is ${packets(w)} packets; Reno must win back ${packets(w - reno.after)} of them at one per ${state.rttMs} ms round trip: ${secondsEn(reno.seconds)}. Both the window and the round trip grow with the RTT, so Reno’s recovery grows with its square — which is why a long fat path needs CUBIC (${secondsEn(cubic.seconds)} here).`,
-        ja: `${state.rttMs} ms ならウィンドウは ${packets(w)} パケットで、Reno は ${packets(w - reno.after)} パケットを 1 往復（${state.rttMs} ms）に 1 つずつ取り戻すので ${secondsJa(reno.seconds)} です。ウィンドウも 1 往復の時間も往復時間に比例するので、Reno の回復時間は往復時間の 2 乗で伸びます。だから遠くて速い経路には CUBIC（ここでは ${secondsJa(cubic.seconds)}）が要ります。`,
+        en: `At ${state.rttMs} ms the window is ${packets(w)} packets; Reno must win back ${packets(w - reno.after)} of them at one per ${state.rttMs} ms round trip: ${secondsEn(reno.seconds)}. At ${longerRtt} ms the window is ${packets(longerW)} and it takes ${secondsEn(longerReno.seconds)}, no longer under a minute. Both the window and the round trip grow with the RTT, so Reno’s recovery grows with its square: 69 min at 100 ms needs a round trip about √69 ≈ 8 times shorter. That is why a long fat path needs CUBIC (${secondsEn(cubic.seconds)} at ${state.rttMs} ms).`,
+        ja: `${state.rttMs} ms ならウィンドウは ${packets(w)} パケットで、Reno は ${packets(w - reno.after)} パケットを 1 往復（${state.rttMs} ms）に 1 つずつ取り戻すので ${secondsJa(reno.seconds)} です。${longerRtt} ms にするとウィンドウは ${packets(longerW)} パケットになり、${secondsJa(longerReno.seconds)} かかって 1 分未満ではなくなります。ウィンドウも 1 往復の時間も往復時間に比例するので、Reno の回復時間は往復時間の 2 乗で伸びます。100 ms で 69 分なら、往復時間を約 √69 ≈ 8 分の 1 にする必要があります。だから遠くて速い経路には CUBIC（${state.rttMs} ms なら ${secondsJa(cubic.seconds)}）が要ります。`,
       },
     },
     {
@@ -81,8 +88,8 @@ export function tcpCubicChallenges(state: TcpCubicChallengeState): Challenge[] {
       reached:
         tail.tlp.firstResendMs === tail.rtoOnly.firstResendMs && state.srttMs < SRTT_LIMIT_MS,
       why: {
-        en: `With ${state.lost} segment lost, only one is in flight, so the PTO is 2 × ${state.srttMs} + ${WC_DEL_ACK_MS} = ${2 * state.srttMs + WC_DEL_ACK_MS} ms — no less than the RTO of ${tail.rtoMs} ms, and the PTO is never longer than the RTO, so it is ${tail.ptoMs} ms. Probe and timeout both fire at ${tail.tlp.firstResendMs} ms: TLP gains nothing once 2 × SRTT reaches the RTO’s 1 s floor.`,
-        ja: `失われたのが ${state.lost} セグメントで送りっぱなしが 1 つだけなので、PTO は 2 × ${state.srttMs} + ${WC_DEL_ACK_MS} = ${2 * state.srttMs + WC_DEL_ACK_MS} ms です。これは RTO の ${tail.rtoMs} ms 以上で、PTO は RTO を超えないので ${tail.ptoMs} ms になります。プローブもタイムアウトも ${tail.tlp.firstResendMs} ms に送られます。2 × SRTT が RTO の下限 1 秒に届くと、TLP の利点はなくなります。`,
+        en: `With ${state.lost} segment lost, only one is in flight, so the PTO is 2 × ${state.srttMs} + ${WC_DEL_ACK_MS} = ${2 * state.srttMs + WC_DEL_ACK_MS} ms — no less than the RTO of ${tail.rtoMs} ms, and the PTO is never longer than the RTO, so it is ${tail.ptoMs} ms. Probe and timeout both fire at ${tail.tlp.firstResendMs} ms: TLP gains nothing once the PTO (2 × SRTT + ${WC_DEL_ACK_MS} ms for a single segment) reaches the RTO’s 1 s floor.`,
+        ja: `失われたのが ${state.lost} セグメントで送りっぱなしが 1 つだけなので、PTO は 2 × ${state.srttMs} + ${WC_DEL_ACK_MS} = ${2 * state.srttMs + WC_DEL_ACK_MS} ms です。これは RTO の ${tail.rtoMs} ms 以上で、PTO は RTO を超えないので ${tail.ptoMs} ms になります。プローブもタイムアウトも ${tail.tlp.firstResendMs} ms に送られます。PTO（1 セグメントなら 2 × SRTT + ${WC_DEL_ACK_MS} ms）が RTO の下限 1 秒に届くと、TLP の利点はなくなります。`,
       },
     },
   ];

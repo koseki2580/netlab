@@ -44,3 +44,25 @@ describe('TC-2638: the time-sync challenges are reached only by settings the mod
     expect(challenge({ ...INITIAL, syncWaitUs: 0 }, 'ordinary-switch').reached).toBe(false);
   });
 });
+
+describe('TC-2712: the ordinary-switch challenge shows microsecond values in µs, not as thousands of ns', () => {
+  it('a 20 µs Sync wait reads “20 µs”, not “20,000 ns”; the goal’s limit reads “1 µs”', () => {
+    const reached = challenge({ ...INITIAL, syncWaitUs: 20 }, 'ordinary-switch');
+    for (const text of [reached.why.en, reached.why.ja]) {
+      expect(text).toContain('20 µs');
+      expect(text).not.toContain('20,000 ns');
+      expect(text).toContain('−50 ns');
+    }
+    expect(reached.goal.en).toContain('1 µs');
+    expect(reached.goal.en).not.toContain('1,000 ns');
+    expect(reached.goal.ja).toContain('1 µs');
+  });
+});
+
+describe('TC-2713: the worst-case challenge says a 0 ms one-way trip is a bound no real path reaches', () => {
+  it('the why at 0 ms out says so in both languages', () => {
+    const reached = challenge({ ...INITIAL, forward: 0 }, 'worst-case');
+    expect(reached.why.ja).toContain('現実には片道 0 ms はないので、これは届かない上限です。');
+    expect(reached.why.en).toContain('no real one-way trip takes 0 ms');
+  });
+});

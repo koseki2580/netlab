@@ -84,3 +84,22 @@ test('TC-2647: after the ageing reveal, a 420 s ageing time keeps A’s entry th
   await expect(page.getByTestId('challenge-keep-entry-why')).toBeVisible();
   await expect(page.getByTestId('challenges-count')).toHaveAttribute('data-reached', '1');
 });
+
+test('TC-2690: the moved-host part shows the table the answer refers to, and its reveal alone opens the ageing lab and challenges', async ({
+  page,
+  demoPage,
+}) => {
+  await demoPage.goto('/networking/mac-learning');
+  for (let frame = 1; frame <= 5; frame += 1) {
+    await page.getByTestId('ml-guess-flood').click();
+    await page.getByTestId('ml-reveal-button').click();
+    if (frame < 5) await page.getByTestId('ml-next').click();
+  }
+  await expect(page.getByTestId('ml2-table-A')).toHaveAttribute('data-port', '1');
+  await expect(page.getByTestId('challenges')).toHaveCount(0);
+  await page.getByTestId('ml2-guess-port-1').click();
+  await page.getByTestId('ml2-reveal-button').click();
+  await expect(page.getByTestId('ml2-reveal')).toHaveAttribute('data-situation', 'moved');
+  await expect(page.getByTestId('ml2-aged-result')).toBeVisible();
+  await expect(page.getByTestId('challenge-keep-entry')).toHaveAttribute('data-reached', 'false');
+});

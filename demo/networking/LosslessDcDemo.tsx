@@ -142,6 +142,7 @@ function LosslessDcLesson() {
   );
   const challenges = useMemo(() => losslessDcChallenges({ cable, headroom }), [cable, headroom]);
   const needed = headroomFrames(cable);
+  const tunedXoff = Math.max(0, bufferFrames - senders * headroom);
   const neededBytes = headroomBytes(cable);
   const answerName = (answer: Answer) =>
     ({
@@ -330,8 +331,8 @@ function LosslessDcLesson() {
           <div style={LESSON_LABEL}>{t('How much headroom', 'ヘッドルームはどれだけ要る')}</div>
           <p style={{ margin: '0 0 8px', lineHeight: 1.7 }}>
             {t(
-              'A PAUSE takes time to reach the sender, and the frames already on the cable keep coming. The headroom must hold them. A simplified estimate: headroom ≈ 2 × link rate × cable delay + 2 × MTU (one frame that cannot be cut off at each end). Vendor formulas add the PHY and MAC response times the standard allows, so treat this as a lower bound.',
-              'PAUSE が送信側に届くまでには時間がかかり、その間もケーブル上のフレームは届き続けます。それを受け止めるのがヘッドルームです。簡略化した見積もりは「ヘッドルーム ≈ 2 × リンク速度 × ケーブルの遅延 + 2 × MTU」です（MTU の項は、両端で途中で止められないフレーム 1 つずつ）。ベンダーの計算式は規格が認める PHY と MAC の応答時間も足すので、これは下限の目安です。',
+              'A PAUSE takes time to reach the sender, and the frames already on the cable keep coming. The headroom must hold them. A simplified estimate: headroom ≈ 2 × link rate × cable delay + 2 × MTU (one frame that cannot be cut off at each end). Vendor formulas add the PHY and MAC response times the standard allows, so real settings reserve more than this per port.',
+              'PAUSE が送信側に届くまでには時間がかかり、その間もケーブル上のフレームは届き続けます。それを受け止めるのがヘッドルームです。簡略化した見積もりは「ヘッドルーム ≈ 2 × リンク速度 × ケーブルの遅延 + 2 × MTU」です（MTU の項は、両端で途中で止められないフレーム 1 つずつ）。ベンダーの計算式は規格が認める PHY と MAC の応答時間も足すので、実際の設定ではポートごとにこれより多く確保します。',
             )}
           </p>
           <div style={{ display: 'flex', gap: 16, flexWrap: 'wrap', alignItems: 'center' }}>
@@ -347,7 +348,7 @@ function LosslessDcLesson() {
                 onChange={(event) => setCable(Number(event.target.value))}
                 style={{ minHeight: 44 }}
               />
-              <span style={{ fontFamily: 'monospace' }}>{`${cable} m`}</span>
+              <span style={{ fontFamily: 'monospace', whiteSpace: 'nowrap' }}>{`${cable} m`}</span>
             </label>
             <label style={{ display: 'flex', gap: 6, alignItems: 'center' }}>
               {t('Headroom per port', 'ポートごとのヘッドルーム')}
@@ -360,14 +361,31 @@ function LosslessDcLesson() {
                 onChange={(event) => setHeadroom(Number(event.target.value))}
                 style={{ minHeight: 44 }}
               />
-              <span style={{ fontFamily: 'monospace' }}>
+              <span style={{ fontFamily: 'monospace', whiteSpace: 'nowrap' }}>
                 {t(`${headroom} frames`, `${headroom} フレーム`)}
               </span>
             </label>
           </div>
+          <p
+            data-testid="ll-tuned-readout"
+            data-xoff={tunedXoff}
+            data-innocent={tuned.innocentSent}
+            style={{ margin: '8px 0 0', fontFamily: 'monospace' }}
+          >
+            {t(
+              `XOFF level ${tunedXoff}/${bufferFrames} · V sent ${tuned.innocentSent}/${tuned.innocentMax} · dropped ${tuned.drops}`,
+              `XOFF 水位 ${tunedXoff}/${bufferFrames}・V が送れた回数 ${tuned.innocentSent}/${tuned.innocentMax}・ドロップ ${tuned.drops}`,
+            )}
+          </p>
           <p style={{ margin: '8px 0 0', fontFamily: 'monospace', fontSize: 13 }}>
             {`2 × ${LINK_GBPS / 8} B/ns × ${cable * NS_PER_METRE} ns + 2 × ${FRAME_BYTES} B = ${neededBytes.toLocaleString('en')} B ≈ ${needed}`}
             {t(' frames', ' フレーム')}
+          </p>
+          <p style={{ margin: '8px 0 0', lineHeight: 1.7 }}>
+            {t(
+              `This formula is an estimate for one port on its own. Here the ${senders} ports’ headroom is pooled in one shared buffer, and E1 keeps sending one frame per frame time even while the senders are paused, so the simulated switch needs less than the formula says.`,
+              `この式は 1 ポート単独の見積もりです。ここでは ${senders} ポート分が共有バッファにまとまり、PAUSE 中も E1 は 1 フレーム時間に 1 フレーム出ていくので、実際に要るのは式より小さくなります。`,
+            )}
           </p>
           <p
             data-testid="ll-tuned"

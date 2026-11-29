@@ -19,11 +19,11 @@ export const l4s: Catalog = {
   'learning.concept.l4s.q2.b': 'Nothing: the sender adapts to any buffer size',
   'learning.concept.l4s.q2.c': 'Delay stays low, but the line sits partly idle',
   'learning.concept.l4s.q2.why':
-    'With little buffer the queue, and so the delay, stays short — but each halving leaves the sender below what the line can carry until it grows back. Here only about 85 % of the line is used.',
+    'With little buffer the queue, and so the delay, stays short — but each halving leaves the sender below what the line can carry until it grows back. Here only about 87 % of the line is used.',
   'learning.concept.l4s.q2.a.why':
     'A shallow buffer overflows sooner, and halving then cuts the window below the line’s capacity, so the line goes idle for a while.',
   'learning.concept.l4s.q2.b.why':
-    'Classic TCP reacts only to drops, so the buffer size decides where the trade-off lands: utilisation falls from about 97 % to 85 %.',
+    'Classic TCP reacts only to drops, so the buffer size decides where the trade-off lands: utilisation falls from 100 % to about 87 %.',
   'learning.concept.l4s.q3.prompt': 'How does an L4S sender learn that it should slow down?',
   'learning.concept.l4s.q3.a': 'Its packets are marked CE once the queue passes a small threshold',
   'learning.concept.l4s.q3.b': 'One of its packets is dropped when the buffer overflows',

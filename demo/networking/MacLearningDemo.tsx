@@ -313,8 +313,8 @@ function MacLearningLesson() {
         </div>
         <p style={{ margin: 0, lineHeight: 1.7 }}>
           {t(
-            'Four hosts, A to D, are plugged into ports 1 to 4 of one Ethernet switch. The switch keeps a MAC address table: which MAC address it has seen on which port, and how long ago. It starts empty. Frame by frame, predict which ports each frame leaves by.',
-            '4 台のホスト A〜D が、1 台のイーサネットスイッチのポート 1〜4 につながっています。スイッチは MAC アドレステーブルを持っていて、どの MAC アドレスをどのポートで、どれくらい前に見たかを覚えています。最初は空です。フレームを 1 つずつ、どのポートから出ていくかを予想してください。',
+            'A MAC address is the fixed address each device has; a switch reads it to decide which socket (port) to send a frame out of. Four hosts, A to D, are plugged into ports 1 to 4 of one Ethernet switch. The switch keeps a MAC address table: which MAC address it has seen on which port, and how long ago. It starts empty. Frame by frame, predict which ports each frame leaves by.',
+            'MAC アドレスは機器ごとに決まった住所で、スイッチはこれを見て、どの差し込み口（ポート）から出すかを決めます。4 台のホスト A〜D が、1 台のイーサネットスイッチのポート 1〜4 につながっています。スイッチは MAC アドレステーブルを持っていて、どの MAC アドレスをどのポートで、どれくらい前に見たかを覚えています。最初は空です。フレームを 1 つずつ、どのポートから出ていくかを予想してください。',
           )}
         </p>
         <p
@@ -448,12 +448,12 @@ function MacLearningLesson() {
           <p style={{ margin: '10px 0 8px', lineHeight: 1.7 }}>
             {situation === 'moved'
               ? t(
-                  `A is a virtual machine. At 5 s it migrates from the server on port 1 to the server on port 3. Port 1’s link stays up, and A sends nothing after the move. At ${asked2.atS} s, B sends a frame to A. Which ports does it leave by?`,
-                  `A は仮想マシンです。5 秒にポート 1 のサーバからポート 3 のサーバへ移動しました。ポート 1 のリンクは上がったままで、A は移動後なにも送っていません。${asked2.atS} 秒、B が A あてにフレームを送ります。どのポートから出ていく？`,
+                  `A is a virtual machine (VM: a computer made in software, running inside a physical server). At 5 s it migrates from the server on port 1 to the server on port 3. Port 1’s link stays up, and A sends nothing after the move. At ${asked2.atS} s, B sends a frame to A. Which ports does it leave by?`,
+                  `A は仮想マシン（VM：物理的なサーバの中でソフトウェアとして動くコンピュータ）です。5 秒にポート 1 のサーバからポート 3 のサーバへ移動しました。ポート 1 のリンクは上がったままで、A は移動後なにも送っていません。${asked2.atS} 秒、B が A あてにフレームを送ります。どのポートから出ていく？`,
                 )
               : t(
-                  `Nobody sends anything for a while. ${AGED_IDLE_S} s after A last sent (at ${asked2.atS} s), B sends a frame to A, which is still on port 1. Which ports does it leave by?`,
-                  `しばらく誰も何も送りません。A が最後に送ってから ${AGED_IDLE_S} 秒後（${asked2.atS} 秒）、B がポート 1 にいるままの A あてにフレームを送ります。どのポートから出ていく？`,
+                  `A switch removes the entry of a host that has sent nothing for the ageing time (here ${AGEING_TIME_S} s). Nobody sends anything for a while. ${AGED_IDLE_S} s after A last sent (at ${asked2.atS} s), B sends a frame to A, which is still on port 1. Which ports does it leave by?`,
+                  `スイッチは、エージングタイム（ここでは ${AGEING_TIME_S} 秒）のあいだ一度も送ってこないホストのエントリを消します。しばらく誰も何も送りません。A が最後に送ってから ${AGED_IDLE_S} 秒後（${asked2.atS} 秒）、B がポート 1 にいるままの A あてにフレームを送ります。どのポートから出ていく？`,
                 )}
           </p>
           <SwitchDiagram
@@ -461,6 +461,14 @@ function MacLearningLesson() {
             ingress={asked2.ingress}
             egress={shown2[situation] ? asked2.egress : null}
           />
+          {situation === 'moved' ? (
+            <>
+              <div style={{ ...LESSON_LABEL, marginTop: 8 }}>
+                {t(`MAC table at ${asked2.atS} s`, `${asked2.atS} 秒のテーブル`)}
+              </div>
+              <MacTable entries={asked2.tableBefore} nowS={asked2.atS} testId="ml2-table" />
+            </>
+          ) : null}
           <div
             role="radiogroup"
             aria-label={t('Your prediction', '予想')}
@@ -499,8 +507,8 @@ function MacLearningLesson() {
               </strong>
               {situation === 'moved'
                 ? t(
-                    `Port ${ports(asked2.egress)} only, and A is no longer there, so A never gets the frame. The table still says A is on port 1: nothing has told the switch otherwise, because a switch learns only from frames. At ${moved[1]!.atS} s A sends one frame, from port ${moved[1]!.ingress}; the entry moves to port ${moved[1]!.ingress}, and at ${moved[2]!.atS} s B → A leaves by port ${ports(moved[2]!.egress)}. That is why a hypervisor sends a frame for a VM (often a RARP or gratuitous ARP) the moment it arrives.`,
-                    `ポート ${ports(asked2.egress)} からだけ出ますが、A はもうそこにいないので、A には届きません。テーブルにはまだ A はポート 1 とあります。スイッチはフレームからしか学習しないので、移動を知るすべがありません。${moved[1]!.atS} 秒に A がポート ${moved[1]!.ingress} から 1 つ送ると、エントリはポート ${moved[1]!.ingress} に移り、${moved[2]!.atS} 秒の B → A はポート ${ports(moved[2]!.egress)} から出ます。だからハイパーバイザは、VM が移ってきた瞬間にその VM のフレーム（RARP や GARP が多い）を送ります。`,
+                    `Port ${ports(asked2.egress)} only, and A is no longer there, so A never gets the frame. The table still says A is on port 1: nothing has told the switch otherwise, because a switch learns only from frames. At ${moved[1]!.atS} s A sends one frame, from port ${moved[1]!.ingress}; the entry moves to port ${moved[1]!.ingress}, and at ${moved[2]!.atS} s B → A leaves by port ${ports(moved[2]!.egress)}. That is why a hypervisor (the software that runs VMs and moves them between servers) sends a frame for a VM the moment it arrives, often a RARP or gratuitous ARP (GARP): a short frame whose only job is to carry the VM’s own MAC address as its source.`,
+                    `ポート ${ports(asked2.egress)} からだけ出ますが、A はもうそこにいないので、A には届きません。テーブルにはまだ A はポート 1 とあります。スイッチはフレームからしか学習しないので、移動を知るすべがありません。${moved[1]!.atS} 秒に A がポート ${moved[1]!.ingress} から 1 つ送ると、エントリはポート ${moved[1]!.ingress} に移り、${moved[2]!.atS} 秒の B → A はポート ${ports(moved[2]!.egress)} から出ます。だからハイパーバイザ（VM を動かし、サーバ間で移すソフトウェア）は、VM が移ってきた瞬間にその VM のフレームを送ります。多くは RARP や GARP（Gratuitous ARP）で、VM 自身の MAC アドレスを送信元にして流すだけの短いフレームです。`,
                   )
                 : why(asked2)}
             </p>
@@ -521,8 +529,15 @@ function MacLearningLesson() {
             </button>
           )}
 
-          {situation === 'aged' && shown2.aged ? (
-            <div style={{ marginTop: 10 }}>
+          {shown2.moved || shown2.aged ? (
+            <div style={{ marginTop: 10 }} data-testid="ml2-lab">
+              <div style={LESSON_LABEL}>{t('Try the ageing time', 'エージングタイムを試す')}</div>
+              <p style={{ margin: '0 0 8px', lineHeight: 1.7 }}>
+                {t(
+                  'A stays on port 1 and sends nothing. Change how long A is silent and the ageing time, and see how B → A leaves.',
+                  'A はポート 1 にいるまま、何も送りません。A が黙っている時間とエージングタイムを変えて、B → A がどう出ていくかを見てください。',
+                )}
+              </p>
               <label style={{ display: 'flex', gap: 6, alignItems: 'center', flexWrap: 'wrap' }}>
                 {t('Seconds since A last sent', 'A が最後に送ってからの秒数')}
                 <input

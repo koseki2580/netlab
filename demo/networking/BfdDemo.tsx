@@ -98,8 +98,8 @@ function BfdLesson() {
         <div style={LESSON_LABEL}>{t('Predict first', 'まず予想')}</div>
         <p style={{ margin: '0 0 8px', lineHeight: 1.7 }}>
           {t(
-            'OSPF runs with its default timers, and R2 dies just after sending a hello. For how long is R1’s traffic lost?',
-            'OSPF は初期設定のタイマーで動いていて、R2 は hello を送った直後に止まりました。R1 の通信が失われるのはどれくらい？',
+            'By default OSPF sends a hello every 10 seconds and declares the neighbour down when it has heard none for 40 seconds (the dead interval). OSPF runs with these default timers, and R2 dies just after sending a hello. For how long is R1’s traffic lost?',
+            'OSPF の初期設定では hello を 10 秒ごとに送り、40 秒（dead 間隔）聞こえなければ相手を止まったとみなします。OSPF はこの初期設定のタイマーで動いていて、R2 は hello を送った直後に止まりました。R1 の通信が失われるのはどれくらい？',
           )}
         </p>
         <div
@@ -222,8 +222,11 @@ function BfdLesson() {
               />
               <span style={{ fontFamily: 'monospace' }}>{`${intervalMs} ms`}</span>
             </label>
-            <label style={{ display: 'flex', gap: 6, alignItems: 'center' }}>
-              {t('Multiplier', '倍数')}
+            <label style={{ display: 'flex', gap: 6, alignItems: 'center', flexWrap: 'wrap' }}>
+              {t(
+                'Multiplier (how many packets in a row may go missing before the neighbour is declared down)',
+                '倍数（何回続けて届かなければ止まったとみなすか）',
+              )}
               <input
                 type="range"
                 min={MULTIPLIER_RANGE.min}

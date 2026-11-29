@@ -4,7 +4,7 @@
  * every number in `why` comes from the delay model in tsn.ts.
  */
 import type { Challenge } from '../components/LessonChallenges';
-import { BEST_EFFORT_FRAME_BYTES, bound, type RateMbps } from './tsn';
+import { BEST_EFFORT_FRAME_BYTES, bound, wireBytes, type RateMbps } from './tsn';
 
 /** The comparison card's controls. */
 export interface TsnChallengeState {
@@ -63,8 +63,8 @@ export function tsnChallenges(state: TsnChallengeState): Challenge[] {
       },
       reached: state.rate === p.rate && isLongest(state, 'priority', PATH_BUDGET_NS),
       why: {
-        en: `Each switch can make it wait behind a whole ${BEST_EFFORT_FRAME_BYTES}-byte frame (${us(pRow.blockingNs)}) before its own ${us(pRow.ownNs)}, ${us(pRow.worstPerHopNs)} per switch. ${p.hops} switches add up to ${us(pRow.worstNs)}; a ${p.hops + 1}th makes ${us(pNext.worstNs)}.`,
-        ja: `スイッチごとに ${BEST_EFFORT_FRAME_BYTES} バイトのフレーム 1 つ分（${us(pRow.blockingNs)}）待たされたうえで自分の ${us(pRow.ownNs)} がかかり、1 台あたり ${us(pRow.worstPerHopNs)} です。${p.hops} 台で ${us(pRow.worstNs)}、${p.hops + 1} 台目を足すと ${us(pNext.worstNs)} になります。`,
+        en: `Each switch can make it wait behind a whole ${BEST_EFFORT_FRAME_BYTES}-byte frame (${wireBytes(BEST_EFFORT_FRAME_BYTES)} bytes on the wire, ${us(pRow.blockingNs)}) before its own ${us(pRow.ownNs)}, ${us(pRow.worstPerHopNs)} per switch. ${p.hops} switches add up to ${us(pRow.worstNs)}; a ${p.hops + 1}th makes ${us(pNext.worstNs)}.`,
+        ja: `スイッチごとに ${BEST_EFFORT_FRAME_BYTES} バイト（回線上 ${wireBytes(BEST_EFFORT_FRAME_BYTES)} バイト）のフレーム 1 つ分（${us(pRow.blockingNs)}）待たされたうえで自分の ${us(pRow.ownNs)} がかかり、1 台あたり ${us(pRow.worstPerHopNs)} です。${p.hops} 台で ${us(pRow.worstNs)}、${p.hops + 1} 台目を足すと ${us(pNext.worstNs)} になります。`,
       },
     },
     {
@@ -81,8 +81,8 @@ export function tsnChallenges(state: TsnChallengeState): Challenge[] {
         state.hops === MAX_HOPS &&
         bound('priority', state.rate, state.hops).worstNs < LONG_PATH_BUDGET_NS,
       why: {
-        en: `At ${rateName(f.rate)} the ${BEST_EFFORT_FRAME_BYTES}-byte frame holds the link for only ${us(fRow.blockingNs)}, so ${f.hops} switches cost ${us(fRow.worstNs)} in the worst case instead of ${us(fSlow.worstNs)} at 1 Gb/s. The wait is still there and still varies by ${us(fRow.jitterNs)}; a faster link only shrinks it.`,
-        ja: `${rateName(f.rate)} なら ${BEST_EFFORT_FRAME_BYTES} バイトのフレームがリンクを占有するのは ${us(fRow.blockingNs)} だけなので、スイッチ ${f.hops} 台の最悪値は 1 Gb/s での ${us(fSlow.worstNs)} ではなく ${us(fRow.worstNs)} です。それでも待ち時間はなくならず、${us(fRow.jitterNs)} の揺らぎが残ります。速いリンクは待ちを短くするだけです。`,
+        en: `At ${rateName(f.rate)} the ${BEST_EFFORT_FRAME_BYTES}-byte frame (${wireBytes(BEST_EFFORT_FRAME_BYTES)} bytes on the wire) holds the link for only ${us(fRow.blockingNs)}, so ${f.hops} switches cost ${us(fRow.worstNs)} in the worst case instead of ${us(fSlow.worstNs)} at 1 Gb/s. The wait is still there and still varies by ${us(fRow.jitterNs)}; a faster link only shrinks it.`,
+        ja: `${rateName(f.rate)} なら ${BEST_EFFORT_FRAME_BYTES} バイト（回線上 ${wireBytes(BEST_EFFORT_FRAME_BYTES)} バイト）のフレームがリンクを占有するのは ${us(fRow.blockingNs)} だけなので、スイッチ ${f.hops} 台の最悪値は 1 Gb/s での ${us(fSlow.worstNs)} ではなく ${us(fRow.worstNs)} です。それでも待ち時間はなくならず、${us(fRow.jitterNs)} の揺らぎが残ります。速いリンクは待ちを短くするだけです。`,
       },
     },
     {

@@ -16,13 +16,14 @@ describe('TC-2674: the QoS queuing challenges are reached by the settings the mo
   });
 
   it('policer-no-drop: 1010 kbit drops nothing, 1000 kbit drops 5; 1020 kbit is not the smallest', () => {
+    // 1000 kbit is accepted too (TC-2695); 990 kbit is more than one packet short.
     expect(police(traffic, CIR_BPS, 1_010_000).droppedPackets).toBe(0);
     const reached = challenge({ ...INITIAL_QOS, depthKbit: 1010 }, 'policer-no-drop');
     expect(reached.reached).toBe(true);
     expect(reached.why.en).toContain('At 1010 kbit the policer drops 0 of 625 packets');
     expect(reached.why.en).toContain('at 1000 kbit it drops 5');
     expect(reached.why.ja).toContain('1000 kbit では 5 個');
-    expect(challenge({ ...INITIAL_QOS, depthKbit: 1000 }, 'policer-no-drop').reached).toBe(false);
+    expect(challenge({ ...INITIAL_QOS, depthKbit: 990 }, 'policer-no-drop').reached).toBe(false);
     expect(challenge({ ...INITIAL_QOS, depthKbit: 1020 }, 'policer-no-drop').reached).toBe(false);
   });
 
@@ -53,5 +54,19 @@ describe('TC-2674: the QoS queuing challenges are reached by the settings the mo
     expect(reached.why.en).toContain('125 kbit');
     expect(challenge({ ...INITIAL_QOS, depthKbit: 870 }, 'shaper-delay').reached).toBe(false);
     expect(challenge({ ...INITIAL_QOS, depthKbit: 890 }, 'shaper-delay').reached).toBe(false);
+  });
+});
+
+describe('TC-2695: the policer challenge accepts the reasoned 1000 kbit — within one packet of the true minimum', () => {
+  it('1000 kbit reaches it, the goal names the one-packet tolerance, and why explains the 5 drops', () => {
+    expect(police(traffic, CIR_BPS, 1_000_000).droppedPackets).toBe(5);
+    const at1000 = challenge({ ...INITIAL_QOS, depthKbit: 1000 }, 'policer-no-drop');
+    expect(at1000.reached).toBe(true);
+    expect(at1000.goal.en).toContain('12 kbit');
+    expect(at1000.goal.ja).toContain('12 kbit');
+    expect(at1000.why.en).toContain('99.2 ms');
+    expect(at1000.why.en).toContain('At 1000 kbit the policer drops 5 of 625 packets');
+    expect(at1000.why.ja).toContain('99.2 ms');
+    expect(at1000.why.en).not.toContain('undefined');
   });
 });

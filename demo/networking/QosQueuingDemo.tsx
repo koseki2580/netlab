@@ -257,6 +257,38 @@ function QosQueuingLesson() {
             'マーキング（DSCP）はパケットに印を付けるだけです。実際の扱いはリンクがあふれる場所で決まります。トークンバケットがどれだけ通すかを決め、スケジューラが待っているパケットのどれを次に送るかを決めます。ここではパケットはもう印付きです（音声は EF、残りはベストエフォート）。',
           )}
         </p>
+        <p style={{ margin: '8px 0 0', lineHeight: 1.7 }} data-testid="qq-terms">
+          {t(
+            'Token bucket: tokens drip into a bucket at a steady rate (the contracted rate), and a packet passes by spending as many tokens as its size. When there are not enough, a policer drops the packet and a shaper holds it until enough tokens have dripped in. The bucket’s depth (Bc) is the largest burst that can pass at once.',
+            'トークンバケット：バケツに一定の速さ（契約帯域）でトークンが貯まり、パケットは自分の大きさ分のトークンを使って通ります。足りないとき、ポリサーはパケットを捨て、シェーパーはトークンが貯まるまで待たせます。バケツの深さ（Bc）が、一度に通せるバーストの大きさです。',
+          )}
+        </p>
+        <ul style={{ margin: '8px 0 0', paddingLeft: 20, lineHeight: 1.7 }}>
+          <li>
+            {t(
+              'DSCP: a 6-bit field in the IP header that labels the packet’s class.',
+              'DSCP：IP ヘッダーの中の 6 ビットの欄で、パケットのクラスを表す印です。',
+            )}
+          </li>
+          <li>
+            {t(
+              'EF (Expedited Forwarding): the DSCP value for traffic that must not wait, such as voice.',
+              'EF（Expedited Forwarding）：音声のように待たせてはいけない通信に付ける DSCP の値です。',
+            )}
+          </li>
+          <li>
+            {t(
+              'FIFO: one queue, first in first out — packets leave in the order they arrived.',
+              'FIFO：キューが 1 本で、着いた順にそのまま送り出す方式です。',
+            )}
+          </li>
+          <li>
+            {t(
+              'LLQ (low-latency queuing): EF gets a queue that is always served first, held to a set rate so it cannot take the whole link.',
+              'LLQ（低遅延キューイング）：EF 専用のキューをいつも先に送り、決めた帯域までに制限してリンクを使い切らせない方式です。',
+            )}
+          </li>
+        </ul>
       </div>
 
       <div style={LESSON_CARD} data-testid="qq-condition">
@@ -340,6 +372,12 @@ function QosQueuingLesson() {
               />
               <span style={{ fontFamily: 'monospace' }} data-testid="qq-depth-value">
                 {`${depthKbit} kbit`}
+              </span>
+              <span style={{ fontFamily: 'monospace' }} data-testid="qq-depth-readout">
+                {t(
+                  `→ policer drops ${policedAt.droppedPackets} · shaper longest hold ${ms(shapedAt.maxDelayUs)}`,
+                  `→ ポリサーが捨てた ${policedAt.droppedPackets} 個・シェーパーの最大の待ち ${ms(shapedAt.maxDelayUs)}`,
+                )}
               </span>
             </label>
             <TickChart

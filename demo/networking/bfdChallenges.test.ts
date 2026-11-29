@@ -51,3 +51,16 @@ describe('TC-2668: the BFD challenges are reached by the timers the model says r
     expect(challenge({ intervalMs: 200, multiplier: 4 }, 'patient-quick').reached).toBe(false);
   });
 });
+
+describe('TC-2696: at the slider’s longest interval no explanation prints a missing value', () => {
+  it('1000 ms × 3 and 1000 ms × 5 name no "undefined" and no interval past the slider', () => {
+    for (const multiplier of [3, 5]) {
+      for (const c of bfdChallenges({ intervalMs: 1000, multiplier })) {
+        expect(c.why.en).not.toContain('undefined');
+        expect(c.why.ja).not.toContain('undefined');
+        expect(c.why.en).not.toContain('1050 ms');
+        expect(c.why.ja).not.toContain('1050 ms');
+      }
+    }
+  });
+});

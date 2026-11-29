@@ -24,7 +24,7 @@ import {
   tailLoss,
   windowPackets,
 } from './tcpCubic';
-import { tcpCubicChallenges } from './tcpCubicChallenges';
+import { RTT_MIN_MS, RTT_STEP_MS, tcpCubicChallenges } from './tcpCubicChallenges';
 
 type RenoAnswer = 'seconds' | 'minute' | 'ten-minutes' | 'hour';
 const RENO_ANSWERS: readonly RenoAnswer[] = ['seconds', 'minute', 'ten-minutes', 'hour'];
@@ -328,9 +328,9 @@ function TcpCubicLesson() {
             {t('Round trip', '往復時間')}
             <input
               type="range"
-              min={10}
+              min={RTT_MIN_MS}
               max={200}
-              step={10}
+              step={RTT_STEP_MS}
               value={rttMs}
               data-testid="cubic-rtt"
               onChange={(event) => setRttMs(Number(event.target.value))}
@@ -338,6 +338,12 @@ function TcpCubicLesson() {
             />
             <span style={{ fontFamily: 'monospace' }}>{`${rttMs} ms`}</span>
           </label>
+          <p data-testid="cubic-rtt-readout" style={{ margin: '4px 0 0', fontFamily: 'monospace' }}>
+            {t(
+              `Back after: Reno ${duration(reno.seconds, t)} · CUBIC ${duration(cubic.seconds, t)}`,
+              `戻るまで：Reno ${duration(reno.seconds, t)}・CUBIC ${duration(cubic.seconds, t)}`,
+            )}
+          </p>
           <div style={{ overflowX: 'auto', marginTop: 8 }}>
             <table style={{ width: '100%', borderCollapse: 'collapse' }}>
               <thead>
@@ -492,6 +498,15 @@ function TcpCubicLesson() {
               <span style={{ fontFamily: 'monospace' }}>{lost}</span>
             </label>
           </div>
+          <p
+            data-testid="tlp-timers-readout"
+            style={{ margin: '4px 0 0', fontFamily: 'monospace' }}
+          >
+            {t(
+              `PTO ${tail.ptoMs} ms · RTO ${tail.rtoMs} ms: probe at ${tail.tlp.firstResendMs} ms, timeout at ${tail.rtoOnly.firstResendMs} ms`,
+              `PTO ${tail.ptoMs} ms・RTO ${tail.rtoMs} ms：プローブは ${tail.tlp.firstResendMs} ms、タイムアウトは ${tail.rtoOnly.firstResendMs} ms`,
+            )}
+          </p>
           <div style={{ overflowX: 'auto', marginTop: 8 }}>
             <table style={{ width: '100%', borderCollapse: 'collapse' }}>
               <thead>

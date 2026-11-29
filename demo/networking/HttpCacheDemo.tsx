@@ -132,6 +132,29 @@ function HttpCacheLesson() {
             'ブラウザは CDN を通してページを読み込み、CDN はオリジンサーバーから取ってきます。ブラウザのキャッシュは 1 人の利用者だけのプライベートキャッシュ、CDN は全員に配る共有キャッシュです。オリジンは応答ごとに Cache-Control を付け、多くの応答には検証子（ETag か Last-Modified の日時）も付けます。キャッシュはあとでそれを使って「手元のコピーはまだ最新？」と確かめられます。',
           )}
         </p>
+        <ul
+          style={{ margin: '0 0 8px', paddingLeft: 20, lineHeight: 1.7 }}
+          data-testid="cache-terms"
+        >
+          <li>
+            {t(
+              'Origin (origin server): the site’s own server, where the real files live.',
+              'オリジン（オリジンサーバー）：本物のファイルを持っている、サイト自身のサーバーです。',
+            )}
+          </li>
+          <li>
+            {t(
+              'CDN (content delivery network): servers placed near users that keep copies of the origin’s files and hand them out, so not every request has to travel to the origin.',
+              'CDN（コンテンツ配信ネットワーク）：利用者の近くに置かれ、オリジンのファイルのコピーを持って代わりに配るサーバーです。すべての要求がオリジンまで行かずに済みます。',
+            )}
+          </li>
+          <li>
+            {t(
+              'max-age=N: a copy may be used without asking anyone for N seconds after it was made (it is “fresh”); after that it is “stale” and must be checked first.',
+              'max-age=N：コピーができてから N 秒のあいだは、だれにも確認せずに使ってよい（「新鮮」）という指定です。それを過ぎると「古い」状態になり、使う前に確認が要ります。',
+            )}
+          </li>
+        </ul>
         <div style={{ overflowX: 'auto' }}>
           <table style={{ width: '100%', borderCollapse: 'collapse' }}>
             <thead>
@@ -285,6 +308,12 @@ function HttpCacheLesson() {
           <div style={LESSON_LABEL}>
             {t('The page, opened again and again', '何度も開かれるページ')}
           </div>
+          <p style={{ margin: '0 0 8px', lineHeight: 1.7 }}>
+            {t(
+              'The page is opened 4 times (at 0 s, 30 s, 2 min and a last time). The buttons choose which visit is shown; the slider moves when the last visit happens.',
+              'ページは 4 回開かれます（0 秒・30 秒・2 分・最後）。ボタンでどの回の様子を見るか選び、スライダーで最後の回の時刻を変えます。',
+            )}
+          </p>
           <div
             role="tablist"
             aria-label={t('Time since the first load', '最初の読み込みからの時間')}
@@ -396,8 +425,8 @@ function HttpCacheLesson() {
           </p>
           <p style={{ margin: '8px 0 0', lineHeight: 1.7 }}>
             {t(
-              'Age adds up across caches. At 2 min the browser’s copy of hero.jpg is stale (max-age=60), so it asks the CDN; the CDN’s copy is still fresh under s-maxage, so the CDN answers 304 itself — but with Age: 120, so the refreshed browser copy is already past its 60 s. Turn on the deploy: index.html, checked on every use, picks up the new version at once, while style.css stays on the old version until its hour runs out. That is why sites give long max-age only to files whose name changes with their content (style.3f2a.css).',
-              '経過時間はキャッシュをまたいで積み上がります。2 分の時点で、ブラウザの hero.jpg は古くなっている（max-age=60）ので CDN に確認します。CDN のコピーは s-maxage のおかげでまだ新鮮なので、CDN 自身が 304 を返します。ただし Age: 120 付きなので、更新されたブラウザのコピーはすでに 60 秒を過ぎています。公開をオンにしてみてください。毎回確認する index.html はすぐ新しい版になりますが、style.css は 1 時間が切れるまで古い版のままです。だからサイトは、内容が変わると名前も変わるファイル（style.3f2a.css）にだけ長い max-age を付けます。',
+              'Age adds up across caches: when the CDN answers from its own copy it adds an Age header, the seconds its copy has already existed, and the browser counts its copy as that old from the start. A copy refreshed from an old CDN copy can therefore already be stale. Use the buttons, the slider and the deploy switch to see which cache answers each file at each visit.',
+              '経過時間はキャッシュをまたいで積み上がります。CDN が自分のコピーで答えるときは、そのコピーができてからの秒数を Age ヘッダーで添え、ブラウザは受け取ったコピーを最初からその秒数だけ古いものとして数えます。だから古い CDN のコピーで更新したブラウザのコピーは、受け取った時点ですでに古いことがあります。ボタン・スライダー・公開スイッチを使って、各回の各ファイルにどのキャッシュが答えるかを確かめてください。',
             )}
           </p>
           <p style={{ margin: '8px 0 0', fontSize: 13, color: 'var(--netlab-text-secondary)' }}>

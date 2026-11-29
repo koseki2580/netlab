@@ -10,7 +10,15 @@ import {
 import { LessonChallenges } from '../components/LessonChallenges';
 import DemoShell from '../DemoShell';
 import { useT } from '../localeContext';
-import { BASE_RTT_MS, BUFFER, MARK_THRESHOLD, SCENARIOS, simulate, type L4sScenario } from './l4s';
+import {
+  BASE_RTT_MS,
+  BUFFER,
+  INCREASE,
+  MARK_THRESHOLD,
+  SCENARIOS,
+  simulate,
+  type L4sScenario,
+} from './l4s';
 import { BUFFER_RANGE, l4sChallenges } from './l4sChallenges';
 
 const NAMES: Record<L4sScenario, readonly [string, string]> = {
@@ -265,15 +273,15 @@ function L4sLesson() {
             style={{ margin: '4px 0', fontSize: 13, fontFamily: 'monospace' }}
           >
             {t(
-              `Line used ${mine.utilisationPct} % · delay ${mine.averageDelayMs} / ${mine.maxDelayMs} ms · dropped ${Math.round(mine.drops * 100) / 100}`,
-              `使用率 ${mine.utilisationPct} %・遅延 ${mine.averageDelayMs} / ${mine.maxDelayMs} ms・捨てられた ${Math.round(mine.drops * 100) / 100}`,
+              `Line used ${mine.utilisationPct} % · delay ${mine.averageDelayMs} / ${mine.maxDelayMs} ms · dropped ${mine.drops}`,
+              `使用率 ${mine.utilisationPct} %・遅延 ${mine.averageDelayMs} / ${mine.maxDelayMs} ms・捨てられた ${mine.drops}`,
             )}
           </p>
           <DelayChart scenario={shown} buffer={buffer} />
           <p style={{ margin: '4px 0 0', fontSize: 13, color: 'var(--netlab-text-secondary)' }}>
             {t(
-              'In a real network L4S and classic traffic share the line through a dual-queue AQM (RFC 9332), which keeps classic flows from being starved. The marks reach the sender in the ACKs, counted by Accurate ECN.',
-              '実際のネットワークでは、L4S と従来の通信はデュアルキュー AQM（RFC 9332）で回線を分け合い、従来の通信が締め出されないようにします。印は ACK に載って送り手に戻り、Accurate ECN で数えられます。',
+              `If a buffer is too small even for L4S’s short queue, packets are still dropped, and an L4S sender then halves like classic TCP (RFC 9331). In a real network L4S and classic traffic share the line through a dual-queue AQM (RFC 9332), which keeps classic flows from being starved. The marks reach the sender in the ACKs, counted by Accurate ECN. Simplified: whole packets, the window grows by ${INCREASE} packets a round, and a round always lasts the base round trip.`,
+              `L4S の短い待ち行列すら入らないほどバッファが小さければパケットは捨てられ、そのとき L4S の送り手も従来の TCP と同じく半分に減らします（RFC 9331）。実際のネットワークでは、L4S と従来の通信はデュアルキュー AQM（RFC 9332）で回線を分け合い、従来の通信が締め出されないようにします。印は ACK に載って送り手に戻り、Accurate ECN で数えられます。簡略化：パケットは 1 個単位、ウィンドウは 1 往復に ${INCREASE} パケットずつ増え、1 往復の長さは待ち行列があっても基本の往復時間のままとしています。`,
             )}
           </p>
         </div>

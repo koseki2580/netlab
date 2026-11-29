@@ -63,6 +63,7 @@ test('TC-2675: after the reveal, a 1010 kbit bucket reaches the first challenge 
   await expect(page.getByTestId('challenge-policer-no-drop-hint')).toBeVisible();
   await page.getByTestId('qq-depth').fill('1010');
   await expect(page.getByTestId('qq-police-dropped')).toHaveText('0');
+  await expect(page.getByTestId('qq-depth-readout')).toContainText('ポリサーが捨てた 0 個');
   await expect(first).toHaveAttribute('data-reached', 'true');
   await expect(page.getByTestId('challenge-policer-no-drop-why')).toBeVisible();
   await expect(page.getByTestId('challenges-count')).toHaveAttribute('data-reached', '1');
