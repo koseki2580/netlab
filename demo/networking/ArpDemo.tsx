@@ -30,6 +30,8 @@ import { readDemoEmbedParams } from '../embedParams';
 import { ARP_LOCAL, arpSceneFromSearch, type ArpScene } from './arpScenes';
 import { arpLearnedAt, arpTablesAtStep, shownStep } from '../components/stateAtStep';
 import { LESSON_CARD, LESSON_LABEL } from '../components/lessonStyles';
+import { LessonChallenges } from '../components/LessonChallenges';
+import { arpChallenges, arpObservation } from './arpChallenges';
 
 const CARD_STYLE: CSSProperties = { ...LESSON_CARD, border: '1px solid var(--netlab-bg-surface)' };
 
@@ -219,12 +221,19 @@ function ArpDemoInner({ scene, onScene }: { scene: ArpScene; onScene: (next: Arp
   const t = useT();
   const local = scene === 'local';
   const { engine, state } = useSimulation();
+  const { topology } = useNetlabContext();
   const hasTrace = state.traces.length > 0;
   const hopChosen = state.selectedHop !== null;
   const { isNarrow } = useViewport();
 
   const sendPing = async () => {
     engine.clear();
+    await engine.ping('client-1', local ? ARP_LOCAL.target : '203.0.113.10');
+  };
+
+  // The same send, but each device keeps what it learned (engine.reset keeps the ARP tables).
+  const sendAgainKeeping = async () => {
+    engine.reset();
     await engine.ping('client-1', local ? ARP_LOCAL.target : '203.0.113.10');
   };
 
@@ -403,6 +412,25 @@ function ArpDemoInner({ scene, onScene }: { scene: ArpScene; onScene: (next: Arp
                 '「届きますか？」と確かめる短い通信（ping）と、その返事を送ります。押したら、タイムラインの ARP-REQ（質問）と ARP-REP（答え）の行を押してみましょう。図に吹き出しが出ます。',
               )}
             </div>
+            {hasTrace ? (
+              <button
+                type="button"
+                data-testid="arp-send-again"
+                onClick={() => void sendAgainKeeping()}
+                style={{
+                  minHeight: 44,
+                  marginTop: 8,
+                  padding: '6px 12px',
+                  borderRadius: 8,
+                  border: '1px solid var(--netlab-border)',
+                  background: 'var(--netlab-bg-surface)',
+                  color: 'var(--netlab-text-primary)',
+                  cursor: 'pointer',
+                }}
+              >
+                {t('▶ Send again, keeping the tables', '▶ 覚えたまま、もう一度送る')}
+              </button>
+            ) : null}
             {/* Sending again shows the same question and answer, beside a
                 sentence saying an answer is remembered. Said once, under the
                 button that is pressed again. */}
@@ -412,8 +440,8 @@ function ArpDemoInner({ scene, onScene }: { scene: ArpScene; onScene: (next: Arp
                 style={{ ...DETAIL_STYLE, marginTop: 6, color: 'var(--netlab-text-primary)' }}
               >
                 {t(
-                  'A real device remembers an ARP answer for a few minutes and does not ask again in that time. This lesson asks again on every send, so the question can be watched each time. What was learned is in "ARP tables" below.',
-                  '本物の機器は、ARP の答えを数分のあいだ覚えていて、そのあいだは聞き直しません。このレッスンは、質問を毎回見られるように、送るたびに聞き直します。覚えた内容は、下の「ARP テーブル」に出ています。',
+                  'A real device remembers an ARP answer for a few minutes and does not ask again in that time. The first button asks again on every send, so the question can be watched each time; "Send again, keeping the tables" keeps what was learned, as a real device does. What was learned is in "ARP tables" below.',
+                  '本物の機器は、ARP の答えを数分のあいだ覚えていて、そのあいだは聞き直しません。最初のボタンは、質問を毎回見られるように、送るたびに聞き直します。「覚えたまま、もう一度送る」は、本物の機器と同じく、覚えた内容を残したまま送ります。覚えた内容は、下の「ARP テーブル」に出ています。',
                 )}
               </div>
             ) : null}
@@ -430,6 +458,13 @@ function ArpDemoInner({ scene, onScene }: { scene: ArpScene; onScene: (next: Arp
             >
               <PacketTimeline />
             </div>
+          )}
+          {/* After the timeline: the timeline stays at the top of the panel once a packet has run. */}
+          {hasTrace && (
+            <LessonChallenges
+              lessonId="arp"
+              challenges={arpChallenges(arpObservation(state, topology))}
+            />
           )}
           {hasTrace && (
             <div style={CARD_STYLE}>

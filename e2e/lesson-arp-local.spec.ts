@@ -36,3 +36,31 @@ test.describe('Japanese', () => {
     );
   });
 });
+
+/** REQ-449 — the first challenge is reached by what the engine did: a send that asked nothing. */
+test.describe('challenges', () => {
+  test.use({ appLocale: 'en', viewportPreset: 'desktop' });
+
+  test('TC-2796: after the first send, sending again with the tables kept reaches the first challenge', async ({
+    page,
+    demoPage,
+  }) => {
+    await demoPage.goto('/networking/arp');
+    await expect(page.getByTestId('challenges')).toHaveCount(0);
+    await page.getByTestId('demo-primary-action').click();
+    const first = page.getByTestId('challenge-no-question');
+    await expect(first).toHaveAttribute('data-reached', 'false');
+    await expect(page.getByTestId('challenge-no-question-hint')).toHaveCount(0);
+    await page.getByTestId('challenge-no-question-hint-button').click();
+    await expect(page.getByTestId('challenge-no-question-hint')).toBeVisible();
+    // Sending again from scratch still asks.
+    await page.getByTestId('demo-primary-action').click();
+    await expect(first).toHaveAttribute('data-reached', 'false');
+    await page.getByTestId('arp-send-again').click();
+    await expect(first).toHaveAttribute('data-reached', 'true');
+    await expect(page.getByTestId('challenge-no-question-why')).toContainText(
+      '10.0.0.1 → 00:00:00:01:00:00',
+    );
+    await expect(page.getByTestId('challenges-count')).toHaveAttribute('data-reached', '1');
+  });
+});

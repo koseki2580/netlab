@@ -12,6 +12,8 @@ import { SimulationProvider, useSimulation } from '../../src/simulation/Simulati
 import type { InFlightPacket } from '../../src/types/packets';
 import type { NetworkTopology } from '../../src/types/topology';
 import DemoShell from '../DemoShell';
+import { LessonChallenges } from '../components/LessonChallenges';
+import { vlanChallenges, vlanObservation } from './vlanChallenges';
 import { useViewport } from '../../src/utils/useViewport';
 
 const TRUNK_EDGE_ID = 'e-trunk';
@@ -559,6 +561,13 @@ function VlanDemoInner() {
                   '同じ VLAN の中と、VLAN をまたいで送り、転送の経路を比べてみてください。',
                 )}
             </div>
+            {/* After the first send: goals reached by what the engine did with the last one. */}
+            {activeTrace ? (
+              <LessonChallenges
+                lessonId="vlan"
+                challenges={vlanChallenges(vlanObservation(state, topology, trunkDown))}
+              />
+            ) : null}
           </div>
 
           <div

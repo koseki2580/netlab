@@ -177,6 +177,25 @@ test('TC-709, TC-710: the VLAN lesson defines its words, waits, and says a drop 
   await expect(drop).not.toContainText('arp-no-reply');
 });
 
+test('TC-2797: after the first send, A1 → B1 over the trunk reaches the first challenge', async ({
+  page,
+  demoPage,
+}) => {
+  await demoPage.goto('/networking/vlan');
+  await expect(page.getByTestId('challenges')).toHaveCount(0);
+  await page.getByTestId('vlan-send-a1-a2').click();
+  const first = page.getByTestId('challenge-cross-vlan');
+  await expect(first).toHaveAttribute('data-reached', 'false');
+  await expect(page.getByTestId('challenge-cross-vlan-hint')).toHaveCount(0);
+  await page.getByTestId('challenge-cross-vlan-hint-button').click();
+  await expect(page.getByTestId('challenge-cross-vlan-hint')).toBeVisible();
+  await page.getByTestId(ID.vlanSendAb).click();
+  await expect(page.getByTestId(ID.vlanResult)).toContainText('DELIVERED');
+  await expect(first).toHaveAttribute('data-reached', 'true');
+  await expect(page.getByTestId('challenge-cross-vlan-why')).toContainText('eth0.20');
+  await expect(page.getByTestId('challenges-count')).toHaveAttribute('data-reached', '1');
+});
+
 test.describe('in Japanese', () => {
   test.use({ appLocale: 'ja' });
   test('TC-1462: with the trunk down, the VLAN lesson says nobody in the VLAN answered the ARP', async ({
