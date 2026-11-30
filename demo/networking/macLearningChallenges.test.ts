@@ -60,3 +60,22 @@ describe('TC-2726: the longest-silence challenge asks for an estimate in seconds
     expect(flood!.estimate).toBeUndefined();
   });
 });
+
+describe('TC-2816: the longest-silence estimate names the slider step and explains each direction of miss', () => {
+  const estimate = macLearningChallenges({ idleS: 100, ageingS: AGEING_TIME_S }).find(
+    (c) => c.id === 'longest-silence',
+  )!.estimate!;
+  it('the question says the slider moves in 10 s steps', () => {
+    expect(estimate.question?.ja).toBe(
+      'まず予想：10 秒刻みのスライダーで、B → A がまだ 1 つのポートからだけ出る最長の沈黙は何秒？',
+    );
+    expect(estimate.question?.en).toContain('10 s steps');
+  });
+  it('300 s, the boundary itself, is told that an entry exactly 300 s old is removed; a low one that 290 s still forwards', () => {
+    expect(estimate.gapHigh?.en).toContain('exactly 300 s old');
+    expect(estimate.gapHigh?.ja).toContain('ちょうど 300 秒');
+    expect(estimate.gapLow?.en).toContain('290 s');
+    expect(estimate.gapLow?.ja).toContain('290 秒');
+    expect(estimate.gapLow?.en).toContain('10 s short of it');
+  });
+});

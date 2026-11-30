@@ -54,3 +54,23 @@ describe('TC-2723: the widest-gap challenge asks for an estimate of the gap in b
     expect(costliest!.estimate).toBeUndefined();
   });
 });
+
+describe('TC-2825: the widest-gap estimate asks for the gap in bytes, and an estimate too small or too large is explained by its own cause', () => {
+  const est = plpmtudChallenges(ASKED_PATH_MTU).find((c) => c.id === 'widest-gap')!.estimate!;
+  it('the question asks how many bytes below the largest size that fits the result can be', () => {
+    expect(est.question?.ja).toBe(
+      'まず予想：探索の結果は、通る最大のサイズより最大で何バイト小さくなる？',
+    );
+    expect(est.question?.en).toContain('how many bytes below the largest size that fits');
+  });
+  it('too small: the search stops before the exact size; too large: the size that fits is below bad, never the full 8', () => {
+    expect(est.gapLow?.en).toContain('does not narrow down to the exact size');
+    expect(est.gapLow?.ja).toContain('ちょうどのサイズまで絞り込みません');
+    expect(est.gapHigh?.en).toContain('never the full 8');
+    expect(est.gapHigh?.ja).toContain('8 バイトまるごとにはなりません');
+    for (const g of [est.gapLow!, est.gapHigh!]) {
+      expect(g.en).toContain('8 − 1 = 7');
+      expect(g.ja).toContain('7 バイト');
+    }
+  });
+});

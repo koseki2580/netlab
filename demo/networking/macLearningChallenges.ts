@@ -105,6 +105,20 @@ export function macLearningChallenges(state: MacLearningChallengeState): Challen
         value: LONGEST_SILENCE_S,
         // Half a slider step: closer to the answer than to the naive ageing time itself.
         tolerance: IDLE_RANGE_S.step / 2,
+        question: {
+          en: `First, estimate: on the silence slider, which moves in ${IDLE_RANGE_S.step} s steps, what is the longest silence after which B → A still leaves by one port only, in seconds?`,
+          ja: `まず予想：${IDLE_RANGE_S.step} 秒刻みのスライダーで、B → A がまだ 1 つのポートからだけ出る最長の沈黙は何秒？`,
+        },
+        // Too low: an entry younger than the ageing time is kept, however close it is.
+        gapLow: {
+          en: `An entry is removed only once it is ${AGEING_TIME_S} s old. After ${LONGEST_SILENCE_S} s of silence A’s entry is ${LONGEST_SILENCE_S} s old, ${AGEING_TIME_S - LONGEST_SILENCE_S} s short of it, so B → A still leaves by one port; only the next ${IDLE_RANGE_S.step} s step, ${AGEING_TIME_S} s, floods. Any silence up to ${LONGEST_SILENCE_S} s forwards, and the longest on the slider is ${LONGEST_SILENCE_S} s.`,
+          ja: `エントリが消されるのは ${AGEING_TIME_S} 秒たったときです。${LONGEST_SILENCE_S} 秒の沈黙のあと A のエントリは ${LONGEST_SILENCE_S} 秒前のもので、あと ${AGEING_TIME_S - LONGEST_SILENCE_S} 秒足りないので、B → A はまだ 1 つのポートから出ます。フラッディングされるのは次の ${IDLE_RANGE_S.step} 秒刻み、${AGEING_TIME_S} 秒からです。${LONGEST_SILENCE_S} 秒まではどれも転送され、スライダーで最長なのは ${LONGEST_SILENCE_S} 秒です。`,
+        },
+        // Too high, usually the ageing time itself: the boundary already floods.
+        gapHigh: {
+          en: `The ageing time is ${AGEING_TIME_S} s, but an entry exactly ${AGEING_TIME_S} s old has reached it and is removed, so ${AGEING_TIME_S} s of silence already floods. The last ${IDLE_RANGE_S.step} s step before it, ${LONGEST_SILENCE_S} s, still forwards.`,
+          ja: `エージングタイムは ${AGEING_TIME_S} 秒ですが、最後の更新からちょうど ${AGEING_TIME_S} 秒たったエントリはエージングタイムに達して消されるので、${AGEING_TIME_S} 秒の沈黙ではもうフラッディングされます。その手前、${IDLE_RANGE_S.step} 秒刻みの ${LONGEST_SILENCE_S} 秒ならまだ転送されます。`,
+        },
         gap: {
           en: `The ageing time is ${AGEING_TIME_S} s, but an entry exactly ${AGEING_TIME_S} s old has reached it and is removed, so ${AGEING_TIME_S} s of silence already floods. The last ${IDLE_RANGE_S.step} s step before it, ${LONGEST_SILENCE_S} s, still forwards.`,
           ja: `エージングタイムは ${AGEING_TIME_S} 秒ですが、最後の更新からちょうど ${AGEING_TIME_S} 秒たったエントリはエージングタイムに達して消されるので、${AGEING_TIME_S} 秒の沈黙ではもうフラッディングされます。その手前、${IDLE_RANGE_S.step} 秒刻みの ${LONGEST_SILENCE_S} 秒ならまだ転送されます。`,

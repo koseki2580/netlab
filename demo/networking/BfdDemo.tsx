@@ -32,6 +32,18 @@ const cell: React.CSSProperties = {
   fontSize: 13,
 };
 
+/** The small "rule off" badge on a view the broken rule changes (REQ-451). */
+const RULE_OFF_BADGE: React.CSSProperties = {
+  display: 'inline-block',
+  padding: '0 6px',
+  marginRight: 6,
+  borderRadius: 4,
+  border: '1px solid var(--netlab-accent-orange)',
+  color: 'var(--netlab-accent-orange)',
+  fontSize: 12,
+  fontWeight: 700,
+};
+
 const duration = (ms: number) => (ms >= 1000 ? `${(ms / 1000).toFixed(1)} s` : `${ms} ms`);
 
 /** Which answer an outage matches. */
@@ -164,7 +176,19 @@ function BfdLesson() {
       </div>
 
       {revealed ? (
-        <div style={LESSON_CARD} data-testid="bfd-table">
+        <div style={LESSON_CARD} data-testid="bfd-table" data-rule={broken ? 'off' : 'on'}>
+          {broken && (
+            <p
+              data-testid="bfd-table-broken-note"
+              style={{ margin: '0 0 6px', lineHeight: 1.6, fontSize: 13 }}
+            >
+              <strong style={RULE_OFF_BADGE}>{t('Rule off', '規則なし')}</strong>
+              {t(
+                'The BFD rows are computed with OSPF ignoring BFD’s “down”: OSPF waits for its own 40 s dead timer. The OSPF rows do not use BFD and do not change.',
+                'BFD の行は、OSPF が BFD の「ダウン」を無視して自分の dead タイマー（40 秒）を待つものとして計算しています。OSPF の行は BFD を使わないので変わりません。',
+              )}
+            </p>
+          )}
           <div style={{ overflowX: 'auto' }}>
             <table style={{ width: '100%', borderCollapse: 'collapse' }}>
               <thead>
@@ -189,7 +213,17 @@ function BfdLesson() {
                       data-testid={`bfd-row-${detector.id}`}
                       data-outage={worst.outageMs}
                     >
-                      <td style={cell}>{detectorName(detector)}</td>
+                      <td style={cell}>
+                        {detectorName(detector)}
+                        {broken && detector.id.startsWith('bfd') && (
+                          <span
+                            data-testid={`bfd-row-${detector.id}-rule-off`}
+                            style={{ ...RULE_OFF_BADGE, marginLeft: 6, marginRight: 0 }}
+                          >
+                            {t('rule off', '規則なし')}
+                          </span>
+                        )}
+                      </td>
                       <td style={{ ...cell, fontFamily: 'monospace', whiteSpace: 'nowrap' }}>
                         {`${duration(range.best)} – ${duration(range.worst)}`}
                       </td>
@@ -229,6 +263,7 @@ function BfdLesson() {
                 step={INTERVAL_RANGE_MS.step}
                 value={intervalMs}
                 data-testid="bfd-interval"
+                disabled={broken}
                 onChange={(event) => setIntervalMs(Number(event.target.value))}
                 style={{ minHeight: 44 }}
               />
@@ -245,12 +280,22 @@ function BfdLesson() {
                 max={MULTIPLIER_RANGE.max}
                 value={multiplier}
                 data-testid="bfd-multiplier"
+                disabled={broken}
                 onChange={(event) => setMultiplier(Number(event.target.value))}
                 style={{ minHeight: 44 }}
               />
               <span style={{ fontFamily: 'monospace' }}>{`× ${multiplier}`}</span>
             </label>
           </div>
+          {broken && (
+            <p data-testid="bfd-tune-locked" style={{ margin: '6px 0 0', fontSize: 13 }}>
+              <strong style={RULE_OFF_BADGE}>{t('Rule off', '規則なし')}</strong>
+              {t(
+                'The timers are held while the rule is off; restore it to change them.',
+                '規則を外しているあいだタイマーは固定されます。変えるには規則を元に戻してください。',
+              )}
+            </p>
+          )}
           <p
             data-testid="bfd-custom"
             data-detect={custom.detectMs}
@@ -287,6 +332,7 @@ function BfdLesson() {
           withRule={ruleBreak.withRule}
           withoutRule={ruleBreak.withoutRule}
           protects={ruleBreak.protects}
+          showTestId="bfd-table"
         />
       ) : null}
       {revealed ? (

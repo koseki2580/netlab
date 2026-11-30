@@ -47,11 +47,11 @@ export function plpmtudRuleBreak(): RuleBreakSpec {
     id: 'plpmtud-max-probes',
     rule: {
       en: `A probe size is given up only after ${MAX_PROBES} probes of it go unacknowledged (MAX_PROBES, RFC 8899 §5.1.2).`,
-      ja: `あるサイズをあきらめるのは、そのサイズのプローブが ${MAX_PROBES} 回続けて確認されなかったときだけ（MAX_PROBES、RFC 8899 §5.1.2）。`,
+      ja: `あるサイズをあきらめるのは、そのサイズのプローブが ${MAX_PROBES} 回続けて確認されなかったときだけです（MAX_PROBES、RFC 8899 §5.1.2）。`,
     },
     question: {
       en: `The same ${ASKED_PATH_MTU}-byte path, but a full queue drops one probe of ${hit.size} bytes, a size that fits. If the sender gave up on a size after a single lost probe, where would the search settle?`,
-      ja: `同じ ${ASKED_PATH_MTU} バイトの経路ですが、混んだキューが ${hit.size} バイトのプローブを 1 つ捨てます。このサイズは本当は通ります。送信側が 1 回失われただけでそのサイズをあきらめたら、探索はどこに落ち着く？`,
+      ja: `同じ ${ASKED_PATH_MTU} バイトの経路ですが、混んだキューが ${hit.size} バイトのプローブを 1 つ捨てます。このサイズは本当は通ります。送信側が 1 回失われただけでそのサイズをあきらめたら、探索はどこに落ち着くでしょう？`,
     },
     options: [
       {

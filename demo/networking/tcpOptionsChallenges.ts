@@ -113,6 +113,18 @@ export function tcpOptionsChallenges(state: TcpOptionsState): Challenge[] {
         unit: { en: 'ms', ja: 'ms' },
         value: STRIPPED_LONGEST_RTT_MS,
         tolerance: RTT_STEP_MS,
+        question: {
+          en: `First, estimate: with window scaling stripped, the longest round trip at which the download still reaches ${TARGET_BPS / 1e6} Mbit/s, in ms?`,
+          ja: `まず予想：ウィンドウスケールが消されたとき、ダウンロードが ${TARGET_BPS / 1e6} Mbit/s に届く最長の往復時間は何 ms？`,
+        },
+        gapLow: {
+          en: `The window is in bytes and the rate in bits: ${bytesEn(MAX_UNSCALED_WINDOW)} bytes are ${bytesEn(MAX_UNSCALED_WINDOW * 8)} bits, and ${TARGET_BPS / 1e6} Mbit/s sends them in ${((MAX_UNSCALED_WINDOW * 8 * 1000) / TARGET_BPS).toFixed(1)} ms. Any round trip up to that still delivers a full window per trip; the last ${RTT_STEP_MS} ms step within it is ${STRIPPED_LONGEST_RTT_MS} ms.`,
+          ja: `ウィンドウはバイト、速さはビットで数えます。${bytesEn(MAX_UNSCALED_WINDOW)} バイトは ${bytesEn(MAX_UNSCALED_WINDOW * 8)} ビットで、${TARGET_BPS / 1e6} Mbit/s で送ると ${((MAX_UNSCALED_WINDOW * 8 * 1000) / TARGET_BPS).toFixed(1)} ms です。往復時間がそれ以内なら、1 往復ごとにウィンドウ 1 つ分が届きます。それ以内の最後の ${RTT_STEP_MS} ms 刻みは ${STRIPPED_LONGEST_RTT_MS} ms です。`,
+        },
+        gapHigh: {
+          en: `With the option stripped the window cannot grow past ${bytesEn(MAX_UNSCALED_WINDOW)} bytes, whatever the 1 Gbit/s link could carry, so the round trip alone sets the rate: ${bytesEn(MAX_UNSCALED_WINDOW)} × 8 bits ÷ ${TARGET_BPS / 1e6} Mbit/s = ${((MAX_UNSCALED_WINDOW * 8 * 1000) / TARGET_BPS).toFixed(1)} ms. At ${STRIPPED_LONGEST_RTT_MS + RTT_STEP_MS} ms the same window gives under ${TARGET_BPS / 1e6} Mbit/s.`,
+          ja: `オプションが消されると、1 Gbit/s の回線がどれだけ運べても、ウィンドウは ${bytesEn(MAX_UNSCALED_WINDOW)} バイトより大きくなれません。速さは往復時間だけで決まり、${bytesEn(MAX_UNSCALED_WINDOW)} × 8 ビット ÷ ${TARGET_BPS / 1e6} Mbit/s = ${((MAX_UNSCALED_WINDOW * 8 * 1000) / TARGET_BPS).toFixed(1)} ms です。${STRIPPED_LONGEST_RTT_MS + RTT_STEP_MS} ms では同じウィンドウで ${TARGET_BPS / 1e6} Mbit/s に届きません。`,
+        },
         gap: {
           en: `Without scaling the window stops at ${bytesEn(MAX_UNSCALED_WINDOW)} bytes, whatever the 1 Gbit/s link could carry, so the round trip alone sets the rate: ${bytesEn(MAX_UNSCALED_WINDOW)} × 8 bits ÷ ${TARGET_BPS / 1e6} Mbit/s = ${((MAX_UNSCALED_WINDOW * 8 * 1000) / TARGET_BPS).toFixed(1)} ms, and the last ${RTT_STEP_MS} ms step within it is ${STRIPPED_LONGEST_RTT_MS} ms.`,
           ja: `スケールがなければ、1 Gbit/s の回線がどれだけ運べてもウィンドウは ${bytesEn(MAX_UNSCALED_WINDOW)} バイトで止まるので、速さは往復時間だけで決まります。${bytesEn(MAX_UNSCALED_WINDOW)} × 8 ビット ÷ ${TARGET_BPS / 1e6} Mbit/s = ${((MAX_UNSCALED_WINDOW * 8 * 1000) / TARGET_BPS).toFixed(1)} ms で、それ以内の最後の ${RTT_STEP_MS} ms 刻みは ${STRIPPED_LONGEST_RTT_MS} ms です。`,
@@ -140,6 +152,18 @@ export function tcpOptionsChallenges(state: TcpOptionsState): Challenge[] {
         unit: { en: 'ms', ja: 'ms' },
         value: SHIFT_TEN_RTT_MS,
         tolerance: RTT_STEP_MS,
+        question: {
+          en: `First, estimate: the shortest round trip at which 1 Gbit/s needs a shift of ${TARGET_SHIFT}, in ms?`,
+          ja: `まず予想：1 Gbit/s を使い切るのにシフト ${TARGET_SHIFT} が必要になる最短の往復時間は何 ms？`,
+        },
+        gapLow: {
+          en: `Below ${(scaledWindow(TARGET_SHIFT - 1) / BYTES_PER_MS).toFixed(1)} ms, shift ${TARGET_SHIFT - 1} is still enough: it lets the window reach ${bytesEn(MAX_UNSCALED_WINDOW)} << ${TARGET_SHIFT - 1} = ${bytesEn(scaledWindow(TARGET_SHIFT - 1))} bytes, and 1 Gbit/s keeps ${bytesEn(BYTES_PER_MS)} bytes in flight per ms of round trip. The first ${RTT_STEP_MS} ms step beyond is ${SHIFT_TEN_RTT_MS} ms.`,
+          ja: `${(scaledWindow(TARGET_SHIFT - 1) / BYTES_PER_MS).toFixed(1)} ms 未満ならシフト ${TARGET_SHIFT - 1} で足ります。ウィンドウは ${bytesEn(MAX_UNSCALED_WINDOW)} << ${TARGET_SHIFT - 1} = ${bytesEn(scaledWindow(TARGET_SHIFT - 1))} バイトまで大きくなれ、1 Gbit/s では往復 1 ms あたり ${bytesEn(BYTES_PER_MS)} バイトが送信中になるからです。それを超える最初の ${RTT_STEP_MS} ms 刻みは ${SHIFT_TEN_RTT_MS} ms です。`,
+        },
+        gapHigh: {
+          en: `Shift ${TARGET_SHIFT} becomes necessary where shift ${TARGET_SHIFT - 1} runs out, not where shift ${TARGET_SHIFT} itself runs out (${bytesEn(scaledWindow(TARGET_SHIFT))} bytes, ${(scaledWindow(TARGET_SHIFT) / BYTES_PER_MS).toFixed(1)} ms). Shift ${TARGET_SHIFT - 1} reaches ${bytesEn(scaledWindow(TARGET_SHIFT - 1))} bytes, which 1 Gbit/s outgrows past ${(scaledWindow(TARGET_SHIFT - 1) / BYTES_PER_MS).toFixed(1)} ms; the first ${RTT_STEP_MS} ms step beyond is ${SHIFT_TEN_RTT_MS} ms.`,
+          ja: `シフト ${TARGET_SHIFT} が必要になるのは、シフト ${TARGET_SHIFT - 1} が足りなくなるところです。シフト ${TARGET_SHIFT} 自身が足りなくなるところ（${bytesEn(scaledWindow(TARGET_SHIFT))} バイト、${(scaledWindow(TARGET_SHIFT) / BYTES_PER_MS).toFixed(1)} ms）ではありません。シフト ${TARGET_SHIFT - 1} は ${bytesEn(scaledWindow(TARGET_SHIFT - 1))} バイトまでで、1 Gbit/s では ${(scaledWindow(TARGET_SHIFT - 1) / BYTES_PER_MS).toFixed(1)} ms を超えると収まりません。それを超える最初の ${RTT_STEP_MS} ms 刻みは ${SHIFT_TEN_RTT_MS} ms です。`,
+        },
         gap: {
           en: `Shift ${TARGET_SHIFT - 1} lets the window reach ${bytesEn(MAX_UNSCALED_WINDOW)} << ${TARGET_SHIFT - 1} = ${bytesEn(scaledWindow(TARGET_SHIFT - 1))} bytes. 1 Gbit/s keeps ${bytesEn(BYTES_PER_MS)} bytes in flight per ms of round trip, so it outgrows shift ${TARGET_SHIFT - 1} past ${(scaledWindow(TARGET_SHIFT - 1) / BYTES_PER_MS).toFixed(1)} ms; the first ${RTT_STEP_MS} ms step beyond is ${SHIFT_TEN_RTT_MS} ms.`,
           ja: `シフト ${TARGET_SHIFT - 1} なら、ウィンドウは ${bytesEn(MAX_UNSCALED_WINDOW)} << ${TARGET_SHIFT - 1} = ${bytesEn(scaledWindow(TARGET_SHIFT - 1))} バイトまで大きくなれます。1 Gbit/s では往復 1 ms あたり ${bytesEn(BYTES_PER_MS)} バイトが送信中になるので、${(scaledWindow(TARGET_SHIFT - 1) / BYTES_PER_MS).toFixed(1)} ms を超えるとシフト ${TARGET_SHIFT - 1} に収まりません。それを超える最初の ${RTT_STEP_MS} ms 刻みは ${SHIFT_TEN_RTT_MS} ms です。`,
@@ -167,6 +191,18 @@ export function tcpOptionsChallenges(state: TcpOptionsState): Challenge[] {
         unit: { en: 'lost segments', ja: 'セグメント' },
         value: FEWEST_LOSSES,
         tolerance: 0,
+        question: {
+          en: 'First, estimate: the fewest lost segments at which one ACK can no longer list every block the receiver holds?',
+          ja: 'まず予想：1 つの ACK で受信側のブロックを伝えきれなくなる、いちばん少ない損失は何セグメント？',
+        },
+        gapLow: {
+          en: `The SACK option fits ${BLOCK_LIMIT} blocks: 2 + 8 × ${BLOCK_LIMIT} = ${blockBytes} bytes of the 40. So ${BLOCK_LIMIT} losses, making ${BLOCK_LIMIT} blocks, can still all be listed; it takes ${BLOCK_LIMIT + 1} blocks (${blockBytes + 8} bytes), and each block starts right after a lost segment, so ${FEWEST_LOSSES} losses, none of them next to each other.`,
+          ja: `SACK オプションには ${BLOCK_LIMIT} ブロックが入ります（40 バイトのうち 2 + 8 × ${BLOCK_LIMIT} = ${blockBytes} バイト）。損失が ${BLOCK_LIMIT} 個でブロックが ${BLOCK_LIMIT} 個なら、まだ全部伝えられます。伝えきれなくなるのは ${BLOCK_LIMIT + 1} ブロック（${blockBytes + 8} バイト）からで、ブロックはどれも失われたセグメントの直後から始まるので、隣り合わない ${FEWEST_LOSSES} 個の損失が要ります。`,
+        },
+        gapHigh: {
+          en: `The 40 option bytes are not all blocks: SACK spends 2 bytes on its kind and length, then 8 per block, so 40 ÷ 8 = 5 blocks do not fit — 2 + 8 × ${BLOCK_LIMIT} = ${blockBytes} does, and ${BLOCK_LIMIT + 1} blocks (${blockBytes + 8}) do not. Each block starts right after a lost segment, so ${BLOCK_LIMIT + 1} blocks take ${FEWEST_LOSSES} losses, none of them next to each other.`,
+          ja: `オプションの 40 バイトがすべてブロックに使えるわけではありません。SACK は種類と長さに 2 バイト、1 ブロックに 8 バイトを使うので、40 ÷ 8 = 5 ブロックは入りません。2 + 8 × ${BLOCK_LIMIT} = ${blockBytes} バイトは入りますが、${BLOCK_LIMIT + 1} ブロック（${blockBytes + 8} バイト）は入りません。ブロックはどれも失われたセグメントの直後から始まるので、${BLOCK_LIMIT + 1} ブロックには隣り合わない ${FEWEST_LOSSES} 個の損失が要ります。`,
+        },
         gap: {
           en: `The 40 option bytes are not all blocks: SACK spends 2 bytes on its kind and length, then 8 per block, so 2 + 8 × ${BLOCK_LIMIT} = ${blockBytes} fits and ${BLOCK_LIMIT + 1} blocks (${blockBytes + 8}) do not. Each block starts right after a lost segment, so ${BLOCK_LIMIT + 1} blocks take ${FEWEST_LOSSES} losses, none of them next to each other.`,
           ja: `オプションの 40 バイトがすべてブロックに使えるわけではありません。SACK は種類と長さに 2 バイト、1 ブロックに 8 バイトを使うので、2 + 8 × ${BLOCK_LIMIT} = ${blockBytes} バイトは入りますが、${BLOCK_LIMIT + 1} ブロック（${blockBytes + 8} バイト）は入りません。ブロックはどれも失われたセグメントの直後から始まるので、${BLOCK_LIMIT + 1} ブロックには隣り合わない ${FEWEST_LOSSES} 個の損失が要ります。`,

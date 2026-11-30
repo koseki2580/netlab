@@ -84,13 +84,24 @@ test('TC-2794: without the per-subscriber port limit the busy household takes a 
   await expect(page.getByTestId('rulebreak-cgnat-with')).toContainText('48,976');
   await expect(page.getByTestId('rulebreak-cgnat-without')).toContainText('15 人');
   await expect(page.getByTestId('rulebreak-cgnat-protects')).toContainText('48 人');
-  await expect(result).toHaveAttribute('data-blocks', '2');
+  // TC-2834: the lab shows the rule-break's scene, marked and locked.
+  await expect(result).toHaveAttribute('data-blocks', '49');
   await expect(result).toHaveAttribute('data-first-refused', 'none');
-  await expect(result).toHaveAttribute('data-served', '62');
+  await expect(result).toHaveAttribute('data-served', '15');
+  await expect(page.getByTestId('cgnat-rule-off')).toContainText('規則なし');
+  await expect(page.getByTestId('cgnat-flows-value')).toHaveText('50,000');
+  await expect(page.getByTestId('cgnat-flows')).toBeDisabled();
+  await expect(page.getByTestId('cgnat-max-blocks')).toBeDisabled();
+  await expect(page.getByTestId('cgnat-block-512')).toBeDisabled();
+  await page.getByTestId('rulebreak-cgnat-show').click();
+  await expect(page.getByTestId('cgnat-bar')).toBeInViewport();
 
   await page.getByTestId('rulebreak-cgnat-toggle').click();
   await expect(page.getByTestId('rulebreak-cgnat-result')).toHaveCount(0);
   await expect(result).toHaveAttribute('data-blocks', '1');
   await expect(result).toHaveAttribute('data-first-refused', '1025');
   await expect(result).toHaveAttribute('data-served', '63');
+  await expect(page.getByTestId('cgnat-rule-off')).toHaveCount(0);
+  await expect(page.getByTestId('cgnat-flows-value')).toHaveText('1,200');
+  await expect(page.getByTestId('cgnat-flows')).toBeEnabled();
 });

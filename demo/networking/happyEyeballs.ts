@@ -44,7 +44,7 @@ export function happyEyeballs(scenario: Scenario, delayMs: number = ATTEMPT_DELA
  * Connection attempts Happy Eyeballs opens: IPv4 is started only if IPv6 has
  * not connected within `delayMs`. With `delayMs` 0 (no Connection Attempt
  * Delay, both started together) every connection opens two: the simultaneous
- * start RFC 8305 §5 (and RFC 6555 §4.1 before it) avoids.
+ * start RFC 8305 §5 (and RFC 6555 §4 before it) avoids.
  */
 export function connectionAttempts(scenario: Scenario, delayMs: number = ATTEMPT_DELAY_MS): number {
   const { v6 } = RTT[scenario];

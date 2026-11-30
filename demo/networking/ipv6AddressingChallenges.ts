@@ -71,6 +71,18 @@ export function ipv6AddressingChallenges(state: Ipv6AddressingChallengeState): C
         unit: { en: '(prefix length /n)', ja: '（プレフィックス長 /n）' },
         value: SMALLEST_FOR_LANS,
         tolerance: 0,
+        question: {
+          en: `First, estimate: the prefix length of the smallest delegation that holds ${NEEDED_LANS} LANs — /what?`,
+          ja: `まず予想：LAN ${NEEDED_LANS} 個が入る、いちばん小さい委任のプレフィックス長は /いくつ？`,
+        },
+        gapLow: {
+          en: `A shorter prefix is a larger delegation, not a smaller one: the /${nextLarger} leaves ${64 - nextLarger} subnet bits, ${subnetCount(nextLarger, 64)} LANs, far more than needed. (${neededBits} is the number of subnet bits ${NEEDED_LANS} LANs need, ${subnetCount(SMALLEST_FOR_LANS, 64)} LANs; the length is 64 − ${neededBits} = /${SMALLEST_FOR_LANS}.)`,
+          ja: `プレフィックスが短いほど委任は大きくなります。/${nextLarger} ならサブネットのビットは ${64 - nextLarger} ビットで LAN は ${subnetCount(nextLarger, 64)} 個、必要よりずっと多くなります。（${neededBits} は LAN ${NEEDED_LANS} 個に要るサブネットのビット数で ${subnetCount(SMALLEST_FOR_LANS, 64)} 個分です。プレフィックス長は 64 − ${neededBits} = /${SMALLEST_FOR_LANS} です。）`,
+        },
+        gapHigh: {
+          en: `A longer prefix leaves fewer subnet bits before /64: a /${SMALLEST_FOR_LANS + 1} leaves ${neededBits - 1} bits, only ${subnetCount(SMALLEST_FOR_LANS + 1, 64)} LANs, too few for ${NEEDED_LANS}. ${NEEDED_LANS} LANs need ${neededBits} bits (${subnetCount(SMALLEST_FOR_LANS, 64)} LANs): 64 − ${neededBits} = /${SMALLEST_FOR_LANS}.`,
+          ja: `プレフィックスが長いほど、/64 までに残るサブネットのビットは減ります。/${SMALLEST_FOR_LANS + 1} では ${neededBits - 1} ビットで LAN は ${subnetCount(SMALLEST_FOR_LANS + 1, 64)} 個しか入らず、${NEEDED_LANS} 個には足りません。LAN ${NEEDED_LANS} 個には ${neededBits} ビット（${subnetCount(SMALLEST_FOR_LANS, 64)} 個）要るので、64 − ${neededBits} = /${SMALLEST_FOR_LANS} です。`,
+        },
         gap: {
           en: `A longer prefix is a smaller delegation: it leaves fewer subnet bits before /64. ${NEEDED_LANS} LANs need ${neededBits} subnet bits (${subnetCount(SMALLEST_FOR_LANS, 64)} LANs; ${neededBits - 1} bits hold only ${subnetCount(SMALLEST_FOR_LANS + 1, 64)}), so 64 − ${neededBits} = /${SMALLEST_FOR_LANS}. The /${nextLarger} holds ${subnetCount(nextLarger, 64)}, far more than needed.`,
           ja: `プレフィックスが長いほど委任は小さくなり、/64 までに残るサブネットのビットが減ります。LAN ${NEEDED_LANS} 個には ${neededBits} ビット要るので（${subnetCount(SMALLEST_FOR_LANS, 64)} 個。${neededBits - 1} ビットでは ${subnetCount(SMALLEST_FOR_LANS + 1, 64)} 個しか入りません）、64 − ${neededBits} = /${SMALLEST_FOR_LANS} です。/${nextLarger} なら ${subnetCount(nextLarger, 64)} 個入り、必要よりずっと多くなります。`,

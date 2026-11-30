@@ -65,6 +65,18 @@ export function happyEyeballsChallenges(delayMs: number): Challenge[] {
         value: KEEP_V6_MS,
         // One slider step: the delay moves in 10 ms steps.
         tolerance: DELAY_RANGE_MS.step,
+        question: {
+          en: `First, estimate: with IPv6 slow (${v6Slow} ms), what is the shortest delay, in ms, at which it still connects over IPv6? (The slider runs from ${DELAY_RANGE_MS.min} to ${DELAY_RANGE_MS.max} ms in ${step} ms steps.)`,
+          ja: `まず予想：IPv6 が遅い（${v6Slow} ms）とき、それでも IPv6 でつながる最短の待ち時間は何 ms？（スライダーは ${DELAY_RANGE_MS.min}〜${DELAY_RANGE_MS.max} ms、${step} ms 刻み）`,
+        },
+        gapLow: {
+          en: `Too short: IPv4 starts when the delay ends and is up one ${v4} ms round trip later, so a delay under ${KEEP_V6_MS} ms lets IPv4 in before IPv6’s ${v6Slow} ms: at ${KEEP_V6_MS - 2 * step} ms IPv4 is up at ${KEEP_V6_MS - 2 * step + v4} ms. The shortest delay that keeps IPv6 is ${v6Slow} − ${v4} = ${KEEP_V6_MS} ms (a tie goes to IPv6).`,
+          ja: `短すぎます。IPv4 は待ち時間が終わってから始まり、往復 ${v4} ms 後につながるので、${KEEP_V6_MS} ms より短いと IPv6 の ${v6Slow} ms より先に IPv4 がつながります。たとえば ${KEEP_V6_MS - 2 * step} ms なら IPv4 は ${KEEP_V6_MS - 2 * step + v4} ms です。IPv6 が勝つ最短の待ち時間は ${v6Slow} − ${v4} = ${KEEP_V6_MS} ms です（同時なら IPv6 です）。`,
+        },
+        gapHigh: {
+          en: `Longer than needed: IPv6 need not answer within the delay. IPv4 starts only when the delay ends and then needs its own ${v4} ms round trip, so IPv6 wins whenever it is up by delay + ${v4} ms. The delay can be as short as ${v6Slow} − ${v4} = ${KEEP_V6_MS} ms.`,
+          ja: `必要より長い値です。IPv6 が待ち時間のうちに答える必要はありません。IPv4 は待ち時間が終わってから始まり、そこから自分の往復 ${v4} ms がかかるので、待ち時間 + ${v4} ms までに IPv6 がつながれば IPv6 が勝ちます。待ち時間は ${v6Slow} − ${v4} = ${KEEP_V6_MS} ms まで短くできます。`,
+        },
         gap: {
           en: `IPv6 need not answer within the delay: IPv4 starts only when the delay ends and then needs its own ${v4} ms round trip, so IPv6 wins whenever it is up by delay + ${v4} ms. The delay can be as short as ${v6Slow} − ${v4} = ${KEEP_V6_MS} ms (a tie goes to IPv6).`,
           ja: `IPv6 が待ち時間のうちに答える必要はありません。IPv4 は待ち時間が終わってから始まり、そこから自分の往復 ${v4} ms がかかるので、待ち時間 + ${v4} ms までに IPv6 がつながれば IPv6 が勝ちます。待ち時間は ${v6Slow} − ${v4} = ${KEEP_V6_MS} ms まで短くできます（同時なら IPv6 です）。`,
@@ -90,6 +102,18 @@ export function happyEyeballsChallenges(delayMs: number): Challenge[] {
         unit: MS,
         value: PAST_BROKEN_MS,
         tolerance: DELAY_RANGE_MS.step,
+        question: {
+          en: `First, estimate: with IPv6 silently broken, what is the longest delay, in ms, that still connects within ${CONNECT_LIMIT_MS} ms? (The slider runs from ${DELAY_RANGE_MS.min} to ${DELAY_RANGE_MS.max} ms in ${step} ms steps.)`,
+          ja: `まず予想：IPv6 が黙って届かないとき、${CONNECT_LIMIT_MS} ms 以内につながる最長の待ち時間は何 ms？（スライダーは ${DELAY_RANGE_MS.min}〜${DELAY_RANGE_MS.max} ms、${step} ms 刻み）`,
+        },
+        gapLow: {
+          en: `Shorter than needed: ${PAST_BROKEN_MS} ms + IPv4’s ${RTT['v6-broken'].v4} ms round trip is exactly ${CONNECT_LIMIT_MS} ms, which is within the limit. A shorter delay connects sooner here, but makes a slow IPv6 path lose to IPv4 more often, and the goal asks for the longest.`,
+          ja: `必要より短い値です。${PAST_BROKEN_MS} ms + IPv4 の往復 ${RTT['v6-broken'].v4} ms はちょうど ${CONNECT_LIMIT_MS} ms で、制限の内側です。もっと短くするとここでは早くつながりますが、遅い IPv6 が IPv4 に負けやすくなります。目標は最も長い待ち時間です。`,
+        },
+        gapHigh: {
+          en: `Too long: the delay is not the whole wait. After it, IPv4 still needs its ${RTT['v6-broken'].v4} ms round trip, so the delay can be at most ${CONNECT_LIMIT_MS} − ${RTT['v6-broken'].v4} = ${PAST_BROKEN_MS} ms.`,
+          ja: `長すぎます。待ち時間だけが待ちではありません。そのあと IPv4 の往復 ${RTT['v6-broken'].v4} ms がかかるので、待ち時間は最大で ${CONNECT_LIMIT_MS} − ${RTT['v6-broken'].v4} = ${PAST_BROKEN_MS} ms です。`,
+        },
         gap: {
           en: `The delay is not the whole wait: after it, IPv4 still needs its ${RTT['v6-broken'].v4} ms round trip, so the delay can be at most ${CONNECT_LIMIT_MS} − ${RTT['v6-broken'].v4} = ${PAST_BROKEN_MS} ms.`,
           ja: `待ち時間だけが待ちではありません。そのあと IPv4 の往復 ${RTT['v6-broken'].v4} ms がかかるので、待ち時間は最大で ${CONNECT_LIMIT_MS} − ${RTT['v6-broken'].v4} = ${PAST_BROKEN_MS} ms です。`,

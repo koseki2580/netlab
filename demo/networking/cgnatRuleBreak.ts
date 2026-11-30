@@ -22,7 +22,7 @@ export interface RuleBreakSpec {
 }
 
 /** The lesson's block size, ports. */
-const BLOCK = 1024;
+export const BLOCK = 1024;
 /** The limit the lesson starts with: one block per subscriber. */
 const LIMIT_BLOCKS = 1;
 /** Concurrent flows an infected PC opens while it scans the internet. */
@@ -85,8 +85,8 @@ export function cgnatRuleBreak(): RuleBreakSpec {
       ja: `CGN は 1 人の加入者が持てるポートの数を制限します。ここでは ${n(BLOCK)} ポートのブロック ${LIMIT_BLOCKS} 個までです。`,
     },
     question: {
-      en: `Blocks are ${n(BLOCK)} ports, so the address holds ${total}, and the others each use one. A PC in one household is infected and opens ${n(FLOOD_FLOWS)} flows at once, scanning the internet. Take the limit away, so the CGN gives it every block it asks for. What happens?`,
-      ja: `ブロックは ${n(BLOCK)} ポートなので、アドレスには ${total} 個あり、ほかの加入者は 1 個ずつ使います。ある世帯の PC がマルウェアに感染し、インターネットを走査して同時に ${n(FLOOD_FLOWS)} 本の接続を開きます。制限を外し、CGN が求められただけブロックを渡すようにします。どうなる？`,
+      en: `Blocks are ${n(BLOCK)} ports, so the address holds ${total}: one each for ${kept.subscribersServed} subscribers. The CGN hands a block to whoever asks first. A PC in one household is infected and, before most neighbours have asked, opens ${n(FLOOD_FLOWS)} flows at once, scanning the internet. Take the limit away, so the CGN gives it every block it asks for. What happens?`,
+      ja: `ブロックは ${n(BLOCK)} ポートなので、アドレスには ${total} 個あり、${kept.subscribersServed} 人に 1 個ずつ配れます。CGN は先に求めた加入者からブロックを渡します。ある世帯の PC がマルウェアに感染し、近所の多くがまだブロックを求めないうちに、インターネットを走査して同時に ${n(FLOOD_FLOWS)} 本の接続を開きます。制限を外し、CGN が求められただけブロックを渡すようにします。どうなるでしょう？`,
     },
     options,
     answer,
@@ -95,8 +95,8 @@ export function cgnatRuleBreak(): RuleBreakSpec {
       ja: `制限があると、この世帯は ${kept.blocks} ブロック（${n(kept.ports)} ポート）を得て、${n(kept.firstRefusedFlow ?? 0)} 本目以降の ${n(kept.refusedFlows)} 本は拒否されます。アドレスは引き続き ${kept.subscribersServed} 人を収容します。`,
     },
     withoutRule: {
-      en: `Without it, the household takes ${broken.blocks} of the ${total} blocks (${n(broken.ports)} ports) and every one of its ${n(FLOOD_FLOWS)} flows gets a port, but the address now serves only ${broken.subscribersServed} subscribers: ${pushedOut} others are left with no ports on it.`,
-      ja: `制限がないと、この世帯は ${total} 個のうち ${broken.blocks} ブロック（${n(broken.ports)} ポート）を取り、${n(FLOOD_FLOWS)} 本すべてにポートが付きます。しかしアドレスが収容できるのは ${broken.subscribersServed} 人だけになり、ほかの ${pushedOut} 人はこのアドレスのポートを持てません。`,
+      en: `Without it, the household takes ${broken.blocks} of the ${total} blocks (${n(broken.ports)} ports) and every one of its ${n(FLOOD_FLOWS)} flows gets a port, but the address can now serve only ${broken.subscribersServed} subscribers: ${pushedOut} others who ask for a block later find none left on it.`,
+      ja: `制限がないと、この世帯は ${total} 個のうち ${broken.blocks} ブロック（${n(broken.ports)} ポート）を取り、${n(FLOOD_FLOWS)} 本すべてにポートが付きます。しかしアドレスが収容できるのは ${broken.subscribersServed} 人だけになり、あとからブロックを求めるほかの ${pushedOut} 人には、このアドレスのブロックが残っていません。`,
     },
     protects: {
       en: `Subscribers sharing an address share one pool of ${n(USABLE_PORTS)} ports, so without a limit one misbehaving household spends the others’ ports. The limit keeps the damage inside the household that caused it: it loses ${n(kept.refusedFlows)} scanning flows, and the ${pushedOut} neighbours who would have been pushed off keep their blocks.`,

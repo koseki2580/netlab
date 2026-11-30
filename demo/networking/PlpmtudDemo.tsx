@@ -152,7 +152,19 @@ function PlpmtudLesson() {
   const [guess, setGuess] = useState<Answer | null>(null);
   const [revealed, setRevealed] = useState(false);
   const [pathMtu, setPathMtu] = useState(ASKED_PATH_MTU);
-  const [maxProbesBroken, setMaxProbesBroken] = useState(false);
+  // REQ-451: the path MTU chosen before MAX_PROBES was turned off; null while it is on.
+  // While it is off the search runs on the question's path, and the slider is held.
+  const [beforeBreak, setBeforeBreak] = useState<number | null>(null);
+  const maxProbesBroken = beforeBreak !== null;
+  const onBreak = (broken: boolean) => {
+    if (broken) {
+      setBeforeBreak(pathMtu);
+      setPathMtu(ASKED_PATH_MTU);
+    } else if (beforeBreak !== null) {
+      setPathMtu(beforeBreak);
+      setBeforeBreak(null);
+    }
+  };
 
   const asked = search(ASKED_PATH_MTU);
   const options = claims(ASKED_PATH_MTU);
@@ -318,13 +330,39 @@ function PlpmtudLesson() {
               step={PATH_MTU_RANGE.step}
               value={pathMtu}
               data-testid="plpmtud-path-mtu"
+              disabled={maxProbesBroken}
               onChange={(event) => setPathMtu(Number(event.target.value))}
               style={{ minHeight: 44, flex: 1, minWidth: 140 }}
             />
             <span style={{ fontFamily: 'monospace' }}>{`${pathMtu} B`}</span>
           </label>
+          {maxProbesBroken && (
+            <p
+              data-testid="plpmtud-broken-note"
+              style={{ margin: '8px 0 0', lineHeight: 1.6, fontSize: 13 }}
+            >
+              <strong
+                style={{
+                  display: 'inline-block',
+                  padding: '0 6px',
+                  marginRight: 6,
+                  borderRadius: 4,
+                  border: '1px solid var(--netlab-accent-orange)',
+                  color: 'var(--netlab-accent-orange)',
+                  fontSize: 12,
+                }}
+              >
+                {t('Rule off', '規則なし')}
+              </strong>
+              {t(
+                `A size is given up after a single lost probe, and a full queue drops one probe that fits. The path is held at ${ASKED_PATH_MTU} bytes while the rule is off; restoring it brings back your own path.`,
+                `1 回失われただけでそのサイズをあきらめ、混んだキューが通るはずのプローブを 1 つ捨てます。規則を外しているあいだ経路は ${ASKED_PATH_MTU} バイトに固定され、元に戻すと自分の選んだ経路に戻ります。`,
+              )}
+            </p>
+          )}
           <p
             data-testid="plpmtud-result"
+            data-rule={maxProbesBroken ? 'off' : 'on'}
             data-probes={probed.probes.length}
             data-plpmtu={probed.plpmtu}
             data-datagrams={probed.datagrams}
@@ -379,11 +417,19 @@ function PlpmtudLesson() {
       ) : null}
 
       {revealed ? (
-        <RuleBreak {...ruleBreak} broken={maxProbesBroken} onBreak={setMaxProbesBroken} />
+        <RuleBreak
+          {...ruleBreak}
+          broken={maxProbesBroken}
+          onBreak={onBreak}
+          showTestId="plpmtud-result"
+        />
       ) : null}
 
       {revealed ? (
-        <LessonChallenges lessonId="plpmtud" challenges={plpmtudChallenges(pathMtu)} />
+        <LessonChallenges
+          lessonId="plpmtud"
+          challenges={plpmtudChallenges(beforeBreak ?? pathMtu)}
+        />
       ) : null}
 
       {revealed ? (

@@ -1,7 +1,11 @@
 /** REQ-451 — the HTTP caching lesson's breakable rule, revalidation with validators (TC-2775). */
 import { describe, expect, it } from 'vitest';
 import { DEPLOY_TIME, TIMELINE, simulate } from './httpCache';
-import { httpCacheRuleBreak } from './httpCacheRuleBreak';
+import {
+  BIGGEST_DIFFERENCE_VISIT,
+  extraWithoutValidators,
+  httpCacheRuleBreak,
+} from './httpCacheRuleBreak';
 
 const laterBytes = (useValidators: boolean) =>
   simulate(TIMELINE, null, useValidators)
@@ -45,5 +49,29 @@ describe('TC-2775: without validators, every check of an unchanged copy download
   it('exactly one option is the answer', () => {
     expect(spec.options.filter((option) => option.id === spec.answer)).toHaveLength(1);
     expect(spec.options).toHaveLength(4);
+  });
+});
+
+describe('TC-2830: the timeline shows what validators save: breaking jumps to the visit with the biggest difference', () => {
+  it('per visit, the browser receives 0, 12, 314 and 354 kB more without validators: 680 kB in all', () => {
+    const extra = extraWithoutValidators();
+    expect(extra.map((visit) => visit.time)).toEqual([...TIMELINE]);
+    expect(extra.map((visit) => visit.extraBytes)).toEqual([0, 12_000, 314_000, 354_000]);
+    expect(extra.reduce((sum, visit) => sum + visit.extraBytes, 0)).toBe(680_000);
+  });
+
+  it('per file at the last visit: style.css 40 kB, index.html 12 kB, account.json 2 kB, hero.jpg 300 kB, the no-store download 0', () => {
+    expect(extraWithoutValidators()[3]!.rows).toEqual({
+      style: 40_000,
+      index: 12_000,
+      account: 2_000,
+      download: 0,
+      image: 300_000,
+    });
+  });
+
+  it('the visit shown when the rule is turned off is the one that differs most: the last (t = 2 h)', () => {
+    expect(BIGGEST_DIFFERENCE_VISIT).toBe(3);
+    expect(TIMELINE[BIGGEST_DIFFERENCE_VISIT]).toBe(7200);
   });
 });

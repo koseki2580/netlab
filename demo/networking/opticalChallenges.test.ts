@@ -69,3 +69,19 @@ describe('TC-2720: the longest-comfortable challenge asks for an estimate in km,
     expect(downWithLight!.estimate).toBeUndefined();
   });
 });
+
+describe('TC-2818: the longest-comfortable estimate asks for km and explains a low and a high miss', () => {
+  const estimate = challenge(ASKED_LINK, 'longest-comfortable').estimate!;
+  it('asks for the km, to 0.1 km', () => {
+    expect(estimate.question?.ja).toBe(
+      'まず予想：1310 nm・コネクタ 2 個で、3 dB の余裕を残せる最長のリンクは何 km？（0.1 km 単位）',
+    );
+  });
+  it('high: the splices were left out (28.5 km); low: 27.1 km still keeps 3.01 dB, 27.2 km only 2.98 dB', () => {
+    expect(estimate.gapHigh?.en).toContain('28.5 km');
+    expect(estimate.gapHigh?.ja).toContain('融着');
+    expect(estimate.gapLow?.en).toContain('3.01 dB');
+    expect(estimate.gapLow?.en).toContain('2.98 dB');
+    expect(estimate.gapLow?.ja).toContain('22.2 km');
+  });
+});

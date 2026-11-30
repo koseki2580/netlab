@@ -62,3 +62,19 @@ describe('TC-2754: fill-core asks for an estimate whose value is the model’s l
     expect(challenge(INITIAL, 'leak').estimate).toBeUndefined();
   });
 });
+
+describe('TC-2818: the fill-core estimate asks for bytes and explains a low and a high miss', () => {
+  const estimate = challenge(INITIAL, 'fill-core').estimate!;
+  it('asks for the payload in bytes under the 1522-byte core', () => {
+    expect(estimate.question?.ja).toBe(
+      'まず予想：コアが 1522 バイトまでのとき、2 つのタグを付けたままコアを通れる A1 の最大のペイロードは何バイト？',
+    );
+  });
+  it('high: the S-tag was forgotten (1500 makes 1526); low: preamble and gap are not in the 1522', () => {
+    expect(estimate.gapHigh?.en).toContain('1526');
+    expect(estimate.gapHigh?.en).toContain('2 × 4');
+    expect(estimate.gapLow?.en).toContain('preamble');
+    expect(estimate.gapLow?.en).toContain('1496');
+    expect(estimate.gapLow?.ja).toContain('26 バイト');
+  });
+});

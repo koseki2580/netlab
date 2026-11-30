@@ -67,6 +67,18 @@ export function telemetryChallenges(sampleS: number): Challenge[] {
         unit: { en: 's', ja: '秒' },
         value: BURST_INTERVAL_S,
         tolerance: 18,
+        question: {
+          en: 'First, estimate: the longest SAMPLE interval whose graph still shows the burst above 50 %, in seconds?',
+          ja: 'まず予想：バーストが 50 % を超えて見える、いちばん長い SAMPLE の間隔は何秒？',
+        },
+        gapLow: {
+          en: `A short interval shows the burst, but the goal is the longest one, and averaging dilutes the burst less than it seems: outside it the link still carries ${BASELINE_PCT} %. Every ${BURST_INTERVAL_S} s, the reading ${clock(burstReading.at - BURST_INTERVAL_S)}–${clock(burstReading.at)} holds the ${BURST.to - BURST.from} s burst plus ${BURST_INTERVAL_S - (BURST.to - BURST.from)} s at ${BASELINE_PCT} %: ${burstReading.utilPct} %, still above 50 %.`,
+          ja: `短い間隔ならバーストは見えますが、求めているのはいちばん長い間隔です。平均しても思ったほどは薄まりません。バースト以外のときも回線は ${BASELINE_PCT} % 使われているからです。${BURST_INTERVAL_S} 秒ごとだと、${clock(burstReading.at - BURST_INTERVAL_S)}〜${clock(burstReading.at)} の値は ${BURST.to - BURST.from} 秒のバーストと ${BURST_INTERVAL_S - (BURST.to - BURST.from)} 秒分の ${BASELINE_PCT} % の平均で ${burstReading.utilPct} % になり、まだ 50 % を超えています。`,
+        },
+        gapHigh: {
+          en: `A reading averages its whole interval: the longer it is, the more of it lies outside the ${BURST.to - BURST.from} s burst, at ${BASELINE_PCT} %. Every ${nextLonger(BURST_INTERVAL_S)} s the burst is diluted to ${peak(readings(nextLonger(BURST_INTERVAL_S)))} %, under 50 %; every ${BURST_INTERVAL_S} s it still reads ${burstReading.utilPct} %.`,
+          ja: `1 つの値は間隔全体の平均なので、間隔が長いほど ${BURST.to - BURST.from} 秒のバーストの外（${BASELINE_PCT} %）の部分が増えます。${nextLonger(BURST_INTERVAL_S)} 秒ごとにするとバーストは ${peak(readings(nextLonger(BURST_INTERVAL_S)))} % まで薄まって 50 % を下回り、${BURST_INTERVAL_S} 秒ごとならまだ ${burstReading.utilPct} % です。`,
+        },
         gap: {
           en: `A reading averages its whole interval, and outside the burst the link is not idle: it carries ${BASELINE_PCT} %. Every ${BURST_INTERVAL_S} s, the reading ${clock(burstReading.at - BURST_INTERVAL_S)}–${clock(burstReading.at)} holds the ${BURST.to - BURST.from} s burst plus ${BURST_INTERVAL_S - (BURST.to - BURST.from)} s at ${BASELINE_PCT} %: ${burstReading.utilPct} %. Every ${nextLonger(BURST_INTERVAL_S)} s the burst is diluted to ${peak(readings(nextLonger(BURST_INTERVAL_S)))} %.`,
           ja: `1 つの値は間隔全体の平均で、バースト以外のときも回線は空ではなく ${BASELINE_PCT} % 使われています。${BURST_INTERVAL_S} 秒ごとだと、${clock(burstReading.at - BURST_INTERVAL_S)}〜${clock(burstReading.at)} の値は ${BURST.to - BURST.from} 秒のバーストと ${BURST_INTERVAL_S - (BURST.to - BURST.from)} 秒分の ${BASELINE_PCT} % の平均で ${burstReading.utilPct} % です。${nextLonger(BURST_INTERVAL_S)} 秒ごとにすると、バーストは ${peak(readings(nextLonger(BURST_INTERVAL_S)))} % まで薄まります。`,
@@ -94,6 +106,18 @@ export function telemetryChallenges(sampleS: number): Challenge[] {
         unit: { en: 's', ja: '秒' },
         value: OUTAGE_INTERVAL_S,
         tolerance: 0,
+        question: {
+          en: `First, estimate: the longest SAMPLE interval at which a reading still drops to 0 % during the ${OUTAGE.to - OUTAGE.from} s outage, in seconds?`,
+          ja: `まず予想：${OUTAGE.to - OUTAGE.from} 秒間の障害のあいだ、値が 0 % まで落ちて見える、いちばん長い SAMPLE の間隔は何秒？`,
+        },
+        gapLow: {
+          en: `A shorter interval reads 0 % too, but the goal is the longest one. Every ${OUTAGE_INTERVAL_S} s the reading ${clock(zeroAt - OUTAGE_INTERVAL_S)}–${clock(zeroAt)} still lies wholly inside the outage (${clock(OUTAGE.from)}–${clock(OUTAGE.to)}): 0 %.`,
+          ja: `もっと短い間隔でも 0 % になりますが、求めているのはいちばん長い間隔です。${OUTAGE_INTERVAL_S} 秒ごとでも、${clock(zeroAt - OUTAGE_INTERVAL_S)}〜${clock(zeroAt)} の値はまるごと障害（${clock(OUTAGE.from)}〜${clock(OUTAGE.to)}）の中に入り、0 % になります。`,
+        },
+        gapHigh: {
+          en: `Readings fall on multiples of the interval, counted from 0:00, so an interval as long as the outage reads 0 % only if one starts exactly at ${clock(OUTAGE.from)}. Every ${nextLonger(OUTAGE_INTERVAL_S)} s each reading straddles an edge of the outage, and the lowest is ${lowest(nextLonger(OUTAGE_INTERVAL_S))} %; every ${OUTAGE_INTERVAL_S} s the reading ${clock(zeroAt - OUTAGE_INTERVAL_S)}–${clock(zeroAt)} lies wholly inside it: 0 %.`,
+          ja: `値の区切りは 0:00 から数えた間隔の倍数に来ます。そのため障害と同じ長さの間隔では、区切りがちょうど ${clock(OUTAGE.from)} に来ない限り 0 % になりません。${nextLonger(OUTAGE_INTERVAL_S)} 秒ごとだとどの値も障害の端をまたぎ、最低でも ${lowest(nextLonger(OUTAGE_INTERVAL_S))} % です。${OUTAGE_INTERVAL_S} 秒ごとなら、${clock(zeroAt - OUTAGE_INTERVAL_S)}〜${clock(zeroAt)} の値がまるごと障害の中に入り、0 % になります。`,
+        },
         gap: {
           en: `Readings fall on multiples of the interval, counted from 0:00, so an interval as long as the outage only reads 0 % if it starts exactly at ${clock(OUTAGE.from)}. Every ${nextLonger(OUTAGE_INTERVAL_S)} s each reading straddles an edge of the outage, and the lowest is ${lowest(nextLonger(OUTAGE_INTERVAL_S))} %; every ${OUTAGE_INTERVAL_S} s the reading ${clock(zeroAt - OUTAGE_INTERVAL_S)}–${clock(zeroAt)} lies wholly inside it: 0 %.`,
           ja: `値の区切りは 0:00 から数えた間隔の倍数に来ます。そのため障害と同じ長さの間隔では、ちょうど ${clock(OUTAGE.from)} から始まらない限り 0 % になりません。${nextLonger(OUTAGE_INTERVAL_S)} 秒ごとだとどの値も障害の端をまたぎ、最低でも ${lowest(nextLonger(OUTAGE_INTERVAL_S))} % です。${OUTAGE_INTERVAL_S} 秒ごとなら、${clock(zeroAt - OUTAGE_INTERVAL_S)}〜${clock(zeroAt)} の値がまるごと障害の中に入り、0 % になります。`,

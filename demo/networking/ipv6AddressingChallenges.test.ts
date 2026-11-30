@@ -59,3 +59,16 @@ describe('TC-2753: smallest-for-12 asks for an estimate whose value is the model
     expect(challenge(INITIAL, 'subnet-10').estimate).toBeUndefined();
   });
 });
+
+describe('TC-2836: the smallest-for-12 estimate names the prefix length it wants; a low miss and a high miss get their own causes', () => {
+  it('asks for /n; low says a shorter prefix is a larger delegation (and 4 is the bit count), high says /61 holds only 8', () => {
+    const est = challenge(INITIAL, 'smallest-for-12').estimate!;
+    expect(est.question?.ja).toBe(
+      'まず予想：LAN 12 個が入る、いちばん小さい委任のプレフィックス長は /いくつ？',
+    );
+    expect(est.gapLow?.en).toContain('A shorter prefix is a larger delegation');
+    expect(est.gapLow?.en).toContain('the /56 leaves 8 subnet bits, 256 LANs');
+    expect(est.gapLow?.en).toContain('64 − 4 = /60');
+    expect(est.gapHigh?.en).toContain('a /61 leaves 3 bits, only 8 LANs');
+  });
+});

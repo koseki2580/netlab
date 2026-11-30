@@ -40,9 +40,9 @@ export const l4s: Catalog = {
   'learning.concept.l4s.q4.b': 'It pauses until the router’s queue is empty again',
   'learning.concept.l4s.q4.c': 'It backs off in proportion to how many were marked',
   'learning.concept.l4s.q4.why':
-    'Like DCTCP and Prague, it cuts its window by a share tied to the marked fraction: a few marks, a small cut. Many small, early cuts keep the queue short and the line full at once.',
+    'Like DCTCP and Prague, it cuts its window by half the marked share averaged over recent round trips: marks in only a few rounds, a small cut. Many small, early cuts keep the queue short and the line nearly full at once.',
   'learning.concept.l4s.q4.a.why':
-    'Halving on every signal would leave the line idle; L4S cuts by only a fraction tied to the marks, so the line stays full.',
+    'Halving on every signal would leave the line idle; L4S cuts by only a fraction tied to the marks, so the line stays nearly full.',
   'learning.concept.l4s.q4.b.why':
-    'Pausing would leave the line idle; the sender keeps sending, just slightly less, and here uses 100 % of the line.',
+    'Pausing would leave the line idle; the sender keeps sending, just slightly less, and here uses 98.5 % of the line.',
 };

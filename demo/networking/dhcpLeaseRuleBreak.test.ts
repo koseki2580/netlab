@@ -49,3 +49,23 @@ describe('TC-2762: a DHCP client that never rebinds loses its address even with 
     expect(spec.options.length).toBeGreaterThanOrEqual(3);
   });
 });
+
+describe('TC-2833: the rule-break names rebinding with one term: 再バインド in Japanese', () => {
+  const spec = dhcpLeaseRuleBreak();
+  const texts = [spec.rule, spec.question, spec.withRule, spec.withoutRule, spec.protects];
+
+  it('every Japanese text says 再バインド, never リバインド or REBINDING', () => {
+    const ja = texts.map((text) => text.ja).join('\n');
+    expect(ja).not.toContain('リバインド');
+    expect(ja).not.toContain('REBINDING');
+    expect(spec.rule.ja).toContain('再バインド');
+    expect(spec.withRule.ja).toContain('再バインド');
+    expect(spec.withoutRule.ja).toContain('再バインド');
+  });
+
+  it('English names the REBINDING state once, in the rule', () => {
+    const en = texts.map((text) => text.en).join('\n');
+    expect(en.match(/REBINDING/g)).toHaveLength(1);
+    expect(spec.rule.en).toContain('rebinding (the REBINDING state');
+  });
+});

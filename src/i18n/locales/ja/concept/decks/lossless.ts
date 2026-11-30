@@ -19,7 +19,7 @@ export const lossless: Catalog = {
   'learning.concept.lossless.q2.b': '空いたポートのバッファもあふれるから',
   'learning.concept.lossless.q2.c': 'インキャストの場所を空けるため V のフレームを捨てるから',
   'learning.concept.lossless.q2.why':
-    'PFC はリンクを優先度ごとに止めます。V は止められた送り手とリンクも優先度も同じなので、自分の宛先ポートは空いていても一緒に止まります。これがヘッドオブラインブロッキングで、レッスンでは V は 350 回の送信機会のうち 174 回しか送れませんでした。',
+    'PFC はリンクを優先度ごとに止めます。V は止められた送り手とリンクも優先度も同じなので、自分の宛先ポートは空いていても一緒に止まります。これがヘッドオブラインブロッキングで、レッスンでは V は 350 回の送信機会のうち 175 回しか送れませんでした。',
   'learning.concept.lossless.q2.b.why':
     'V の宛先ポートは空いたままです。V はスイッチに着く前、止められたリンクの上で待たされています。',
   'learning.concept.lossless.q2.c.why':
@@ -30,7 +30,7 @@ export const lossless: Catalog = {
   'learning.concept.lossless.q3.b': 'PFC があってもフレームが捨てられる',
   'learning.concept.lossless.q3.c': 'PFC が止める回数が減る',
   'learning.concept.lossless.q3.why':
-    'ヘッドルームは、PAUSE が送り手へ向かい、最後のフレームが戻ってくるまでの間にケーブル上にあるフレームを受け止めます。目安は 2 × 速度 × ケーブルの遅延 + 2 × MTU で、192 m なら 18 フレームです。10 フレームしかないと、レッスンでは 65 フレームが捨てられます。',
+    'ヘッドルームは、PAUSE が送り手へ向かい、最後のフレームが戻ってくるまでの間にケーブル上にあるフレームを受け止めます。目安は 2 × 速度 × ケーブルの遅延 + 2 × MTU で、192 m なら 18 フレームです。10 フレームしかないと、レッスンでは 63 フレームが捨てられます。',
   'learning.concept.lossless.q3.a.why':
     '式にはケーブルの遅延が入っています。ケーブルが長いほど、PAUSE を送ったあとにも届くフレームが増えます。',
   'learning.concept.lossless.q3.c.why':

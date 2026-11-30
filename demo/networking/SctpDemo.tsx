@@ -25,7 +25,7 @@ import {
   type Failover,
   type MessageId,
 } from './sctp';
-import { sctpChallenges } from './sctpChallenges';
+import { sctpChallenges, type SctpTuning } from './sctpChallenges';
 import { sctpRuleBreak } from './sctpRuleBreak';
 
 type FailoverAnswer = 'one' | 'five' | 'thirty-one' | 'sixty-three';
@@ -127,7 +127,21 @@ function SctpLesson() {
   const [holGuess, setHolGuess] = useState<HolAnswer | null>(null);
   const [holRevealed, setHolRevealed] = useState(false);
   const [lost, setLost] = useState<MessageId>('A1');
-  const [backoffBroken, setBackoffBroken] = useState(false);
+  // REQ-451: the learner's settings before RTO doubling was turned off; null while it is on.
+  // While it is off the timers run at the RFC defaults the question asks about, and are held.
+  const [beforeBreak, setBeforeBreak] = useState<SctpTuning | null>(null);
+  const backoffBroken = beforeBreak !== null;
+  const onBreak = (broken: boolean) => {
+    if (broken) {
+      setBeforeBreak({ pathMaxRetrans, rtoMinMs });
+      setPathMaxRetrans(RFC_DEFAULTS.pathMaxRetrans);
+      setRtoMinMs(RFC_DEFAULTS.rtoMinMs);
+    } else if (beforeBreak) {
+      setPathMaxRetrans(beforeBreak.pathMaxRetrans);
+      setRtoMinMs(beforeBreak.rtoMinMs);
+      setBeforeBreak(null);
+    }
+  };
 
   const asked = failover(defaultFailoverParams());
   const truth = failoverAnswerOf(asked.failoverMs);
@@ -257,8 +271,36 @@ function SctpLesson() {
           <div style={LESSON_LABEL}>
             {t('Timeouts on the primary', 'プライマリでのタイムアウト')}
           </div>
+          {backoffBroken && (
+            <p
+              data-testid="sctp-timeouts-broken-note"
+              style={{ margin: '0 0 6px', lineHeight: 1.6, fontSize: 13 }}
+            >
+              <strong
+                style={{
+                  display: 'inline-block',
+                  padding: '0 6px',
+                  marginRight: 6,
+                  borderRadius: 4,
+                  border: '1px solid var(--netlab-accent-orange)',
+                  color: 'var(--netlab-accent-orange)',
+                  fontSize: 12,
+                }}
+              >
+                {t('Rule off', '規則なし')}
+              </strong>
+              {t(
+                'The RTO is not doubled: every timeout stays at RTO.Min. The timers are held at the RFC defaults while the rule is off; restoring it brings back your own settings.',
+                'RTO を 2 倍にしていません。どのタイムアウトも RTO.Min のままです。規則を外しているあいだタイマーは RFC の初期値に固定され、元に戻すと自分の設定に戻ります。',
+              )}
+            </p>
+          )}
           <TimeoutBar result={tuned} />
-          <div style={{ overflowX: 'auto' }}>
+          <div
+            style={{ overflowX: 'auto' }}
+            data-testid="sctp-timeout-table"
+            data-rule={backoffBroken ? 'off' : 'on'}
+          >
             <table style={{ width: '100%', borderCollapse: 'collapse' }}>
               <thead>
                 <tr style={{ textAlign: 'left', color: 'var(--netlab-text-secondary)' }}>
@@ -308,6 +350,7 @@ function SctpLesson() {
                 max={10}
                 value={pathMaxRetrans}
                 data-testid="sctp-pmr"
+                disabled={backoffBroken}
                 onChange={(event) => setPathMaxRetrans(Number(event.target.value))}
                 style={{ minHeight: 44 }}
               />
@@ -322,6 +365,7 @@ function SctpLesson() {
                 step={100}
                 value={rtoMinMs}
                 data-testid="sctp-rto-min"
+                disabled={backoffBroken}
                 onChange={(event) => setRtoMinMs(Number(event.target.value))}
                 style={{ minHeight: 44 }}
               />
@@ -360,13 +404,18 @@ function SctpLesson() {
       ) : null}
 
       {revealed ? (
-        <RuleBreak {...ruleBreak} broken={backoffBroken} onBreak={setBackoffBroken} />
+        <RuleBreak
+          {...ruleBreak}
+          broken={backoffBroken}
+          onBreak={onBreak}
+          showTestId="sctp-timeout-table"
+        />
       ) : null}
 
       {revealed ? (
         <LessonChallenges
           lessonId="sctp"
-          challenges={sctpChallenges({ pathMaxRetrans, rtoMinMs })}
+          challenges={sctpChallenges(beforeBreak ?? { pathMaxRetrans, rtoMinMs })}
         />
       ) : null}
 

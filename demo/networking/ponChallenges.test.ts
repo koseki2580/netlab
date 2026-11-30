@@ -80,3 +80,19 @@ describe('TC-2740: the PON longest-fibre challenge asks for an estimate in km, t
     expect(challenge(ASKED_STATE, 'too-strong').estimate).toBeUndefined();
   });
 });
+
+describe('TC-2818: the PON longest-fibre estimate asks for km and explains a low and a high miss', () => {
+  const estimate = challenge(ASKED_STATE, 'longest-n1').estimate!;
+  it('asks for whole km with the asked splitter, connectors and class', () => {
+    expect(estimate.question?.ja).toBe(
+      'まず予想：1:32・コネクタ 4 個・クラス N1 のまま、クラスに収まる最長のファイバは何 km？（1 km 単位）',
+    );
+  });
+  it('high: an ideal splitter (34.1 km); low: the whole 29 dB may be spent, 9.50 dB is left for fibre', () => {
+    expect(estimate.gapHigh?.en).toContain('15.05 dB');
+    expect(estimate.gapHigh?.en).toContain('34.1 km');
+    expect(estimate.gapLow?.en).toContain('29 dB');
+    expect(estimate.gapLow?.en).toContain('9.50 dB');
+    expect(estimate.gapLow?.ja).toContain('28.95 dB');
+  });
+});

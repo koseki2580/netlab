@@ -33,6 +33,12 @@ export interface Challenge {
     readonly value: number;
     readonly tolerance: number;
     readonly gap: Bilingual;
+    /** What number to estimate, shown instead of a bare "First, estimate:" (REQ-450). */
+    readonly question?: Bilingual;
+    /** The explanation for an estimate below the value (else `gap`). */
+    readonly gapLow?: Bilingual;
+    /** The explanation for an estimate above the value (else `gap`). */
+    readonly gapHigh?: Bilingual;
   };
 }
 
@@ -212,7 +218,10 @@ export function LessonChallenges({
                                 'Close: the mechanism you used is the one at work.',
                                 '近い値です。使った考え方が、そのまま働いています。',
                               )
-                            : t(est.gap.en, est.gap.ja)}
+                            : (() => {
+                                const g = (guess < est.value ? est.gapLow : est.gapHigh) ?? est.gap;
+                                return t(g.en, g.ja);
+                              })()}
                         </p>
                       )}
                     </>
@@ -242,7 +251,13 @@ export function LessonChallenges({
                         }}
                       >
                         <label style={{ display: 'flex', gap: 6, alignItems: 'center' }}>
-                          {t('First, estimate:', 'まず予想：')}
+                          {challenge.estimate.question ? (
+                            <span data-testid={`challenge-${challenge.id}-estimate-question`}>
+                              {t(challenge.estimate.question.en, challenge.estimate.question.ja)}
+                            </span>
+                          ) : (
+                            t('First, estimate:', 'まず予想：')
+                          )}
                           <input
                             type="number"
                             inputMode="decimal"

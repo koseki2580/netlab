@@ -23,6 +23,7 @@ const FAST_BPS = 10e9;
 const MINUTE_S = 60;
 /** The round-trip slider: its lowest value and its step, ms. */
 export const RTT_MIN_MS = 5;
+export const RTT_MAX_MS = 200;
 export const RTT_STEP_MS = 1;
 /** The no-head-start challenge's limit on SRTT, ms. */
 const SRTT_LIMIT_MS = 500;
@@ -90,6 +91,18 @@ export function tcpCubicChallenges(state: TcpCubicChallengeState): Challenge[] {
         // One slider step: the square-law estimate 100 ms ÷ √69 ≈ 12 ms is right but for the strict
         // "under", since 12 ms gives exactly a minute.
         tolerance: RTT_STEP_MS,
+        question: {
+          en: `First, estimate: at ${speed(FAST_BPS)}, what is the longest round trip, in ms, that brings Reno back in under a minute? (The slider runs from ${RTT_MIN_MS} to ${RTT_MAX_MS} ms.)`,
+          ja: `まず予想：${speed(FAST_BPS)} で、Reno が 1 分未満で戻る最も長い往復時間は何 ms？（スライダーは ${RTT_MIN_MS}〜${RTT_MAX_MS} ms）`,
+        },
+        gapLow: {
+          en: `Too short: shrinking the round trip helps twice, because the window (packets per round trip) and the time per round trip both shrink with it, so Reno’s recovery falls with the square of the round trip, not in proportion. 69 min at 100 ms needs a round trip √69 ≈ 8 times shorter, not 69 times: about 12 ms, and 12 ms gives exactly ${secondsEn(renoSecondsAt(MINUTE_RTT_MS + RTT_STEP_MS))}, so the model’s answer is ${MINUTE_RTT_MS} ms (${secondsEn(renoSecondsAt(MINUTE_RTT_MS))}).`,
+          ja: `短すぎます。往復時間を縮めると、ウィンドウ（1 往復で送るパケット数）と 1 往復の時間の両方が小さくなるので、Reno の回復時間は往復時間に比例してではなく、その 2 乗で縮みます。100 ms で 69 分なら、往復時間は 69 分の 1 ではなく √69 ≈ 8 分の 1 で足り、約 12 ms です。12 ms ではちょうど ${secondsJa(renoSecondsAt(MINUTE_RTT_MS + RTT_STEP_MS))}になるので、モデルの答えは ${MINUTE_RTT_MS} ms（${secondsJa(renoSecondsAt(MINUTE_RTT_MS))}）です。`,
+        },
+        gapHigh: {
+          en: `Too long: Reno’s recovery grows with the square of the round trip, so it climbs past a minute quickly: at 12 ms it is already exactly ${secondsEn(renoSecondsAt(MINUTE_RTT_MS + RTT_STEP_MS))}, not under a minute, and every longer round trip is slower still. The model’s answer is ${MINUTE_RTT_MS} ms (${secondsEn(renoSecondsAt(MINUTE_RTT_MS))}).`,
+          ja: `長すぎます。Reno の回復時間は往復時間の 2 乗で伸びるので、すぐに 1 分を超えます。12 ms ですでにちょうど ${secondsJa(renoSecondsAt(MINUTE_RTT_MS + RTT_STEP_MS))}で 1 分未満ではなく、それより長い往復時間ではさらに遅くなります。モデルの答えは ${MINUTE_RTT_MS} ms（${secondsJa(renoSecondsAt(MINUTE_RTT_MS))}）です。`,
+        },
         gap: {
           en: `Reno’s recovery grows with the square of the round trip, not in proportion: the window (packets per round trip) and the time per round trip both grow with it. 69 min at 100 ms needs 100 ÷ √69 ≈ 12 ms, and 12 ms gives exactly ${secondsEn(renoSecondsAt(MINUTE_RTT_MS + RTT_STEP_MS))} — not under a minute — so the model’s answer is ${MINUTE_RTT_MS} ms (${secondsEn(renoSecondsAt(MINUTE_RTT_MS))}).`,
           ja: `Reno の回復時間は往復時間に比例するのではなく、その 2 乗で伸びます。ウィンドウ（1 往復で送るパケット数）も 1 往復の時間も、往復時間とともに大きくなるからです。100 ms で 69 分なら 100 ÷ √69 ≈ 12 ms ですが、12 ms ではちょうど ${secondsJa(renoSecondsAt(MINUTE_RTT_MS + RTT_STEP_MS))}になり、1 分未満ではありません。そのためモデルの答えは ${MINUTE_RTT_MS} ms（${secondsJa(renoSecondsAt(MINUTE_RTT_MS))}）です。`,

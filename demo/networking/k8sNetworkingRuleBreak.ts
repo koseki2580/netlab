@@ -1,7 +1,7 @@
 /**
  * "What if a rule broke?" for the Kubernetes networking lesson (REQ-451):
  * conntrack rewrites the reply of a DNATed connection back to the address the
- * client asked (a NAT must translate a session's replies too: RFC 2663 §2.2,
+ * client asked (a NAT must translate a session's replies too: RFC 2663 §2.3,
  * RFC 3022 §2). With that rule off, the reply to a ClusterIP request comes
  * from the backend Pod's own address, which matches no connection the client
  * opened, so TCP answers it with a reset (RFC 9293 §3.10.7.1) and the
@@ -53,11 +53,11 @@ export function k8sNetworkingRuleBreak(): RuleBreakSpec {
     id: 'k8s-reverse-nat',
     rule: {
       en: 'conntrack undoes the DNAT on the reply of a connection it translated.',
-      ja: 'conntrack は、自分が DNAT した接続の返りのパケットで、その書き換えを元に戻す。',
+      ja: 'conntrack は、自分が DNAT した接続の返りのパケットで、その書き換えを元に戻します。',
     },
     question: {
       en: `The client Pod runs curl http://${SERVICE.clusterIp}/ as above, and kube-proxy rewrites the request to the backend Pod. If node-a did not rewrite the reply on its way back, what would happen to the request?`,
-      ja: `上と同じく、クライアント Pod が curl http://${SERVICE.clusterIp}/ を実行し、kube-proxy が要求をバックエンド Pod へ書き換えます。帰りのパケットを node-a が書き換えなかったら、この要求はどうなる？`,
+      ja: `上と同じく、クライアント Pod が curl http://${SERVICE.clusterIp}/ を実行し、kube-proxy が要求をバックエンド Pod へ書き換えます。帰りのパケットを node-a が書き換えなかったら、この要求はどうなるでしょう？`,
     },
     options: [
       {
@@ -84,8 +84,8 @@ export function k8sNetworkingRuleBreak(): RuleBreakSpec {
     ],
     answer,
     withRule: {
-      en: `With the rule, the reply leaves the backend Pod from ${endpoint(BACKEND_POD.ip, BACKEND_POD.port)}, node-a rewrites it, and it reaches the client from ${onFrom}, the address it asked: the reply belongs to the client’s connection.`,
-      ja: `規則があると、返事はバックエンド Pod から ${endpoint(BACKEND_POD.ip, BACKEND_POD.port)} を送信元として出て、node-a が書き換え、クライアントには尋ねたアドレス ${onFrom} から届きます。返事はクライアントの接続のものだとわかります。`,
+      en: `With the rule, the reply leaves the backend Pod from ${endpoint(BACKEND_POD.ip, BACKEND_POD.port)}, node-a rewrites it, and it reaches the client from ${onFrom}, the address it sent to: the reply belongs to the client’s connection.`,
+      ja: `規則があると、返事はバックエンド Pod から ${endpoint(BACKEND_POD.ip, BACKEND_POD.port)} を送信元として出て、node-a が書き換え、クライアントには宛先にしたアドレス ${onFrom} から届きます。返事はクライアントの接続のものだとわかります。`,
     },
     withoutRule: {
       en: `Without it, the request still reaches the backend, but the reply reaches the client from ${offFrom}. The client’s connection is to ${asked}; a reply from ${offFrom} matches no connection it opened, so its TCP answers with a reset and curl’s connection never opens.`,

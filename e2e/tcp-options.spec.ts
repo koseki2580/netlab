@@ -63,6 +63,10 @@ test('TC-2687: after the reveal, stripping the option at a 50 ms round trip reac
   await expect(page.getByTestId('challenge-stripped-longest-hint')).toHaveCount(0);
   await page.getByTestId('challenge-stripped-longest-hint-button').click();
   await expect(page.getByTestId('challenge-stripped-longest-hint')).toBeVisible();
+  // TC-2837: the estimate names the number it wants.
+  await expect(page.getByTestId('challenge-stripped-longest-estimate-question')).toHaveText(
+    'まず予想：ウィンドウスケールが消されたとき、ダウンロードが 10 Mbit/s に届く最長の往復時間は何 ms？',
+  );
   await page.getByTestId('challenge-stripped-longest-estimate-input').fill('50');
   await page.getByTestId('challenge-stripped-longest-estimate-set').click();
   await page.getByTestId('tcpo-strip-on').click();

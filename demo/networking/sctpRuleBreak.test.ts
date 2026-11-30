@@ -18,7 +18,9 @@ describe('TC-2768: SCTP without RTO doubling gives up on a primary that is only 
   it('the texts carry the model numbers', () => {
     expect(spec.withRule.en).toContain('1, 2, 4, 8 s');
     expect(spec.withRule.en).toContain('4 errors');
-    expect(spec.withoutRule.en).toContain('6 s, 4 s before');
+    expect(spec.withoutRule.en).toContain(
+      '6 s, and A marks inactive a primary that would have worked again 4 s later',
+    );
     expect(spec.withoutRule.ja).toContain('6 秒');
     expect(spec.protects.en).toContain('63 s instead of 6 s');
     expect(spec.protects.ja).toContain('63 秒');

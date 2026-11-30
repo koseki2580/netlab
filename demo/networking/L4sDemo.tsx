@@ -14,6 +14,7 @@ import { useT } from '../localeContext';
 import {
   BASE_RTT_MS,
   BUFFER,
+  CAPACITY,
   INCREASE,
   MARK_THRESHOLD,
   SCENARIOS,
@@ -39,57 +40,96 @@ const CHART_W = 360;
 const CHART_H = 120;
 const CHART_MAX_MS = 20;
 
-/** The queueing delay, round by round, as a line. */
+/**
+ * The queueing delay, round by round, as a line, or (while the L4S sender ignores
+ * loss) its window against what the line carries: there the delay stays capped by
+ * the small buffer and would look calm, while the window runs away.
+ */
 function DelayChart({
   scenario,
   buffer,
   respondToLoss,
+  marksEcn,
+  metric,
 }: {
   scenario: L4sScenario;
   buffer: number;
   respondToLoss: boolean;
+  marksEcn: boolean;
+  metric: 'delay' | 'window';
 }) {
   const t = useT();
   const outcome = useMemo(
-    () => simulate(scenario, buffer, respondToLoss),
-    [scenario, buffer, respondToLoss],
+    () => simulate(scenario, buffer, respondToLoss, marksEcn),
+    [scenario, buffer, respondToLoss, marksEcn],
   );
-  const step = CHART_W / (outcome.rounds.length - 1);
-  const points = outcome.rounds
-    .map(
-      (round, index) =>
-        `${(index * step).toFixed(1)},${(CHART_H - (round.delayMs / CHART_MAX_MS) * CHART_H).toFixed(1)}`,
-    )
+  const rounds = outcome.rounds;
+  const lastWindow = rounds[rounds.length - 1]!.window;
+  const top =
+    metric === 'delay'
+      ? CHART_MAX_MS
+      : Math.ceil(Math.max(...rounds.map((r) => r.window)) / CAPACITY) * CAPACITY;
+  const value = (round: (typeof rounds)[number]) =>
+    metric === 'delay' ? round.delayMs : round.window;
+  const ticks = metric === 'delay' ? [0, 10, 20] : [0, CAPACITY, top];
+  const tickLabel = (tick: number) => (metric === 'delay' ? `${tick} ms` : `${tick}`);
+  const yOf = (v: number) => CHART_H - (v / top) * CHART_H;
+  const step = CHART_W / (rounds.length - 1);
+  const points = rounds
+    .map((round, index) => `${(index * step).toFixed(1)},${yOf(value(round)).toFixed(1)}`)
     .join(' ');
   return (
     <svg
       data-testid="l4s-chart"
       data-scenario={scenario}
+      data-metric={metric}
       viewBox={`-44 -8 ${CHART_W + 54} ${CHART_H + 32}`}
       style={{ width: '100%', maxWidth: 480 }}
       role="img"
-      aria-label={t(
-        `Queueing delay over ${outcome.rounds.length} round trips: at most ${outcome.maxDelayMs} ms`,
-        `${outcome.rounds.length} 往復の間の待ち時間：最大 ${outcome.maxDelayMs} ms`,
-      )}
+      aria-label={
+        metric === 'delay'
+          ? t(
+              `Queueing delay over ${rounds.length} round trips: at most ${outcome.maxDelayMs} ms`,
+              `${rounds.length} 往復の間の待ち時間：最大 ${outcome.maxDelayMs} ms`,
+            )
+          : t(
+              `Window over ${rounds.length} round trips: it grows to ${lastWindow} packets for a line that carries ${CAPACITY}`,
+              `${rounds.length} 往復の間のウィンドウ：回線が運べるのは ${CAPACITY} パケットなのに、${lastWindow} パケットまで増えます`,
+            )
+      }
     >
-      {[0, 10, 20].map((ms) => {
-        const y = CHART_H - (ms / CHART_MAX_MS) * CHART_H;
-        return (
-          <g key={ms}>
-            <line x1={0} x2={CHART_W} y1={y} y2={y} stroke="var(--netlab-border)" />
-            <text
-              x={-6}
-              y={y + 4}
-              textAnchor="end"
-              fontSize={12}
-              fill="var(--netlab-text-secondary)"
-            >
-              {`${ms} ms`}
-            </text>
-          </g>
-        );
-      })}
+      {ticks.map((tick) => (
+        <g key={tick}>
+          <line
+            x1={0}
+            x2={CHART_W}
+            y1={yOf(tick)}
+            y2={yOf(tick)}
+            stroke="var(--netlab-border)"
+            strokeDasharray={metric === 'window' && tick === CAPACITY ? '4 3' : undefined}
+          />
+          <text
+            x={-6}
+            y={yOf(tick) + 4}
+            textAnchor="end"
+            fontSize={12}
+            fill="var(--netlab-text-secondary)"
+          >
+            {tickLabel(tick)}
+          </text>
+        </g>
+      ))}
+      {metric === 'window' ? (
+        <text
+          x={CHART_W}
+          y={yOf(CAPACITY) - 4}
+          textAnchor="end"
+          fontSize={12}
+          fill="var(--netlab-text-secondary)"
+        >
+          {t('what the line carries', '回線が運べる量')}
+        </text>
+      ) : null}
       <polyline points={points} fill="none" stroke="var(--netlab-accent-cyan)" strokeWidth={2} />
       <text
         x={CHART_W / 2}
@@ -98,7 +138,9 @@ function DelayChart({
         fontSize={12}
         fill="var(--netlab-text-secondary)"
       >
-        {t('round trips →', '往復 →')}
+        {metric === 'delay'
+          ? t('round trips →', '往復 →')
+          : t('round trips → (window, packets)', '往復 →（ウィンドウ、パケット）')}
       </text>
     </svg>
   );
@@ -129,7 +171,10 @@ function L4sLesson() {
   };
   // Only the L4S sender's rule is broken; classic senders always halve on loss.
   const respondToLoss = !(ruleBroken && shown === 'l4s');
-  const mine = simulate(shown, buffer, respondToLoss);
+  const ignoringLoss = !respondToLoss;
+  // The rule-break's path runs through an ordinary router that marks no ECN.
+  const marksEcn = !ruleBroken;
+  const mine = simulate(shown, buffer, respondToLoss, marksEcn);
   const outcomes = useMemo(
     () =>
       Object.fromEntries(SCENARIOS.map((id) => [id, simulate(id)])) as Record<
@@ -254,7 +299,9 @@ function L4sLesson() {
                     <td
                       style={{ ...cell, fontFamily: 'monospace' }}
                     >{`${outcome.averageDelayMs} / ${outcome.maxDelayMs} ms`}</td>
-                    <td style={{ ...cell, fontFamily: 'monospace' }}>{outcome.drops}</td>
+                    <td style={{ ...cell, fontFamily: 'monospace' }}>
+                      {outcome.drops.toLocaleString('en')}
+                    </td>
                   </tr>
                 );
               })}
@@ -278,8 +325,13 @@ function L4sLesson() {
               </button>
             ))}
           </div>
-          <p style={{ margin: '10px 0 4px', fontSize: 13, fontWeight: 700 }}>
-            {t(`Shown: ${NAMES[shown][0]}`, `表示中：${NAMES[shown][1]}`)}
+          <p
+            data-testid="l4s-shown"
+            style={{ margin: '10px 0 4px', fontSize: 13, fontWeight: 700 }}
+          >
+            {ignoringLoss
+              ? t('Shown: L4S (ignoring loss)', '表示中：L4S（損失を無視）')
+              : t(`Shown: ${NAMES[shown][0]}`, `表示中：${NAMES[shown][1]}`)}
           </p>
           <label style={{ display: 'flex', gap: 6, alignItems: 'center', flexWrap: 'wrap' }}>
             {t('Its buffer', 'このバッファ')}
@@ -304,11 +356,17 @@ function L4sLesson() {
             style={{ margin: '4px 0', fontSize: 13, fontFamily: 'monospace' }}
           >
             {t(
-              `Line used ${mine.utilisationPct} % · delay ${mine.averageDelayMs} / ${mine.maxDelayMs} ms · dropped ${mine.drops}`,
-              `使用率 ${mine.utilisationPct} %・遅延 ${mine.averageDelayMs} / ${mine.maxDelayMs} ms・捨てられた ${mine.drops}`,
+              `Line used ${mine.utilisationPct} % · delay ${mine.averageDelayMs} / ${mine.maxDelayMs} ms · dropped ${mine.drops.toLocaleString('en')}`,
+              `使用率 ${mine.utilisationPct} %・遅延 ${mine.averageDelayMs} / ${mine.maxDelayMs} ms・捨てられた ${mine.drops.toLocaleString('ja')}`,
             )}
           </p>
-          <DelayChart scenario={shown} buffer={buffer} respondToLoss={respondToLoss} />
+          <DelayChart
+            scenario={shown}
+            buffer={buffer}
+            respondToLoss={respondToLoss}
+            marksEcn={marksEcn}
+            metric={ignoringLoss ? 'window' : 'delay'}
+          />
           <p style={{ margin: '4px 0 0', fontSize: 13, color: 'var(--netlab-text-secondary)' }}>
             {t(
               `If a buffer is too small even for L4S’s short queue, packets are still dropped, and an L4S sender then halves like classic TCP (RFC 9331). In a real network L4S and classic traffic share the line through a dual-queue AQM (RFC 9332), which keeps classic flows from being starved. The marks reach the sender in the ACKs, counted by Accurate ECN. Simplified: whole packets, the window grows by ${INCREASE} packets a round, and a round always lasts the base round trip.`,
@@ -317,7 +375,14 @@ function L4sLesson() {
           </p>
         </div>
       ) : null}
-      {revealed ? <RuleBreak {...l4sRuleBreak()} broken={ruleBroken} onBreak={onBreak} /> : null}
+      {revealed ? (
+        <RuleBreak
+          {...l4sRuleBreak()}
+          broken={ruleBroken}
+          onBreak={onBreak}
+          showTestId="l4s-chart"
+        />
+      ) : null}
       {revealed ? (
         <LessonChallenges
           lessonId="l4s"

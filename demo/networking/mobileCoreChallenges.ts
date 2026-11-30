@@ -56,6 +56,18 @@ export function mobileCoreChallenges(state: MobileCoreChallengeState): Challenge
         // Zero: every header has a fixed size, so the sum is exact; the slider moves 4 bytes,
         // and one step off is a whole 4-byte field left out.
         tolerance: 0,
+        question: {
+          en: `First, estimate: with an IPv4 transport and the container on, what is the smallest transport MTU, in bytes, that still carries the UE’s ${UE_MTU}-byte packets? (The slider runs from ${MTU_MIN} to ${MTU_MAX} bytes in ${STEP}-byte steps.)`,
+          ja: `まず予想：トランスポートが IPv4 でコンテナ付きのとき、UE の ${UE_MTU} バイトのパケットを運べる最小のトランスポート MTU は何バイト？（スライダーは ${MTU_MIN}〜${MTU_MAX} バイト、${STEP} バイト刻み）`,
+        },
+        gapLow: {
+          en: `Too small: a header-by-header sum misses the extension. IPv4 ${o.outerIp} + UDP ${o.udp} + the GTP-U header ${o.gtpMandatory} = ${basic} suggests ${UE_MTU + basic}, but carrying the PDU Session Container also turns on GTP-U’s ${o.gtpOptional}-byte optional field and adds the ${o.pduSessionContainer}-byte container itself: ${o.total} bytes of tunnel, so ${SMALLEST_MTU}.`,
+          ja: `小さすぎます。ヘッダを順に足すと拡張ヘッダの分が抜けやすくなります。IPv4 ${o.outerIp} + UDP ${o.udp} + GTP-U ヘッダ ${o.gtpMandatory} = ${basic} なら ${UE_MTU + basic} ですが、PDU Session Container を運ぶと GTP-U の ${o.gtpOptional} バイトのオプション欄が付き、コンテナ自体の ${o.pduSessionContainer} バイトも加わります。トンネルは合計 ${o.total} バイトなので ${SMALLEST_MTU} です。`,
+        },
+        gapHigh: {
+          en: `Too large: the outer header here is IPv4, ${o.outerIp} bytes, not IPv6’s ${innerSizes(0, 'ipv6', true).overhead.outerIp} (that would need ${UE_MTU + innerSizes(0, 'ipv6', true).overhead.total}), and the UE’s ${UE_MTU} bytes already include its own IP header, so nothing more is added for it. The tunnel is ${o.total} bytes: IPv4 ${o.outerIp}, UDP ${o.udp}, GTP-U ${o.gtpMandatory + o.gtpOptional}, container ${o.pduSessionContainer}, so ${SMALLEST_MTU}.`,
+          ja: `大きすぎます。ここでの外側のヘッダは IPv4 の ${o.outerIp} バイトで、IPv6 の ${innerSizes(0, 'ipv6', true).overhead.outerIp} バイトではありません（IPv6 なら ${UE_MTU + innerSizes(0, 'ipv6', true).overhead.total} が必要）。また UE の ${UE_MTU} バイトには UE 自身の IP ヘッダがもう含まれているので、その分は足しません。トンネルは IPv4 ${o.outerIp}、UDP ${o.udp}、GTP-U ${o.gtpMandatory + o.gtpOptional}、コンテナ ${o.pduSessionContainer} の合計 ${o.total} バイトなので ${SMALLEST_MTU} です。`,
+        },
         gap: {
           en: `The term a header-by-header sum misses is the extension: IPv4 ${o.outerIp} + UDP ${o.udp} + the GTP-U header ${o.gtpMandatory} = ${basic} suggests ${UE_MTU + basic}. Carrying the PDU Session Container also turns on GTP-U’s ${o.gtpOptional}-byte optional field (sequence number, N-PDU number, next extension type) and adds the ${o.pduSessionContainer}-byte container itself: ${o.total} bytes, so ${SMALLEST_MTU}.`,
           ja: `ヘッダを順に足すと抜けやすいのは拡張ヘッダの分です。IPv4 ${o.outerIp} + UDP ${o.udp} + GTP-U ヘッダ ${o.gtpMandatory} = ${basic} なら ${UE_MTU + basic} になりそうですが、PDU Session Container を運ぶと GTP-U の ${o.gtpOptional} バイトのオプション欄（シーケンス番号、N-PDU 番号、次の拡張ヘッダの種類）が付き、さらにコンテナ自体の ${o.pduSessionContainer} バイトが加わります。合計 ${o.total} バイトなので ${SMALLEST_MTU} です。`,

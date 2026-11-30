@@ -66,6 +66,13 @@ export interface Bound {
   readonly jitterNs: number;
   /** Time before the window with every best-effort gate closed, ns (0 without 802.1Qbv). */
   readonly guardBandNs: number;
+  /**
+   * Under 802.1Qbv with the guard band off: the frame still on the wire runs
+   * past the end of the control window, so the control frame cannot start in
+   * it and waits for a later cycle, whose window can be overrun the same way.
+   * The worst case and the jitter then have no bound (Infinity).
+   */
+  readonly missesWindow: boolean;
 }
 
 /**
@@ -76,7 +83,10 @@ export interface Bound {
  * opens: IEEE 802.1Q-2018 §8.6.8.4 lets a queue start a frame only if it can be
  * sent completely before its gate closes. With it off under 802.1Qbv, a
  * best-effort frame that started just before the window overruns into it, and
- * the control frame waits behind it as under strict priority.
+ * the control frame waits behind it; if that frame and the control frame do
+ * not both fit in the control window, the control gate has closed before the
+ * control frame can start (a closed gate lets no frame start), so it misses
+ * the window and the next one can be overrun the same way: no bound.
  */
 export function bound(scheme: Scheme, rateMbps: number, hops = 1, guardBand = true): Bound {
   const ownNs = frameTimeNs(CONTROL_FRAME_BYTES, rateMbps);
@@ -87,7 +97,8 @@ export function bound(scheme: Scheme, rateMbps: number, hops = 1, guardBand = tr
   // Under 802.1Qbv the guard band keeps the link idle when the window opens.
   const blockingNs = scheduled && guardBand ? 0 : preempt ? piece : fullFrame;
   const guardBandNs = scheduled && guardBand ? (preempt ? piece : fullFrame) : 0;
-  const worstPerHopNs = blockingNs + ownNs;
+  const missesWindow = scheduled && !guardBand && blockingNs + ownNs > windowNs(rateMbps);
+  const worstPerHopNs = missesWindow ? Number.POSITIVE_INFINITY : blockingNs + ownNs;
   return {
     scheme,
     blockingNs,
@@ -95,8 +106,9 @@ export function bound(scheme: Scheme, rateMbps: number, hops = 1, guardBand = tr
     worstPerHopNs,
     worstNs: worstPerHopNs * hops,
     bestNs: ownNs * hops,
-    jitterNs: blockingNs * hops,
+    jitterNs: missesWindow ? Number.POSITIVE_INFINITY : blockingNs * hops,
     guardBandNs,
+    missesWindow,
   };
 }
 
@@ -117,9 +129,19 @@ export function windowNs(rateMbps: number): number {
 /**
  * One cycle of the gate control list: the protected window, then best effort,
  * then the guard band, after which the cycle repeats and the window opens.
+ * With `guardBand` off (REQ-451) best effort stays open until the window.
  */
-export function gateControlList(rateMbps: number, preempt: boolean): readonly GclEntry[] {
+export function gateControlList(
+  rateMbps: number,
+  preempt: boolean,
+  guardBand = true,
+): readonly GclEntry[] {
   const window = windowNs(rateMbps);
+  if (!guardBand)
+    return [
+      { startNs: 0, durationNs: window, open: 'critical' },
+      { startNs: window, durationNs: CYCLE_NS - window, open: 'best-effort' },
+    ];
   const guard = bound(preempt ? 'qbv-preempt' : 'qbv', rateMbps).guardBandNs;
   return [
     { startNs: 0, durationNs: window, open: 'critical' },
@@ -132,8 +154,9 @@ export function gateControlList(rateMbps: number, preempt: boolean): readonly Gc
 export function cycleShares(
   rateMbps: number,
   preempt: boolean,
+  guardBand = true,
 ): { readonly bestEffort: number; readonly guardBand: number } {
-  const entries = gateControlList(rateMbps, preempt);
+  const entries = gateControlList(rateMbps, preempt, guardBand);
   const share = (open: Gates) =>
     entries.filter((entry) => entry.open === open).reduce((sum, e) => sum + e.durationNs, 0) /
     CYCLE_NS;

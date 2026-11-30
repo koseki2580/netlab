@@ -91,3 +91,29 @@ describe('TC-2755: the TCP options find-the-value challenges ask for an estimate
     expect(estimate?.gap.ja).toContain('2 + 8 × 4 = 34');
   });
 });
+
+describe('TC-2837: each TCP options estimate names the number it wants; a low miss and a high miss get their own causes', () => {
+  it('stripped-longest asks for a round trip in ms; low names bytes vs bits, high the window stuck at 65,535 bytes', () => {
+    const est = challenge(INITIAL, 'stripped-longest').estimate!;
+    expect(est.question?.ja).toBe(
+      'まず予想：ウィンドウスケールが消されたとき、ダウンロードが 10 Mbit/s に届く最長の往復時間は何 ms？',
+    );
+    expect(est.gapLow?.en).toContain('65,535 bytes are 524,280 bits');
+    expect(est.gapHigh?.en).toContain('cannot grow past 65,535 bytes');
+    expect(est.gapHigh?.en).toContain('At 55 ms');
+  });
+
+  it('shift-ten asks for a round trip in ms; low says shift 9 still fits below 268.4 ms, high names shift 10’s own 536.9 ms', () => {
+    const est = challenge(INITIAL, 'shift-ten').estimate!;
+    expect(est.question?.ja).toContain('シフト 10 が必要になる最短の往復時間は何 ms？');
+    expect(est.gapLow?.en).toContain('Below 268.4 ms, shift 9 is still enough');
+    expect(est.gapHigh?.en).toContain('536.9 ms');
+  });
+
+  it('too-many-blocks asks for lost segments; low says 4 blocks still fit, high names the 40 ÷ 8 slip', () => {
+    const est = challenge(INITIAL, 'too-many-blocks').estimate!;
+    expect(est.question?.ja).toContain('いちばん少ない損失は何セグメント？');
+    expect(est.gapLow?.en).toContain('So 4 losses, making 4 blocks, can still all be listed');
+    expect(est.gapHigh?.en).toContain('40 ÷ 8 = 5 blocks do not fit');
+  });
+});

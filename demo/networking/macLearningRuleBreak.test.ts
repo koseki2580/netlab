@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { macLearningRuleBreak, silentMove } from './macLearningRuleBreak';
+import { macLearningRuleBreak, movedLab, silentMove } from './macLearningRuleBreak';
 
 describe('TC-2761: a switch that never ages entries cannot reach a host that moved silently', () => {
   const spec = macLearningRuleBreak();
@@ -32,5 +32,32 @@ describe('TC-2761: a switch that never ages entries cannot reach a host that mov
   it('exactly one option is the answer', () => {
     expect(spec.options.filter((option) => option.id === spec.answer)).toHaveLength(1);
     expect(spec.options.length).toBeGreaterThanOrEqual(3);
+  });
+});
+
+describe('TC-2812: with ageing off the lab shows the moved A, so the broken rule loses a frame instead of looking like an improvement', () => {
+  it('after any silence on the slider, B → A leaves by port 1 only and does not reach A on port 3', () => {
+    for (const idleS of [10, 290, 400, 600]) {
+      const lab = movedLab(idleS);
+      expect(lab.step.egress).toEqual([1]);
+      expect(lab.step.delivered).toBe(false);
+      expect(lab.step.atS).toBe(3 + idleS);
+      expect(lab.where.A).toBe(3);
+    }
+    expect(movedLab(400).text.ja).toBe(
+      'A は今ポート 3。B → A はポート 1 からだけ出て、A には届きません。',
+    );
+    expect(movedLab(400).text.en).toBe(
+      'A is on port 3 now. B → A leaves by port 1 only and does not reach A.',
+    );
+  });
+
+  it('the question names the lesson scene and says the link stays up while A moves silently', () => {
+    const { question } = macLearningRuleBreak();
+    expect(question.ja).toContain('「ホストが移動する」の場面のあと');
+    expect(question.ja).toContain('ポート 1 のリンクは上がったまま、黙ってポート 3 へ移り');
+    expect(question.ja).not.toContain('シーン 1');
+    expect(question.en).toContain('“A host moves”');
+    expect(question.en).not.toContain('scene 1');
   });
 });

@@ -26,7 +26,7 @@ import {
   type Mode,
 } from './losslessDc';
 import { CABLE_RANGE, HEADROOM_RANGE, losslessDcChallenges } from './losslessDcChallenges';
-import { losslessDcRuleBreak } from './losslessDcRuleBreak';
+import { incast, losslessDcRuleBreak } from './losslessDcRuleBreak';
 
 type Answer = 'unaffected' | 'slowed' | 'drops';
 const ANSWERS: readonly Answer[] = ['unaffected', 'slowed', 'drops'];
@@ -50,11 +50,17 @@ const percent = (part: number, whole: number) => Math.round((part / whole) * 100
 const CHART_W = 360;
 const CHART_H = 120;
 
-/** E1's queue, tick by tick, with the buffer and the PFC XOFF level. */
-function QueueChart({ outcome }: { outcome: IncastOutcome }) {
+/** E1's queue, tick by tick, with the buffer and the PFC XOFF level for `headroom`. */
+function QueueChart({
+  outcome,
+  headroom = DEFAULT_CONFIG.headroomFrames,
+}: {
+  outcome: IncastOutcome;
+  headroom?: number;
+}) {
   const t = useT();
   const y = (frames: number) => CHART_H - (frames / bufferFrames) * CHART_H;
-  const xoff = bufferFrames - senders * DEFAULT_CONFIG.headroomFrames;
+  const xoff = Math.max(0, bufferFrames - senders * headroom);
   const points = outcome.queue
     .map((frames, tick) => `${((tick / (ticks - 1)) * CHART_W).toFixed(1)},${y(frames).toFixed(1)}`)
     .join(' ');
@@ -62,6 +68,8 @@ function QueueChart({ outcome }: { outcome: IncastOutcome }) {
     <svg
       data-testid="ll-chart"
       data-mode={outcome.mode}
+      data-xoff={outcome.mode === 'plain' ? undefined : xoff}
+      data-drops={outcome.drops}
       viewBox={`-52 -8 ${CHART_W + 62} ${CHART_H + 32}`}
       style={{ width: '100%', maxWidth: 520 }}
       role="img"
@@ -150,6 +158,12 @@ function LosslessDcLesson() {
     [],
   );
   const pfc = outcomes.pfc;
+  // REQ-451: with headroom taken away, the PFC row and the chart re-run with none.
+  const noHeadroom = useMemo(() => incast(false), []);
+  const shownOutcomes: Record<Mode, IncastOutcome> = ruleBroken
+    ? { ...outcomes, pfc: noHeadroom }
+    : outcomes;
+  const chartMode: Mode = ruleBroken ? 'pfc' : shown;
   const truth: Answer =
     pfc.drops > 0 ? 'drops' : pfc.innocentSent < pfc.innocentMax ? 'slowed' : 'unaffected';
   const tuned = useMemo(
@@ -266,10 +280,26 @@ function LosslessDcLesson() {
       </div>
 
       {revealed ? (
-        <div style={LESSON_CARD} data-testid="ll-results">
+        <div style={LESSON_CARD} data-testid="ll-results" data-broken={String(ruleBroken)}>
           <div style={LESSON_LABEL}>
             {t('Three switches, same burst', '同じバーストを 3 通りで')}
           </div>
+          {ruleBroken ? (
+            <p
+              data-testid="ll-rule-off"
+              style={{
+                margin: '0 0 6px',
+                fontSize: 13,
+                fontWeight: 700,
+                color: 'var(--netlab-accent-red)',
+              }}
+            >
+              {t(
+                'Rule off: the PFC row and the chart are re-run with no headroom (XOFF only when the buffer is full). The controls are locked until the rule is restored.',
+                '規則なし：PFC の行とグラフは、ヘッドルーム 0（バッファが満杯になってから XOFF）で流し直しています。規則を元に戻すまで操作は変えられません。',
+              )}
+            </p>
+          ) : null}
           <div style={{ overflowX: 'auto' }}>
             <table style={{ width: '100%', borderCollapse: 'collapse' }}>
               <thead>
@@ -285,7 +315,7 @@ function LosslessDcLesson() {
               </thead>
               <tbody>
                 {MODES.map((mode) => {
-                  const outcome = outcomes[mode];
+                  const outcome = shownOutcomes[mode];
                   return (
                     <tr
                       key={mode}
@@ -295,7 +325,12 @@ function LosslessDcLesson() {
                       data-marks={outcome.marks}
                       data-innocent={outcome.innocentSent}
                     >
-                      <td style={cell}>{t(...NAMES[mode])}</td>
+                      <td style={cell}>
+                        {t(...NAMES[mode])}
+                        {ruleBroken && mode === 'pfc'
+                          ? t(' (no headroom, rule off)', '（ヘッドルーム 0・規則なし）')
+                          : ''}
+                      </td>
                       <td style={mono}>{`${outcome.drops} / ${outcome.offered}`}</td>
                       <td style={mono}>{`${outcome.pauses} / ${outcome.pausedTicks}`}</td>
                       <td style={mono}>{outcome.marks}</td>
@@ -328,20 +363,29 @@ function LosslessDcLesson() {
                 key={mode}
                 type="button"
                 role="tab"
-                aria-selected={shown === mode}
+                aria-selected={chartMode === mode}
                 data-testid={`ll-show-${mode}`}
+                disabled={ruleBroken}
                 onClick={() => setShown(mode)}
-                style={lessonChoice(shown === mode)}
+                style={lessonChoice(chartMode === mode)}
               >
-                {shown === mode ? '✓ ' : ''}
+                {chartMode === mode ? '✓ ' : ''}
                 {t(...NAMES[mode])}
               </button>
             ))}
           </div>
           <p style={{ margin: '10px 0 4px', fontSize: 13, fontWeight: 700 }}>
-            {t(`E1’s queue: ${NAMES[shown][0]}`, `E1 の待ち行列：${NAMES[shown][1]}`)}
+            {ruleBroken
+              ? t(
+                  `E1’s queue: PFC with no headroom (rule off), XOFF at ${bufferFrames}, ${noHeadroom.drops} dropped`,
+                  `E1 の待ち行列：ヘッドルーム 0 の PFC（規則なし）、XOFF は ${bufferFrames}、ドロップ ${noHeadroom.drops}`,
+                )
+              : t(`E1’s queue: ${NAMES[shown][0]}`, `E1 の待ち行列：${NAMES[shown][1]}`)}
           </p>
-          <QueueChart outcome={outcomes[shown]} />
+          <QueueChart
+            outcome={shownOutcomes[chartMode]}
+            headroom={ruleBroken ? 0 : DEFAULT_CONFIG.headroomFrames}
+          />
         </div>
       ) : null}
 
@@ -364,6 +408,7 @@ function LosslessDcLesson() {
                 step={CABLE_RANGE.step}
                 value={cable}
                 data-testid="ll-cable"
+                disabled={ruleBroken}
                 onChange={(event) => setCable(Number(event.target.value))}
                 style={{ minHeight: 44 }}
               />
@@ -377,6 +422,7 @@ function LosslessDcLesson() {
                 max={HEADROOM_RANGE.max}
                 value={headroom}
                 data-testid="ll-headroom"
+                disabled={ruleBroken}
                 onChange={(event) => setHeadroom(Number(event.target.value))}
                 style={{ minHeight: 44 }}
               />
@@ -391,10 +437,25 @@ function LosslessDcLesson() {
             data-innocent={tuned.innocentSent}
             style={{ margin: '8px 0 0', fontFamily: 'monospace' }}
           >
-            {t(
-              `XOFF level ${tunedXoff}/${bufferFrames} · V sent ${tuned.innocentSent}/${tuned.innocentMax} · dropped ${tuned.drops}`,
-              `XOFF 水位 ${tunedXoff}/${bufferFrames}・V が送れた回数 ${tuned.innocentSent}/${tuned.innocentMax}・ドロップ ${tuned.drops}`,
-            )}
+            {/* Each part stays on one line on a phone (e.g. 「ドロップ 0」). */}
+            {[
+              t(
+                `XOFF level ${tunedXoff}/${bufferFrames}`,
+                `XOFF 水位 ${tunedXoff}/${bufferFrames}`,
+              ),
+              t(
+                `V sent ${tuned.innocentSent}/${tuned.innocentMax}`,
+                `V が送れた回数 ${tuned.innocentSent}/${tuned.innocentMax}`,
+              ),
+              t(`dropped ${tuned.drops}`, `ドロップ ${tuned.drops}`),
+            ].map((part, i) => (
+              <span key={part}>
+                {i > 0 ? t(' · ', '・') : ''}
+                <span data-testid={`ll-tuned-readout-${i}`} style={{ whiteSpace: 'nowrap' }}>
+                  {part}
+                </span>
+              </span>
+            ))}
           </p>
           <p style={{ margin: '8px 0 0', fontFamily: 'monospace', fontSize: 13 }}>
             {`2 × ${LINK_GBPS / 8} B/ns × ${cable * NS_PER_METRE} ns + 2 × ${FRAME_BYTES} B = ${neededBytes.toLocaleString('en')} B ≈ ${needed}`}
@@ -432,7 +493,12 @@ function LosslessDcLesson() {
       ) : null}
 
       {revealed ? (
-        <RuleBreak {...losslessDcRuleBreak()} broken={ruleBroken} onBreak={onBreak} />
+        <RuleBreak
+          {...losslessDcRuleBreak()}
+          broken={ruleBroken}
+          onBreak={onBreak}
+          showTestId="ll-results"
+        />
       ) : null}
 
       {revealed ? <LessonChallenges lessonId="lossless-dc" challenges={challenges} /> : null}

@@ -59,7 +59,7 @@ export function routeReflectorRuleBreak(): RuleBreakSpec {
     },
     question: {
       en: 'Take the design with two reflectors, RR1 and RR2, sharing one cluster ID, with A and C clients of both. If nobody made these two checks, what would go wrong?',
-      ja: 'RR1 と RR2 の 2 台のリフレクタが同じクラスタ ID を持ち、A と C がその両方のクライアントである構成を考えます。この 2 つの確認を誰もしなかったら、何がおかしくなる？',
+      ja: 'RR1 と RR2 の 2 台のリフレクタが同じクラスタ ID を持ち、A と C がその両方のクライアントである構成を考えます。この 2 つの確認を誰もしなかったら、何がおかしくなるでしょう？',
     },
     options: [
       {
@@ -90,12 +90,12 @@ export function routeReflectorRuleBreak(): RuleBreakSpec {
       ja: `確認があると、UPDATE は ${on.updates} 回送られ、そのうち ${on.dropped} 回が捨てられます。どちらのリフレクタも、共通のクラスタ ID がすでに入った相手のコピーを断るからです。A に自分の経路が戻ることは ${on.backAtOrigin} 回で、C は経路を持っています。`,
     },
     withoutRule: {
-      en: `Without them, ${off.updates} UPDATEs are sent and none is dropped. RR1 and RR2 accept each other's reflections and reflect them again, and A accepts ${off.backAtOrigin} copies of its own route back from its iBGP peers. C still has the route, so nothing looks wrong at C.`,
-      ja: `確認がないと、UPDATE は ${off.updates} 回送られ、1 つも捨てられません。RR1 と RR2 は相手がリフレクトしたコピーを受け入れて再びリフレクトし、A は自分の経路のコピーを iBGP の相手から ${off.backAtOrigin} 本受け入れます。C は経路を持ったままなので、C から見ると異常はありません。`,
+      en: `Without them, ${off.updates} UPDATEs are sent and none is dropped. In this model every router passes on each copy it accepts, so RR1 and RR2 reflect each other's copies again, and A accepts ${off.backAtOrigin} copies of its own route back. C still has the route, so nothing looks wrong at C.`,
+      ja: `確認がないと、UPDATE は ${off.updates} 回送られ、1 つも捨てられません。このモデルでは各ルータが受け入れたコピーをすべて渡すので、RR1 と RR2 は相手のコピーを再びリフレクトし、A は自分の経路のコピーを ${off.backAtOrigin} 本受け入れます。C は経路を持ったままなので、C から見ると異常はありません。`,
     },
     protects: {
-      en: `The checks stop a reflected route from coming back to where it started: here they save ${off.updates - on.updates} UPDATEs and keep the ${off.backAtOrigin} copies away from A. If A's eBGP session then failed, A would still hold those copies, all pointing at the neighbour it just lost, and could keep advertising a route that no longer exists. Every check uses only attributes the route carries, so no router needs to see the whole topology.`,
-      ja: `この確認は、リフレクトされた経路が出発点へ戻ってくるのを止めます。この構成では UPDATE を ${off.updates - on.updates} 回減らし、${off.backAtOrigin} 本のコピーを A に届かせません。もし A の eBGP セッションが切れたら、A はそのコピーを持ち続けます。どれも失ったばかりの隣接ルータを指しているので、もう存在しない経路を広告し続けかねません。どちらの確認も経路が運ぶ属性だけを使うので、どのルータもトポロジ全体を知る必要はありません。`,
+      en: `The checks stop a reflected route from coming back to where it started: here they save ${off.updates - on.updates} UPDATEs and keep ${off.backAtOrigin} copies away from A. Without them each reflector also stores the other's copy as a backup, so when A withdraws the route, RR1 and RR2 can briefly fall back to each other's copies and re-advertise a route that no longer exists until the withdrawals catch up. Every check uses only attributes the route carries, so no router needs to see the whole topology.`,
+      ja: `この確認は、リフレクトされた経路が出発点へ戻ってくるのを止めます。この構成では UPDATE を ${off.updates - on.updates} 回減らし、${off.backAtOrigin} 本のコピーを A に届かせません。確認がないと各リフレクタは相手のコピーも予備として持つので、A が経路を取り消したとき、RR1 と RR2 が一時的に互いのコピーへ切り替え、取り消しが行き渡るまで、もう存在しない経路を広告しかねません。どちらの確認も経路が運ぶ属性だけを使うので、どのルータもトポロジ全体を知る必要はありません。`,
     },
   };
 }

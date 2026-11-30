@@ -79,6 +79,18 @@ export function plpmtudChallenges(pathMtu: number): Challenge[] {
         value: WIDEST_GAP,
         // A whole number of bytes that first principles give exactly: the stop rule bounds it.
         tolerance: 0,
+        question: {
+          en: 'First, estimate: at most how many bytes below the largest size that fits can the search’s result be?',
+          ja: 'まず予想：探索の結果は、通る最大のサイズより最大で何バイト小さくなる？',
+        },
+        gapLow: {
+          en: `Too small: the search does not narrow down to the exact size. It stops as soon as bad − good ≤ ${SEARCH_STEP}, so the size that fits can sit anywhere between good and bad. Bad was lost, so the size that fits is at most bad − 1: up to ${SEARCH_STEP} − 1 = ${SEARCH_STEP - 1} bytes above good. The model’s widest gap on the slider is ${WIDEST_GAP} bytes.`,
+          ja: `小さすぎます。探索はちょうどのサイズまで絞り込みません。不可 − 良 ≤ ${SEARCH_STEP} になった時点で止まるので、通る最大のサイズは良と不可のあいだのどこにでもありえます。不可は失われたサイズなので通る最大は不可 − 1 以下、つまり良より最大 ${SEARCH_STEP} − 1 = ${SEARCH_STEP - 1} バイト上です。モデルでのスライダー上の最大の差は ${WIDEST_GAP} バイトです。`,
+        },
+        gapHigh: {
+          en: `Too large: the search stops once bad − good ≤ ${SEARCH_STEP}, but the size that fits is always below bad (bad was lost), so it is at most ${SEARCH_STEP} − 1 = ${SEARCH_STEP - 1} bytes above good, never the full ${SEARCH_STEP}. The model’s widest gap on the slider is ${WIDEST_GAP} bytes.`,
+          ja: `大きすぎます。探索は 不可 − 良 ≤ ${SEARCH_STEP} で止まりますが、通る最大のサイズは必ず不可より下（不可は失われたサイズ）なので、良より大きいのは最大 ${SEARCH_STEP} − 1 = ${SEARCH_STEP - 1} バイトで、${SEARCH_STEP} バイトまるごとにはなりません。モデルでのスライダー上の最大の差は ${WIDEST_GAP} バイトです。`,
+        },
         gap: {
           en: `The search stops once bad − good ≤ ${SEARCH_STEP}, but the size that fits is always below bad (bad was lost), so it is at most ${SEARCH_STEP} − 1 = ${SEARCH_STEP - 1} bytes above good. The model’s widest gap on the slider is ${WIDEST_GAP} bytes.`,
           ja: `探索は 不可 − 良 ≤ ${SEARCH_STEP} で止まりますが、通る最大のサイズは必ず不可より下（不可は失われたサイズ）なので、良より大きいのは最大 ${SEARCH_STEP} − 1 = ${SEARCH_STEP - 1} バイトです。モデルでのスライダー上の最大の差は ${WIDEST_GAP} バイトです。`,

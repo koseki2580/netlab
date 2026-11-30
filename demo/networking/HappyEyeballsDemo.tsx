@@ -160,7 +160,31 @@ function HappyEyeballsLesson() {
       </div>
 
       {revealed ? (
-        <div style={LESSON_CARD} data-testid="he-table">
+        <div style={LESSON_CARD} data-testid="he-table" data-rule={ruleBroken ? 'off' : 'on'}>
+          {ruleBroken && (
+            <p
+              data-testid="he-table-broken-note"
+              style={{ margin: '0 0 6px', lineHeight: 1.6, fontSize: 13 }}
+            >
+              <strong
+                style={{
+                  display: 'inline-block',
+                  padding: '0 6px',
+                  marginRight: 6,
+                  borderRadius: 4,
+                  border: '1px solid var(--netlab-accent-orange)',
+                  color: 'var(--netlab-accent-orange)',
+                  fontSize: 12,
+                }}
+              >
+                {t('Rule off', '規則なし')}
+              </strong>
+              {t(
+                `The Happy Eyeballs column starts IPv6 and IPv4 together, with no delay, and shows how many connections each opens. The delay slider is held while the rule is off; restoring it brings back your ${delayMs} ms.`,
+                `Happy Eyeballs の列は、待たずに IPv6 と IPv4 を同時に始めたときの結果で、開く接続の数も示します。規則を外しているあいだ待ち時間のスライダーは固定され、元に戻すと自分の ${delayMs} ms に戻ります。`,
+              )}
+            </p>
+          )}
           <label
             style={{
               display: 'flex',
@@ -213,6 +237,11 @@ function HappyEyeballsLesson() {
                         data-attempts={connectionAttempts(scenario, effectiveDelayMs)}
                       >
                         {`${happy.family}, ${seconds(happy.connectedMs)}`}
+                        {ruleBroken &&
+                          t(
+                            ` · ${connectionAttempts(scenario, effectiveDelayMs)} connections`,
+                            `・接続 ${connectionAttempts(scenario, effectiveDelayMs)} 本`,
+                          )}
                       </td>
                       <td
                         style={{ ...cell, fontFamily: 'monospace', whiteSpace: 'nowrap' }}
@@ -238,7 +267,12 @@ function HappyEyeballsLesson() {
       ) : null}
 
       {revealed ? (
-        <RuleBreak {...happyEyeballsRuleBreak()} broken={ruleBroken} onBreak={setRuleBroken} />
+        <RuleBreak
+          {...happyEyeballsRuleBreak()}
+          broken={ruleBroken}
+          onBreak={setRuleBroken}
+          showTestId="he-table"
+        />
       ) : null}
 
       {revealed ? (

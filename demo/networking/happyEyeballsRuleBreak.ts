@@ -1,7 +1,7 @@
 /**
  * "What if a rule broke?" for the Happy Eyeballs lesson (REQ-451): the client
  * starts IPv4 only after the Connection Attempt Delay, and only if IPv6 has
- * not connected by then (RFC 8305 §5; RFC 6555 §4.1 explains why the two are
+ * not connected by then (RFC 8305 §5; RFC 6555 §4 explains why the two are
  * not simply started together). With that rule off, both start at once.
  */
 import type { Bilingual } from '../components/LessonChallenges';

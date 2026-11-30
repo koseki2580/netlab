@@ -19,7 +19,7 @@ export const lossless: Catalog = {
   'learning.concept.lossless.q2.b': 'The idle port runs out of buffer as well',
   'learning.concept.lossless.q2.c': 'PFC drops V’s frames to make room for the incast',
   'learning.concept.lossless.q2.why':
-    'PFC pauses a link per priority. V shares the link and the priority with the paused sender, so it is stopped too, although its own port is idle: head-of-line blocking. In the lesson V got only 174 of its 350 turns.',
+    'PFC pauses a link per priority. V shares the link and the priority with the paused sender, so it is stopped too, although its own port is idle: head-of-line blocking. In the lesson V got only 175 of its 350 turns.',
   'learning.concept.lossless.q2.b.why':
     'V’s port stays idle; V is held back before it ever reaches the switch, on the paused link.',
   'learning.concept.lossless.q2.c.why':
@@ -30,7 +30,7 @@ export const lossless: Catalog = {
   'learning.concept.lossless.q3.b': 'Frames are dropped despite PFC',
   'learning.concept.lossless.q3.c': 'PFC has to pause less often',
   'learning.concept.lossless.q3.why':
-    'Headroom must hold what is still on the cable while a PAUSE travels out and the last frames travel back: about 2 × rate × cable delay + 2 × MTU. At 192 m that is 18 frames; with only 10, the lesson drops 65 frames.',
+    'Headroom must hold what is still on the cable while a PAUSE travels out and the last frames travel back: about 2 × rate × cable delay + 2 × MTU. At 192 m that is 18 frames; with only 10, the lesson drops 63 frames.',
   'learning.concept.lossless.q3.a.why':
     'The cable delay is in the formula: a longer cable holds more frames in flight that keep arriving after the PAUSE.',
   'learning.concept.lossless.q3.c.why':

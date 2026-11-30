@@ -61,6 +61,10 @@ test('TC-2675, TC-2738: after the reveal and an estimate, a 1010 kbit bucket rea
   await expect(page.getByTestId('challenge-policer-no-drop-hint')).toHaveCount(0);
   await page.getByTestId('challenge-policer-no-drop-hint-button').click();
   await expect(page.getByTestId('challenge-policer-no-drop-hint')).toBeVisible();
+  // TC-2832: the estimate names the number it wants.
+  await expect(page.getByTestId('challenge-policer-no-drop-estimate-question')).toHaveText(
+    'まず予想：ポリサーが 1 パケットも捨てない、いちばん小さいバケットの深さ（Bc）は何 kbit？',
+  );
   await page.getByTestId('challenge-policer-no-drop-estimate-input').fill('1000');
   await page.getByTestId('challenge-policer-no-drop-estimate-set').click();
   await page.getByTestId('qq-depth').fill('1010');
@@ -79,6 +83,10 @@ test('TC-2793: without the priority policer the mis-marked backup starves bulk, 
   await demoPage.goto('/networking/qos-queuing');
   await page.getByTestId('qq-delay-120').click();
   await page.getByTestId('qq-delay-button').click();
+  // The learner's own settings: LLQ, with the backup marked EF.
+  await page.getByTestId('qq-sched-llq').click();
+  await page.getByTestId('qq-rogue').check();
+  await expect(page.getByTestId('qq-bulk-rate')).toHaveText('8.0 Mbit/s');
 
   await expect(page.getByTestId('rulebreak-qos-queuing-toggle')).toBeDisabled();
   await page.getByTestId('rulebreak-qos-queuing-guess-same').click();
@@ -98,4 +106,35 @@ test('TC-2793: without the priority policer the mis-marked backup starves bulk, 
   await expect(page.getByTestId('rulebreak-qos-queuing-result')).toHaveCount(0);
   await expect(page.getByTestId('qq-bulk-rate')).toHaveText('8.0 Mbit/s');
   await expect(page.getByTestId('qq-rogue-rate')).toHaveText('1.1 Mbit/s');
+});
+
+test('TC-2831: while the priority policer is off the link view is marked “rule off” and the scheduler is locked; restoring brings back FIFO', async ({
+  page,
+  demoPage,
+}) => {
+  await demoPage.goto('/networking/qos-queuing');
+  await page.getByTestId('qq-delay-120').click();
+  await page.getByTestId('qq-delay-button').click();
+  await expect(page.getByTestId('qq-sched-fifo')).toHaveAttribute('aria-pressed', 'true');
+  await expect(page.getByTestId('qq-rule-off')).toHaveCount(0);
+
+  await page.getByTestId('rulebreak-qos-queuing-guess-bulk-starved').click();
+  await page.getByTestId('rulebreak-qos-queuing-toggle').click();
+  await expect(page.getByTestId('qq-rule-off')).toBeVisible();
+  await expect(page.getByTestId('qq-rule-off')).toContainText('規則なし');
+  await expect(page.getByTestId('qq-sched-llq')).toHaveAttribute('aria-pressed', 'true');
+  for (const id of ['fifo', 'llq', 'priority-unpoliced']) {
+    await expect(page.getByTestId(`qq-sched-${id}`)).toBeDisabled();
+  }
+  await expect(page.getByTestId('qq-rogue')).toBeDisabled();
+  await expect(page.getByTestId('qq-bulk-rate')).toHaveText('1.0 Mbit/s');
+  await page.getByTestId('rulebreak-qos-queuing-show').click();
+  await expect(page.getByTestId('qq-link-view')).toBeInViewport();
+  await expect(page.getByTestId('rulebreak-qos-queuing-toggle')).toHaveText('規則を元に戻す');
+
+  await page.getByTestId('rulebreak-qos-queuing-toggle').click();
+  await expect(page.getByTestId('qq-rule-off')).toHaveCount(0);
+  await expect(page.getByTestId('qq-sched-fifo')).toHaveAttribute('aria-pressed', 'true');
+  await expect(page.getByTestId('qq-sched-fifo')).toBeEnabled();
+  await expect(page.getByTestId('qq-rogue')).not.toBeChecked();
 });

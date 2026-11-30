@@ -148,7 +148,7 @@ describe('stage 6: iBGP and the data centre (TC-2610, TC-2611)', () => {
     const pfc = simulate('pfc');
     expect(pfc.drops).toBe(0);
     expect(pfc.innocentSent).toBeLessThan(pfc.innocentMax);
-    expect([pfc.innocentSent, pfc.innocentMax]).toEqual([174, 350]);
+    expect([pfc.innocentSent, pfc.innocentMax]).toEqual([175, 350]);
     const plain = simulate('plain');
     expect(plain.innocentSent).toBe(plain.innocentMax);
     expect(plain.drops).toBeGreaterThan(0);

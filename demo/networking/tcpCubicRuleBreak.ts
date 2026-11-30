@@ -48,8 +48,8 @@ export function tcpCubicRuleBreak(): RuleBreakSpec {
   return {
     id: 'tcp-cubic',
     rule: {
-      en: 'CUBIC’s window never falls below W_est, the window a Reno flow would have by now (RFC 9438 §4.3, the Reno-friendly region).',
-      ja: 'CUBIC のウィンドウは、いま Reno の流れなら持っているはずのウィンドウ W_est を下回りません（RFC 9438 §4.3、Reno 相当の領域）。',
+      en: 'CUBIC’s window never falls below W_est, its estimate of the window a Reno flow would have by now (RFC 9438 §4.3, the Reno-friendly region).',
+      ja: 'CUBIC のウィンドウは、いま Reno のフローなら持っているはずのウィンドウ W_est を下回りません（RFC 9438 §4.3、Reno 相当の領域）。',
     },
     question: {
       en: `On a 100 Mb/s path with a ${RULE_BREAK_RTT_MS} ms round trip (a window of ${on.w} packets), one packet is lost. If CUBIC followed only its cubic curve and ignored W_est, what would happen?`,

@@ -1,7 +1,7 @@
 /**
  * The QoS queuing lesson's "what if a rule broke?" (REQ-451): low-latency
  * queuing polices its strict-priority class. RFC 2598 §2 (carried into the EF
- * PHB of RFC 3246): an EF implementation that lets EF pre-empt other traffic
+ * PHB of RFC 3246 §2.10): an EF implementation that lets EF pre-empt other traffic
  * without limit, such as a priority queue, MUST include some means to limit the
  * damage EF can do to other traffic, for example a token-bucket rate limiter.
  * The scene is the lesson's congested link under LLQ with the backup wrongly
@@ -80,7 +80,7 @@ export function qosQueuingRuleBreak(): RuleBreakSpec {
     },
     question: {
       en: `The ${LINK_BPS / 1e6} Mbit/s link runs LLQ, and the backup job is wrongly marked EF too (+${ROGUE_MBPS} Mbit/s). Take the policer off the priority class and keep everything else. While the bulk transfer runs, what happens?`,
-      ja: `${LINK_BPS / 1e6} Mbit/s のリンクは LLQ で動いていて、バックアップ処理まで誤って EF になっています（+${ROGUE_MBPS} Mbit/s）。優先クラスからポリサーだけを外し、ほかはそのままにします。バルク転送の間、どうなる？`,
+      ja: `${LINK_BPS / 1e6} Mbit/s のリンクは LLQ で動いていて、バックアップ処理まで誤って EF になっています（+${ROGUE_MBPS} Mbit/s）。優先クラスからポリサーだけを外し、ほかはそのままにします。バルク転送の間、どうなるでしょう？`,
     },
     options,
     answer,

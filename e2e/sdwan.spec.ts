@@ -56,6 +56,10 @@ test('TC-2677: after the reveal, a 1 % loss limit moves video to LTE in the rush
   await expect(page.getByTestId('challenge-rush-off-mpls-hint')).toHaveCount(0);
   await page.getByTestId('challenge-rush-off-mpls-hint-button').click();
   await expect(page.getByTestId('challenge-rush-off-mpls-hint')).toBeVisible();
+  // TC-2836: the estimate names the number it wants.
+  await expect(page.getByTestId('challenge-rush-off-mpls-estimate-question')).toHaveText(
+    'まず予想：18:00 の混雑時にビデオ会議を MPLS から移すには、損失の上限を何 % まで上げればよい？',
+  );
   await page.getByTestId('challenge-rush-off-mpls-estimate-input').fill('3');
   await page.getByTestId('challenge-rush-off-mpls-estimate-set').click();
   await page.getByTestId('sdwan-video-loss').fill('1');
@@ -63,5 +67,9 @@ test('TC-2677: after the reveal, a 1 % loss limit moves video to LTE in the rush
   await expect(first).toHaveAttribute('data-reached', 'true');
   await expect(page.getByTestId('challenge-rush-off-mpls-why')).toBeVisible();
   await expect(page.getByTestId('challenge-rush-off-mpls-estimate-result')).toBeVisible();
+  // 3 % is above the model's 1 %: the high-side cause.
+  await expect(page.getByTestId('challenge-rush-off-mpls-estimate-result')).toContainText(
+    '1 % で足ります',
+  );
   await expect(page.getByTestId('challenges-count')).toHaveAttribute('data-reached', '1');
 });

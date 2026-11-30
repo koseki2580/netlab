@@ -34,9 +34,13 @@ describe('TC-2306: l4s deck facts', () => {
     expect(l4s.drops).toBe(0);
   });
 
-  it('q4: it backs off by a fraction, never halving, and the line stays full', () => {
+  it('q4: it backs off by a fraction, never halving, and the line stays nearly full', () => {
     const l4s = simulate('l4s');
-    expect(l4s.utilisationPct).toBe(100);
+    expect(l4s.utilisationPct).toBeGreaterThan(98);
+    // The deck quotes the model's utilisation.
+    for (const catalog of [en, ja]) {
+      expect(catalog['learning.concept.l4s.q4.b.why']).toContain(`${l4s.utilisationPct} %`);
+    }
     const steady = l4s.rounds.slice(20);
     for (let index = 1; index < steady.length; index++) {
       expect(steady[index]!.window).toBeGreaterThan(steady[index - 1]!.window / 2);

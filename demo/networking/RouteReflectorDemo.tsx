@@ -137,7 +137,9 @@ function RouteReflectorLesson() {
   const [reachRevealed, setReachRevealed] = useState(false);
   const [shown, setShown] = useState<ScenarioId>('one-rr');
   const [clients, setClients] = useState<readonly ('A' | 'C')[]>(ONE_RR_CLIENTS);
-  const [broken, setBroken] = useState(false);
+  // REQ-451: the design shown before the checks were turned off; null while they are on.
+  const [beforeBreak, setBeforeBreak] = useState<ScenarioId | null>(null);
+  const broken = beforeBreak !== null;
   const ruleBreak = routeReflectorRuleBreak();
 
   const asked = sessionCounts(ASKED_N);
@@ -157,11 +159,19 @@ function RouteReflectorLesson() {
     () => propagate(shownTopology, { loopChecks: !broken }),
     [shownTopology, broken],
   );
-  // Turning the checks off shows the design the rule break is asked about.
+  // Turning the checks off shows the design the rule break is asked about;
+  // restoring them returns to the design the learner had.
   const breakRule = (off: boolean) => {
-    setBroken(off);
-    if (off) setShown(RULE_BREAK_SCENARIO);
+    if (off) {
+      setBeforeBreak(shown);
+      setShown(RULE_BREAK_SCENARIO);
+    } else if (beforeBreak) {
+      setShown(beforeBreak);
+      setBeforeBreak(null);
+    }
   };
+  const routerIdOf = (id: string) =>
+    shownTopology.routers.find((router) => router.id === id)?.routerId ?? '—';
   const toggleClient = (id: 'A' | 'C') =>
     setClients((now) =>
       now.includes(id)
@@ -408,10 +418,26 @@ function RouteReflectorLesson() {
       ) : null}
 
       {reachRevealed ? (
-        <div style={LESSON_CARD} data-testid="rr-prop">
+        <div style={LESSON_CARD} data-testid="rr-prop" data-broken={String(broken)}>
           <div style={LESSON_LABEL}>
             {t('Follow the update, session by session', 'UPDATE をセッションごとに追う')}
           </div>
+          {broken ? (
+            <p
+              data-testid="rr-rule-off"
+              style={{
+                margin: '0 0 6px',
+                fontSize: 13,
+                fontWeight: 700,
+                color: 'var(--netlab-accent-red)',
+              }}
+            >
+              {t(
+                'Rule off: no router checks ORIGINATOR_ID or CLUSTER_LIST. The receiver’s router ID column lets you compare. The designs are locked until the rule is restored.',
+                '規則なし：どのルータも ORIGINATOR_ID と CLUSTER_LIST を確認しません。「受け手のルータ ID」の列と見比べてください。規則を元に戻すまで構成は切り替えられません。',
+              )}
+            </p>
+          ) : null}
           <div role="tablist" style={{ display: 'flex', gap: 6, flexWrap: 'wrap' }}>
             {SCENARIO_IDS.map((id) => (
               <button
@@ -420,6 +446,7 @@ function RouteReflectorLesson() {
                 role="tab"
                 aria-selected={shown === id}
                 data-testid={`rr-scenario-${id}`}
+                disabled={broken}
                 onClick={() => setShown(id)}
                 style={lessonChoice(shown === id)}
               >
@@ -440,6 +467,7 @@ function RouteReflectorLesson() {
                   type="button"
                   aria-pressed={clients.includes(id)}
                   data-testid={`rr-client-${id}`}
+                  disabled={broken}
                   onClick={() => toggleClient(id)}
                   style={lessonChoice(clients.includes(id))}
                 >
@@ -476,6 +504,9 @@ function RouteReflectorLesson() {
                   <th style={cell}>{t('Update', 'UPDATE')}</th>
                   <th style={cell}>NEXT_HOP</th>
                   <th style={cell}>ORIGINATOR_ID</th>
+                  {broken ? (
+                    <th style={cell}>{t('Receiver’s router ID', '受け手のルータ ID')}</th>
+                  ) : null}
                   <th style={cell}>CLUSTER_LIST</th>
                   <th style={cell}>{t('At the receiver', '受け取った側')}</th>
                 </tr>
@@ -492,6 +523,14 @@ function RouteReflectorLesson() {
                     <td style={mono}>{`${delivery.copy.from} → ${delivery.to}`}</td>
                     <td style={mono}>{delivery.copy.nextHop}</td>
                     <td style={mono}>{delivery.copy.originatorId ?? '—'}</td>
+                    {broken ? (
+                      <td style={mono} data-testid={`rr-delivery-${index}-router-id`}>
+                        {routerIdOf(delivery.to)}
+                        {delivery.copy.originatorId === routerIdOf(delivery.to)
+                          ? t(' = own (not checked)', ' ＝自分（確認なし）')
+                          : ''}
+                      </td>
+                    ) : null}
                     <td style={mono}>
                       {delivery.copy.clusterList.length > 0
                         ? delivery.copy.clusterList.join(' ')
@@ -529,6 +568,7 @@ function RouteReflectorLesson() {
           answer={ruleBreak.answer}
           broken={broken}
           onBreak={breakRule}
+          showTestId="rr-prop"
           withRule={ruleBreak.withRule}
           withoutRule={ruleBreak.withoutRule}
           protects={ruleBreak.protects}

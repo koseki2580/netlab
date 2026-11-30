@@ -1,7 +1,7 @@
 /**
  * "What if a rule broke?" for the BFD lesson (REQ-451): when a BFD session
  * goes down, BFD tells its client, the routing protocol, which takes the
- * neighbour down at once (RFC 5882 §4.3). With that notice ignored, BFD still
+ * neighbour down at once (RFC 5882 §4.2). With that notice ignored, BFD still
  * detects the failure in under a second, but traffic keeps going into the
  * dead path until OSPF's own 40-s dead timer runs out.
  */
@@ -42,12 +42,12 @@ export function bfdRuleBreak(timers: BfdTimers = START_TIMERS): RuleBreakSpec {
   return {
     id: 'bfd-tells-routing',
     rule: {
-      en: 'When the BFD session goes down, BFD tells the routing protocol that uses it, and the routing protocol takes that neighbour down at once (RFC 5882 §4.3).',
-      ja: 'BFD セッションがダウンしたら、BFD はそれを使うルーティングプロトコルに知らせ、ルーティングプロトコルはその隣接をすぐにダウンさせます（RFC 5882 §4.3）。',
+      en: 'When the BFD session goes down, BFD tells the routing protocol that uses it, and the routing protocol takes that neighbour down at once (RFC 5882 §4.2).',
+      ja: 'BFD セッションがダウンしたら、BFD はそれを使うルーティングプロトコルに知らせ、ルーティングプロトコルはその隣接をすぐにダウンさせます（RFC 5882 §4.2）。',
     },
     question: {
       en: `OSPF runs with its defaults (hello 10 s, dead 40 s) plus BFD ${timersText}. The far end dies just after a BFD packet. If OSPF ignored BFD's "down" and waited for its own timers, how much traffic would be lost?`,
-      ja: `OSPF は初期設定（hello 10 秒、dead 40 秒）のままで、BFD ${timersText} も動かしています。BFD パケットの直後に相手が止まりました。OSPF が BFD の「ダウン」を無視して自分のタイマーを待ったら、どれだけのトラフィックが失われる？`,
+      ja: `OSPF は初期設定（hello 10 秒、dead 40 秒）のままで、BFD ${timersText} も動かしています。BFD パケットの直後に相手が止まりました。OSPF が BFD の「ダウン」を無視して自分のタイマーを待ったら、どれだけのトラフィックが失われるでしょう？`,
     },
     options: [
       {

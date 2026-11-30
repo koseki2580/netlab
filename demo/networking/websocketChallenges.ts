@@ -93,6 +93,18 @@ export function websocketChallenges(state: WebSocketChallengeState): Challenge[]
         // The error a correct estimate can have: the exact bound 2 × (2000 − 25) ms = 3.95 s rounds
         // down to the whole-second slider's 3 s; "half the interval" alone (4 s) is outside it.
         tolerance: (2 * (DELAY_LIMIT_MS - ONE_WAY_MS)) / 1000 - slowestPollS,
+        question: {
+          en: `First, estimate: the longest short-polling interval whose average delay stays under ${DELAY_LIMIT_MS / 1000} s, in seconds?`,
+          ja: `まず予想：平均の遅れが ${DELAY_LIMIT_MS / 1000} 秒未満に収まる、いちばん長いショートポーリングの間隔は何秒？`,
+        },
+        gapLow: {
+          en: `A message does not wait a whole interval: it arrives at a random moment between two polls, so on average it waits half of one, plus the ${ONE_WAY_MS} ms the answer travels. Polling every ${slowestPollS} s gives ${atSlowest.averageDelayMs} ms, still under ${DELAY_LIMIT_MS} ms.`,
+          ja: `メッセージは間隔のまるごとは待ちません。2 回のポーリングの間のでたらめな瞬間に届くので、平均すると間隔の半分に、応答が届くまでの ${ONE_WAY_MS} ms を足しただけ待ちます。${slowestPollS} 秒ごとなら ${atSlowest.averageDelayMs} ms で、まだ ${DELAY_LIMIT_MS} ms 未満です。`,
+        },
+        gapHigh: {
+          en: `Half the interval is not the whole delay: the answer also takes ${ONE_WAY_MS} ms to travel, so polling every ${slowestPollS + 1} s gives ${slower.averageDelayMs} ms, just over the limit. The interval must be under 2 × (${DELAY_LIMIT_MS} − ${ONE_WAY_MS}) ms = ${(2 * (DELAY_LIMIT_MS - ONE_WAY_MS)) / 1000} s, and the slider moves in whole seconds: ${slowestPollS} s (${atSlowest.averageDelayMs} ms).`,
+          ja: `間隔の半分だけが遅れではありません。応答が届くまでにも ${ONE_WAY_MS} ms かかるので、${slowestPollS + 1} 秒ごとだと ${slower.averageDelayMs} ms で、わずかに上限を超えます。間隔は 2 × (${DELAY_LIMIT_MS} − ${ONE_WAY_MS}) ms = ${(2 * (DELAY_LIMIT_MS - ONE_WAY_MS)) / 1000} 秒未満でなければならず、スライダーは 1 秒刻みなので ${slowestPollS} 秒（${atSlowest.averageDelayMs} ms）です。`,
+        },
         gap: {
           en: `The delay is half the interval plus the ${ONE_WAY_MS} ms the answer takes to travel: polling every ${slowestPollS + 1} s gives ${slower.averageDelayMs} ms, just over the limit. The interval must be under 2 × (${DELAY_LIMIT_MS} − ${ONE_WAY_MS}) ms = ${(2 * (DELAY_LIMIT_MS - ONE_WAY_MS)) / 1000} s, and the slider moves in whole seconds: ${slowestPollS} s (${atSlowest.averageDelayMs} ms).`,
           ja: `遅れは間隔の半分に、応答が届くまでの ${ONE_WAY_MS} ms を足したものです。${slowestPollS + 1} 秒ごとだと ${slower.averageDelayMs} ms で、わずかに上限を超えます。間隔は 2 × (${DELAY_LIMIT_MS} − ${ONE_WAY_MS}) ms = ${(2 * (DELAY_LIMIT_MS - ONE_WAY_MS)) / 1000} 秒未満でなければならず、スライダーは 1 秒刻みなので ${slowestPollS} 秒（${atSlowest.averageDelayMs} ms）になります。`,

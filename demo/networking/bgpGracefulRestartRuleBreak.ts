@@ -56,11 +56,11 @@ export function bgpGracefulRestartRuleBreak(
     id: 'bgpgr-restart-time',
     rule: {
       en: 'A helper deletes the stale routes if the session is not back within the Restart Time (RFC 4724 §4.2).',
-      ja: 'セッションが Restart Time 以内に戻らなければ、ヘルパーは stale の経路を消す（RFC 4724 §4.2）。',
+      ja: 'セッションが Restart Time 以内に戻らなければ、ヘルパーは stale の経路を消します（RFC 4724 §4.2）。',
     },
     question: {
-      en: `The same dead R1 as above: GR with a Restart Time of ${s(restartTimeMs)} s, BFD with the C bit at 0, a backup path through R3. If R2 kept stale routes for as long as R1 stays away, ignoring the Restart Time, how long would traffic be lost?`,
-      ja: `上と同じく R1 が止まったままです。GR は Restart Time ${s(restartTimeMs)} 秒、BFD は C ビット 0、R3 経由のバックアップ経路があります。R2 が Restart Time を無視して、R1 が戻らないあいだずっと stale の経路を残したら、通信はどれくらい失われる？`,
+      en: `The same dead R1 as above: GR with a Restart Time of ${s(restartTimeMs)} s, BFD with the C bit at 0, a backup path through R3. If R2 ignored the Restart Time and had no other limit on how long it keeps stale routes, how long would traffic be lost?`,
+      ja: `上と同じく R1 が止まったままです。GR は Restart Time ${s(restartTimeMs)} 秒、BFD は C ビット 0、R3 経由のバックアップ経路があります。R2 が Restart Time を無視し、stale の経路を残す期間にほかの上限もなかったら、通信はどれくらい失われるでしょう？`,
     },
     options: [
       {

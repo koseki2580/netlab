@@ -1,4 +1,4 @@
-/** REQ-435 — lossless data-centre Ethernet: incast, PFC, headroom, ECN (TC-2460..TC-2466). */
+/** REQ-435 — lossless data-centre Ethernet: incast, PFC, headroom, ECN (TC-2460..TC-2466, TC-2800). */
 import { describe, expect, it } from 'vitest';
 import { DEFAULT_CONFIG, MODES, headroomBytes, headroomFrames, simulate } from './losslessDc';
 
@@ -37,33 +37,33 @@ describe('TC-2462: PFC with enough headroom loses nothing', () => {
 });
 
 describe('TC-2463: PFC pauses the innocent flow that shares a paused link', () => {
-  it('V goes to an idle port, yet gets only 174 of its 350 turns, against 350 without PFC', () => {
+  it('V goes to an idle port, yet gets only 175 of its 350 turns, against 350 without PFC', () => {
     const pfc = simulate('pfc');
-    expect(pfc).toMatchObject({ innocentSent: 174, innocentMax: 350, pausedTicks: 347 });
+    expect(pfc).toMatchObject({ innocentSent: 175, innocentMax: 350, pausedTicks: 347 });
     expect(simulate('plain').innocentSent).toBe(350);
   });
 });
 
 describe('TC-2464: too little headroom drops frames even with PFC', () => {
-  it('96 m: 6 frames of headroom drops 13, 8 frames drops none', () => {
-    expect(pfcWith(96, 6).drops).toBe(13);
+  it('96 m: 6 frames of headroom drops 7, 8 frames drops none', () => {
+    expect(pfcWith(96, 6).drops).toBe(7);
     expect(pfcWith(96, 8).drops).toBe(0);
   });
-  it('a longer cable needs more: 192 m with 10 frames drops 65; its estimate of 18 drops none', () => {
-    expect(pfcWith(192, 10).drops).toBe(65);
+  it('a longer cable needs more: 192 m with 10 frames drops 63; its estimate of 18 drops none', () => {
+    expect(pfcWith(192, 10).drops).toBe(63);
     expect(pfcWith(192, headroomFrames(192)).drops).toBe(0);
   });
 });
 
 describe('TC-2465: ECN marks slow the senders before the buffer fills, so PFC rarely fires', () => {
-  it('309 marks, 1 XOFF for 18 ticks instead of 347, no drops, and V gets 341 of 350 turns', () => {
+  it('320 marks, 1 XOFF for 19 ticks instead of 347, no drops, and V gets 340 of 350 turns', () => {
     expect(simulate('pfc-ecn')).toMatchObject({
       drops: 0,
       delivered: 512,
-      marks: 309,
+      marks: 320,
       pauses: 1,
-      pausedTicks: 18,
-      innocentSent: 341,
+      pausedTicks: 19,
+      innocentSent: 340,
     });
   });
   it('the queue peaks lower than with PFC alone: 94 against 131 frames', () => {
@@ -80,5 +80,13 @@ describe('TC-2466: every frame is either delivered or dropped, and lossless cost
     }
     expect(simulate('plain').finishTick).toBe(258);
     expect(simulate('pfc').finishTick).toBe(515);
+  });
+});
+
+describe('TC-2800: the switch checks XOFF as frames arrive, so PFC with no headroom still pauses', () => {
+  it('headroom 0: the full buffer sends XOFF, and fewer frames are dropped than with plain Ethernet', () => {
+    const none = pfcWith(DEFAULT_CONFIG.cableMetres, 0);
+    expect(none.pauses).toBeGreaterThan(0);
+    expect(none.drops).toBeLessThan(simulate('plain').drops);
   });
 });

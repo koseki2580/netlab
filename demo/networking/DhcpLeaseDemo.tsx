@@ -1,4 +1,4 @@
-import { useState } from 'react';
+import { useState, type CSSProperties } from 'react';
 import {
   LESSON_CARD,
   LESSON_LABEL,
@@ -19,9 +19,19 @@ import {
   type LeaseOutcome,
 } from './dhcpLease';
 import { dhcpLeaseChallenges } from './dhcpLeaseChallenges';
-import { dhcpLeaseRuleBreak } from './dhcpLeaseRuleBreak';
+import { DOWN_H, LEASE_H, dhcpLeaseRuleBreak } from './dhcpLeaseRuleBreak';
 
 const H = 3600;
+/** Marks the lab while the rule is off (REQ-451). */
+const RULE_OFF_BADGE: CSSProperties = {
+  display: 'inline-block',
+  padding: '2px 8px',
+  borderRadius: 999,
+  border: '1px solid var(--netlab-accent-orange)',
+  color: 'var(--netlab-accent-orange)',
+  fontSize: 12,
+  fontWeight: 700,
+};
 const ASKED = { leaseH: 8, downH: 1 } as const;
 
 type Answer = 'at-once' | 't1' | 't2' | 'expiry';
@@ -147,13 +157,12 @@ function DhcpLeaseLesson() {
   const [leaseH, setLeaseH] = useState<number>(ASKED.leaseH);
   const [downH, setDownH] = useState<number>(ASKED.downH);
   const [serverB, setServerB] = useState(false);
+  // REQ-451: no rebinding at T2. While the rule is off the lab shows the
+  // rule-break's case (an 8-hour lease, A dies at 1 h, server B up) and its
+  // controls are locked; the learner's own settings are kept and come back
+  // when the rule is restored.
   const [broken, setBroken] = useState(false);
   const ruleBreak = dhcpLeaseRuleBreak();
-  // The rule break is asked with server B up, so turning the rule off shows it.
-  const breakRule = (off: boolean) => {
-    setBroken(off);
-    if (off) setServerB(true);
-  };
 
   const askedOutcome = simulateLease({
     leaseS: ASKED.leaseH * H,
@@ -166,13 +175,16 @@ function DhcpLeaseLesson() {
     outcome.events.filter((e) => e.kind === kind).length;
 
   const effectiveDownH = Math.min(downH, leaseH - 0.5);
+  const shown = broken
+    ? { leaseH: LEASE_H, downH: DOWN_H, serverB: true }
+    : { leaseH, downH: effectiveDownH, serverB };
   const outcome = simulateLease({
-    leaseS: leaseH * H,
-    serverDownS: effectiveDownH * H,
-    serverB,
+    leaseS: shown.leaseH * H,
+    serverDownS: shown.downH * H,
+    serverB: shown.serverB,
     rebinds: !broken,
   });
-  const times = leaseTimes(leaseH * H);
+  const times = leaseTimes(shown.leaseH * H);
 
   const answerName = (answer: Answer) =>
     ({
@@ -303,12 +315,13 @@ function DhcpLeaseLesson() {
                 key={String(withB)}
                 type="button"
                 role="tab"
-                aria-selected={serverB === withB}
+                aria-selected={shown.serverB === withB}
+                disabled={broken}
                 data-testid={withB ? 'dhcp-lease-with-b' : 'dhcp-lease-only-a'}
                 onClick={() => setServerB(withB)}
-                style={lessonChoice(serverB === withB)}
+                style={lessonChoice(shown.serverB === withB)}
               >
-                {(serverB === withB ? '✓ ' : '') +
+                {(shown.serverB === withB ? '✓ ' : '') +
                   (withB
                     ? t('Server B on the network too', 'サーバ B もいる')
                     : t('Only server A', 'サーバ A だけ'))}
@@ -331,26 +344,28 @@ function DhcpLeaseLesson() {
                 min={2}
                 max={24}
                 step={1}
-                value={leaseH}
+                value={shown.leaseH}
+                disabled={broken}
                 data-testid="dhcp-lease-length"
                 onChange={(event) => setLeaseH(Number(event.target.value))}
                 style={{ minHeight: 44 }}
               />
-              <span style={{ fontFamily: 'monospace' }}>{`${leaseH} h`}</span>
+              <span style={{ fontFamily: 'monospace' }}>{`${shown.leaseH} h`}</span>
             </label>
             <label style={{ display: 'flex', gap: 6, alignItems: 'center' }}>
               {t('A dies at', 'A の停止')}
               <input
                 type="range"
                 min={0.5}
-                max={leaseH - 0.5}
+                max={shown.leaseH - 0.5}
                 step={0.5}
-                value={effectiveDownH}
+                value={shown.downH}
+                disabled={broken}
                 data-testid="dhcp-lease-down-at"
                 onChange={(event) => setDownH(Number(event.target.value))}
                 style={{ minHeight: 44 }}
               />
-              <span style={{ fontFamily: 'monospace' }}>{`${effectiveDownH} h`}</span>
+              <span style={{ fontFamily: 'monospace' }}>{`${shown.downH} h`}</span>
             </label>
           </div>
           <p
@@ -360,6 +375,11 @@ function DhcpLeaseLesson() {
             data-lease-from={outcome.leaseFrom ?? 'none'}
             style={{ margin: '8px 0 0', fontWeight: 700, lineHeight: 1.7 }}
           >
+            {broken ? (
+              <>
+                <span style={RULE_OFF_BADGE}>{t('Rule off', '規則なし')}</span>{' '}
+              </>
+            ) : null}
             {outcome.addressLostS === null
               ? t(
                   `T1 ${hours(times.t1S)}, T2 ${hours(times.t2S)}. First unanswered request at ${hours(outcome.firstUnansweredS)}; server ${outcome.leaseFrom} answers the broadcast and the address is kept.`,
@@ -377,10 +397,11 @@ function DhcpLeaseLesson() {
             options={ruleBreak.options}
             answer={ruleBreak.answer}
             broken={broken}
-            onBreak={breakRule}
+            onBreak={setBroken}
             withRule={ruleBreak.withRule}
             withoutRule={ruleBreak.withoutRule}
             protects={ruleBreak.protects}
+            showTestId="dhcp-lease-timeline"
           />
           <div style={{ marginTop: 10 }}>
             <LessonChallenges
@@ -388,6 +409,15 @@ function DhcpLeaseLesson() {
               challenges={dhcpLeaseChallenges({ leaseH, downH: effectiveDownH, serverB })}
             />
           </div>
+          {broken ? (
+            <p data-testid="dhcp-lease-rule-off" style={{ margin: '8px 0 0', lineHeight: 1.7 }}>
+              <span style={RULE_OFF_BADGE}>{t('Rule off', '規則なし')}</span>{' '}
+              {t(
+                `No rebinding: the client keeps asking only server A, by unicast. Shown: a ${LEASE_H} h lease, A dies at ${DOWN_H} h, server B up; the controls are locked until the rule is restored, which brings back your own settings.`,
+                `再バインドなし：クライアントはサーバ A にだけユニキャストで頼み続けます。表示中は ${LEASE_H} 時間のリース、A の停止 ${DOWN_H} 時間後、サーバ B ありです。規則を元に戻すまで操作は固定され、戻すとあなたの設定に戻ります。`,
+              )}
+            </p>
+          ) : null}
           <Timeline outcome={outcome} />
           <p style={{ margin: '0 0 8px', fontSize: 13, color: 'var(--netlab-text-secondary)' }}>
             {t(

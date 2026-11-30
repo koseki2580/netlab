@@ -104,7 +104,7 @@ test('TC-2690: the moved-host part shows the table the answer refers to, and its
   await expect(page.getByTestId('challenge-keep-entry')).toHaveAttribute('data-reached', 'false');
 });
 
-test('TC-2781: with ageing off, A’s entry outlives any silence and a silently moved A is never reached; restoring ageing floods again', async ({
+test('TC-2781, TC-2813: with ageing off, A’s entry outlives any silence and a silently moved A is never reached; restoring ageing floods again', async ({
   page,
   demoPage,
 }) => {
@@ -130,8 +130,21 @@ test('TC-2781: with ageing off, A’s entry outlives any silence and a silently 
   await expect(page.getByTestId(`${id}-protects`)).toContainText('最大 300 秒');
   await expect(aged).toHaveAttribute('data-kind', 'forward');
   await expect(aged).toHaveAttribute('data-egress', '1');
+  // TC-2813: the lab shows the moved A, so the frame the broken rule loses is visible.
+  await expect(aged).toHaveAttribute('data-delivered', 'false');
+  await expect(aged).toHaveText(
+    'A は今ポート 3。B → A はポート 1 からだけ出て、A には届きません。',
+  );
+  await expect(page.getByTestId('ml2-lab-rule-off')).toContainText('規則なし');
+  await expect(page.getByTestId('ml2-lab-diagram')).toBeVisible();
+  await expect(page.getByTestId('ml2-idle')).toBeDisabled();
+  await expect(page.getByTestId('ml2-ageing')).toBeDisabled();
+  await page.getByTestId(`${id}-show`).click();
+  await expect(page.getByTestId('ml2-lab-view')).toBeInViewport();
   await page.getByTestId(`${id}-toggle`).click();
   await expect(page.getByTestId(`${id}-result`)).toHaveCount(0);
+  await expect(page.getByTestId('ml2-lab-rule-off')).toHaveCount(0);
+  await expect(page.getByTestId('ml2-idle')).toBeEnabled();
   await expect(aged).toHaveAttribute('data-kind', 'flood');
   await expect(aged).toHaveAttribute('data-egress', '1,3,4');
 });

@@ -36,7 +36,9 @@ describe('the stage 7 test agrees with its newer lessons (TC-1883)', () => {
   });
 
   it('L4S: only L4S is both full and short-queued; a shallow buffer leaves the line idle', () => {
-    expect(simulate('l4s').utilisationPct).toBe(100);
+    expect(simulate('l4s').utilisationPct).toBeGreaterThanOrEqual(98);
+    expect(simulate('l4s').maxDelayMs).toBeLessThanOrEqual(2);
+    expect(simulate('classic-deep').maxDelayMs).toBe(20);
     expect(simulate('l4s').drops).toBe(0);
     expect(key('s7-l4s-both')).toMatch(/^L4S/);
     expect(key('l8-l4s-signal')).toMatch(/CE/);

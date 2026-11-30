@@ -1,9 +1,11 @@
 /**
  * "What if a rule broke?" for the lossless data-centre lesson (REQ-451): a PFC
  * switch sends XOFF early enough that the buffer it has left, the headroom,
- * holds every frame still on the cable while the PAUSE travels (IEEE
- * 802.1Qbb, Annex N, buffer requirements). With no headroom, XOFF is due only when the
- * buffer is already full: the frames in flight have nowhere to go.
+ * holds every frame still on the cable while the PAUSE travels. IEEE 802.1Qbb
+ * bounds how fast a port must act on PFC; how much headroom that needs is
+ * informative good practice (its Annex N), not a requirement. With no
+ * headroom, XOFF goes out only once the buffer is full: the frames in flight
+ * have nowhere to go.
  */
 import type { Bilingual } from '../components/LessonChallenges';
 import { DEFAULT_CONFIG, oneWayTicks, simulate, type IncastOutcome } from './losslessDc';
@@ -35,7 +37,7 @@ export function losslessDcRuleBreak(): RuleBreakSpec {
   const answer =
     off.drops === 0
       ? 'nothing'
-      : off.drops >= plain.drops
+      : off.drops >= 0.8 * plain.drops
         ? 'like-plain'
         : off.pauses > on.pauses
           ? 'more-pauses'
@@ -86,12 +88,12 @@ export function losslessDcRuleBreak(): RuleBreakSpec {
       ja: `ポートあたり ${headroomFrames} フレームのヘッドルームがある場合：XOFF は ${on.pauses} 回、捨てられたフレームは ${on.drops}、${on.delivered} フレームすべてが届きます。`,
     },
     withoutRule: {
-      en: `With no headroom: the switch sent ${off.pauses} XOFFs, and ${off.drops} of ${off.offered} frames were dropped, the same ${plain.drops} as plain Ethernet without PFC. The queue already overflows on arrival, before the switch ever reaches its XOFF point.`,
-      ja: `ヘッドルームがない場合：送られた XOFF は ${off.pauses} 回で、${off.offered} フレームのうち ${off.drops} フレームが捨てられました。PFC のない普通のイーサネットと同じ ${plain.drops} フレームです。スイッチが XOFF を送る点に着く前に、届いたフレームでバッファがあふれてしまいます。`,
+      en: `With no headroom, XOFF goes out only once the buffer is full, so every frame still on the cable, and every frame the senders put on it before the PAUSE reaches them, is dropped: ${off.pauses} XOFFs, ${off.drops} of ${off.offered} frames dropped, close to the ${plain.drops} of plain Ethernet without PFC.`,
+      ja: `ヘッドルームがない場合、XOFF はバッファが満杯になってから送られるので、ケーブル上のフレームも、PAUSE が届くまでに送り手が送ったフレームもすべて捨てられます。XOFF は ${off.pauses} 回、${off.offered} フレームのうち ${off.drops} フレームが捨てられ、PFC のない普通のイーサネットの ${plain.drops} フレームに近い数です。`,
     },
     protects: {
-      en: `A PAUSE needs ${oneWayTicks(cableMetres)} frame times to cross a ${cableMetres} m cable, and the frames already sent keep coming. Headroom is the room for them: without it PFC is lossless in name only (${off.drops} frames lost); with it, ${on.drops}.`,
-      ja: `PAUSE が ${cableMetres} m のケーブルを渡るのに ${oneWayTicks(cableMetres)} フレーム時間かかり、その間もすでに送られたフレームは届き続けます。ヘッドルームはその置き場です。これがなければ PFC は名ばかりのロスレスで（${off.drops} フレームが失われる）、あれば ${on.drops} フレームです。`,
+      en: `A PAUSE needs ${oneWayTicks(cableMetres)} frame times to cross a ${cableMetres} m cable, and the frames already sent keep coming. Headroom is the room for them: without it PFC is lossless in name only (${off.drops} frames lost); with it, ${on.drops}. IEEE 802.1Qbb bounds how quickly a port must act on PFC; sizing the headroom from that delay is informative good practice (its Annex N).`,
+      ja: `PAUSE が ${cableMetres} m のケーブルを渡るのに ${oneWayTicks(cableMetres)} フレーム時間かかり、その間もすでに送られたフレームは届き続けます。ヘッドルームはその置き場です。これがなければ PFC は名ばかりのロスレスで（${off.drops} フレームが失われる）、あれば ${on.drops} フレームです。IEEE 802.1Qbb が定めるのは PFC に応じるまでの遅延の上限で、その遅延からヘッドルームを見積もるのは参考情報（附属書 N）の推奨のやり方です。`,
     },
   };
 }

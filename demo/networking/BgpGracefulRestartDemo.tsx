@@ -34,6 +34,17 @@ const cell: React.CSSProperties = {
   fontSize: 13,
 };
 const mono: React.CSSProperties = { ...cell, fontFamily: 'monospace', whiteSpace: 'nowrap' };
+/** The small "rule off" badge on a view the broken rule changes (REQ-451). */
+const RULE_OFF_BADGE: React.CSSProperties = {
+  display: 'inline-block',
+  padding: '0 6px',
+  marginRight: 6,
+  borderRadius: 4,
+  border: '1px solid var(--netlab-accent-orange)',
+  color: 'var(--netlab-accent-orange)',
+  fontSize: 12,
+  fontWeight: 700,
+};
 
 const secs = (ms: number) => Number((ms / 1000).toFixed(1));
 
@@ -158,12 +169,22 @@ function BgpGracefulRestartLesson() {
     none: 0,
   };
   const deadTruth = DEAD_ANSWERS.find((answer) => deadValue[answer] === askedDead.lossMs);
-  const rows = [
-    { id: 'nogr-bfd', outcome: dead(false, 'bfd-c0', restartTimeMs, restartTimeBroken) },
-    { id: 'gr-nobfd', outcome: dead(true, 'none', restartTimeMs, restartTimeBroken) },
-    { id: 'gr-c0', outcome: dead(true, 'bfd-c0', restartTimeMs, restartTimeBroken) },
-    { id: 'gr-c1', outcome: dead(true, 'bfd-c1', restartTimeMs, restartTimeBroken) },
+  const setups = [
+    { id: 'nogr-bfd', gr: false, detection: 'bfd-c0' },
+    { id: 'gr-nobfd', gr: true, detection: 'none' },
+    { id: 'gr-c0', gr: true, detection: 'bfd-c0' },
+    { id: 'gr-c1', gr: true, detection: 'bfd-c1' },
   ] as const;
+  const rows = setups.map((setup) => {
+    const outcome = dead(setup.gr, setup.detection, restartTimeMs, restartTimeBroken);
+    // REQ-451: a row the broken rule changes is labelled while the rule is off.
+    const ruleOn = dead(setup.gr, setup.detection, restartTimeMs);
+    return {
+      id: setup.id,
+      outcome,
+      changed: restartTimeBroken && outcome.lossMs !== ruleOn.lossMs,
+    };
+  });
   const ruleBreak = bgpGracefulRestartRuleBreak(restartTimeMs);
   const rowName = (id: (typeof rows)[number]['id']) =>
     ({
@@ -440,36 +461,62 @@ function BgpGracefulRestartLesson() {
       {deadRevealed ? (
         <div style={LESSON_CARD} data-testid="bgpgr-dead">
           <div style={LESSON_LABEL}>{t('Four ways to configure R2', 'R2 の 4 通りの設定')}</div>
-          <Timeline outcome={rows[2].outcome} testId="bgpgr-timeline-dead" />
-          <div style={{ overflowX: 'auto', marginTop: 8 }}>
-            <table style={{ width: '100%', borderCollapse: 'collapse' }}>
-              <thead>
-                <tr style={{ textAlign: 'left', color: 'var(--netlab-text-secondary)' }}>
-                  <th style={cell}>{t('R2’s setup', 'R2 の設定')}</th>
-                  <th style={cell}>{t('Noticed', '気づく')}</th>
-                  <th style={cell}>{t('Routes via R1 removed', 'R1 経由の経路を消す')}</th>
-                  <th style={cell}>{t('Traffic lost', '通信の断')}</th>
-                </tr>
-              </thead>
-              <tbody>
-                {rows.map((row) => (
-                  <tr
-                    key={row.id}
-                    data-testid={`bgpgr-row-${row.id}`}
-                    data-loss-ms={row.outcome.lossMs}
-                  >
-                    <td style={cell}>{rowName(row.id)}</td>
-                    <td style={mono}>{t(en(row.outcome.noticedMs), ja(row.outcome.noticedMs))}</td>
-                    <td style={mono}>
-                      {row.outcome.deletedMs === null
-                        ? '—'
-                        : t(en(row.outcome.deletedMs), ja(row.outcome.deletedMs))}
-                    </td>
-                    <td style={mono}>{t(en(row.outcome.lossMs), ja(row.outcome.lossMs))}</td>
+          <div data-testid="bgpgr-dead-view" data-rule={restartTimeBroken ? 'off' : 'on'}>
+            {restartTimeBroken && (
+              <p
+                data-testid="bgpgr-dead-broken-note"
+                style={{ margin: '0 0 6px', lineHeight: 1.6, fontSize: 13 }}
+              >
+                <strong style={RULE_OFF_BADGE}>{t('Rule off', '規則なし')}</strong>
+                {t(
+                  'R2 ignores the Restart Time: the timeline and the rows marked “rule off” keep the stale routes via R1 with no limit. The Restart Time is held while the rule is off.',
+                  'R2 は Restart Time を無視します。タイムラインと「規則なし」の行では、R1 経由の stale の経路が期限なく残ります。規則を外しているあいだ Restart Time は固定されます。',
+                )}
+              </p>
+            )}
+            <Timeline outcome={rows[2]!.outcome} testId="bgpgr-timeline-dead" />
+            <div style={{ overflowX: 'auto', marginTop: 8 }}>
+              <table style={{ width: '100%', borderCollapse: 'collapse' }}>
+                <thead>
+                  <tr style={{ textAlign: 'left', color: 'var(--netlab-text-secondary)' }}>
+                    <th style={cell}>{t('R2’s setup', 'R2 の設定')}</th>
+                    <th style={cell}>{t('Noticed', '気づく')}</th>
+                    <th style={cell}>{t('Routes via R1 removed', 'R1 経由の経路を消す')}</th>
+                    <th style={cell}>{t('Traffic lost', '通信の断')}</th>
                   </tr>
-                ))}
-              </tbody>
-            </table>
+                </thead>
+                <tbody>
+                  {rows.map((row) => (
+                    <tr
+                      key={row.id}
+                      data-testid={`bgpgr-row-${row.id}`}
+                      data-loss-ms={row.outcome.lossMs}
+                    >
+                      <td style={cell}>
+                        {rowName(row.id)}
+                        {row.changed && (
+                          <span
+                            data-testid={`bgpgr-row-${row.id}-rule-off`}
+                            style={{ ...RULE_OFF_BADGE, marginLeft: 6, marginRight: 0 }}
+                          >
+                            {t('rule off', '規則なし')}
+                          </span>
+                        )}
+                      </td>
+                      <td style={mono}>
+                        {t(en(row.outcome.noticedMs), ja(row.outcome.noticedMs))}
+                      </td>
+                      <td style={mono}>
+                        {row.outcome.deletedMs === null
+                          ? '—'
+                          : t(en(row.outcome.deletedMs), ja(row.outcome.deletedMs))}
+                      </td>
+                      <td style={mono}>{t(en(row.outcome.lossMs), ja(row.outcome.lossMs))}</td>
+                    </tr>
+                  ))}
+                </tbody>
+              </table>
+            </div>
           </div>
           <label
             style={{
@@ -488,6 +535,7 @@ function BgpGracefulRestartLesson() {
               step={30_000}
               value={restartTimeMs}
               data-testid="bgpgr-restart-time"
+              disabled={restartTimeBroken}
               onChange={(event) => setRestartTimeMs(Number(event.target.value))}
               style={{ minHeight: 44 }}
             />
@@ -511,7 +559,12 @@ function BgpGracefulRestartLesson() {
       ) : null}
 
       {deadRevealed ? (
-        <RuleBreak {...ruleBreak} broken={restartTimeBroken} onBreak={setRestartTimeBroken} />
+        <RuleBreak
+          {...ruleBreak}
+          broken={restartTimeBroken}
+          onBreak={setRestartTimeBroken}
+          showTestId="bgpgr-dead-view"
+        />
       ) : null}
     </div>
   );

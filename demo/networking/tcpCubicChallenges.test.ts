@@ -1,7 +1,12 @@
 /** REQ-449 — the CUBIC and RACK-TLP lesson's challenges (TC-2640). */
 import { describe, expect, it } from 'vitest';
 import { renoRecovery, windowPackets } from './tcpCubic';
-import { RTT_MIN_MS, tcpCubicChallenges, type TcpCubicChallengeState } from './tcpCubicChallenges';
+import {
+  RTT_MAX_MS,
+  RTT_MIN_MS,
+  tcpCubicChallenges,
+  type TcpCubicChallengeState,
+} from './tcpCubicChallenges';
 
 /** The lesson's settings when its controls first appear: 10 Gb/s, 100 ms; SRTT 50 ms, 2 lost. */
 const INITIAL: TcpCubicChallengeState = { bps: 10e9, rttMs: 100, srttMs: 50, lost: 2 };
@@ -79,5 +84,28 @@ describe('TC-2730: the "longest round trip under a minute" challenge asks for an
     // Only the find-the-value challenge asks for one.
     expect(challenge(INITIAL, 'reno-first').estimate).toBeUndefined();
     expect(challenge(INITIAL, 'no-head-start').estimate).toBeUndefined();
+  });
+});
+
+describe('TC-2820: the round-trip estimate asks for ms within the slider’s range, and explains a short and a long miss differently', () => {
+  const est = challenge(INITIAL, 'reno-minute').estimate;
+  it('the question names the number, the unit and the slider’s 5–200 ms', () => {
+    expect(RTT_MIN_MS).toBe(5);
+    expect(RTT_MAX_MS).toBe(200);
+    expect(est?.question?.ja).toBe(
+      'まず予想：10 Gb/s で、Reno が 1 分未満で戻る最も長い往復時間は何 ms？（スライダーは 5〜200 ms）',
+    );
+    expect(est?.question?.en).toContain('longest round trip, in ms');
+    expect(est?.question?.en).toContain('5 to 200 ms');
+  });
+  it('a short guess is told the square law (√69, not 69); a long one that 12 ms is already 60.0 s', () => {
+    expect(est?.gapLow?.en).toContain('√69 ≈ 8 times shorter, not 69 times');
+    expect(est?.gapLow?.ja).toContain('69 分の 1 ではなく √69');
+    expect(est?.gapHigh?.en).toContain('at 12 ms it is already exactly 60.0 s');
+    expect(est?.gapHigh?.ja).toContain('12 ms ですでにちょうど 60.0 秒');
+    for (const g of [est?.gapLow, est?.gapHigh]) {
+      expect(g?.en).toContain('11 ms (50.4 s)');
+      expect(g?.ja).toContain('11 ms（50.4 秒）');
+    }
   });
 });

@@ -49,3 +49,20 @@ describe('TC-2744: the smallest-transport-MTU challenge asks for an estimate in 
     expect(challenge({}, 'ipv6-same-mtu').estimate).toBeUndefined();
   });
 });
+
+describe('TC-2828: the transport-MTU estimate says it asks for bytes in the slider’s range; too small and too large are explained by their own cause', () => {
+  const est = challenge({}, 'ue-keeps-1500').estimate!;
+  it('the question names the smallest transport MTU, IPv4 with the container, and 1400–1600 bytes', () => {
+    expect(est.question?.ja).toBe(
+      'まず予想：トランスポートが IPv4 でコンテナ付きのとき、UE の 1500 バイトのパケットを運べる最小のトランスポート MTU は何バイト？（スライダーは 1400〜1600 バイト、4 バイト刻み）',
+    );
+    expect(est.question?.en).toContain('smallest transport MTU, in bytes');
+  });
+  it('too small misses the GTP-U extension (1536); too large uses IPv6 (1564) or counts the UE’s own header twice', () => {
+    expect(est.gapLow?.en).toContain('suggests 1536');
+    expect(est.gapLow?.ja).toContain('オプション欄');
+    expect(est.gapHigh?.en).toContain('that would need 1564');
+    expect(est.gapHigh?.en).toContain('already include its own IP header');
+    expect(est.gapHigh?.ja).toContain('1544 です');
+  });
+});

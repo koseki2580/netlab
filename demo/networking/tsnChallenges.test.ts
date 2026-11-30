@@ -77,3 +77,29 @@ describe('TC-2741: the TSN most-switches challenges ask for an estimate, the mod
     expect(challenge(INITIAL, 'fast-link').estimate).toBeUndefined();
   });
 });
+
+describe('TC-2816: each TSN estimate asks for its number and explains a miss in each direction', () => {
+  it('priority-hops asks for switches under 50 µs at 1 Gb/s; low and high misses get their own causes', () => {
+    const estimate = challenge(INITIAL, 'priority-hops').estimate!;
+    expect(estimate.question?.ja).toBe(
+      'まず予想：1 Gb/s で厳密優先制御だけのとき、最悪値が 50 µs 未満に収まるのはスイッチ何台まで？',
+    );
+    expect(estimate.question?.en).toContain('how many switches');
+    // Too high: only the control frame's own time was counted.
+    expect(estimate.gapHigh?.en).toContain('74 switches');
+    expect(estimate.gapHigh?.ja).toContain('12.304 µs');
+    // Too low: 3 switches are still under the budget.
+    expect(estimate.gapLow?.en).toContain('38.928 µs');
+    expect(estimate.gapLow?.en).toContain('51.904 µs');
+    expect(estimate.gapLow?.ja).toContain('38.928 µs');
+  });
+  it('qbv-hops asks for switches under 50 µs at 100 Mb/s; a low miss kept the blocking frame, a high one forgot the own time', () => {
+    const estimate = challenge(INITIAL, 'qbv-hops').estimate!;
+    expect(estimate.question?.ja).toBe(
+      'まず予想：100 Mb/s で 802.1Qbv を使うとき、最悪値が 50 µs 未満に収まるのはスイッチ何台まで？',
+    );
+    expect(estimate.gapLow?.en).toContain('123.04 µs');
+    expect(estimate.gapHigh?.en).toContain('53.76 µs');
+    expect(estimate.gapHigh?.ja).toContain('6.72 µs');
+  });
+});

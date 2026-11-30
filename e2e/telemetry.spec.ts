@@ -32,6 +32,10 @@ test('TC-2679: after the reveal, a 30-second SAMPLE interval reaches the first c
   await expect(page.getByTestId('challenge-burst-over-half-hint')).toHaveCount(0);
   await page.getByTestId('challenge-burst-over-half-hint-button').click();
   await expect(page.getByTestId('challenge-burst-over-half-hint')).toBeVisible();
+  // TC-2835: the estimate names the number it wants.
+  await expect(page.getByTestId('challenge-burst-over-half-estimate-question')).toHaveText(
+    'まず予想：バーストが 50 % を超えて見える、いちばん長い SAMPLE の間隔は何秒？',
+  );
   await page.getByTestId('challenge-burst-over-half-estimate-input').fill('20');
   await page.getByTestId('challenge-burst-over-half-estimate-set').click();
   await page.getByTestId('telemetry-interval-30').click();

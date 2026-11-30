@@ -4,7 +4,13 @@
  * number in `why` comes from the PFC simulation in losslessDc.ts.
  */
 import type { Challenge } from '../components/LessonChallenges';
-import { DEFAULT_CONFIG, headroomFrames, simulate, type IncastOutcome } from './losslessDc';
+import {
+  DEFAULT_CONFIG,
+  headroomFrames,
+  oneWayTicks,
+  simulate,
+  type IncastOutcome,
+} from './losslessDc';
 
 /** The sliders' ranges, shared with the lesson page. */
 export const CABLE_RANGE = { min: 24, max: 192, step: 24 } as const;
@@ -88,6 +94,11 @@ const ONE_PORT_LONGEST = Math.max(
 /** One slider step: the sliders cannot tell a learner's reasoning apart more finely. */
 const FRAME_TOLERANCE = 1;
 const frames = { en: 'frames', ja: 'フレーム' } as const;
+/** Two slider steps below an answer: past the tolerance, and what the simulation drops there. */
+const SHORT_AT_LONG = SMALLEST_HEADROOM - 2 * FRAME_TOLERANCE;
+const SHORT_AT_MID = KINDEST_HEADROOM - 2 * FRAME_TOLERANCE;
+const dropsAt = (cable: number, headroom: number) => run(cable, headroom).drops;
+const LONGER_CABLES = [LONGEST_CABLE + CABLE_RANGE.step, LONGEST_CABLE + 2 * CABLE_RANGE.step];
 
 export function losslessDcChallenges(setting: HeadroomSetting): Challenge[] {
   const { cable, headroom } = setting;
@@ -119,6 +130,20 @@ export function losslessDcChallenges(setting: HeadroomSetting): Challenge[] {
         unit: frames,
         value: SMALLEST_HEADROOM,
         tolerance: FRAME_TOLERANCE,
+        question: {
+          en: `First, estimate: with a ${LONG_CABLE} m cable, what is the smallest headroom per port, in frames, that loses no frame?`,
+          ja: `まず予想：${LONG_CABLE} m のケーブルで、フレームを 1 つも失わない最小のポートごとのヘッドルームは何フレーム？`,
+        },
+        // Too low: what is still on the cable after a PAUSE no longer fits.
+        gapLow: {
+          en: `With ${SHORT_AT_LONG} frames per port, ${dropsAt(LONG_CABLE, SHORT_AT_LONG)} frames are dropped at ${LONG_CABLE} m: a PAUSE needs ${oneWayTicks(LONG_CABLE)} frame times to reach the senders, and everything they sent meanwhile is still on the cable. ${SMALLEST_HEADROOM} frames per port is the least that holds it.`,
+          ja: `ポートごと ${SHORT_AT_LONG} フレームでは、${LONG_CABLE} m で ${dropsAt(LONG_CABLE, SHORT_AT_LONG)} フレームが捨てられます。PAUSE が送り手に届くまで ${oneWayTicks(LONG_CABLE)} フレーム時間かかり、その間に送られたフレームはまだケーブルの上にあるからです。それを受け止められる最小が、ポートごと ${SMALLEST_HEADROOM} フレームです。`,
+        },
+        // Too high: the one-port formula, which ignores the shared, draining buffer.
+        gapHigh: {
+          en: `The one-port formula gives ${headroomFrames(LONG_CABLE)} frames at ${LONG_CABLE} m, but it reserves for each port as if it had the buffer to itself. Here the ${DEFAULT_CONFIG.senders} ports’ headroom is one shared buffer, and E1 keeps draining it one frame per frame time while the senders are paused, so ${SMALLEST_HEADROOM} frames per port lose nothing.`,
+          ja: `1 ポートの式では ${LONG_CABLE} m で ${headroomFrames(LONG_CABLE)} フレームですが、これは各ポートがバッファを独り占めする前提です。ここでは ${DEFAULT_CONFIG.senders} ポート分のヘッドルームが 1 つの共有バッファにまとまり、送信側が止まっている間も E1 が 1 フレーム時間に 1 フレームずつ吐き出すので、ポートごと ${SMALLEST_HEADROOM} フレームで 1 つも失いません。`,
+        },
         gap: {
           en: `The one-port formula gives ${headroomFrames(LONG_CABLE)} frames at ${LONG_CABLE} m, but it reserves for each port as if it had the buffer to itself. Here the ${DEFAULT_CONFIG.senders} ports’ headroom is one shared buffer, and E1 keeps draining it one frame per frame time while the senders are paused, so ${SMALLEST_HEADROOM} frames per port lose nothing.`,
           ja: `1 ポートの式では ${LONG_CABLE} m で ${headroomFrames(LONG_CABLE)} フレームですが、これは各ポートがバッファを独り占めする前提です。ここでは ${DEFAULT_CONFIG.senders} ポート分のヘッドルームが 1 つの共有バッファにまとまり、送信側が止まっている間も E1 が 1 フレーム時間に 1 フレームずつ吐き出すので、ポートごと ${SMALLEST_HEADROOM} フレームで 1 つも失いません。`,
@@ -144,6 +169,20 @@ export function losslessDcChallenges(setting: HeadroomSetting): Challenge[] {
         unit: frames,
         value: KINDEST_HEADROOM,
         tolerance: FRAME_TOLERANCE,
+        question: {
+          en: 'First, estimate: how many frames of headroom per port?',
+          ja: 'まず予想：ポートごとのヘッドルームは何フレーム？',
+        },
+        // Too low: below the smallest safe headroom, frames are lost.
+        gapLow: {
+          en: `With ${SHORT_AT_MID} frames per port, ${dropsAt(MID_CABLE, SHORT_AT_MID)} frames are dropped at ${MID_CABLE} m: the kindest setting must still lose nothing, so it is the smallest headroom that drops none, ${KINDEST_HEADROOM} frames (XOFF ${xoffOf(KINDEST_HEADROOM)}).`,
+          ja: `ポートごと ${SHORT_AT_MID} フレームでは、${MID_CABLE} m で ${dropsAt(MID_CABLE, SHORT_AT_MID)} フレームが捨てられます。いちばんよい設定も 1 つも失ってはいけないので、答えはドロップ 0 になる最小のヘッドルーム、${KINDEST_HEADROOM} フレーム（XOFF ${xoffOf(KINDEST_HEADROOM)}）です。`,
+        },
+        // Too high: more headroom lowers XOFF and pauses V more.
+        gapHigh: {
+          en: `Each frame of headroom per port takes ${DEFAULT_CONFIG.senders} frames (one for each port) out of the ${DEFAULT_CONFIG.bufferFrames}-frame buffer and lowers XOFF, so the switch pauses earlier and V waits more. The kindest setting is the smallest headroom that still loses nothing: ${KINDEST_HEADROOM} frames (XOFF ${xoffOf(KINDEST_HEADROOM)}), below the one-port formula’s ${headroomFrames(MID_CABLE)}.`,
+          ja: `ヘッドルームを 1 フレーム増やすごとに、${DEFAULT_CONFIG.bufferFrames} フレームのバッファから ${DEFAULT_CONFIG.senders} フレームずつ取られて XOFF が下がり、スイッチが早く PAUSE するので V が待たされます。いちばんよいのは、まだ 1 つも失わない最小のヘッドルームで ${KINDEST_HEADROOM} フレーム（XOFF ${xoffOf(KINDEST_HEADROOM)}）です。1 ポートの式の ${headroomFrames(MID_CABLE)} フレームより少なくて済みます。`,
+        },
         gap: {
           en: `Each frame of headroom per port takes ${DEFAULT_CONFIG.senders} frames (one for each port) out of the ${DEFAULT_CONFIG.bufferFrames}-frame buffer and lowers XOFF, so the switch pauses earlier and V waits more. The kindest setting is the smallest headroom that still loses nothing: ${KINDEST_HEADROOM} frames (XOFF ${xoffOf(KINDEST_HEADROOM)}), below the one-port formula’s ${headroomFrames(MID_CABLE)}, because the shared buffer drains while the senders are paused.`,
           ja: `ヘッドルームを 1 フレーム増やすごとに、${DEFAULT_CONFIG.bufferFrames} フレームのバッファから ${DEFAULT_CONFIG.senders} フレームずつ取られて XOFF が下がり、スイッチが早く PAUSE するので V が待たされます。いちばんよいのは、まだ 1 つも失わない最小のヘッドルームで ${KINDEST_HEADROOM} フレーム（XOFF ${xoffOf(KINDEST_HEADROOM)}）です。送信側が止まっている間も共有バッファが減っていくので、1 ポートの式の ${headroomFrames(MID_CABLE)} フレームより少なくて済みます。`,
@@ -170,6 +209,20 @@ export function losslessDcChallenges(setting: HeadroomSetting): Challenge[] {
         value: LONGEST_CABLE,
         // One slider step of cable.
         tolerance: CABLE_RANGE.step,
+        question: {
+          en: `First, estimate: keeping ${DEFAULT_CONFIG.headroomFrames} frames of headroom, what is the longest cable, in m, that loses no frame?`,
+          ja: `まず予想：ヘッドルーム ${DEFAULT_CONFIG.headroomFrames} フレームのまま、フレームを 1 つも失わない最長のケーブルは何 m？`,
+        },
+        // Too low: the one-port formula, which ignores the shared, draining buffer.
+        gapLow: {
+          en: `The one-port formula says ${DEFAULT_CONFIG.headroomFrames} frames cover ${ONE_PORT_LONGEST} m, but the ${DEFAULT_CONFIG.senders} ports’ headroom is pooled in one shared buffer that E1 keeps draining during PAUSE, so the same ${DEFAULT_CONFIG.headroomFrames} frames protect up to ${LONGEST_CABLE} m.`,
+          ja: `1 ポートの式では ${DEFAULT_CONFIG.headroomFrames} フレームで守れるのは ${ONE_PORT_LONGEST} m までですが、${DEFAULT_CONFIG.senders} ポート分のヘッドルームは 1 つの共有バッファにまとまり、PAUSE 中も E1 がそこから吐き出し続けます。そのため同じ ${DEFAULT_CONFIG.headroomFrames} フレームで ${LONGEST_CABLE} m まで守れます。`,
+        },
+        // Too high: the pooled buffer helps, but not without limit.
+        gapHigh: {
+          en: `The shared buffer stretches the headroom, but not without limit: at ${LONGER_CABLES[0]} m, ${dropsAt(LONGER_CABLES[0]!, DEFAULT_CONFIG.headroomFrames)} frames are already dropped, and at ${LONGER_CABLES[1]} m, ${dropsAt(LONGER_CABLES[1]!, DEFAULT_CONFIG.headroomFrames)}. Every ${CABLE_RANGE.step} m adds a frame time each way, so more frames are on the cable when the PAUSE arrives; ${LONGEST_CABLE} m is the last length that loses nothing.`,
+          ja: `共有バッファでヘッドルームは伸びますが、限りがあります。${LONGER_CABLES[0]} m ではもう ${dropsAt(LONGER_CABLES[0]!, DEFAULT_CONFIG.headroomFrames)} フレーム、${LONGER_CABLES[1]} m では ${dropsAt(LONGER_CABLES[1]!, DEFAULT_CONFIG.headroomFrames)} フレームが捨てられます。${CABLE_RANGE.step} m 伸びるごとに片道 1 フレーム時間増え、PAUSE が届くときケーブル上のフレームが増えるからです。1 つも失わない最長は ${LONGEST_CABLE} m です。`,
+        },
         gap: {
           en: `The one-port formula says ${DEFAULT_CONFIG.headroomFrames} frames cover ${ONE_PORT_LONGEST} m, but the ${DEFAULT_CONFIG.senders} ports’ headroom is pooled in one shared buffer that E1 keeps draining during PAUSE, so the same ${DEFAULT_CONFIG.headroomFrames} frames protect up to ${LONGEST_CABLE} m; at ${LONGEST_CABLE + CABLE_RANGE.step} m frames are lost.`,
           ja: `1 ポートの式では ${DEFAULT_CONFIG.headroomFrames} フレームで守れるのは ${ONE_PORT_LONGEST} m までですが、${DEFAULT_CONFIG.senders} ポート分のヘッドルームは 1 つの共有バッファにまとまり、PAUSE 中も E1 がそこから吐き出し続けます。そのため同じ ${DEFAULT_CONFIG.headroomFrames} フレームで ${LONGEST_CABLE} m まで守れ、${LONGEST_CABLE + CABLE_RANGE.step} m でフレームが失われます。`,

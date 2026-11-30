@@ -67,3 +67,21 @@ describe('TC-2724: the mesh-over-100 challenge asks for an estimate in routers, 
     expect(comesBack!.estimate).toBeUndefined();
   });
 });
+
+describe('TC-2817: the mesh estimate asks for routers and explains a low and a high miss', () => {
+  const estimate = challenge(INITIAL, 'mesh-over-100').estimate!;
+  it('asks for the fewest routers over 100 sessions', () => {
+    expect(estimate.question?.ja).toBe(
+      'まず予想：フルメッシュの iBGP セッションが 100 を超える、いちばん少ないルータ台数は何台？',
+    );
+  });
+  it('a low estimate is told that 14 routers have only 91 sessions, and where forgetting to halve stops', () => {
+    expect(estimate.gapLow?.ja).toContain('14 台は 91 本で、まだ 100 を超えません');
+    expect(estimate.gapLow?.ja).toContain('11 台');
+    expect(estimate.gapLow?.en).toContain('14 routers have 91 sessions');
+  });
+  it('a high estimate is told that 15 routers already have 105', () => {
+    expect(estimate.gapHigh?.ja).toContain('15 台ですでに 105 本');
+    expect(estimate.gapHigh?.en).toContain('16 routers have 120');
+  });
+});

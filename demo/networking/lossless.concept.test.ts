@@ -10,14 +10,14 @@ describe('TC-2469: lossless deck facts', () => {
     expect(simulate('plain')).toMatchObject({ offered: 512, drops: 257 });
   });
 
-  it('q2: with PFC nothing is dropped, yet V gets only 174 of its 350 turns', () => {
-    expect(simulate('pfc')).toMatchObject({ drops: 0, innocentSent: 174, innocentMax: 350 });
+  it('q2: with PFC nothing is dropped, yet V gets only 175 of its 350 turns', () => {
+    expect(simulate('pfc')).toMatchObject({ drops: 0, innocentSent: 175, innocentMax: 350 });
   });
 
-  it('q3: at 192 m the estimate is 18 frames, and 10 frames of headroom drop 65', () => {
+  it('q3: at 192 m the estimate is 18 frames, and 10 frames of headroom drop 63', () => {
     expect(headroomFrames(192)).toBe(18);
     expect(simulate('pfc', { ...DEFAULT_CONFIG, cableMetres: 192, headroomFrames: 10 }).drops).toBe(
-      65,
+      63,
     );
   });
 

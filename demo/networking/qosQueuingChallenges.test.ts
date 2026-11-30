@@ -99,3 +99,26 @@ describe('TC-2734: the two find-the-depth challenges ask for an estimate in kbit
     expect(challenge(INITIAL_QOS, 'rogue-contained').estimate).toBeUndefined();
   });
 });
+
+describe('TC-2832: each QoS estimate names the number it wants and explains a low and a high miss by their own causes', () => {
+  it('policer-no-drop asks for the smallest Bc in kbit; low names the 496 kbit refill, high the whole 1500 kbit burst', () => {
+    const est = challenge(INITIAL_QOS, 'policer-no-drop').estimate!;
+    expect(est.question?.ja).toBe(
+      'まず予想：ポリサーが 1 パケットも捨てない、いちばん小さいバケットの深さ（Bc）は何 kbit？',
+    );
+    expect(est.question?.en).toContain('in kbit');
+    expect(est.gapLow?.en).toContain('Below 1004 kbit');
+    expect(est.gapLow?.en).toContain('only 496 kbit');
+    expect(est.gapHigh?.en).toContain('does not have to hold the whole 1500 kbit burst');
+    expect(est.gapHigh?.ja).toContain('1010 kbit');
+  });
+
+  it('shaper-delay asks for the smallest Bc under 25 ms; low shows 870 kbit already waits 26.8 ms, high names the 125 kbit queue', () => {
+    const est = challenge(INITIAL_QOS, 'shaper-delay').estimate!;
+    expect(est.question?.ja).toContain('25 ms より長く待たせない');
+    expect(est.question?.ja).toContain('何 kbit？');
+    expect(est.gapLow?.en).toContain('870 kbit already holds a packet 26.8 ms');
+    expect(est.gapHigh?.en).toContain('may also keep 125 kbit waiting');
+    expect(est.gapHigh?.en).toContain('1500 − 500 − 125 = 875 kbit');
+  });
+});

@@ -65,3 +65,15 @@ describe('TC-2752: rush-off-mpls asks for an estimate whose value is the model�
     expect(challenge(INITIAL_SDWAN, 'one-link-all-day').estimate).toBeUndefined();
   });
 });
+
+describe('TC-2836: the rush-off-mpls estimate names the loss limit it wants; a low miss and a high miss get their own causes', () => {
+  it('asks for a loss limit in %; low says LTE loses 1 % and the internet line misses latency, high says 1 % is enough', () => {
+    const est = challenge(INITIAL_SDWAN, 'rush-off-mpls').estimate!;
+    expect(est.question?.ja).toBe(
+      'まず予想：18:00 の混雑時にビデオ会議を MPLS から移すには、損失の上限を何 % まで上げればよい？',
+    );
+    expect(est.gapLow?.en).toContain('A limit under 1 % still rules out');
+    expect(est.gapLow?.en).toContain('120 ms and 40 ms');
+    expect(est.gapHigh?.en).toContain('1 % is already enough');
+  });
+});

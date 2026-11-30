@@ -43,7 +43,7 @@ test('TC-2438: C hears A’s route only through a reflector, and the loop checks
   await expect(page.locator('[data-to="A"][data-verdict="originator-id"]')).toHaveCount(2);
 });
 
-test('TC-2649, TC-2725: after an estimate, the smallest AS whose full mesh needs more than 100 sessions is reached by moving the router count', async ({
+test('TC-2649, TC-2725, TC-2819: after an estimate, the smallest AS whose full mesh needs more than 100 sessions is reached by moving the router count', async ({
   page,
   demoPage,
 }) => {
@@ -57,12 +57,19 @@ test('TC-2649, TC-2725: after an estimate, the smallest AS whose full mesh needs
   await expect(page.getByTestId('challenge-mesh-over-100-hint')).toHaveCount(0);
   await page.getByTestId('challenge-mesh-over-100-hint-button').click();
   await expect(page.getByTestId('challenge-mesh-over-100-hint')).toBeVisible();
+  await expect(page.getByTestId('challenge-mesh-over-100-estimate-question')).toHaveText(
+    'まず予想：フルメッシュの iBGP セッションが 100 を超える、いちばん少ないルータ台数は何台？',
+  );
   await page.getByTestId('challenge-mesh-over-100-estimate-input').fill('11');
   await page.getByTestId('challenge-mesh-over-100-estimate-set').click();
   await page.getByTestId('rr-n').fill('15');
   await expect(challenge).toHaveAttribute('data-reached', 'true');
   await expect(page.getByTestId('challenge-mesh-over-100-why')).toBeVisible();
   await expect(page.getByTestId('challenge-mesh-over-100-estimate-result')).toBeVisible();
+  // 11 is low: the low explanation (14 routers still have 91 sessions) is the one shown.
+  await expect(page.getByTestId('challenge-mesh-over-100-estimate-result')).toContainText(
+    '14 台は 91 本で、まだ 100 を超えません',
+  );
   await expect(page.getByTestId('challenges-count')).toHaveAttribute('data-reached', '1');
 });
 
@@ -86,7 +93,7 @@ test('TC-2702: with neither A nor C a client of B, C never hears the route and t
   await expect(page.getByTestId('challenge-non-client-stops-why')).toBeVisible();
 });
 
-test('TC-2780: with the loop checks off, two RRs sharing a cluster send A its own route back, and restoring them brings back 6 updates', async ({
+test('TC-2780, TC-2815: with the loop checks off, two RRs sharing a cluster send A its own route back, A’s router ID is shown beside ORIGINATOR_ID, and restoring them returns the learner’s design', async ({
   page,
   demoPage,
 }) => {
@@ -95,6 +102,8 @@ test('TC-2780: with the loop checks off, two RRs sharing a cluster send A its ow
   await page.getByTestId('rr-reveal-button').click();
   await page.getByTestId('rr-prop-guess-rr-only').click();
   await page.getByTestId('rr-prop-reveal-button').click();
+  // The learner's own design before the rule is broken.
+  await page.getByTestId('rr-scenario-plain').click();
   const id = 'rulebreak-route-reflector-loop-checks';
   await expect(page.getByTestId(`${id}-toggle`)).toBeDisabled();
   await expect(page.getByTestId(`${id}-result`)).toHaveCount(0);
@@ -109,8 +118,19 @@ test('TC-2780: with the loop checks off, two RRs sharing a cluster send A its ow
   await expect(result).toHaveAttribute('data-scenario', 'two-rr-same');
   await expect(result).toHaveAttribute('data-updates', '10');
   await expect(page.locator('[data-to="A"][data-verdict="accepted"]')).toHaveCount(2);
+  // A's router ID beside ORIGINATOR_ID: the copies A accepts carry its own ID.
+  await expect(page.getByTestId('rr-rule-off')).toContainText('規則なし');
+  await expect(page.locator('[data-to="A"][data-verdict="accepted"]').first()).toContainText(
+    '10.0.0.1 ＝自分（確認なし）',
+  );
+  await expect(page.getByTestId('rr-scenario-plain')).toBeDisabled();
+  await page.getByTestId(`${id}-show`).click();
+  await expect(page.getByTestId('rr-prop')).toBeInViewport();
   await page.getByTestId(`${id}-toggle`).click();
   await expect(page.getByTestId(`${id}-result`)).toHaveCount(0);
+  await expect(page.getByTestId('rr-rule-off')).toHaveCount(0);
+  await expect(result).toHaveAttribute('data-scenario', 'plain');
+  await page.getByTestId('rr-scenario-two-rr-same').click();
   await expect(result).toHaveAttribute('data-updates', '6');
   await expect(page.locator('[data-verdict="cluster-list"]')).toHaveCount(2);
 });

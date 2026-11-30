@@ -129,6 +129,20 @@ export function ponChallenges(state: PonChallengeState): Challenge[] {
         // One km: the answer is (maximum − splitter − connectors) / 0.35 rounded down to whole km,
         // and a correct estimate can still be one km off from rounding that quotient the wrong way.
         tolerance: 1,
+        question: {
+          en: `First, estimate: with the 1:${asked.split} splitter, ${asked.connectors} connectors and class ${n1.id}, what is the longest fibre, in whole km, that stays within the class?`,
+          ja: `まず予想：1:${asked.split}・コネクタ ${asked.connectors} 個・クラス ${n1.id} のまま、クラスに収まる最長のファイバは何 km？（1 km 単位）`,
+        },
+        // Too low: loss was kept aside that the class does not ask for.
+        gapLow: {
+          en: `The whole ${n1.maxDb} dB of class ${n1.id} may be spent; there is no extra margin to keep. The splitter’s ${db(fixed.splitterDb)} and the connectors’ ${db(fixed.connectorDb)} leave ${db(leftDb)} for fibre: ${kmFor(leftDb)} km at ${FIBRE_DB_PER_KM} dB/km. At ${l.plant.km} km the total is ${db(lBudget.totalDb)}, still under ${n1.maxDb} dB.`,
+          ja: `クラス ${n1.id} の ${n1.maxDb} dB はすべて使ってかまいません。別に余裕を取っておく必要はありません。スプリッタの ${db(fixed.splitterDb)} とコネクタの ${db(fixed.connectorDb)} を引くと、ファイバに ${db(leftDb)} 残ります。${FIBRE_DB_PER_KM} dB/km で ${kmFor(leftDb)} km です。${l.plant.km} km で合計 ${db(lBudget.totalDb)}、まだ ${n1.maxDb} dB 以下です。`,
+        },
+        // Too high: an ideal splitter's loss was used.
+        gapHigh: {
+          en: `The splitter is the term to check: an ideal 1:${asked.split} loses ${db(splitterLoss(asked.split).idealDb)}, which would leave ${db(idealLeftDb)} for ${kmFor(idealLeftDb)} km of fibre. A real one is ${Math.log2(asked.split)} stages of ${STAGE_DB} dB, ${db(fixed.splitterDb)}, so with the connectors’ ${db(fixed.connectorDb)} only ${db(leftDb)} is left: ${kmFor(leftDb)} km at ${FIBRE_DB_PER_KM} dB/km, ${LONGEST_KM} in whole km.`,
+          ja: `見直すべきなのはスプリッタの損失です。理想的な 1:${asked.split} なら ${db(splitterLoss(asked.split).idealDb)} で、ファイバに ${db(idealLeftDb)}（${kmFor(idealLeftDb)} km 分）残ります。実際のスプリッタは ${STAGE_DB} dB の段が ${Math.log2(asked.split)} 段で ${db(fixed.splitterDb)} かかるので、コネクタの ${db(fixed.connectorDb)} を引くと残りは ${db(leftDb)} だけです。${FIBRE_DB_PER_KM} dB/km で ${kmFor(leftDb)} km、1 km 単位では ${LONGEST_KM} km です。`,
+        },
         gap: {
           en: `The splitter is the term to check: an ideal 1:${asked.split} loses ${db(splitterLoss(asked.split).idealDb)}, which would leave ${db(idealLeftDb)} for ${kmFor(idealLeftDb)} km of fibre. A real one is ${Math.log2(asked.split)} stages of ${STAGE_DB} dB, ${db(fixed.splitterDb)}, so with the connectors’ ${db(fixed.connectorDb)} only ${db(leftDb)} is left: ${kmFor(leftDb)} km at ${FIBRE_DB_PER_KM} dB/km, ${LONGEST_KM} in whole km.`,
           ja: `見直すべきなのはスプリッタの損失です。理想的な 1:${asked.split} なら ${db(splitterLoss(asked.split).idealDb)} で、ファイバに ${db(idealLeftDb)}（${kmFor(idealLeftDb)} km 分）残ります。実際のスプリッタは ${STAGE_DB} dB の段が ${Math.log2(asked.split)} 段で ${db(fixed.splitterDb)} かかるので、コネクタの ${db(fixed.connectorDb)} を引くと残りは ${db(leftDb)} だけです。${FIBRE_DB_PER_KM} dB/km で ${kmFor(leftDb)} km、1 km 単位では ${LONGEST_KM} km です。`,

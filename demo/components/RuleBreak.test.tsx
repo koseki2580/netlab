@@ -19,6 +19,7 @@ function Harness() {
   return (
     <GalleryLocaleProvider locale="en">
       <output data-testid="model">{value}</output>
+      <div data-testid="changed-view">view</div>
       <RuleBreak
         id="cap"
         rule={{ en: 'The counter stops at 3.', ja: 'カウンタは 3 で止まります。' }}
@@ -33,6 +34,7 @@ function Harness() {
         withRule={{ en: 'It stays at 3.', ja: '3 のまま。' }}
         withoutRule={{ en: `It reaches ${value}.`, ja: `${value} まで。` }}
         protects={{ en: 'The cap keeps it small.', ja: '上限が小さく保ちます。' }}
+        showTestId="changed-view"
       />
     </GalleryLocaleProvider>
   );
@@ -73,6 +75,20 @@ describe('rule break (REQ-451)', () => {
     expect(q('rulebreak-cap-protects')!.textContent).toBe('The cap keeps it small.');
     expect(q('rulebreak-cap-guess-runs')!.textContent).toContain('✓');
     expect(q('rulebreak-cap-guess-same')!.textContent).toContain('✗');
+  });
+
+  it('TC-2804: turning the rule off brings the changed view on screen and offers a jump back to it', () => {
+    mount();
+    let scrolled = 0;
+    const view = q('changed-view')!;
+    view.scrollIntoView = () => {
+      scrolled += 1;
+    };
+    click('rulebreak-cap-guess-runs');
+    click('rulebreak-cap-toggle');
+    expect(scrolled).toBe(1);
+    click('rulebreak-cap-show');
+    expect(scrolled).toBe(2);
   });
 
   it('TC-2778: turning the rule on again restores the lesson', () => {

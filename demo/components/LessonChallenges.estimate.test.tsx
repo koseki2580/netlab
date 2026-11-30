@@ -32,6 +32,8 @@ function Harness() {
         value: 5,
         tolerance: 1,
         gap: { en: 'Each step adds one.', ja: '1 ステップで 1 増えます。' },
+        question: { en: 'How many presses reach 5?', ja: '何回押せば 5 に届く？' },
+        gapLow: { en: 'Too few: count from zero.', ja: '少なすぎます。0 から数えます。' },
       },
     },
   ];
@@ -93,6 +95,21 @@ describe('estimate before the sweep (REQ-450)', () => {
     expect(result.dataset.close).toBe('false');
     expect(result.textContent).toContain('Your estimate: 9 steps. The model: 5 steps.');
     expect(result.textContent).toContain('Each step adds one.');
+  });
+
+  it('TC-2802: the estimate box says what number it wants', () => {
+    mount();
+    expect(q('challenge-five-estimate-question')!.textContent).toBe('How many presses reach 5?');
+  });
+
+  it('TC-2803: the gap explanation fits the direction of the miss', () => {
+    mount();
+    type('challenge-five-estimate-input', '2');
+    click('challenge-five-estimate-set');
+    reach();
+    // Too low: the low-side explanation, not the general one.
+    expect(q('challenge-five-estimate-result')!.textContent).toContain('Too few: count from zero.');
+    expect(q('challenge-five-estimate-result')!.textContent).not.toContain('Each step adds one.');
   });
 
   it('TC-2628: a close estimate is called close; estimates survive a reload and reset clears them', () => {

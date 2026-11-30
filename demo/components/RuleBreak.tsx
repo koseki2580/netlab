@@ -22,6 +22,18 @@ export interface RuleBreakOption {
  * results with and without the rule; this component runs the predict → break →
  * compare → explain flow.
  */
+/** Bring the lesson's changed view on screen, after the lesson has re-rendered. */
+function showView(testId: string | undefined): void {
+  if (!testId) return;
+  const find = () => document.querySelector<HTMLElement>(`[data-testid="${testId}"]`);
+  const now = find();
+  if (now) {
+    now.scrollIntoView?.({ block: 'center', behavior: 'smooth' });
+    return;
+  }
+  requestAnimationFrame(() => find()?.scrollIntoView?.({ block: 'center', behavior: 'smooth' }));
+}
+
 export function RuleBreak({
   id,
   rule,
@@ -33,6 +45,7 @@ export function RuleBreak({
   withRule,
   withoutRule,
   protects,
+  showTestId,
 }: {
   /** Stable id for test ids: `rulebreak-<id>-…`. */
   id: string;
@@ -51,6 +64,12 @@ export function RuleBreak({
   withoutRule: Bilingual;
   /** What the rule protects against, with the model's numbers. */
   protects: Bilingual;
+  /**
+   * The test id of the lesson's view that the broken rule changes (a chart,
+   * a table, a readout): turning the rule off scrolls it on screen, and a
+   * button jumps back to it, so the learner sees the change, not only text.
+   */
+  showTestId?: string;
 }) {
   const t = useT();
   const [guess, setGuess] = useState<string | null>(null);
@@ -93,7 +112,11 @@ export function RuleBreak({
         data-testid={`${prefix}-toggle`}
         aria-pressed={broken}
         disabled={!broken && guess === null}
-        onClick={() => onBreak(!broken)}
+        onClick={() => {
+          const next = !broken;
+          onBreak(next);
+          if (next) showView(showTestId);
+        }}
         style={{
           ...(broken || guess !== null ? LESSON_TEAL_BUTTON : LESSON_TEAL_BUTTON_DISABLED),
           marginTop: 10,
@@ -129,6 +152,16 @@ export function RuleBreak({
           <p data-testid={`${prefix}-protects`} style={{ margin: 0 }}>
             {t(protects.en, protects.ja)}
           </p>
+          {showTestId && (
+            <button
+              type="button"
+              data-testid={`${prefix}-show`}
+              onClick={() => showView(showTestId)}
+              style={{ ...lessonChoice(false), width: 'auto', marginTop: 8 }}
+            >
+              {t('Show what changed', '変わったところを見る')}
+            </button>
+          )}
         </div>
       )}
     </section>

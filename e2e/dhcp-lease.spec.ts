@@ -61,6 +61,9 @@ test('TC-2782: a client that never rebinds loses its address at 8 h even with se
   await page.getByTestId('dhcp-lease-guess-t1').click();
   await page.getByTestId('dhcp-lease-reveal-button').click();
   const id = 'rulebreak-dhcp-lease-rebind';
+  // The learner's own settings: server B on the network, a 12-hour lease.
+  await page.getByTestId('dhcp-lease-with-b').click();
+  await page.getByTestId('dhcp-lease-length').fill('12');
   await expect(page.getByTestId(`${id}-toggle`)).toBeDisabled();
   await page.getByTestId(`${id}-guess-kept`).click();
   await page.getByTestId(`${id}-toggle`).click();
@@ -74,8 +77,19 @@ test('TC-2782: a client that never rebinds loses its address at 8 h even with se
   await expect(page.getByTestId('dhcp-lease-with-b')).toHaveAttribute('aria-selected', 'true');
   await expect(result).toHaveAttribute('data-address-lost', '28800');
   await expect(result).toHaveAttribute('data-lease-from', 'none');
+  // TC-2833: the lab shows the rule-break's 8-hour case, marked and locked.
+  await expect(result).toContainText('規則なし');
+  await expect(page.getByTestId('dhcp-lease-rule-off')).toContainText('再バインドなし');
+  await expect(page.getByTestId('dhcp-lease-length')).toBeDisabled();
+  await expect(page.getByTestId('dhcp-lease-length')).toHaveValue('8');
+  await expect(page.getByTestId('dhcp-lease-only-a')).toBeDisabled();
+  await page.getByTestId(`${id}-show`).click();
+  await expect(page.getByTestId('dhcp-lease-timeline')).toBeInViewport();
   await page.getByTestId(`${id}-toggle`).click();
   await expect(page.getByTestId(`${id}-result`)).toHaveCount(0);
   await expect(result).toHaveAttribute('data-address-lost', 'none');
   await expect(result).toHaveAttribute('data-lease-from', 'B');
+  await expect(page.getByTestId('dhcp-lease-rule-off')).toHaveCount(0);
+  await expect(page.getByTestId('dhcp-lease-length')).toHaveValue('12');
+  await expect(page.getByTestId('dhcp-lease-length')).toBeEnabled();
 });

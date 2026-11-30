@@ -74,3 +74,16 @@ describe('TC-2731: the slowest-poll challenge asks for an estimate in seconds, t
     expect(challenge({}, 'largest-header').estimate).toBeUndefined();
   });
 });
+
+describe('TC-2835: the slowest-poll estimate names the interval it wants; a low miss and a high miss get their own causes', () => {
+  it('asks for the interval in seconds; low says a message waits half an interval, high adds the 25 ms trip', () => {
+    const est = challenge({}, 'slowest-poll').estimate!;
+    expect(est.question?.ja).toBe(
+      'まず予想：平均の遅れが 2 秒未満に収まる、いちばん長いショートポーリングの間隔は何秒？',
+    );
+    expect(est.question?.en).toContain('in seconds');
+    expect(est.gapLow?.en).toContain('does not wait a whole interval');
+    expect(est.gapLow?.en).toContain('every 3 s gives 1525 ms');
+    expect(est.gapHigh?.en).toContain('every 4 s gives 2025 ms');
+  });
+});

@@ -50,7 +50,7 @@ test('TC-2558: the OLT grants upstream time; over capacity the small demand is m
   await expect(page.getByTestId('pn-grant-3')).toHaveAttribute('data-grant', '4000');
 });
 
-test('TC-2657: after the loss reveal, 1:64 with two connectors over 20 km reaches the first challenge', async ({
+test('TC-2657, TC-2819: after the loss reveal, 1:64 with two connectors over 20 km reaches the first challenge', async ({
   page,
   demoPage,
 }) => {
@@ -69,5 +69,8 @@ test('TC-2657: after the loss reveal, 1:64 with two connectors over 20 km reache
   await expect(page.getByTestId('pn-budget')).toHaveAttribute('data-total', '29');
   await expect(first).toHaveAttribute('data-reached', 'true');
   await expect(page.getByTestId('challenge-split-64-why')).toBeVisible();
+  await expect(page.getByTestId('challenge-longest-n1-estimate-question')).toHaveText(
+    'まず予想：1:32・コネクタ 4 個・クラス N1 のまま、クラスに収まる最長のファイバは何 km？（1 km 単位）',
+  );
   await expect(page.getByTestId('challenges-count')).toHaveAttribute('data-reached', '1');
 });

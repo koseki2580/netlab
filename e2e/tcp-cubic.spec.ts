@@ -53,7 +53,7 @@ test('TC-2641: a challenge is reached by choosing a small, short path where Reno
   await expect(page.getByTestId('challenges-count')).toHaveAttribute('data-reached', '1');
 });
 
-test('TC-2706, TC-2735: the readouts next to the sliders show the recovery times and timers the challenges check, after an estimate', async ({
+test('TC-2706, TC-2735, TC-2820: the readouts next to the sliders show the recovery times and timers the challenges check, after an estimate', async ({
   page,
   demoPage,
 }) => {
@@ -63,6 +63,9 @@ test('TC-2706, TC-2735: the readouts next to the sliders show the recovery times
   await page.getByTestId('tlp-guess-few-rtts').click();
   await page.getByTestId('tlp-reveal-button').click();
 
+  await expect(page.getByTestId('challenge-reno-minute-estimate-question')).toContainText(
+    '最も長い往復時間は何 ms？（スライダーは 5〜200 ms）',
+  );
   await page.getByTestId('challenge-reno-minute-estimate-input').fill('12');
   await page.getByTestId('challenge-reno-minute-estimate-set').click();
   await page.getByTestId('cubic-rtt').fill('12');
@@ -79,7 +82,7 @@ test('TC-2706, TC-2735: the readouts next to the sliders show the recovery times
   await expect(page.getByTestId('challenge-no-head-start')).toHaveAttribute('data-reached', 'true');
 });
 
-test('TC-2784: turning off the Reno-friendly region after a wrong prediction shows CUBIC back after 4.0 s on a 100 Mb/s, 10 ms path, and restoring it brings back the path', async ({
+test('TC-2784, TC-2821: turning off the Reno-friendly region after a wrong prediction shows CUBIC back after 4.0 s on a 100 Mb/s, 10 ms path beside CUBIC with the rule on, locks the path, and restoring it brings back the path', async ({
   page,
   demoPage,
 }) => {
@@ -101,8 +104,22 @@ test('TC-2784: turning off the Reno-friendly region after a wrong prediction sho
   await expect(page.getByTestId('rulebreak-tcp-cubic-without')).toContainText('415 ms');
   await expect(page.getByTestId('rulebreak-tcp-cubic-protects')).toBeVisible();
   await expect(page.getByTestId('cubic-row-cubic')).toHaveAttribute('data-ms', '3963');
+  // The same path with the rule on, in the table and dashed on the chart, labelled as rule-off.
+  await expect(page.getByTestId('cubic-row-cubic-rule')).toHaveAttribute('data-ms', '470');
+  await expect(page.getByTestId('cubic-broken-note')).toContainText('規則なし');
+  await expect(page.getByTestId('cubic-chart')).toHaveAttribute('data-rule', 'off');
+  await expect(page.getByTestId('cubic-chart-with-rule')).toHaveCount(1);
+  await expect(page.getByTestId('cubic-chart')).toBeInViewport();
+  await expect(page.getByTestId('rulebreak-tcp-cubic-show')).toBeVisible();
+  // The path is held while the rule is off.
+  await expect(page.getByTestId('cubic-rtt')).toBeDisabled();
+  await expect(page.getByTestId('cubic-speed-10000000000')).toBeDisabled();
 
   await toggle.click();
   await expect(page.getByTestId('rulebreak-tcp-cubic-result')).toHaveCount(0);
   await expect(page.getByTestId('cubic-row-cubic')).toHaveAttribute('data-ms', '39685');
+  await expect(page.getByTestId('cubic-row-cubic-rule')).toHaveCount(0);
+  await expect(page.getByTestId('cubic-broken-note')).toHaveCount(0);
+  await expect(page.getByTestId('cubic-chart')).toHaveAttribute('data-rule', 'on');
+  await expect(page.getByTestId('cubic-rtt')).toBeEnabled();
 });

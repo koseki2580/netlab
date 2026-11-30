@@ -114,6 +114,18 @@ export function qosQueuingChallenges(state: QosState): Challenge[] {
         value: NO_DROP_KBIT,
         // One packet, as the goal itself allows: the policer decides packet by packet.
         tolerance: PACKET_KBIT,
+        question: {
+          en: 'First, estimate: the smallest bucket depth (Bc) at which the policer drops no packet, in kbit?',
+          ja: 'まず予想：ポリサーが 1 パケットも捨てない、いちばん小さいバケットの深さ（Bc）は何 kbit？',
+        },
+        gapLow: {
+          en: `Below ${NEEDED_KBIT} kbit the last packet of each burst finds the bucket short. The refill covers less than it seems: ${CIR_BPS / 1e6} Mbit/s for the ${LAST_ARRIVAL_US / 1000} ms until that packet is only ${REFILL_KBIT} kbit, so the bucket must hold the other ${NEEDED_KBIT} kbit of the ${BURST_KBIT} kbit burst; the smallest slider depth that drops nothing is ${NO_DROP_KBIT} kbit.`,
+          ja: `${NEEDED_KBIT} kbit 未満では、各バーストの最後のパケットのときにバケットが足りません。補充は思ったほど多くありません。最後のパケットまでの ${LAST_ARRIVAL_US / 1000} ms に ${CIR_BPS / 1e6} Mbit/s で補充されるのは ${REFILL_KBIT} kbit だけなので、${BURST_KBIT} kbit のバーストのうち残りの ${NEEDED_KBIT} kbit をバケットが持たなければなりません。何も捨てない最小のスライダーの深さは ${NO_DROP_KBIT} kbit です。`,
+        },
+        gapHigh: {
+          en: `The bucket does not have to hold the whole ${BURST_KBIT} kbit burst: it refills at ${CIR_BPS / 1e6} Mbit/s while the burst arrives, ${REFILL_KBIT} kbit by the last packet at ${LAST_ARRIVAL_US / 1000} ms. So ${NEEDED_KBIT} kbit is enough, and the smallest slider depth that drops nothing is ${NO_DROP_KBIT} kbit.`,
+          ja: `バケットが ${BURST_KBIT} kbit のバースト全部を持つ必要はありません。バーストが届く間も ${CIR_BPS / 1e6} Mbit/s で補充され、最後のパケットが着く ${LAST_ARRIVAL_US / 1000} ms までに ${REFILL_KBIT} kbit 増えるからです。${NEEDED_KBIT} kbit あれば足り、何も捨てない最小のスライダーの深さは ${NO_DROP_KBIT} kbit です。`,
+        },
         gap: {
           en: `The bucket does not have to hold the whole ${BURST_KBIT} kbit burst: it refills at ${CIR_BPS / 1e6} Mbit/s while the burst arrives. By the last packet, at ${LAST_ARRIVAL_US / 1000} ms, the refill has added ${REFILL_KBIT} kbit, so the bucket must hold ${NEEDED_KBIT} kbit; the smallest slider depth that drops nothing is ${NO_DROP_KBIT} kbit.`,
           ja: `バケットが ${BURST_KBIT} kbit のバースト全部を持つ必要はありません。バーストが届く間も ${CIR_BPS / 1e6} Mbit/s で補充されるからです。最後のパケットが着く ${LAST_ARRIVAL_US / 1000} ms までに補充は ${REFILL_KBIT} kbit になるので、バケットに要るのは ${NEEDED_KBIT} kbit です。何も捨てない最小のスライダーの深さは ${NO_DROP_KBIT} kbit です。`,
@@ -156,6 +168,18 @@ export function qosQueuingChallenges(state: QosState): Challenge[] {
         value: SHAPER_KBIT,
         // One slider step: the reasoned 875 kbit lies between two 10 kbit steps.
         tolerance: DEPTH_STEP_KBIT,
+        question: {
+          en: `First, estimate: the smallest bucket depth (Bc) at which the shaper holds no packet longer than ${SHAPER_LIMIT_MS} ms, in kbit?`,
+          ja: `まず予想：シェーパーがどのパケットも ${SHAPER_LIMIT_MS} ms より長く待たせない、いちばん小さいバケットの深さ（Bc）は何 kbit？`,
+        },
+        gapLow: {
+          en: `The queue may keep only ${LIMIT_KBIT} kbit, what ${CIR_BPS / 1e6} Mbit/s drains in ${SHAPER_LIMIT_MS} ms, and the refill sends only about ${BURST_REFILL_KBIT} kbit during the ${BURST_ON_US / 1000} ms burst. The bucket has to cover the rest of the ${BURST_KBIT} kbit: about ${BURST_KBIT} − ${BURST_REFILL_KBIT} − ${LIMIT_KBIT} = ${BURST_KBIT - BURST_REFILL_KBIT - LIMIT_KBIT} kbit. ${SHAPER_KBIT - DEPTH_STEP_KBIT} kbit already holds a packet ${holdMs(SHAPER_KBIT - DEPTH_STEP_KBIT)} ms; ${SHAPER_KBIT} kbit holds at most ${holdMs(SHAPER_KBIT)} ms.`,
+          ja: `キューに残してよいのは ${CIR_BPS / 1e6} Mbit/s で ${SHAPER_LIMIT_MS} ms に出ていく ${LIMIT_KBIT} kbit だけで、${BURST_ON_US / 1000} ms のバーストの間の補充も約 ${BURST_REFILL_KBIT} kbit だけです。${BURST_KBIT} kbit の残りはバケットが受け持つので、約 ${BURST_KBIT} − ${BURST_REFILL_KBIT} − ${LIMIT_KBIT} = ${BURST_KBIT - BURST_REFILL_KBIT - LIMIT_KBIT} kbit 要ります。${SHAPER_KBIT - DEPTH_STEP_KBIT} kbit ではもう ${holdMs(SHAPER_KBIT - DEPTH_STEP_KBIT)} ms 待つパケットが出ます。${SHAPER_KBIT} kbit なら最大 ${holdMs(SHAPER_KBIT)} ms です。`,
+        },
+        gapHigh: {
+          en: `The bucket is not all that serves the ${BURST_KBIT} kbit burst: the ${CIR_BPS / 1e6} Mbit/s refill sends about ${BURST_REFILL_KBIT} kbit during the ${BURST_ON_US / 1000} ms, and a shaper may also keep ${LIMIT_KBIT} kbit waiting (${SHAPER_LIMIT_MS} ms at ${CIR_BPS / 1e6} Mbit/s) — it delays, it does not drop. So the bucket needs only about ${BURST_KBIT} − ${BURST_REFILL_KBIT} − ${LIMIT_KBIT} = ${BURST_KBIT - BURST_REFILL_KBIT - LIMIT_KBIT} kbit: ${SHAPER_KBIT} kbit holds at most ${holdMs(SHAPER_KBIT)} ms.`,
+          ja: `${BURST_KBIT} kbit のバーストを受け持つのはバケットだけではありません。${BURST_ON_US / 1000} ms の間に ${CIR_BPS / 1e6} Mbit/s の補充で約 ${BURST_REFILL_KBIT} kbit が送られ、シェーパーは捨てずに待たせるので、キューにも ${LIMIT_KBIT} kbit（${CIR_BPS / 1e6} Mbit/s で ${SHAPER_LIMIT_MS} ms 分）まで残せます。バケットに要るのは約 ${BURST_KBIT} − ${BURST_REFILL_KBIT} − ${LIMIT_KBIT} = ${BURST_KBIT - BURST_REFILL_KBIT - LIMIT_KBIT} kbit だけで、${SHAPER_KBIT} kbit なら最大の待ちは ${holdMs(SHAPER_KBIT)} ms です。`,
+        },
         gap: {
           en: `The bucket is not all that serves the ${BURST_KBIT} kbit burst: the ${CIR_BPS / 1e6} Mbit/s refill sends about ${BURST_REFILL_KBIT} kbit during the ${BURST_ON_US / 1000} ms, and the queue may keep ${LIMIT_KBIT} kbit (${SHAPER_LIMIT_MS} ms at ${CIR_BPS / 1e6} Mbit/s). So the bucket needs only about ${BURST_KBIT} − ${BURST_REFILL_KBIT} − ${LIMIT_KBIT} = ${BURST_KBIT - BURST_REFILL_KBIT - LIMIT_KBIT} kbit: ${SHAPER_KBIT} kbit holds at most ${holdMs(SHAPER_KBIT)} ms, ${SHAPER_KBIT - DEPTH_STEP_KBIT} kbit ${holdMs(SHAPER_KBIT - DEPTH_STEP_KBIT)} ms.`,
           ja: `${BURST_KBIT} kbit のバーストを受け持つのはバケットだけではありません。${BURST_ON_US / 1000} ms の間に ${CIR_BPS / 1e6} Mbit/s の補充で約 ${BURST_REFILL_KBIT} kbit が送られ、キューにも ${LIMIT_KBIT} kbit（${CIR_BPS / 1e6} Mbit/s で ${SHAPER_LIMIT_MS} ms 分）までは残せます。そのためバケットに要るのは約 ${BURST_KBIT} − ${BURST_REFILL_KBIT} − ${LIMIT_KBIT} = ${BURST_KBIT - BURST_REFILL_KBIT - LIMIT_KBIT} kbit だけです。${SHAPER_KBIT} kbit なら最大の待ちは ${holdMs(SHAPER_KBIT)} ms、${SHAPER_KBIT - DEPTH_STEP_KBIT} kbit では ${holdMs(SHAPER_KBIT - DEPTH_STEP_KBIT)} ms です。`,

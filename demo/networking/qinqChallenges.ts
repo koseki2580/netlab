@@ -86,6 +86,20 @@ export function qinqChallenges(state: QinqChallengeState): Challenge[] {
         unit: { en: 'bytes', ja: 'バイト' },
         value: FILL_CORE_PAYLOAD,
         tolerance: 0,
+        question: {
+          en: `First, estimate: with a ${TIGHT_CORE}-byte core, what is the largest payload, in bytes, A1 can send that still crosses the core with both tags?`,
+          ja: `まず予想：コアが ${TIGHT_CORE} バイトまでのとき、2 つのタグを付けたままコアを通れる A1 の最大のペイロードは何バイト？`,
+        },
+        // Too low: bytes were subtracted that the core's limit does not count.
+        gapLow: {
+          en: `The ${TIGHT_CORE}-byte limit counts the frame from header to FCS: ${ETH_HEADER_BYTES} + ${filled.tags.length} × ${TAG_BYTES} + ${FCS_BYTES} = ${filled.bytes - fill.payload} bytes around the payload, and not the preamble or the inter-frame gap, which are not part of the frame. ${TIGHT_CORE} − ${filled.bytes - fill.payload} = ${FILL_CORE_PAYLOAD} fits exactly; anything smaller leaves room unused.`,
+          ja: `${TIGHT_CORE} バイトの上限が数えるのはヘッダから FCS までです。ペイロードの周りは ${ETH_HEADER_BYTES} + ${filled.tags.length} × ${TAG_BYTES} + ${FCS_BYTES} = ${filled.bytes - fill.payload} バイトで、プリアンブルやフレーム間ギャップはフレームに含まれないので数えません。${TIGHT_CORE} − ${filled.bytes - fill.payload} = ${FILL_CORE_PAYLOAD} がちょうど収まり、それより小さいと余りが出ます。`,
+        },
+        // Too high: the S-tag was forgotten.
+        gapHigh: {
+          en: `In the core the payload is wrapped in ${ETH_HEADER_BYTES} (header) + ${filled.tags.length} × ${TAG_BYTES} (the provider’s S-tag and the customer’s C-tag) + ${FCS_BYTES} (FCS) = ${filled.bytes - fill.payload} bytes, so ${TIGHT_CORE} − ${filled.bytes - fill.payload} = ${FILL_CORE_PAYLOAD}. The customer’s usual ${PAYLOAD_RANGE.max} would make a ${coreFrame(PAYLOAD_RANGE.max).bytes}-byte core frame.`,
+          ja: `コアではペイロードの周りに ${ETH_HEADER_BYTES}（ヘッダ）+ ${filled.tags.length} × ${TAG_BYTES}（事業者の S タグと顧客の C タグ）+ ${FCS_BYTES}（FCS）= ${filled.bytes - fill.payload} バイトが付くので、${TIGHT_CORE} − ${filled.bytes - fill.payload} = ${FILL_CORE_PAYLOAD} です。顧客がふだん送る ${PAYLOAD_RANGE.max} バイトでは、コアでのフレームが ${coreFrame(PAYLOAD_RANGE.max).bytes} バイトになります。`,
+        },
         gap: {
           en: `In the core the payload is wrapped in ${ETH_HEADER_BYTES} (header) + ${filled.tags.length} × ${TAG_BYTES} (the provider’s S-tag and the customer’s C-tag) + ${FCS_BYTES} (FCS) = ${filled.bytes - fill.payload} bytes, so ${TIGHT_CORE} − ${filled.bytes - fill.payload} = ${FILL_CORE_PAYLOAD}. The customer’s usual ${PAYLOAD_RANGE.max} would make a ${coreFrame(PAYLOAD_RANGE.max).bytes}-byte core frame.`,
           ja: `コアではペイロードの周りに ${ETH_HEADER_BYTES}（ヘッダ）+ ${filled.tags.length} × ${TAG_BYTES}（事業者の S タグと顧客の C タグ）+ ${FCS_BYTES}（FCS）= ${filled.bytes - fill.payload} バイトが付くので、${TIGHT_CORE} − ${filled.bytes - fill.payload} = ${FILL_CORE_PAYLOAD} です。顧客がふだん送る ${PAYLOAD_RANGE.max} バイトでは、コアでのフレームが ${coreFrame(PAYLOAD_RANGE.max).bytes} バイトになります。`,

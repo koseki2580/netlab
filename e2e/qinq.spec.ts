@@ -47,7 +47,7 @@ test('TC-2548: two customers on VLAN 10 stay apart by S-VLAN, leak on one shared
   await expect(page.getByTestId('qq-count-reveal')).toHaveAttribute('data-count', '16760836');
 });
 
-test('TC-2655: after the reveals, a 1496-byte payload on the 1522-byte core reaches the first challenge', async ({
+test('TC-2655, TC-2819: after the reveals, a 1496-byte payload on the 1522-byte core reaches the first challenge', async ({
   page,
   demoPage,
 }) => {
@@ -62,6 +62,9 @@ test('TC-2655: after the reveals, a 1496-byte payload on the 1522-byte core reac
   await expect(page.getByTestId('challenge-fill-core-hint')).toHaveCount(0);
   await page.getByTestId('challenge-fill-core-hint-button').click();
   await expect(page.getByTestId('challenge-fill-core-hint')).toBeVisible();
+  await expect(page.getByTestId('challenge-fill-core-estimate-question')).toHaveText(
+    'まず予想：コアが 1522 バイトまでのとき、2 つのタグを付けたままコアを通れる A1 の最大のペイロードは何バイト？',
+  );
   await page.getByTestId('challenge-fill-core-estimate-input').fill('1500');
   await page.getByTestId('challenge-fill-core-estimate-set').click();
   await page.getByTestId('qq-core-1522').click();
@@ -70,5 +73,7 @@ test('TC-2655: after the reveals, a 1496-byte payload on the 1522-byte core reac
   await expect(first).toHaveAttribute('data-reached', 'true');
   await expect(page.getByTestId('challenge-fill-core-why')).toBeVisible();
   await expect(page.getByTestId('challenge-fill-core-estimate-result')).toBeVisible();
+  // 1500 is high: the explanation is the one for a forgotten S-tag.
+  await expect(page.getByTestId('challenge-fill-core-estimate-result')).toContainText('1526');
   await expect(page.getByTestId('challenges-count')).toHaveAttribute('data-reached', '1');
 });

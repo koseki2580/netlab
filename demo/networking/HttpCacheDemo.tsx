@@ -27,7 +27,12 @@ import {
   type Row,
 } from './httpCache';
 import { LAST_VISIT, httpCacheChallenges, visits } from './httpCacheChallenges';
-import { httpCacheRuleBreak } from './httpCacheRuleBreak';
+import {
+  BIGGEST_DIFFERENCE_VISIT,
+  extraWithoutValidators,
+  httpCacheRuleBreak,
+} from './httpCacheRuleBreak';
+import { useViewport } from '../../src/utils/useViewport';
 
 type Answer = 'cache' | 'cdn' | 'revalidate' | 'download';
 const ANSWERS: readonly Answer[] = ['revalidate', 'cache', 'cdn', 'download'];
@@ -39,6 +44,23 @@ const cell: React.CSSProperties = {
   fontSize: 13,
 };
 const mono: React.CSSProperties = { ...cell, fontFamily: 'monospace', whiteSpace: 'nowrap' };
+/** The first column stays in place while a narrow screen scrolls the table sideways. */
+const sticky: React.CSSProperties = {
+  position: 'sticky',
+  left: 0,
+  background: 'var(--netlab-bg-primary)',
+  zIndex: 1,
+};
+/** Marks the view while the rule is off (REQ-451). */
+const RULE_OFF_BADGE: React.CSSProperties = {
+  display: 'inline-block',
+  padding: '2px 8px',
+  borderRadius: 999,
+  border: '1px solid var(--netlab-accent-orange)',
+  color: 'var(--netlab-accent-orange)',
+  fontSize: 12,
+  fontWeight: 700,
+};
 
 const clock = (s: number) => (s >= 3600 ? `${s / 3600} h` : s >= 60 ? `${s / 60} min` : `${s} s`);
 /** A visit time: whole hours as the timeline shows them, otherwise minutes. */
@@ -62,14 +84,30 @@ function HttpCacheLesson() {
   const [slot, setSlot] = useState(0);
   const [lastVisit, setLastVisit] = useState<number>(LAST_VISIT.max);
   const [deploy, setDeploy] = useState(false);
-  // REQ-451: neither cache keeps validators in the timeline.
+  // REQ-451: neither cache keeps validators in the timeline. While the rule is
+  // off the timeline shows the rule-break's scene (the full timeline, no
+  // deploy): the slider and the deploy switch are locked, the visit buttons
+  // still choose the visit, and restoring brings back the learner's visit.
   const [broken, setBroken] = useState(false);
+  const [slotBeforeBreak, setSlotBeforeBreak] = useState(0);
   const ruleBreak = httpCacheRuleBreak();
+  const { isNarrow } = useViewport();
+  const breakRule = (off: boolean) => {
+    setBroken(off);
+    if (off) {
+      setSlotBeforeBreak(slot);
+      setSlot(BIGGEST_DIFFERENCE_VISIT);
+    } else setSlot(slotBeforeBreak);
+  };
   const asked = simulate([0, PREDICT_AT])[1]!.rows.find((r) => r.resource.id === 'index')!;
   const truth = answerOf(asked);
-  const times = visits(lastVisit);
-  const steps = simulate(times, deploy ? DEPLOY_TIME : null, !broken);
+  const learnerTimes = visits(lastVisit);
+  const times = broken ? [...TIMELINE] : learnerTimes;
+  const steps = simulate(times, deploy && !broken ? DEPLOY_TIME : null, !broken);
   const step = steps[slot]!;
+  const extra = broken ? extraWithoutValidators() : null;
+  const extraHere = extra?.[slot] ?? null;
+  const extraTotal = extra?.reduce((sum, visit) => sum + visit.extraBytes, 0) ?? 0;
 
   const answerName = (answer: Answer) =>
     ({
@@ -245,10 +283,11 @@ function HttpCacheLesson() {
               options={ruleBreak.options}
               answer={ruleBreak.answer}
               broken={broken}
-              onBreak={setBroken}
+              onBreak={breakRule}
               withRule={ruleBreak.withRule}
               withoutRule={ruleBreak.withoutRule}
               protects={ruleBreak.protects}
+              showTestId="cache-timeline"
             />
           </>
         ) : (
@@ -327,6 +366,15 @@ function HttpCacheLesson() {
           <div style={LESSON_LABEL}>
             {t('The page, opened again and again', '何度も開かれるページ')}
           </div>
+          {broken ? (
+            <p data-testid="cache-rule-off" style={{ margin: '0 0 8px', lineHeight: 1.7 }}>
+              <span style={RULE_OFF_BADGE}>{t('Rule off', '規則なし')}</span>{' '}
+              {t(
+                'Neither cache keeps validators. The timeline shows the rule-break’s visits, with no deploy; the slider and the deploy switch are locked until the rule is restored.',
+                'どちらのキャッシュも検証子を保存しません。タイムラインは「もし規則が破れたら」の訪問（公開なし）を表示し、規則を元に戻すまでスライダーと公開スイッチは固定されます。',
+              )}
+            </p>
+          ) : null}
           <p style={{ margin: '0 0 8px', lineHeight: 1.7 }}>
             {t(
               'The page is opened 4 times (at 0 s, 30 s, 2 min and a last time). The buttons choose which visit is shown; the slider moves when the last visit happens.',
@@ -368,38 +416,66 @@ function HttpCacheLesson() {
               min={LAST_VISIT.min}
               max={LAST_VISIT.max}
               step={LAST_VISIT.step}
-              value={lastVisit}
+              value={broken ? TIMELINE[TIMELINE.length - 1] : lastVisit}
+              disabled={broken}
               data-testid="cache-last-visit"
               onChange={(event) => setLastVisit(Number(event.target.value))}
               style={{ minHeight: 44 }}
             />
-            <span style={{ fontFamily: 'monospace' }}>{`t = ${visitClock(lastVisit)}`}</span>
+            <span
+              style={{ fontFamily: 'monospace' }}
+            >{`t = ${visitClock(times[times.length - 1]!)}`}</span>
           </label>
           <button
             type="button"
             role="switch"
-            aria-checked={deploy}
+            aria-checked={deploy && !broken}
+            disabled={broken}
             data-testid="cache-deploy"
             onClick={() => setDeploy((on) => !on)}
-            style={{ ...lessonChoice(deploy), minHeight: 44, marginTop: 8, textAlign: 'left' }}
+            style={{
+              ...lessonChoice(deploy && !broken),
+              minHeight: 44,
+              marginTop: 8,
+              textAlign: 'left',
+            }}
           >
-            {deploy ? '✓ ' : ''}
+            {deploy && !broken ? '✓ ' : ''}
             {t(
               `Deploy new ${DEPLOYED.map((id) => RESOURCES.find((r) => r.id === id)!.path).join(' and ')} at t = ${clock(DEPLOY_TIME)}`,
               `t = ${clock(DEPLOY_TIME)} に新しい ${DEPLOYED.map((id) => RESOURCES.find((r) => r.id === id)!.path).join(' と ')} を公開する`,
             )}
           </button>
-          <div style={{ overflowX: 'auto', marginTop: 8 }}>
+          {isNarrow ? (
+            <p
+              data-testid="cache-table-scroll-hint"
+              style={{ margin: '8px 0 0', fontSize: 13, color: 'var(--netlab-text-secondary)' }}
+            >
+              {t(
+                '↔ Swipe the table sideways for the Origin, Body, Version and Age columns.',
+                '↔ 表は横にスクロールできます（オリジン・本文・版・経過時間の列）。',
+              )}
+            </p>
+          ) : null}
+          <div style={{ overflowX: 'auto', marginTop: 8 }} data-testid="cache-timeline-table">
             <table style={{ width: '100%', borderCollapse: 'collapse' }}>
               <thead>
                 <tr style={{ textAlign: 'left', color: 'var(--netlab-text-secondary)' }}>
-                  <th style={cell}>{t('Resource', 'リソース')}</th>
+                  <th style={{ ...cell, ...sticky }}>{t('Resource', 'リソース')}</th>
                   <th style={cell}>{t('Browser', 'ブラウザ')}</th>
                   <th style={cell}>CDN</th>
                   <th style={cell}>{t('Origin', 'オリジン')}</th>
                   <th style={cell}>{t('Body to browser', 'ブラウザへの本文')}</th>
                   <th style={cell}>{t('Version used', '使われる版')}</th>
                   <th style={cell}>{t('Age (browser / CDN)', '経過時間（ブラウザ／CDN）')}</th>
+                  {extraHere ? (
+                    <th style={cell} data-testid="cache-extra-heading">
+                      {t(
+                        'Extra received without validators (kB)',
+                        '検証子なしで余分に受け取った量 (kB)',
+                      )}
+                    </th>
+                  ) : null}
                 </tr>
               </thead>
               <tbody>
@@ -413,8 +489,9 @@ function HttpCacheLesson() {
                     data-origin={String(r.originHit)}
                     data-bytes={r.browserBytes}
                     data-version={r.version}
+                    data-extra={extraHere ? extraHere.rows[r.resource.id] : undefined}
                   >
-                    <td style={mono}>{r.resource.path}</td>
+                    <td style={{ ...mono, ...sticky }}>{r.resource.path}</td>
                     <td style={mono}>{browserName(r.browser)}</td>
                     <td style={mono}>{cdnName(r.cdn)}</td>
                     <td style={mono}>
@@ -425,6 +502,9 @@ function HttpCacheLesson() {
                     <td style={mono}>
                       {`${r.browserAge === null ? '—' : clock(r.browserAge)} / ${r.cdnAge === null ? '—' : clock(r.cdnAge)}`}
                     </td>
+                    {extraHere ? (
+                      <td style={mono}>{`+${extraHere.rows[r.resource.id] / 1000}`}</td>
+                    ) : null}
                   </tr>
                 ))}
               </tbody>
@@ -442,6 +522,20 @@ function HttpCacheLesson() {
               `t = ${clock(step.time)}：${RESOURCES.length} 個のうち ${step.requests} 個でリクエストが必要でした。オリジンへの問い合わせは ${step.originHits} 回、送った本文は ${kb(step.originBytes)}、ブラウザが受け取った本文は ${kb(step.browserBytes)} です。`,
             )}
           </p>
+          {extraHere ? (
+            <p
+              data-testid="cache-extra"
+              data-extra={extraHere.extraBytes}
+              data-extra-total={extraTotal}
+              style={{ margin: '4px 0 0', fontWeight: 700 }}
+            >
+              <span style={RULE_OFF_BADGE}>{t('Rule off', '規則なし')}</span>{' '}
+              {t(
+                `Without validators the browser received ${kb(extraHere.extraBytes)} more at this visit, ${kb(extraTotal)} more over all ${TIMELINE.length} visits.`,
+                `検証子がないので、この回にブラウザが余分に受け取った本文は ${kb(extraHere.extraBytes)}、${TIMELINE.length} 回の訪問全体では ${kb(extraTotal)} です。`,
+              )}
+            </p>
+          ) : null}
           <p style={{ margin: '8px 0 0', lineHeight: 1.7 }}>
             {t(
               'Age adds up across caches: when the CDN answers from its own copy it adds an Age header, the seconds its copy has already existed, and the browser counts its copy as that old from the start. A copy refreshed from an old CDN copy can therefore already be stale. Use the buttons, the slider and the deploy switch to see which cache answers each file at each visit.',
@@ -460,7 +554,12 @@ function HttpCacheLesson() {
       {revealed ? (
         <LessonChallenges
           lessonId="http-cache"
-          challenges={httpCacheChallenges({ at: times[slot]!, lastVisitS: lastVisit, deploy })}
+          challenges={httpCacheChallenges({
+            // While the rule is off the challenges keep the learner's own settings.
+            at: learnerTimes[broken ? slotBeforeBreak : slot]!,
+            lastVisitS: lastVisit,
+            deploy,
+          })}
         />
       ) : null}
     </div>

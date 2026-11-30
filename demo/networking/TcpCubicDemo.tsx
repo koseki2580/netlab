@@ -25,7 +25,7 @@ import {
   tailLoss,
   windowPackets,
 } from './tcpCubic';
-import { RTT_MIN_MS, RTT_STEP_MS, tcpCubicChallenges } from './tcpCubicChallenges';
+import { RTT_MAX_MS, RTT_MIN_MS, RTT_STEP_MS, tcpCubicChallenges } from './tcpCubicChallenges';
 import { RULE_BREAK_BPS, RULE_BREAK_RTT_MS, tcpCubicRuleBreak } from './tcpCubicRuleBreak';
 
 type RenoAnswer = 'seconds' | 'minute' | 'ten-minutes' | 'hour';
@@ -70,7 +70,11 @@ function tailAnswerOf(ms: number, srttMs: number): TailAnswer {
 const CHART_W = 360;
 const CHART_H = 140;
 
-/** Both windows from the loss to 2·K, as lines. */
+/**
+ * Both windows from the loss to 2·K, as lines. With the Reno-friendly region
+ * off (REQ-451), CUBIC's line follows the cubic curve alone, and CUBIC with
+ * the rule on, on the same path, is drawn dashed beside it.
+ */
 function WindowChart({
   wMax,
   rttMs,
@@ -84,15 +88,17 @@ function WindowChart({
   const untilS = 2 * cubicK(wMax);
   const top = 1.25 * wMax;
   const points = curves(wMax, rttMs, untilS, 60, renoFriendly);
+  const withRule = renoFriendly ? null : curves(wMax, rttMs, untilS, 60, true);
   const x = (s: number) => (s / untilS) * CHART_W;
   const y = (w: number) => CHART_H - (Math.min(w, top) / top) * CHART_H;
-  const line = (pick: 'reno' | 'cubic') =>
-    points.map((p) => `${x(p.t).toFixed(1)},${y(p[pick]).toFixed(1)}`).join(' ');
+  const line = (pick: 'reno' | 'cubic', from = points) =>
+    from.map((p) => `${x(p.t).toFixed(1)},${y(p[pick]).toFixed(1)}`).join(' ');
   const last = points[points.length - 1]!;
   return (
     <svg
       data-testid="cubic-chart"
       data-until={untilS.toFixed(1)}
+      data-rule={renoFriendly ? 'on' : 'off'}
       viewBox={`-64 -10 ${CHART_W + 120} ${CHART_H + 44}`}
       style={{ width: '100%', minWidth: 360, maxWidth: 560 }}
       role="img"
@@ -128,6 +134,17 @@ function WindowChart({
         stroke="var(--netlab-accent-orange)"
         strokeWidth={2}
       />
+      {withRule && (
+        <polyline
+          data-testid="cubic-chart-with-rule"
+          points={line('cubic', withRule)}
+          fill="none"
+          stroke="var(--netlab-accent-cyan)"
+          strokeWidth={2}
+          strokeDasharray="5 4"
+          opacity={0.7}
+        />
+      )}
       <polyline
         points={line('cubic')}
         fill="none"
@@ -138,8 +155,13 @@ function WindowChart({
         Reno
       </text>
       <text x={CHART_W + 6} y={y(last.cubic) + 4} fontSize={12} fill="var(--netlab-accent-cyan)">
-        CUBIC
+        {withRule ? t('CUBIC, rule off', 'CUBIC 規則なし') : 'CUBIC'}
       </text>
+      {withRule && (
+        <text x={8} y={4} fontSize={12} fill="var(--netlab-accent-cyan)">
+          {t('dashed: CUBIC with W_est, same path', '点線：同じ経路で W_est ありの CUBIC')}
+        </text>
+      )}
       <text x={0} y={CHART_H + 18} fontSize={12} fill="var(--netlab-text-secondary)">
         0 s
       </text>
@@ -207,6 +229,8 @@ function TcpCubicLesson() {
   const w = windowPackets(bps, rttMs);
   const reno = renoRecovery(w, rttMs);
   const cubic = cubicRecovery(w, rttMs, !ruleBroken);
+  // While the rule is off, CUBIC with the rule on, on the same path, to compare.
+  const cubicWithRule = cubicRecovery(w, rttMs);
 
   const askedTail = tailLoss(ASKED_SRTT_MS, ASKED_LOST);
   const tailTruth = tailAnswerOf(askedTail.tlp.firstResendMs, ASKED_SRTT_MS);
@@ -333,6 +357,7 @@ function TcpCubicLesson() {
                 role="tab"
                 aria-selected={bps === speed}
                 data-testid={`cubic-speed-${speed}`}
+                disabled={ruleBroken}
                 onClick={() => setBps(speed)}
                 style={lessonChoice(bps === speed)}
               >
@@ -353,15 +378,39 @@ function TcpCubicLesson() {
             <input
               type="range"
               min={RTT_MIN_MS}
-              max={200}
+              max={RTT_MAX_MS}
               step={RTT_STEP_MS}
               value={rttMs}
               data-testid="cubic-rtt"
+              disabled={ruleBroken}
               onChange={(event) => setRttMs(Number(event.target.value))}
               style={{ minHeight: 44 }}
             />
             <span style={{ fontFamily: 'monospace' }}>{`${rttMs} ms`}</span>
           </label>
+          {ruleBroken && (
+            <p
+              data-testid="cubic-broken-note"
+              style={{ margin: '6px 0 0', lineHeight: 1.6, fontSize: 13 }}
+            >
+              <strong
+                style={{
+                  display: 'inline-block',
+                  padding: '0 6px',
+                  marginRight: 6,
+                  borderRadius: 4,
+                  border: '1px solid var(--netlab-accent-cyan)',
+                  color: 'var(--netlab-accent-cyan)',
+                }}
+              >
+                {t('Rule off', '規則なし')}
+              </strong>
+              {t(
+                'CUBIC ignores W_est on this path. The path is held while the rule is off; restoring it brings back your own path.',
+                'この経路の CUBIC は W_est を使っていません。規則を外しているあいだ経路は固定され、元に戻すと自分の選んだ経路に戻ります。',
+              )}
+            </p>
+          )}
           <p data-testid="cubic-rtt-readout" style={{ margin: '4px 0 0', fontFamily: 'monospace' }}>
             {t(
               `Back after: Reno ${duration(reno.seconds, t)} · CUBIC ${duration(cubic.seconds, t)}`,
@@ -382,7 +431,20 @@ function TcpCubicLesson() {
                 {(
                   [
                     ['reno', 'Reno', reno],
-                    ['cubic', 'CUBIC', cubic],
+                    [
+                      'cubic',
+                      ruleBroken ? t('CUBIC, rule off', 'CUBIC（規則なし）') : 'CUBIC',
+                      cubic,
+                    ],
+                    ...(ruleBroken
+                      ? ([
+                          [
+                            'cubic-rule',
+                            t('CUBIC with W_est (rule on)', 'CUBIC（W_est あり・規則あり）'),
+                            cubicWithRule,
+                          ],
+                        ] as const)
+                      : []),
                   ] as const
                 ).map(([id, name, result]) => (
                   <tr
@@ -405,7 +467,7 @@ function TcpCubicLesson() {
           <p style={{ margin: '4px 0 0', lineHeight: 1.7 }}>
             {t(
               `CUBIC’s window is W(t) = ${C_CUBIC}·(t − K)³ + W_max, with K = ∛(W_max·(1 − ${BETA_CUBIC})/${C_CUBIC}) seconds. It rises fast just after the loss, slows as it nears the old window, then probes beyond it. Because t is clock time, not round trips, a longer round trip does not slow its cubic curve. On a small, short path its Reno-friendly estimate W_est takes over instead. RFC 9438 designs it to give about the throughput a Reno flow would get: it starts from 70% rather than 50%, but climbs back a little more slowly, so in the table Reno can be back first.`,
-              `CUBIC のウィンドウは W(t) = ${C_CUBIC}·(t − K)³ + W_max、K = ∛(W_max·(1 − ${BETA_CUBIC})/${C_CUBIC}) 秒です。損失の直後は速く増え、元のウィンドウに近づくと緩やかになり、そのあと先を探りに行きます。t は往復の回数ではなく時計の時間なので、往復時間が長くても 3 次曲線は遅くなりません。小さく短い経路では、代わりに Reno 相当の見積もり（W_est）が上回ります。RFC 9438 はこれを、Reno の流れとほぼ同じスループットになるように決めています。70% から始まる代わりに戻る速さは少し遅いので、表では Reno のほうが先に戻ることもあります。`,
+              `CUBIC のウィンドウは W(t) = ${C_CUBIC}·(t − K)³ + W_max、K = ∛(W_max·(1 − ${BETA_CUBIC})/${C_CUBIC}) 秒です。損失の直後は速く増え、元のウィンドウに近づくと緩やかになり、そのあと先を探りに行きます。t は往復の回数ではなく時計の時間なので、往復時間が長くても 3 次曲線は遅くなりません。小さく短い経路では、代わりに Reno 相当の見積もり（W_est）が上回ります。RFC 9438 はこれを、Reno のフローとほぼ同じスループットになるように決めています。70% から始まる代わりに戻る速さは少し遅いので、表では Reno のほうが先に戻ることもあります。`,
             )}
           </p>
           <p style={{ margin: '8px 0 0', fontSize: 13, color: 'var(--netlab-text-secondary)' }}>
@@ -418,7 +480,12 @@ function TcpCubicLesson() {
       ) : null}
 
       {revealed ? (
-        <RuleBreak {...tcpCubicRuleBreak()} broken={ruleBroken} onBreak={onBreak} />
+        <RuleBreak
+          {...tcpCubicRuleBreak()}
+          broken={ruleBroken}
+          onBreak={onBreak}
+          showTestId="cubic-chart"
+        />
       ) : null}
 
       <div style={LESSON_CARD}>

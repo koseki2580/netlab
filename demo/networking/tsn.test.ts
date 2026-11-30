@@ -78,3 +78,28 @@ describe('TC-2586: the times scale with the link rate', () => {
     expect(cycleShares(10_000, false).guardBand).toBeCloseTo(0.0049216, 7);
   });
 });
+
+describe('TC-2810: without the guard band, an overrun longer than the window makes the control frame miss it', () => {
+  it('at 1 Gb/s a 12.304 µs overrun outlasts the 1 µs window: the control frame has no bound', () => {
+    const broken = bound('qbv', 1000, 1, false);
+    expect(broken.missesWindow).toBe(true);
+    expect(broken.blockingNs).toBe(12_304);
+    expect(broken.worstPerHopNs).toBe(Number.POSITIVE_INFINITY);
+    expect(broken.jitterNs).toBe(Number.POSITIVE_INFINITY);
+    expect(bound('qbv', 1000).missesWindow).toBe(false);
+    expect(bound('priority', 1000).missesWindow).toBe(false);
+  });
+  it('a piece that still leaves room for the control frame in its window keeps a bound', () => {
+    // 10 Gb/s: 0.1176 µs piece + 0.0672 µs frame fit the 1 µs window.
+    const fits = bound('qbv-preempt', 10_000, 2, false);
+    expect(fits.missesWindow).toBe(false);
+    expect(fits.worstNs).toBeCloseTo(369.6, 6);
+  });
+  it('the gate control list without a guard band gives best effort the rest of the cycle', () => {
+    expect(gateControlList(1000, false, false)).toEqual([
+      { startNs: 0, durationNs: 1_000, open: 'critical' },
+      { startNs: 1_000, durationNs: 249_000, open: 'best-effort' },
+    ]);
+    expect(cycleShares(1000, false, false).guardBand).toBe(0);
+  });
+});

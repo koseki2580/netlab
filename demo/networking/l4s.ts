@@ -6,10 +6,11 @@
  * dropped. A classic sender halves on a drop, so its buffer decides the
  * trade-off: deep keeps the line full but delay high, shallow keeps delay low
  * but leaves the line idle. An L4S sender is told early, by ECN marks from a
- * shallow threshold, and backs off in proportion to them (as DCTCP/Prague do;
- * simplified: α from one round, not DCTCP's moving average), so the queue
- * stays short and the line stays full. On a drop it halves like a classic
- * sender, as RFC 9331 §4.3 requires.
+ * shallow threshold: every packet sent while the queue is above it is marked
+ * (step marking, as the L queue of RFC 9332's DualQ does). It backs off in
+ * proportion to α, the moving average of the marked share (g = 1/16, from 1, as
+ * DCTCP, RFC 8257, and Prague do), so the queue stays short and the line nearly
+ * full. On a drop it halves like a classic sender, as RFC 9331 §4.3 requires.
  *
  * Simplified: packets are whole; a round always lasts the base RTT, even with
  * a queue; the window grows by INCREASE packets a round, not one segment.
@@ -27,6 +28,8 @@ export const INCREASE = 5;
 /** The queue above which an L4S router marks instead of waiting to drop. */
 export const MARK_THRESHOLD = 5;
 export const ROUNDS = 120;
+/** The weight of the newest round in α, the sender's moving average of the marked share. */
+export const ALPHA_GAIN = 1 / 16;
 
 /** Each scenario's buffer, packets. */
 export const BUFFER: Record<L4sScenario, number> = {
@@ -63,13 +66,18 @@ const round1 = (value: number) => Math.round(value * 10) / 10;
  * `buffer` overrides the scenario's own buffer, packets. `respondToLoss: false`
  * breaks RFC 9331 §4.3 (an L4S sender MUST respond to loss like a classic one)
  * for the "what if a rule broke?" panel: the sender then reacts to marks only.
+ * `marksEcn: false` is a bottleneck that does not mark ECN (an ordinary router):
+ * no packet is marked, so loss is the only signal.
  */
 export function simulate(
   scenario: L4sScenario,
   buffer: number = BUFFER[scenario],
   respondToLoss = true,
+  marksEcn = true,
 ): Outcome {
   let window = CAPACITY;
+  // DCTCP starts α at 1 (RFC 8257 §3.3): cautious until the marks say otherwise.
+  let alpha = 1;
   const rounds: Round[] = [];
   for (let index = 0; index < ROUNDS; index++) {
     const used = Math.min(1, window / CAPACITY);
@@ -79,15 +87,21 @@ export function simulate(
       dropped = queue - buffer;
       queue = buffer;
     }
-    // An L4S router marks every packet that finds the queue above the threshold.
-    const marked = scenario === 'l4s' ? Math.max(0, queue - MARK_THRESHOLD) : 0;
+    // The line sends this round's packets with the queue standing at `queue` behind them:
+    // above the threshold, an L4S router marks every one of them.
+    const delivered = Math.min(window, CAPACITY);
+    const l4s = scenario === 'l4s';
+    const marked = l4s && marksEcn && queue > MARK_THRESHOLD ? delivered : 0;
+    if (l4s) alpha = (1 - ALPHA_GAIN) * alpha + ALPHA_GAIN * (marked / delivered);
     const roundWindow = window;
     if (dropped > 0 && respondToLoss) {
       // A loss halves the window, for classic and L4S senders alike.
       window = Math.max(1, Math.floor(window / 2));
+    } else if (marked > 0) {
+      // A marked round: cwnd × (1 − α/2), after this round's growth.
+      window = Math.max(1, window + INCREASE - Math.ceil((window * alpha) / 2));
     } else {
-      // L4S backs off by half the marked packets: cwnd × (1 − α/2), α = marked / cwnd.
-      window = Math.max(1, window + INCREASE - Math.ceil(marked / 2));
+      window += INCREASE;
     }
     rounds.push({
       window: roundWindow,

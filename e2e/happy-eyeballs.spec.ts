@@ -24,7 +24,7 @@ test('TC-1903: with IPv6 silently broken the browser is on IPv4 at 280 ms, and D
   await expect(page.getByTestId('he-v4')).toHaveText('203.0.113.1 → 198.51.100.7');
 });
 
-test('TC-2671, TC-2737: after the reveal and an estimate, a 270 ms delay keeps the slow IPv6 path and reaches the first challenge', async ({
+test('TC-2671, TC-2737, TC-2829: after the reveal and an estimate, a 270 ms delay keeps the slow IPv6 path and reaches the first challenge', async ({
   page,
   demoPage,
 }) => {
@@ -37,6 +37,9 @@ test('TC-2671, TC-2737: after the reveal and an estimate, a 270 ms delay keeps t
   await expect(page.getByTestId('challenge-keep-slow-v6-hint')).toHaveCount(0);
   await page.getByTestId('challenge-keep-slow-v6-hint-button').click();
   await expect(page.getByTestId('challenge-keep-slow-v6-hint')).toBeVisible();
+  await expect(page.getByTestId('challenge-keep-slow-v6-estimate-question')).toContainText(
+    'それでも IPv6 でつながる最短の待ち時間は何 ms？（スライダーは 10〜500 ms、10 ms 刻み）',
+  );
   await page.getByTestId('challenge-keep-slow-v6-estimate-input').fill('300');
   await page.getByTestId('challenge-keep-slow-v6-estimate-set').click();
   const slow = page.getByTestId('he-happy-v6-slow');
@@ -48,11 +51,13 @@ test('TC-2671, TC-2737: after the reveal and an estimate, a 270 ms delay keeps t
   await expect(slow).toHaveAttribute('data-ms', '300');
   await expect(first).toHaveAttribute('data-reached', 'true');
   await expect(page.getByTestId('challenge-keep-slow-v6-why')).toBeVisible();
-  await expect(page.getByTestId('challenge-keep-slow-v6-estimate-result')).toBeVisible();
+  await expect(page.getByTestId('challenge-keep-slow-v6-estimate-result')).toContainText(
+    '必要より長い値です',
+  );
   await expect(page.getByTestId('challenges-count')).toHaveAttribute('data-reached', '1');
 });
 
-test('TC-2787: with no Connection Attempt Delay a working IPv6 path still wins at 20 ms but opens 2 connections, and restoring the rule brings back 1', async ({
+test('TC-2787, TC-2829: with no Connection Attempt Delay a working IPv6 path still wins at 20 ms but opens 2 connections, and restoring the rule brings back 1', async ({
   page,
   demoPage,
 }) => {
@@ -76,9 +81,18 @@ test('TC-2787: with no Connection Attempt Delay a working IPv6 path still wins a
   await expect(page.getByTestId('he-happy-v6-ok')).toHaveAttribute('data-attempts', '2');
   await expect(page.getByTestId('he-happy-v6-ok')).toHaveAttribute('data-ms', '20');
   await expect(page.getByTestId('he-happy-v6-broken')).toHaveAttribute('data-ms', '30');
+  // The table is on screen, labelled as rule-off, and shows the connections opened.
+  await expect(page.getByTestId('he-table')).toBeInViewport();
+  await expect(page.getByTestId('he-table')).toHaveAttribute('data-rule', 'off');
+  await expect(page.getByTestId('he-table-broken-note')).toContainText('規則なし');
+  await expect(page.getByTestId('he-happy-v6-ok')).toContainText('接続 2 本');
+  await expect(page.getByTestId('he-delay')).toBeDisabled();
 
   await toggle.click();
   await expect(page.getByTestId('rulebreak-happy-eyeballs-result')).toHaveCount(0);
   await expect(page.getByTestId('he-happy-v6-ok')).toHaveAttribute('data-attempts', '1');
   await expect(page.getByTestId('he-happy-v6-broken')).toHaveAttribute('data-ms', '280');
+  await expect(page.getByTestId('he-table-broken-note')).toHaveCount(0);
+  await expect(page.getByTestId('he-happy-v6-ok')).not.toContainText('接続');
+  await expect(page.getByTestId('he-delay')).toBeEnabled();
 });

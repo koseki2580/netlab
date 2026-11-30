@@ -8,7 +8,7 @@
  * comes from `simulate` in httpCache.ts with `useValidators` on and off.
  */
 import type { Bilingual } from '../components/LessonChallenges';
-import { DEPLOY_TIME, TIMELINE, simulate, type Step } from './httpCache';
+import { DEPLOY_TIME, TIMELINE, simulate, type Resource, type Step } from './httpCache';
 
 export interface RuleBreakSpec {
   readonly id: string;
@@ -39,6 +39,39 @@ const later = (steps: readonly Step[]) => {
 /** The versions the page uses at each visit, after a deploy. */
 const versions = (steps: readonly Step[]) =>
   steps.map((step) => step.rows.map((row) => row.version).join(','));
+
+/** One visit of the rule-break's scene: what the browser receives without validators beyond what it receives with them. */
+export interface ExtraAtVisit {
+  readonly time: number;
+  readonly extraBytes: number;
+  readonly rows: Readonly<Record<Resource['id'], number>>;
+}
+
+/** The rule-break's scene (the timeline, no deploy), visit by visit and file by file. */
+export function extraWithoutValidators(): ExtraAtVisit[] {
+  const kept = simulate(TIMELINE);
+  const broken = simulate(TIMELINE, null, false);
+  return broken.map((step, i) => {
+    const withRule = kept[i]!;
+    const rows = Object.fromEntries(
+      step.rows.map((row) => [
+        row.resource.id,
+        row.browserBytes -
+          withRule.rows.find((r) => r.resource.id === row.resource.id)!.browserBytes,
+      ]),
+    ) as Record<Resource['id'], number>;
+    return { time: step.time, extraBytes: step.browserBytes - withRule.browserBytes, rows };
+  });
+}
+
+/** The visit the lesson shows when the rule is turned off: the one whose bodies differ most. */
+export const BIGGEST_DIFFERENCE_VISIT = (() => {
+  const extra = extraWithoutValidators();
+  return extra.reduce(
+    (best, visit, i) => (visit.extraBytes > extra[best]!.extraBytes ? i : best),
+    0,
+  );
+})();
 
 export function httpCacheRuleBreak(): RuleBreakSpec {
   const kept = later(simulate(TIMELINE));
@@ -91,12 +124,12 @@ export function httpCacheRuleBreak(): RuleBreakSpec {
   return {
     id: 'http-cache',
     rule: {
-      en: 'A cache keeps each response’s validator (ETag or Last-Modified) and, before using a copy that is no longer fresh, asks the origin with it whether the copy changed: “304 Not Modified” comes back with no body.',
-      ja: 'キャッシュは応答ごとの検証子（ETag か Last-Modified）を保存し、新鮮でなくなったコピーを使う前に、それを添えて「変わったか」をオリジンに尋ねます。変わっていなければ本文なしの「304 Not Modified」が返ります。',
+      en: 'A cache keeps each response’s validator (ETag or Last-Modified) and, before using a copy it may not use as it is (no longer fresh, or marked no-cache), asks the origin with it whether the copy changed: “304 Not Modified” comes back with no body.',
+      ja: 'キャッシュは応答ごとの検証子（ETag か Last-Modified）を保存し、そのままでは使えないコピー（新鮮でなくなったもの、または no-cache のもの）を使う前に、それを添えて「変わったか」をオリジンに尋ねます。変わっていなければ本文なしの「304 Not Modified」が返ります。',
     },
     question: {
       en: 'The page is opened at the same times as in the timeline, but neither the browser nor the CDN keeps validators: they still store responses and still honour max-age, s-maxage, no-cache, private and no-store. What happens?',
-      ja: 'タイムラインと同じ時刻にページを開きますが、ブラウザも CDN も検証子を保存しません。応答の保存や max-age、s-maxage、no-cache、private、no-store の扱いはこれまでどおりです。どうなる？',
+      ja: 'タイムラインと同じ時刻にページを開きますが、ブラウザも CDN も検証子を保存しません。応答の保存や max-age、s-maxage、no-cache、private、no-store の扱いはこれまでどおりです。どうなるでしょう？',
     },
     options,
     answer,

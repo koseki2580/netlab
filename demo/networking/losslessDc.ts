@@ -16,7 +16,8 @@
  * - The congested port E1 has one shared buffer. PFC reserves `headroom`
  *   frames per incast ingress port out of it, and pauses an ingress port
  *   when the buffer reaches `buffer − ports × headroom` (XOFF), resuming when
- *   it falls 2 frames below that (XON). Every incast port fills at the same
+ *   it falls 2 frames below that (XON). The switch checks the level as frames
+ *   arrive, before the port sends. Every incast port fills at the same
  *   pace, so the switch pauses and resumes them together.
  * - PAUSE reaches a sender after the one-way cable delay; frames already on
  *   the wire keep arriving, which is what the headroom absorbs.
@@ -157,14 +158,8 @@ export function simulate(mode: Mode, config: IncastConfig = DEFAULT_CONFIG): Inc
     wire.delete(tick);
     maxQueue = Math.max(maxQueue, queue);
 
-    // 2. E1 sends one frame.
-    if (queue > 0) {
-      queue -= 1;
-      delivered += 1;
-      finishTick = tick;
-    }
-
-    // 3. PFC: pause or resume the incast ingress ports.
+    // 2. PFC: the switch checks its buffer as frames arrive, and pauses or
+    //    resumes the incast ingress ports.
     if (pfc) {
       if (!paused && queue >= xoff) {
         paused = true;
@@ -175,6 +170,13 @@ export function simulate(mode: Mode, config: IncastConfig = DEFAULT_CONFIG): Inc
     }
     if (paused) pausedTicks += 1;
     pausedAt[tick] = paused;
+
+    // 3. E1 sends one frame.
+    if (queue > 0) {
+      queue -= 1;
+      delivered += 1;
+      finishTick = tick;
+    }
 
     // 4. DCQCN-style reaction at the senders.
     for (const index of cnps.get(tick) ?? []) {

@@ -1,4 +1,4 @@
-import { useMemo, useState } from 'react';
+import { useMemo, useState, type CSSProperties } from 'react';
 import { LessonChallenges } from '../components/LessonChallenges';
 import { RuleBreak } from '../components/RuleBreak';
 import {
@@ -186,6 +186,17 @@ function Reveal({ right, testId, children }: { right: boolean; testId: string; c
   );
 }
 
+/** Marks the link's view while the rule is off (REQ-451). */
+const RULE_OFF_BADGE: CSSProperties = {
+  display: 'inline-block',
+  padding: '2px 8px',
+  borderRadius: 999,
+  border: '1px solid var(--netlab-accent-orange)',
+  color: 'var(--netlab-accent-orange)',
+  fontSize: 12,
+  fontWeight: 700,
+};
+
 /** The lesson, inside DemoShell so it reads the page's language (L023). */
 function QosQueuingLesson() {
   const t = useT();
@@ -205,24 +216,25 @@ function QosQueuingLesson() {
   const [delayShown, setDelayShown] = useState(false);
   const [scheduler, setScheduler] = useState<Scheduler>('fifo');
   const [rogueEf, setRogueEf] = useState(false);
-  // REQ-451: LLQ's priority policer turned off; the link then runs strict priority unpoliced.
+  // REQ-451: LLQ's priority policer turned off. While the rule is off the link
+  // runs its scene, LLQ with the backup marked EF and no policer; the scheduler
+  // buttons and the EF checkbox are locked, and restoring the rule brings back
+  // the learner's own scheduler and marking (they are never changed).
   const [broken, setBroken] = useState(false);
   const ruleBreak = useMemo(() => qosQueuingRuleBreak(), []);
-  const breakRule = (off: boolean) => {
-    setBroken(off);
-    // Turning the rule off shows its scene: LLQ with the backup marked EF.
-    if (off) {
-      setScheduler('llq');
-      setRogueEf(true);
-    }
-  };
-  const running: Scheduler = broken && scheduler === 'llq' ? 'priority-unpoliced' : scheduler;
+  const shownScheduler: Scheduler = broken ? 'llq' : scheduler;
+  const shownRogue = broken || rogueEf;
+  const running: Scheduler = broken ? 'priority-unpoliced' : scheduler;
   const fifo = useMemo(() => runLink({ scheduler: 'fifo', rogueEf: false }), []);
-  const link = useMemo(() => runLink({ scheduler: running, rogueEf }), [running, rogueEf]);
+  const link = useMemo(
+    () => runLink({ scheduler: running, rogueEf: shownRogue }),
+    [running, shownRogue],
+  );
   const delayTruth = delayBucket(fifo.voice.maxDelayUs / 1000);
+  // The challenges check the learner's settings; the broken scene reaches none.
   const challenges = useMemo(
-    () => qosQueuingChallenges({ depthKbit, scheduler: running, rogueEf }),
-    [depthKbit, running, rogueEf],
+    () => qosQueuingChallenges({ depthKbit, scheduler, rogueEf }),
+    [depthKbit, scheduler, rogueEf],
   );
 
   const conditionTruth: ConditionGuess =
@@ -529,10 +541,11 @@ function QosQueuingLesson() {
               options={ruleBreak.options}
               answer={ruleBreak.answer}
               broken={broken}
-              onBreak={breakRule}
+              onBreak={setBroken}
               withRule={ruleBreak.withRule}
               withoutRule={ruleBreak.withoutRule}
               protects={ruleBreak.protects}
+              showTestId="qq-link-view"
             />
             <div
               role="group"
@@ -543,10 +556,11 @@ function QosQueuingLesson() {
                 <button
                   key={id}
                   type="button"
-                  aria-pressed={scheduler === id}
+                  aria-pressed={shownScheduler === id}
+                  disabled={broken}
                   data-testid={`qq-sched-${id}`}
                   onClick={() => setScheduler(id)}
-                  style={lessonChoice(scheduler === id)}
+                  style={lessonChoice(shownScheduler === id)}
                 >
                   {schedulerLabel(id)}
                 </button>
@@ -558,7 +572,8 @@ function QosQueuingLesson() {
               <input
                 type="checkbox"
                 data-testid="qq-rogue"
-                checked={rogueEf}
+                checked={shownRogue}
+                disabled={broken}
                 onChange={(event) => setRogueEf(event.target.checked)}
               />
               {t(
@@ -566,52 +581,63 @@ function QosQueuingLesson() {
                 `バックアップ処理まで誤って EF に（+${ROGUE_MBPS} Mbit/s）`,
               )}
             </label>
-            <TickChart
-              testId="qq-delay-chart"
-              unit={t('voice delay, ms', '音声の遅延（ms）')}
-              yMax={130}
-              label={t(
-                'Worst voice delay per 10 ms: FIFO (dashed) and the chosen scheduler',
-                '10 ms ごとの音声の最大遅延：FIFO（破線）と選んだスケジューラ',
-              )}
-              series={[
-                {
-                  values: fifo.voiceDelayPerTick,
-                  color: 'var(--netlab-text-secondary)',
-                  dashed: true,
-                },
-                { values: link.voiceDelayPerTick, color: 'var(--netlab-accent-cyan)' },
-              ]}
-            />
-            <Facts
-              rows={[
-                [
-                  t('Voice: worst delay', '音声：最大遅延'),
-                  ms(link.voice.maxDelayUs),
-                  'voice-delay',
-                ],
-                [
-                  t('Voice: jitter (worst − best)', '音声：ジッタ（最大 − 最小）'),
-                  ms(link.voice.jitterUs),
-                  'voice-jitter',
-                ],
-                [t('Voice: lost', '音声：損失'), `${link.voice.lossPct} %`, 'voice-loss'],
-                [
-                  t('Bulk during the transfer', '転送中のバルク'),
-                  mbps(link.bulk.mbpsDuringTransfer),
-                  'bulk-rate',
-                ],
-                ...(rogueEf
-                  ? ([
-                      [
-                        t('Backup marked EF', 'EF 印のバックアップ'),
-                        mbps(link.rogue.mbpsDuringTransfer),
-                        'rogue-rate',
-                      ],
-                    ] as const)
-                  : []),
-              ]}
-            />
+            <div data-testid="qq-link-view">
+              {broken ? (
+                <p data-testid="qq-rule-off" style={{ margin: '8px 0 0', lineHeight: 1.7 }}>
+                  <span style={RULE_OFF_BADGE}>{t('Rule off', '規則なし')}</span>{' '}
+                  {t(
+                    `LLQ with its priority policer removed, and the backup marked EF: EF may now take more than ${PRIORITY_BPS / 1e6} Mbit/s. The scheduler and the marking are locked until the rule is restored, which brings back your own settings.`,
+                    `LLQ から優先クラスのポリサーを外し、バックアップも EF にした状態です。EF は ${PRIORITY_BPS / 1e6} Mbit/s を超えて使えます。規則を元に戻すまでスケジューラとマーキングは固定され、戻すとあなたの設定に戻ります。`,
+                  )}
+                </p>
+              ) : null}
+              <TickChart
+                testId="qq-delay-chart"
+                unit={t('voice delay, ms', '音声の遅延（ms）')}
+                yMax={130}
+                label={t(
+                  'Worst voice delay per 10 ms: FIFO (dashed) and the chosen scheduler',
+                  '10 ms ごとの音声の最大遅延：FIFO（破線）と選んだスケジューラ',
+                )}
+                series={[
+                  {
+                    values: fifo.voiceDelayPerTick,
+                    color: 'var(--netlab-text-secondary)',
+                    dashed: true,
+                  },
+                  { values: link.voiceDelayPerTick, color: 'var(--netlab-accent-cyan)' },
+                ]}
+              />
+              <Facts
+                rows={[
+                  [
+                    t('Voice: worst delay', '音声：最大遅延'),
+                    ms(link.voice.maxDelayUs),
+                    'voice-delay',
+                  ],
+                  [
+                    t('Voice: jitter (worst − best)', '音声：ジッタ（最大 − 最小）'),
+                    ms(link.voice.jitterUs),
+                    'voice-jitter',
+                  ],
+                  [t('Voice: lost', '音声：損失'), `${link.voice.lossPct} %`, 'voice-loss'],
+                  [
+                    t('Bulk during the transfer', '転送中のバルク'),
+                    mbps(link.bulk.mbpsDuringTransfer),
+                    'bulk-rate',
+                  ],
+                  ...(shownRogue
+                    ? ([
+                        [
+                          t('Backup marked EF', 'EF 印のバックアップ'),
+                          mbps(link.rogue.mbpsDuringTransfer),
+                          'rogue-rate',
+                        ],
+                      ] as const)
+                    : []),
+                ]}
+              />
+            </div>
             <p style={{ margin: '8px 0 0', lineHeight: 1.7 }} data-testid="qq-schedule-note">
               {running === 'fifo'
                 ? t(

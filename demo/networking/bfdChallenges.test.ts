@@ -93,3 +93,28 @@ describe('TC-2750: the BFD find-the-interval challenges ask for an estimate whos
     expect(estimateOf('same-detection')).toBeUndefined();
   });
 });
+
+describe('TC-2822: the BFD estimates say which interval they ask for, and a short or long miss is explained by its own cause', () => {
+  const est = (id: string) => challenge(START_TIMERS, id).estimate;
+  it('both questions ask for the longest interval in ms and give the slider’s 50–1000 ms range', () => {
+    expect(est('loss-limit')?.question?.ja).toBe(
+      'まず予想：倍数 3 のまま、失われるパケットを 500 以下にできる最も長い送信間隔は何 ms？（スライダーは 50〜1000 ms、50 ms 刻み）',
+    );
+    expect(est('patient-quick')?.question?.ja).toBe(
+      'まず予想：倍数 5 で、1 秒以内に気づける最も長い送信間隔は何 ms？（スライダーは 50〜1000 ms、50 ms 刻み）',
+    );
+    expect(est('loss-limit')?.question?.en).toContain('longest interval, in ms');
+  });
+  it('loss-limit: too long forgets the 200 ms recompute (500 / 3 ≈ 167); too short misses that exactly 500 packets is allowed', () => {
+    expect(est('loss-limit')?.gapHigh?.en).toContain('500 / 3 ≈ 167 ms');
+    expect(est('loss-limit')?.gapHigh?.ja).toContain('200 ms を忘れると');
+    expect(est('loss-limit')?.gapLow?.en).toContain('is 500 ms, exactly 500 packets');
+    expect(est('loss-limit')?.gapLow?.ja).toContain('ちょうど 500 パケット');
+  });
+  it('patient-quick: too short sends more packets than needed (5 a second at 200 ms); too long keeps the 250 ms gap', () => {
+    expect(est('patient-quick')?.gapLow?.en).toContain('5 a second at 200 ms');
+    expect(est('patient-quick')?.gapLow?.ja).toContain('毎秒 5 パケット');
+    expect(est('patient-quick')?.gapHigh).toBeUndefined();
+    expect(est('patient-quick')?.gap.en).toContain('250 ms');
+  });
+});

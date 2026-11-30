@@ -53,6 +53,27 @@ const rateName = (rate: number) => (rate >= 1000 ? `${rate / 1000} Gb/s` : `${ra
 const BAR_X = 20;
 const BAR_W = 320;
 
+/** REQ-451: shown next to a view while the guard band is turned off. */
+function RuleOffBadge({ testId }: { testId: string }) {
+  const t = useT();
+  return (
+    <p
+      data-testid={testId}
+      style={{
+        margin: '0 0 6px',
+        fontSize: 13,
+        color: 'var(--netlab-accent-red)',
+        fontWeight: 700,
+      }}
+    >
+      {t(
+        'Rule off: no guard band. Restore the rule to change the controls.',
+        '規則なし：ガードバンドを外しています。操作を変えるには規則を元に戻してください。',
+      )}
+    </p>
+  );
+}
+
 /** The worst moment under strict priority: a best-effort frame has just started. */
 function BlockingDiagram() {
   const t = useT();
@@ -113,9 +134,20 @@ const GATE_FILL: Record<GclEntry['open'], string> = {
   closed: 'var(--netlab-text-secondary)',
 };
 
-/** One cycle of the gate control list as a bar; tiny entries keep a visible width. */
-function CycleDiagram({ entries }: { entries: readonly GclEntry[] }) {
+/**
+ * One cycle of the gate control list as a bar; tiny entries keep a visible width.
+ * `overrunNs` (REQ-451, guard band off) draws the best-effort frame that started
+ * just before the window running on into it.
+ */
+function CycleDiagram({
+  entries,
+  overrunNs,
+}: {
+  entries: readonly GclEntry[];
+  overrunNs?: number | undefined;
+}) {
   const t = useT();
+  const windowLen = entries[0]!.durationNs;
   const minW = 5;
   const raw = entries.map((entry) => (entry.durationNs / CYCLE_NS) * BAR_W);
   const small = raw.reduce((sum, w) => sum + (w < minW ? minW - w : 0), 0);
@@ -127,10 +159,14 @@ function CycleDiagram({ entries }: { entries: readonly GclEntry[] }) {
     'best-effort': t('best effort', 'ベストエフォート'),
     closed: t('guard band (all closed)', 'ガードバンド（すべて閉）'),
   };
+  const legendY = overrunNs ? 78 : 64;
+  const height = legendY + entries.length * 22 + (overrunNs ? 22 : 0) + 6;
   return (
     <svg
       data-testid="tsn-cycle-diagram"
-      viewBox="0 0 360 136"
+      data-guard-band={String(entries.some((entry) => entry.open === 'closed'))}
+      data-overrun={overrunNs ?? 0}
+      viewBox={`0 0 360 ${height}`}
       style={{ width: '100%', maxWidth: 520, display: 'block' }}
       role="img"
       aria-label={t('One cycle of the gate control list', 'ゲート制御リストの 1 周期')}
@@ -148,14 +184,57 @@ function CycleDiagram({ entries }: { entries: readonly GclEntry[] }) {
           fill={GATE_FILL[entry.open]}
         />
       ))}
+      {overrunNs ? (
+        <rect
+          data-testid="tsn-overrun-bar"
+          x={BAR_X}
+          y={54}
+          width={Math.max(5, (overrunNs / CYCLE_NS) * BAR_W)}
+          height={12}
+          fill="var(--netlab-accent-red)"
+        />
+      ) : null}
       {entries.map((entry, i) => (
         <g key={`legend-${entry.startNs}`}>
-          <rect x={BAR_X} y={64 + i * 22} width={12} height={12} fill={GATE_FILL[entry.open]} />
-          <text x={BAR_X + 18} y={75 + i * 22} fontSize={13} fill="var(--netlab-text-primary)">
+          <rect
+            x={BAR_X}
+            y={legendY + i * 22}
+            width={12}
+            height={12}
+            fill={GATE_FILL[entry.open]}
+          />
+          <text
+            x={BAR_X + 18}
+            y={legendY + 11 + i * 22}
+            fontSize={13}
+            fill="var(--netlab-text-primary)"
+          >
             {`${names[entry.open]}: ${us(entry.durationNs)}`}
           </text>
         </g>
       ))}
+      {overrunNs ? (
+        <g>
+          <rect
+            x={BAR_X}
+            y={legendY + entries.length * 22}
+            width={12}
+            height={12}
+            fill="var(--netlab-accent-red)"
+          />
+          <text
+            x={BAR_X + 18}
+            y={legendY + 11 + entries.length * 22}
+            fontSize={13}
+            fill="var(--netlab-text-primary)"
+          >
+            {t(
+              `overrun: ${us(overrunNs)} into a ${us(windowLen)} window`,
+              `はみ出し：${us(windowLen)} の窓に ${us(overrunNs)}`,
+            )}
+          </text>
+        </g>
+      ) : null}
     </svg>
   );
 }
@@ -227,6 +306,9 @@ function TsnLesson() {
   };
   const secondTruth = SECONDS.find((answer) => secondValues[answer] === qbv.worstPerHopNs);
   const shares = cycleShares(RATE, false);
+  // REQ-451: the schedule as the port runs it, with the guard band or without it.
+  const schedule = gateControlList(RATE, false, !broken);
+  const brokenQbv = bound('qbv', RATE, 1, false);
 
   const verdict = (right: boolean) =>
     right
@@ -384,36 +466,51 @@ function TsnLesson() {
                 withRule={ruleBreak.withRule}
                 withoutRule={ruleBreak.withoutRule}
                 protects={ruleBreak.protects}
+                showTestId="tsn-schedule"
               />
-              <CycleDiagram entries={gateControlList(RATE, false)} />
-              <div style={{ overflowX: 'auto' }}>
-                <table
-                  data-testid="tsn-gcl"
-                  style={{ width: '100%', borderCollapse: 'collapse', marginTop: 8 }}
-                >
-                  <thead>
-                    <tr style={{ textAlign: 'left', color: 'var(--netlab-text-secondary)' }}>
-                      <th style={cell}>{t('Starts at', '開始')}</th>
-                      <th style={cell}>{t('Lasts', '長さ')}</th>
-                      <th style={cell}>{t('Open gates', '開いているゲート')}</th>
-                    </tr>
-                  </thead>
-                  <tbody>
-                    {gateControlList(RATE, false).map((entry) => (
-                      <tr key={entry.startNs}>
-                        <td style={num}>{us(entry.startNs)}</td>
-                        <td style={num}>{us(entry.durationNs)}</td>
-                        <td style={cell}>
-                          {entry.open === 'critical'
-                            ? t('control class only', '制御クラスのみ')
-                            : entry.open === 'best-effort'
-                              ? t('best-effort classes', 'ベストエフォートのクラス')
-                              : t('none (guard band)', 'なし（ガードバンド）')}
-                        </td>
+              <div data-testid="tsn-schedule" data-broken={String(broken)}>
+                {broken ? <RuleOffBadge testId="tsn-schedule-rule-off" /> : null}
+                {broken ? (
+                  <p style={{ margin: '0 0 6px', fontSize: 13, lineHeight: 1.6 }}>
+                    {t(
+                      `Without the guard band, best effort stays open until the window, so a ${BEST_EFFORT_FRAME_BYTES}-byte frame that starts just before it is still on the wire for ${us(brokenQbv.blockingNs)}, long after the ${us(windowLen)} control window has closed.`,
+                      `ガードバンドがないと、ベストエフォートは窓の直前まで開いたままなので、その直前に送り始めた ${BEST_EFFORT_FRAME_BYTES} バイトのフレームが ${us(brokenQbv.blockingNs)} 回線に残り、${us(windowLen)} の制御の窓はとうに閉じています。`,
+                    )}
+                  </p>
+                ) : null}
+                <CycleDiagram
+                  entries={schedule}
+                  overrunNs={broken ? brokenQbv.blockingNs : undefined}
+                />
+                <div style={{ overflowX: 'auto' }}>
+                  <table
+                    data-testid="tsn-gcl"
+                    style={{ width: '100%', borderCollapse: 'collapse', marginTop: 8 }}
+                  >
+                    <thead>
+                      <tr style={{ textAlign: 'left', color: 'var(--netlab-text-secondary)' }}>
+                        <th style={cell}>{t('Starts at', '開始')}</th>
+                        <th style={cell}>{t('Lasts', '長さ')}</th>
+                        <th style={cell}>{t('Open gates', '開いているゲート')}</th>
                       </tr>
-                    ))}
-                  </tbody>
-                </table>
+                    </thead>
+                    <tbody>
+                      {schedule.map((entry) => (
+                        <tr key={entry.startNs}>
+                          <td style={num}>{us(entry.startNs)}</td>
+                          <td style={num}>{us(entry.durationNs)}</td>
+                          <td style={cell}>
+                            {entry.open === 'critical'
+                              ? t('control class only', '制御クラスのみ')
+                              : entry.open === 'best-effort'
+                                ? t('best-effort classes', 'ベストエフォートのクラス')
+                                : t('none (guard band)', 'なし（ガードバンド）')}
+                          </td>
+                        </tr>
+                      ))}
+                    </tbody>
+                  </table>
+                </div>
               </div>
             </>
           ) : (
@@ -437,6 +534,7 @@ function TsnLesson() {
               `フレームプリエンプション（IEEE 802.1Qbu と IEEE 802.3br）では、エクスプレスフレームがベストエフォートのフレームに割り込み、あとで続きを送れます。待たされるのは分割できない断片だけになります。このレッスンではその断片を最大 ${UNSPLITTABLE_BYTES} バイト（プリアンブル、SFD、ギャップを含めて 1 Gb/s で ${us(preempt.guardBandNs)}）と仮定しており、ガードバンドもその長さまで短くできます。`,
             )}
           </p>
+          {broken ? <RuleOffBadge testId="tsn-compare-rule-off" /> : null}
           <div
             role="tablist"
             aria-label={t('Link rate', '回線速度')}
@@ -449,6 +547,7 @@ function TsnLesson() {
                 role="tab"
                 aria-selected={rate === option}
                 data-testid={`tsn-rate-${option}`}
+                disabled={broken}
                 onClick={() => setRate(option)}
                 style={lessonChoice(rate === option)}
               >
@@ -466,6 +565,7 @@ function TsnLesson() {
               step={1}
               value={hops}
               data-testid="tsn-hops"
+              disabled={broken}
               onChange={(event) => setHops(Number(event.target.value))}
               style={{ minHeight: 44 }}
             />
@@ -493,12 +593,18 @@ function TsnLesson() {
                     <tr
                       key={scheme}
                       data-testid={`tsn-row-${scheme}`}
-                      data-worst={Number(row.worstNs.toFixed(1))}
+                      data-worst={row.missesWindow ? 'none' : Number(row.worstNs.toFixed(1))}
                       data-guard-share={Number(guardShare.toFixed(6))}
                     >
                       <td style={cell}>{schemeName[scheme]}</td>
-                      <td style={num}>{us(row.worstNs)}</td>
-                      <td style={num}>{us(row.jitterNs)}</td>
+                      <td style={num}>
+                        {row.missesWindow
+                          ? t('no bound (misses its window)', '上限なし（窓を逃す）')
+                          : us(row.worstNs)}
+                      </td>
+                      <td style={num}>
+                        {row.missesWindow ? t('no bound', '上限なし') : us(row.jitterNs)}
+                      </td>
                       <td style={num}>
                         {scheduled ? `${us(row.guardBandNs)} (${pct(guardShare)})` : '—'}
                       </td>

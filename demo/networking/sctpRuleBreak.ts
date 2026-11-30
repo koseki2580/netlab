@@ -64,11 +64,11 @@ export function sctpRuleBreak(): RuleBreakSpec {
     id: 'sctp-backoff',
     rule: {
       en: 'Each retransmission timeout doubles the RTO (RFC 9260 §6.3.3, rule E2).',
-      ja: '再送タイムアウトのたびに RTO を 2 倍にする（RFC 9260 §6.3.3 の規則 E2）。',
+      ja: '再送タイムアウトのたびに RTO を 2 倍にします（RFC 9260 §6.3.3 の規則 E2）。',
     },
     question: {
       en: `With the RFC defaults, the primary path stops carrying packets for ${outageS} s and then works again. If the RTO stayed at 1 s instead of doubling, what would happen to the primary?`,
-      ja: `RFC の初期値のまま、プライマリ経路が ${outageS} 秒だけパケットを運ばなくなり、そのあと元に戻ります。RTO を 2 倍にせず 1 秒のままにしたら、プライマリはどうなる？`,
+      ja: `RFC の初期値のまま、プライマリ経路が ${outageS} 秒だけパケットを運ばなくなり、そのあと元に戻ります。RTO を 2 倍にせず 1 秒のままにしたら、プライマリはどうなるでしょう？`,
     },
     options: [
       {
@@ -106,8 +106,8 @@ export function sctpRuleBreak(): RuleBreakSpec {
       ja: `2 倍にすると待ち時間は ${onRtos.slice(0, on.errors).join('、')} 秒と伸びるので、${outageS} 秒の断のあいだに送るのは ${on.errors} 回だけです。エラーは ${on.errors} で Path.Max.Retrans = ${pmr} を超えません。その次の再送が届き、A はプライマリを使い続けます。`,
     },
     withoutRule: {
-      en: `With the RTO fixed at 1 s, A retransmits every second into the outage. The error count passes ${pmr} at ${s(offAt)} s, ${s(OUTAGE_MS - offAt)} s before the path comes back, and A marks a working primary inactive.`,
-      ja: `RTO が 1 秒のままだと、A は断のあいだ毎秒再送します。エラーは ${s(offAt)} 秒で ${pmr} を超え、経路が戻る ${s(OUTAGE_MS - offAt)} 秒前に、A はまだ使えるプライマリを使用不可とみなします。`,
+      en: `With the RTO fixed at 1 s, A retransmits every second into the outage. The error count passes ${pmr} at ${s(offAt)} s, and A marks inactive a primary that would have worked again ${s(OUTAGE_MS - offAt)} s later.`,
+      ja: `RTO が 1 秒のままだと、A は断のあいだ毎秒再送します。エラーは ${s(offAt)} 秒で ${pmr} を超え、経路が戻る ${s(OUTAGE_MS - offAt)} 秒前に、A はあと少しで戻るプライマリを使用不可とみなします。`,
     },
     protects: {
       en: `Doubling spreads the ${pmr + 1} tries that Path.Max.Retrans allows over ${s(failover(defaultFailoverParams()).failoverMs)} s instead of ${s(offAt)} s, so a short outage or a burst of congestion does not make a healthy path look dead, and a congested path is not hit with a retransmission every second.`,

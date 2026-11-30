@@ -80,13 +80,47 @@ test('TC-2795: without validators the check of an unchanged page downloads it wh
   await expect(page.getByTestId('rulebreak-http-cache-with')).toContainText('15.00 MB');
   await expect(page.getByTestId('rulebreak-http-cache-without')).toContainText('680 kB');
   await expect(page.getByTestId('rulebreak-http-cache-protects')).toContainText('680 kB');
+  // TC-2830: the timeline jumps to the visit that differs most (t = 2 h), marked and with the extra shown.
+  await expect(page.getByTestId('cache-time-last')).toHaveAttribute('aria-selected', 'true');
+  await expect(page.getByTestId('cache-rule-off')).toContainText('規則なし');
+  await expect(page.getByTestId('cache-extra-heading')).toHaveText(
+    '検証子なしで余分に受け取った量 (kB)',
+  );
+  await expect(page.getByTestId('cache-extra')).toHaveAttribute('data-extra', '354000');
+  await expect(page.getByTestId('cache-extra')).toHaveAttribute('data-extra-total', '680000');
+  await expect(page.getByTestId('cache-row-image')).toHaveAttribute('data-extra', '300000');
+  await expect(page.getByTestId('cache-last-visit')).toBeDisabled();
+  await expect(page.getByTestId('cache-deploy')).toBeDisabled();
+  await page.getByTestId('rulebreak-http-cache-show').click();
+  await expect(page.getByTestId('cache-timeline')).toBeInViewport();
+  // The visit buttons still choose the visit.
+  await page.getByTestId('cache-time-30').click();
   await expect(index).toHaveAttribute('data-browser', 'fetched');
   await expect(index).toHaveAttribute('data-status', '200');
   await expect(index).toHaveAttribute('data-bytes', '12000');
+  await expect(index).toHaveAttribute('data-extra', '12000');
 
   await page.getByTestId('rulebreak-http-cache-toggle').click();
   await expect(page.getByTestId('rulebreak-http-cache-result')).toHaveCount(0);
+  await expect(page.getByTestId('cache-rule-off')).toHaveCount(0);
+  await expect(page.getByTestId('cache-extra-heading')).toHaveCount(0);
+  await expect(page.getByTestId('cache-time-30')).toHaveAttribute('aria-selected', 'true');
   await expect(index).toHaveAttribute('data-browser', 'revalidated-304');
   await expect(index).toHaveAttribute('data-status', '304');
   await expect(index).toHaveAttribute('data-bytes', '0');
+});
+
+test('TC-2839: on a phone the timeline table says it scrolls sideways and keeps the file names in place', async ({
+  page,
+  demoPage,
+}) => {
+  await page.setViewportSize({ width: 390, height: 844 });
+  await demoPage.goto('/networking/http-cache');
+  await page.getByTestId('cache-guess-revalidate').click();
+  await page.getByTestId('cache-reveal-button').click();
+  await expect(page.getByTestId('cache-table-scroll-hint')).toContainText('横にスクロール');
+  const table = page.getByTestId('cache-timeline-table');
+  await table.scrollIntoViewIfNeeded();
+  await table.evaluate((el) => (el.scrollLeft = 400));
+  await expect(page.getByTestId('cache-row-index').locator('td').first()).toBeInViewport();
 });

@@ -47,12 +47,12 @@ export function dhcpLeaseRuleBreak(): RuleBreakSpec {
   return {
     id: 'dhcp-lease-rebind',
     rule: {
-      en: 'At T2 (7/8 of the lease), a client whose renewals went unanswered stops asking only its own server and broadcasts its DHCPREQUEST to any server (REBINDING, RFC 2131 §4.4.5).',
-      ja: 'T2（リースの 7/8）になっても更新に応答がなければ、クライアントは自分のサーバだけに頼むのをやめ、DHCPREQUEST をどのサーバ宛てにもブロードキャストします（REBINDING、RFC 2131 §4.4.5）。',
+      en: 'At T2 (7/8 of the lease), a client whose renewals went unanswered stops asking only its own server and broadcasts its DHCPREQUEST to any server: rebinding (the REBINDING state, RFC 2131 §4.4.5).',
+      ja: 'T2（リースの 7/8）になっても更新に応答がなければ、クライアントは自分のサーバだけに頼むのをやめ、DHCPREQUEST をどのサーバ宛てにもブロードキャストします（再バインド、RFC 2131 §4.4.5）。',
     },
     question: {
       en: `A laptop has a ${LEASE_H}-hour lease from server A. Server A crashes ${DOWN_H} hour later and stays down; server B, which knows the laptop's lease, is up. If the laptop never broadcast at T2 and kept asking only server A, what would happen?`,
-      ja: `ノート PC がサーバ A から ${LEASE_H} 時間のリースを受け取っています。${DOWN_H} 時間後にサーバ A が落ちて戻りません。ノート PC のリースを知っているサーバ B は動いています。ノート PC が T2 でブロードキャストせず、サーバ A にだけ頼み続けたら、どうなる？`,
+      ja: `ノート PC がサーバ A から ${LEASE_H} 時間のリースを受け取っています。${DOWN_H} 時間後にサーバ A が落ちて戻りません。ノート PC のリースを知っているサーバ B は動いています。ノート PC が T2 でブロードキャストせず、サーバ A にだけ頼み続けたら、どうなるでしょう？`,
     },
     options: [
       {
@@ -80,15 +80,15 @@ export function dhcpLeaseRuleBreak(): RuleBreakSpec {
     answer,
     withRule: {
       en: `With rebinding, ${requests(on, 'renew')} unicast renewals to A go unanswered, then at ${hours(rebindAt)} h the first broadcast is answered by server B. The laptop keeps its address on a new ${LEASE_H}-hour lease, which now runs to ${hours(on.lastLease.expiryS)} h.`,
-      ja: `リバインドがあると、A へのユニキャストの更新要求 ${requests(on, 'renew')} 回は応答がありませんが、${hours(rebindAt)} 時間後の最初のブロードキャストにサーバ B が応答します。ノート PC はアドレスを保ったまま新しい ${LEASE_H} 時間のリースを得て、期限は ${hours(on.lastLease.expiryS)} 時間後まで延びます。`,
+      ja: `再バインドがあると、A へのユニキャストの更新要求 ${requests(on, 'renew')} 回は応答がありませんが、${hours(rebindAt)} 時間後の最初のブロードキャストにサーバ B が応答します。ノート PC はアドレスを保ったまま新しい ${LEASE_H} 時間のリースを得て、期限は ${hours(on.lastLease.expiryS)} 時間後まで延びます。`,
     },
     withoutRule: {
       en: `Without rebinding, the laptop sends ${requests(off, 'renew')} unicast renewals to the dead server A, all unanswered. Server B never hears a broadcast, so at ${hours(lostAt)} h the lease expires, the address is removed and the laptop starts over with DHCPDISCOVER.`,
-      ja: `リバインドがないと、ノート PC は落ちたサーバ A へユニキャストの更新要求を ${requests(off, 'renew')} 回送り、どれも応答がありません。サーバ B にはブロードキャストが一度も届かないので、${hours(lostAt)} 時間後にリースが切れ、アドレスを削除して DHCPDISCOVER から始め直します。`,
+      ja: `再バインドがないと、ノート PC は落ちたサーバ A へユニキャストの更新要求を ${requests(off, 'renew')} 回送り、どれも応答がありません。サーバ B にはブロードキャストが一度も届かないので、${hours(lostAt)} 時間後にリースが切れ、アドレスを削除して DHCPDISCOVER から始め直します。`,
     },
     protects: {
       en: `Rebinding is what lets a second server keep a client going when its own server dies: here it turns a lost address at ${hours(lostAt)} h into a lease running to ${hours(on.lastLease.expiryS)} h. T2 is late on purpose (${hours(times.t2S)} h of ${LEASE_H}), so a client first gives its own server a fair chance, and still leaves ${hours(times.expiryS - times.t2S)} h for another server to answer.`,
-      ja: `リバインドがあるからこそ、自分のサーバが落ちても別のサーバがクライアントを支えられます。この例では ${hours(lostAt)} 時間後のアドレス喪失が、${hours(on.lastLease.expiryS)} 時間後まで続くリースに変わります。T2 がわざと遅い（${LEASE_H} 時間のうち ${hours(times.t2S)} 時間後）のは、まず自分のサーバに十分な機会を与えるためで、それでも別のサーバが応答する時間が ${hours(times.expiryS - times.t2S)} 時間残ります。`,
+      ja: `再バインドがあるからこそ、自分のサーバが落ちても別のサーバがクライアントを支えられます。この例では ${hours(lostAt)} 時間後のアドレス喪失が、${hours(on.lastLease.expiryS)} 時間後まで続くリースに変わります。T2 がわざと遅い（${LEASE_H} 時間のうち ${hours(times.t2S)} 時間後）のは、まず自分のサーバに十分な機会を与えるためで、それでも別のサーバが応答する時間が ${hours(times.expiryS - times.t2S)} 時間残ります。`,
     },
   };
 }

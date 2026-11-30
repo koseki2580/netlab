@@ -81,7 +81,7 @@ test('TC-2665: in the explore card, NodePort under Cluster entering node-b reach
   await expect(page.getByTestId('challenges-count')).toHaveAttribute('data-reached', '1');
 });
 
-test('TC-2790: without conntrack reverse-NAT the ClusterIP reply comes from 10.244.2.7:8080; restoring it brings back the reverse hop', async ({
+test('TC-2790, TC-2824: without conntrack reverse-NAT the ClusterIP reply comes from 10.244.2.7:8080 and the client answers with a reset; restoring it brings back the reverse hop', async ({
   page,
   demoPage,
 }) => {
@@ -106,7 +106,18 @@ test('TC-2790: without conntrack reverse-NAT the ClusterIP reply comes from 10.2
   );
   await expect(reverse).toHaveCount(0);
   await expect(page.getByTestId('k8s-reveal')).toHaveAttribute('data-reply-from', '10.96.0.10');
+  // The hop table is on screen, labelled as rule-off, and ends with the client's reset.
+  await expect(page.getByTestId('k8s-hops')).toBeInViewport();
+  await expect(page.getByTestId('k8s-hops')).toHaveAttribute('data-rule', 'off');
+  await expect(page.getByTestId('k8s-hops-broken-note')).toContainText('規則なし');
+  await expect(page.getByTestId('k8s-hops-rst')).toContainText('どの接続にも当てはまらない → RST');
+  await expect(page.getByTestId('k8s-reveal')).toContainText(
+    '（規則なしのいまは 10.244.2.7:8080 から届きます）',
+  );
   await page.getByTestId('rulebreak-k8s-reverse-nat-toggle').click();
   await expect(page.getByTestId('rulebreak-k8s-reverse-nat-result')).toHaveCount(0);
   await expect(reverse).toHaveCount(1);
+  await expect(page.getByTestId('k8s-hops-rst')).toHaveCount(0);
+  await expect(page.getByTestId('k8s-hops-broken-note')).toHaveCount(0);
+  await expect(page.getByTestId('k8s-reveal')).not.toContainText('規則なしのいまは');
 });

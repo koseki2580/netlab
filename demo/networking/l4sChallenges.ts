@@ -6,8 +6,11 @@
 import type { Challenge } from '../components/LessonChallenges';
 import { BASE_RTT_MS, CAPACITY, INCREASE, MARK_THRESHOLD, simulate, type L4sScenario } from './l4s';
 
-/** The buffer slider, packets. */
-export const BUFFER_RANGE = { min: 10, max: 200, step: 10 } as const;
+/**
+ * The buffer slider, packets. It starts at 0 (no buffer) so that the L4S
+ * sender's smallest lossless buffer, 10 packets, has a smaller one to compare.
+ */
+export const BUFFER_RANGE = { min: 0, max: 200, step: 10 } as const;
 /** The line use the first challenge asks of a classic sender, %. */
 const FULL_PCT = 99;
 /** The worst delay the third challenge allows a classic sender, ms. */
@@ -28,11 +31,17 @@ const LOSSLESS_BUFFER = BUFFERS.find((b) => simulate('l4s', b).drops === 0)!;
 const SHORT_BUFFER = [...BUFFERS]
   .reverse()
   .find((b) => simulate('classic-deep', b).maxDelayMs <= DELAY_LIMIT_MS)!;
-const fullPeak = Math.max(...steady('classic-deep', FULL_BUFFER).map((r) => r.window));
 const losslessQueue = Math.max(...steady('l4s', LOSSLESS_BUFFER).map((r) => r.queue));
+const peak = (buffer: number) => Math.max(...steady('classic-deep', buffer).map((r) => r.window));
 const pct = (buffer: number) => simulate('classic-deep', buffer).utilisationPct;
+const fullPeak = peak(FULL_BUFFER);
 const worst = (buffer: number) => simulate('classic-deep', buffer).maxDelayMs;
-/** Every estimate here is within one slider step when it is close: the slider cannot show finer. */
+/**
+ * A classic estimate is close within one slider step: the slider cannot show finer.
+ * The L4S answer is exact (one packet less already drops), so its estimate is close
+ * only within less than one round's growth: the threshold alone is not enough.
+ */
+const LOSSLESS_TOLERANCE = 2;
 const PACKETS = { en: 'packets', ja: 'パケット' } as const;
 
 export interface L4sState {
@@ -76,14 +85,26 @@ export function l4sChallenges({ scenario, bufferPackets }: L4sState): Challenge[
       },
       reached: smallestFull,
       why: {
-        en: `With ${bufferPackets} packets of buffer the line is ${mine.utilisationPct} % used: the window reaches about ${CAPACITY} + ${bufferPackets} packets before the drop, so half of it is close to the line rate and the line is idle only briefly. With ${smaller} it is ${below?.utilisationPct} %. A buffer of one round trip’s worth (${CAPACITY} packets) keeps the halved window at the line rate. The price is the queue itself: up to ${mine.maxDelayMs} ms of delay.`,
-        ja: `バッファが ${bufferPackets} パケットなら、使用率は ${mine.utilisationPct} % です。捨てられる前にウィンドウは約 ${CAPACITY} + ${bufferPackets} パケットまで育つので、半分にしても回線はほとんど空きません。${smaller} パケットでは ${below?.utilisationPct} % です。1 往復分（${CAPACITY} パケット）のバッファがあれば、半分にしたウィンドウでもちょうど回線を埋められます。その代わり、待ち行列そのものが最大 ${mine.maxDelayMs} ms の遅延になります。`,
+        en: `With ${bufferPackets} packets of buffer the line is ${mine.utilisationPct} % used, and the queue adds up to ${mine.maxDelayMs} ms of delay. Before the drop the window reaches about ${CAPACITY} + ${bufferPackets} packets, so half of it is close to the line rate and the line is idle only briefly. With ${smaller} it is ${below?.utilisationPct} %. A buffer of one round trip’s worth (${CAPACITY} packets) keeps the halved window at the line rate, at up to ${worst(CAPACITY)} ms of delay.`,
+        ja: `バッファが ${bufferPackets} パケットなら、使用率は ${mine.utilisationPct} % で、待ち行列による遅延は最大 ${mine.maxDelayMs} ms です。捨てられる前にウィンドウは約 ${CAPACITY} + ${bufferPackets} パケットまで育つので、半分にしても回線はほとんど空きません。${smaller} パケットでは ${below?.utilisationPct} % です。1 往復分（${CAPACITY} パケット）のバッファがあれば、半分にしたウィンドウでもちょうど回線を埋められますが、遅延は最大 ${worst(CAPACITY)} ms になります。`,
       },
       estimate: {
         unit: PACKETS,
         value: FULL_BUFFER,
         // One slider step: the buffer moves in 10-packet steps.
         tolerance: BUFFER_RANGE.step,
+        question: {
+          en: `How many packets of buffer does a classic sender need to keep the line at least ${FULL_PCT} % used?`,
+          ja: `従来の送り手が回線の使用率を ${FULL_PCT} % 以上に保つには、バッファは何パケット必要でしょう？`,
+        },
+        gapLow: {
+          en: `A smaller buffer cannot cover the halving. Before each drop the window peaks at about ${CAPACITY} + the buffer: with ${FULL_BUFFER - BUFFER_RANGE.step} packets it peaks at ${peak(FULL_BUFFER - BUFFER_RANGE.step)} and halves to ${Math.floor(peak(FULL_BUFFER - BUFFER_RANGE.step) / 2)}, ${CAPACITY - Math.floor(peak(FULL_BUFFER - BUFFER_RANGE.step) / 2)} short of the line, and grows back only ${INCREASE} packets a round, so the line is ${pct(FULL_BUFFER - BUFFER_RANGE.step)} % used. With ${FULL_BUFFER} packets it halves to ${Math.floor(fullPeak / 2)}: ${pct(FULL_BUFFER)} %.`,
+          ja: `それより小さいバッファでは、半分にした分を埋められません。捨てられる前のウィンドウは約 ${CAPACITY} + バッファです。${FULL_BUFFER - BUFFER_RANGE.step} パケットでは ${peak(FULL_BUFFER - BUFFER_RANGE.step)} まで育って ${Math.floor(peak(FULL_BUFFER - BUFFER_RANGE.step) / 2)} に半減し、回線に ${CAPACITY - Math.floor(peak(FULL_BUFFER - BUFFER_RANGE.step) / 2)} 足りず、1 往復に ${INCREASE} パケットずつしか戻らないので、使用率は ${pct(FULL_BUFFER - BUFFER_RANGE.step)} % です。${FULL_BUFFER} パケットなら ${Math.floor(fullPeak / 2)} に半減するだけで ${pct(FULL_BUFFER)} % です。`,
+        },
+        gapHigh: {
+          en: `One round trip’s worth of buffer (${CAPACITY} packets) is what keeps the line fully used; ${FULL_PCT} % allows a short dip. With ${FULL_BUFFER} packets the window peaks at ${fullPeak} and halves to ${Math.floor(fullPeak / 2)}, just short of the line’s ${CAPACITY}, and grows back ${INCREASE} packets a round, so the line is short only for a couple of rounds: ${pct(FULL_BUFFER)} %. With ${FULL_BUFFER - BUFFER_RANGE.step} it is ${pct(FULL_BUFFER - BUFFER_RANGE.step)} %.`,
+          ja: `回線を使い切り続けられるのは 1 往復分（${CAPACITY} パケット）のバッファですが、${FULL_PCT} % なら少しの落ち込みは許されます。${FULL_BUFFER} パケットでは、ウィンドウは ${fullPeak} まで育ってから ${Math.floor(fullPeak / 2)} に半減し、回線の ${CAPACITY} をわずかに下回るだけで、1 往復に ${INCREASE} パケットずつ戻ります。回線が足りないのは数往復だけなので ${pct(FULL_BUFFER)} % です。${FULL_BUFFER - BUFFER_RANGE.step} パケットでは ${pct(FULL_BUFFER - BUFFER_RANGE.step)} % です。`,
+        },
         gap: {
           en: `One round trip’s worth of buffer (${CAPACITY} packets) is what keeps the line fully used; ${FULL_PCT} % allows a short dip. With ${FULL_BUFFER} packets the window peaks at ${fullPeak} and halves to ${Math.floor(fullPeak / 2)}, just short of the line’s ${CAPACITY}, and grows back ${INCREASE} packets a round, so the line is short only for a couple of rounds: ${pct(FULL_BUFFER)} %. With ${FULL_BUFFER - BUFFER_RANGE.step} it is ${pct(FULL_BUFFER - BUFFER_RANGE.step)} %.`,
           ja: `回線を使い切り続けられるのは 1 往復分（${CAPACITY} パケット）のバッファですが、${FULL_PCT} % なら少しの落ち込みは許されます。${FULL_BUFFER} パケットでは、ウィンドウは ${fullPeak} まで育ってから ${Math.floor(fullPeak / 2)} に半減し、回線の ${CAPACITY} をわずかに下回るだけで、1 往復に ${INCREASE} パケットずつ戻ります。回線が足りないのは数往復だけなので ${pct(FULL_BUFFER)} % です。${FULL_BUFFER - BUFFER_RANGE.step} パケットでは ${pct(FULL_BUFFER - BUFFER_RANGE.step)} % です。`,
@@ -108,10 +129,22 @@ export function l4sChallenges({ scenario, bufferPackets }: L4sState): Challenge[
       estimate: {
         unit: PACKETS,
         value: LOSSLESS_BUFFER,
-        tolerance: BUFFER_RANGE.step,
+        tolerance: LOSSLESS_TOLERANCE,
+        question: {
+          en: 'How many packets of buffer does the L4S sender need to drop nothing?',
+          ja: 'L4S の送り手がパケットを 1 つも捨てないには、バッファは何パケット必要でしょう？',
+        },
+        gapHigh: {
+          en: `The marks keep the L4S queue short whatever the buffer: it never passes ${losslessQueue} packets, so a buffer larger than ${LOSSLESS_BUFFER} packets is never used. A deep buffer is what a classic sender needs, not L4S.`,
+          ja: `マークのおかげで、L4S の待ち行列はバッファの大きさにかかわらず短いままです。待ち行列は ${losslessQueue} パケットを超えません。そのため ${LOSSLESS_BUFFER} パケットより大きいバッファは使われません。深いバッファが必要なのは従来の送り手で、L4S ではありません。`,
+        },
         gap: {
-          en: `The marks start above the ${MARK_THRESHOLD}-packet threshold, but the queue does not stop there: each round the sender sheds only half of the marked packets, so the queue settles where that equals its growth of ${INCREASE} packets: about ${MARK_THRESHOLD} + 2 × ${INCREASE}, ${losslessQueue} packets in the model. ${LOSSLESS_BUFFER - BUFFER_RANGE.step} packets cannot hold that; ${LOSSLESS_BUFFER} can.`,
-          ja: `マークは ${MARK_THRESHOLD} パケットのしきい値を超えると始まりますが、待ち行列はそこで止まりません。送り手が 1 往復ごとに減らすのはマークされたパケットの半分だけなので、それが増やす ${INCREASE} パケットと釣り合うところ、約 ${MARK_THRESHOLD} + 2 × ${INCREASE}（モデルでは ${losslessQueue} パケット）で落ち着きます。${LOSSLESS_BUFFER - BUFFER_RANGE.step} パケットでは収まらず、${LOSSLESS_BUFFER} パケットなら収まります。`,
+          en: `The marks start above the ${MARK_THRESHOLD}-packet threshold, but they reach the sender a round trip late: in the round the queue passes ${MARK_THRESHOLD}, the window has already grown another ${INCREASE} packets. So the queue peaks at ${MARK_THRESHOLD} + ${INCREASE} = ${losslessQueue} packets in the model, and a buffer even one packet smaller drops: ${LOSSLESS_BUFFER} packets is the smallest that holds it.`,
+          ja: `マークは ${MARK_THRESHOLD} パケットのしきい値を超えると始まりますが、送り手に届くのは 1 往復あとです。待ち行列が ${MARK_THRESHOLD} を超える往復のうちに、ウィンドウはもう ${INCREASE} パケット増えています。そのため待ち行列はモデルでは ${MARK_THRESHOLD} + ${INCREASE} = ${losslessQueue} パケットまで伸び、それより 1 パケットでも小さいバッファではあふれます。収まる最小のバッファは ${LOSSLESS_BUFFER} パケットです。`,
+        },
+        gapLow: {
+          en: `The marks start above the ${MARK_THRESHOLD}-packet threshold, but they reach the sender a round trip late: in the round the queue passes ${MARK_THRESHOLD}, the window has already grown another ${INCREASE} packets. So the queue peaks at ${MARK_THRESHOLD} + ${INCREASE} = ${losslessQueue} packets in the model, and a buffer even one packet smaller drops: ${LOSSLESS_BUFFER} packets is the smallest that holds it.`,
+          ja: `マークは ${MARK_THRESHOLD} パケットのしきい値を超えると始まりますが、送り手に届くのは 1 往復あとです。待ち行列が ${MARK_THRESHOLD} を超える往復のうちに、ウィンドウはもう ${INCREASE} パケット増えています。そのため待ち行列はモデルでは ${MARK_THRESHOLD} + ${INCREASE} = ${losslessQueue} パケットまで伸び、それより 1 パケットでも小さいバッファではあふれます。収まる最小のバッファは ${LOSSLESS_BUFFER} パケットです。`,
         },
       },
     },
@@ -134,6 +167,18 @@ export function l4sChallenges({ scenario, bufferPackets }: L4sState): Challenge[
         unit: PACKETS,
         value: SHORT_BUFFER,
         tolerance: BUFFER_RANGE.step,
+        question: {
+          en: `How many packets of buffer can a classic sender have before its worst delay passes ${DELAY_LIMIT_MS} ms?`,
+          ja: `従来の送り手で、最大の遅延が ${DELAY_LIMIT_MS} ms を超えないバッファは最大で何パケットでしょう？`,
+        },
+        gapLow: {
+          en: `The ${CAPACITY} packets in flight on the line add no delay; only the queue does, ${BASE_RTT_MS / CAPACITY} ms a packet. So ${DELAY_LIMIT_MS} ms is a full buffer of ${SHORT_BUFFER} packets; ${SHORT_BUFFER - BUFFER_RANGE.step} packets stay within the limit (${worst(SHORT_BUFFER - BUFFER_RANGE.step)} ms) but are not the largest.`,
+          ja: `回線上を流れている ${CAPACITY} パケットは遅延を増やしません。増やすのは待ち行列だけで、1 パケットあたり ${BASE_RTT_MS / CAPACITY} ms です。${DELAY_LIMIT_MS} ms はバッファ ${SHORT_BUFFER} パケットがいっぱいのときです。${SHORT_BUFFER - BUFFER_RANGE.step} パケットも制限内（${worst(SHORT_BUFFER - BUFFER_RANGE.step)} ms）ですが、最大ではありません。`,
+        },
+        gapHigh: {
+          en: `A classic sender fills its buffer before every drop, so the worst queue is the whole buffer, ${BASE_RTT_MS / CAPACITY} ms a packet: ${SHORT_BUFFER + BUFFER_RANGE.step} packets reach ${worst(SHORT_BUFFER + BUFFER_RANGE.step)} ms, past the limit of ${DELAY_LIMIT_MS} ms.`,
+          ja: `従来の送り手は捨てられる前に毎回バッファを満たすので、最悪の待ち行列はバッファ全体で、1 パケットあたり ${BASE_RTT_MS / CAPACITY} ms です。${SHORT_BUFFER + BUFFER_RANGE.step} パケットでは ${worst(SHORT_BUFFER + BUFFER_RANGE.step)} ms になり、${DELAY_LIMIT_MS} ms を超えます。`,
+        },
         gap: {
           en: `Only the queue adds delay, and the worst queue is the full buffer: ${CAPACITY} packets add one ${BASE_RTT_MS} ms round trip, so each packet of buffer adds ${BASE_RTT_MS / CAPACITY} ms and ${DELAY_LIMIT_MS} ms is ${SHORT_BUFFER} packets; ${SHORT_BUFFER + BUFFER_RANGE.step} packets reach ${worst(SHORT_BUFFER + BUFFER_RANGE.step)} ms. The window in flight on the line itself adds nothing.`,
           ja: `遅延を増やすのは待ち行列だけで、最悪の待ち行列はバッファがいっぱいのときです。${CAPACITY} パケットで 1 往復分（${BASE_RTT_MS} ms）増えるので、バッファ 1 パケットあたり ${BASE_RTT_MS / CAPACITY} ms、${DELAY_LIMIT_MS} ms なら ${SHORT_BUFFER} パケットです。${SHORT_BUFFER + BUFFER_RANGE.step} パケットでは ${worst(SHORT_BUFFER + BUFFER_RANGE.step)} ms になります。回線上を流れている分のウィンドウは遅延を増やしません。`,

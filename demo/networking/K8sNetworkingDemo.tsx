@@ -27,7 +27,7 @@ import {
   type Trace,
 } from './k8sNetworking';
 import { k8sNetworkingChallenges } from './k8sNetworkingChallenges';
-import { k8sNetworkingRuleBreak } from './k8sNetworkingRuleBreak';
+import { k8sNetworkingRuleBreak, replyMatches } from './k8sNetworkingRuleBreak';
 
 type First = 'pod' | 'node' | 'cluster-ip';
 const FIRSTS: readonly First[] = ['node', 'cluster-ip', 'pod'];
@@ -107,8 +107,19 @@ function ClusterDiagram() {
 }
 
 /** Every place the request and its reply pass, with the addresses as they leave it. */
-function HopTable({ result, testId }: { result: Trace; testId: string }) {
+function HopTable({
+  result,
+  testId,
+  ruleOff = false,
+}: {
+  result: Trace;
+  testId: string;
+  /** REQ-451: the trace is computed with reverse NAT off; label it and show what the client does. */
+  ruleOff?: boolean;
+}) {
   const t = useT();
+  // With reverse NAT off, a reply that matches no connection the client opened is answered with a reset.
+  const rejected = ruleOff && result.reply !== null && !replyMatches(result);
   const where = (at: Hop['at']) =>
     ({
       'client-pod': t('client Pod', 'クライアント Pod'),
@@ -129,8 +140,33 @@ function HopTable({ result, testId }: { result: Trace; testId: string }) {
   };
   return (
     <div style={{ overflowX: 'auto' }}>
+      {ruleOff && (
+        <p
+          data-testid={`${testId}-broken-note`}
+          style={{ margin: '8px 0 0', lineHeight: 1.6, fontSize: 13 }}
+        >
+          <strong
+            style={{
+              display: 'inline-block',
+              padding: '0 6px',
+              marginRight: 6,
+              borderRadius: 4,
+              border: '1px solid var(--netlab-accent-orange)',
+              color: 'var(--netlab-accent-orange)',
+              fontSize: 12,
+            }}
+          >
+            {t('Rule off', '規則なし')}
+          </strong>
+          {t(
+            'These hops are computed with node-a not rewriting the reply.',
+            'この表は、node-a が帰りのパケットを書き換えないものとして計算しています。',
+          )}
+        </p>
+      )}
       <table
         data-testid={testId}
+        data-rule={ruleOff ? 'off' : 'on'}
         data-delivered={String(result.delivered)}
         data-backend-sees={result.backendSees ?? ''}
         data-extra-hops={result.extraHops}
@@ -153,6 +189,17 @@ function HopTable({ result, testId }: { result: Trace; testId: string }) {
               <td style={num}>{endpoint(hop.packet.dst, hop.packet.dstPort)}</td>
             </tr>
           ))}
+          {rejected && result.reply && (
+            <tr data-change="rst" data-testid={`${testId}-rst`}>
+              <td style={{ ...cell, whiteSpace: 'nowrap' }}>{where('client-pod')}</td>
+              <td style={cell}>
+                {t('matches no connection → RST', 'どの接続にも当てはまらない → RST')}
+              </td>
+              {/* The reset goes back to whoever sent the unmatched reply. */}
+              <td style={num}>{endpoint(result.reply.dst, result.reply.dstPort)}</td>
+              <td style={num}>{endpoint(result.reply.src, result.reply.srcPort)}</td>
+            </tr>
+          )}
         </tbody>
       </table>
     </div>
@@ -440,12 +487,17 @@ function K8sNetworkingLesson() {
                   : t('Not what you predicted. ', '予想とちがいました。')}
               </strong>
               {t(
-                `${viaService.backendSees}, the client Pod itself. Nothing answers at ${SERVICE.clusterIp}: kube-proxy has written rules into node-a’s kernel that rewrite the destination (DNAT) to a chosen backend, ${endpoint(BACKEND_POD.ip, BACKEND_POD.port)}, as the packet leaves the Pod. The source is left alone, because Pod-to-Pod traffic needs no NAT. On the way back conntrack on node-a undoes the DNAT, so the client sees the reply come from ${viaService.reply ? endpoint(viaService.reply.src, viaService.reply.srcPort) : ''}, the address it asked.`,
-                `${viaService.backendSees}、クライアント Pod 自身です。${SERVICE.clusterIp} で応答するものは何もありません。kube-proxy が node-a のカーネルにルールを書き込んでおり、パケットが Pod を出るときに宛先を選んだバックエンド ${endpoint(BACKEND_POD.ip, BACKEND_POD.port)} へ書き換えます（DNAT）。Pod 同士の通信に NAT は要らないので、送信元はそのままです。帰りは node-a の conntrack が DNAT を戻すので、クライアントには自分が尋ねたアドレス ${viaService.reply ? endpoint(viaService.reply.src, viaService.reply.srcPort) : ''} から返事が来たように見えます。`,
+                `${viaService.backendSees}, the client Pod itself. Nothing answers at ${SERVICE.clusterIp}: kube-proxy has written rules into node-a’s kernel that rewrite the destination (DNAT) to a chosen backend, ${endpoint(BACKEND_POD.ip, BACKEND_POD.port)}, as the packet leaves the Pod. The source is left alone, because Pod-to-Pod traffic needs no NAT. On the way back conntrack on node-a undoes the DNAT, so the client sees the reply come from ${viaService.reply ? endpoint(viaService.reply.src, viaService.reply.srcPort) : ''}, the address it asked.${reverseNatBroken && shownService.reply ? ` (With the rule off, it now comes from ${endpoint(shownService.reply.src, shownService.reply.srcPort)}.)` : ''}`,
+                `${viaService.backendSees}、クライアント Pod 自身です。${SERVICE.clusterIp} で応答するものは何もありません。kube-proxy が node-a のカーネルにルールを書き込んでおり、パケットが Pod を出るときに宛先を選んだバックエンド ${endpoint(BACKEND_POD.ip, BACKEND_POD.port)} へ書き換えます（DNAT）。Pod 同士の通信に NAT は要らないので、送信元はそのままです。帰りは node-a の conntrack が DNAT を戻すので、クライアントには自分が尋ねたアドレス ${viaService.reply ? endpoint(viaService.reply.src, viaService.reply.srcPort) : ''} から返事が来たように見えます。${reverseNatBroken && shownService.reply ? `（規則なしのいまは ${endpoint(shownService.reply.src, shownService.reply.srcPort)} から届きます）` : ''}`,
               )}
             </p>
-            <HopTable result={shownService} testId="k8s-hops" />
-            <RuleBreak {...ruleBreak} broken={reverseNatBroken} onBreak={setReverseNatBroken} />
+            <HopTable result={shownService} testId="k8s-hops" ruleOff={reverseNatBroken} />
+            <RuleBreak
+              {...ruleBreak}
+              broken={reverseNatBroken}
+              onBreak={setReverseNatBroken}
+              showTestId="k8s-hops"
+            />
           </>
         ) : (
           <RevealButton

@@ -32,7 +32,7 @@ import {
   IDLE_RANGE_S,
   macLearningChallenges,
 } from './macLearningChallenges';
-import { macLearningRuleBreak } from './macLearningRuleBreak';
+import { MOVE_AT_S, NEW_PORT, macLearningRuleBreak, movedLab } from './macLearningRuleBreak';
 
 type Answer = 'flood' | 'drop' | `port-${number}`;
 type Situation = 'moved' | 'aged';
@@ -71,10 +71,12 @@ function SwitchDiagram({
   where,
   ingress,
   egress,
+  testId = 'ml-diagram',
 }: {
   where: Readonly<Record<HostId, number>>;
   ingress: number;
   egress: readonly number[] | null;
+  testId?: string;
 }) {
   const t = useT();
   const x = (port: number) => 20 + port * 80;
@@ -83,7 +85,7 @@ function SwitchDiagram({
       viewBox="0 0 440 180"
       style={{ width: '100%', maxWidth: 520 }}
       role="img"
-      data-testid="ml-diagram"
+      data-testid={testId}
       aria-label={
         egress
           ? t(
@@ -235,8 +237,10 @@ function MacLearningLesson() {
   const truth2 = answerOf(asked2);
   const [broken, setBroken] = useState(false);
   const ruleBreak = macLearningRuleBreak();
-  // With ageing turned off, no amount of silence removes A's entry.
-  const custom = agedScene(idleS, broken ? Number.POSITIVE_INFINITY : ageingS);
+  // REQ-451: with ageing turned off, the lab shows the rule break's silent move,
+  // where the entry that never ages sends B → A to the port A has left.
+  const lab = movedLab(idleS);
+  const custom = broken ? lab.step : agedScene(idleS, ageingS);
 
   const home = Object.fromEntries(HOST_IDS.map((id) => [id, HOSTS[id].port])) as Record<
     HostId,
@@ -543,50 +547,83 @@ function MacLearningLesson() {
                   'A はポート 1 にいるまま、何も送りません。A が黙っている時間とエージングタイムを変えて、B → A がどう出ていくかを見てください。',
                 )}
               </p>
-              <label style={{ display: 'flex', gap: 6, alignItems: 'center', flexWrap: 'wrap' }}>
-                {t('Seconds since A last sent', 'A が最後に送ってからの秒数')}
-                <input
-                  type="range"
-                  min={IDLE_RANGE_S.min}
-                  max={IDLE_RANGE_S.max}
-                  step={IDLE_RANGE_S.step}
-                  value={idleS}
-                  data-testid="ml2-idle"
-                  onChange={(event) => setIdleS(Number(event.target.value))}
-                  style={{ minHeight: 44 }}
-                />
-                <span style={{ fontFamily: 'monospace' }}>{`${idleS} s`}</span>
-              </label>
-              <label style={{ display: 'flex', gap: 6, alignItems: 'center', flexWrap: 'wrap' }}>
-                {t('Ageing time', 'エージングタイム')}
-                <input
-                  type="range"
-                  min={AGEING_RANGE_S.min}
-                  max={AGEING_RANGE_S.max}
-                  step={AGEING_RANGE_S.step}
-                  value={ageingS}
-                  data-testid="ml2-ageing"
-                  onChange={(event) => setAgeingS(Number(event.target.value))}
-                  style={{ minHeight: 44 }}
-                />
-                <span style={{ fontFamily: 'monospace' }}>{`${ageingS} s`}</span>
-              </label>
-              <p
-                data-testid="ml2-aged-result"
-                data-egress={custom.egress.join(',')}
-                data-kind={custom.kind}
-                style={{ margin: '8px 0 0', fontWeight: 700 }}
-              >
-                {custom.kind === 'flood'
-                  ? t(
-                      `Aged out: B → A is flooded out of ports ${ports(custom.egress)}.`,
-                      `エージングで消えています。B → A はポート ${ports(custom.egress)} へフラッディングされます。`,
-                    )
-                  : t(
-                      `Still in the table: B → A leaves by port ${ports(custom.egress)} only.`,
-                      `まだテーブルにあります。B → A はポート ${ports(custom.egress)} からだけ出ます。`,
-                    )}
-              </p>
+              <div data-testid="ml2-lab-view" data-broken={String(broken)}>
+                {broken ? (
+                  <>
+                    <p
+                      data-testid="ml2-lab-rule-off"
+                      style={{
+                        margin: '0 0 6px',
+                        fontSize: 13,
+                        fontWeight: 700,
+                        color: 'var(--netlab-accent-red)',
+                      }}
+                    >
+                      {t(
+                        `Rule off: no ageing. As in the question, A moved silently to port ${NEW_PORT} at ${MOVE_AT_S} s. The sliders are locked until the rule is restored.`,
+                        `規則なし：エージングを外しています。問題と同じく、A は ${MOVE_AT_S} 秒に黙ってポート ${NEW_PORT} へ移っています。規則を元に戻すまでスライダーは動かせません。`,
+                      )}
+                    </p>
+                    <SwitchDiagram
+                      where={lab.where}
+                      ingress={lab.step.ingress}
+                      egress={lab.step.egress}
+                      testId="ml2-lab-diagram"
+                    />
+                  </>
+                ) : null}
+                <label style={{ display: 'flex', gap: 6, alignItems: 'center', flexWrap: 'wrap' }}>
+                  {t('Seconds since A last sent', 'A が最後に送ってからの秒数')}
+                  <input
+                    type="range"
+                    min={IDLE_RANGE_S.min}
+                    max={IDLE_RANGE_S.max}
+                    step={IDLE_RANGE_S.step}
+                    value={idleS}
+                    data-testid="ml2-idle"
+                    disabled={broken}
+                    onChange={(event) => setIdleS(Number(event.target.value))}
+                    style={{ minHeight: 44 }}
+                  />
+                  <span style={{ fontFamily: 'monospace' }}>{`${idleS} s`}</span>
+                </label>
+                <label style={{ display: 'flex', gap: 6, alignItems: 'center', flexWrap: 'wrap' }}>
+                  {t('Ageing time', 'エージングタイム')}
+                  <input
+                    type="range"
+                    min={AGEING_RANGE_S.min}
+                    max={AGEING_RANGE_S.max}
+                    step={AGEING_RANGE_S.step}
+                    value={ageingS}
+                    data-testid="ml2-ageing"
+                    disabled={broken}
+                    onChange={(event) => setAgeingS(Number(event.target.value))}
+                    style={{ minHeight: 44 }}
+                  />
+                  <span style={{ fontFamily: 'monospace' }}>
+                    {broken ? t('never (rule off)', 'なし（規則なし）') : `${ageingS} s`}
+                  </span>
+                </label>
+                <p
+                  data-testid="ml2-aged-result"
+                  data-egress={custom.egress.join(',')}
+                  data-kind={custom.kind}
+                  data-delivered={String(custom.delivered)}
+                  style={{ margin: '8px 0 0', fontWeight: 700 }}
+                >
+                  {broken
+                    ? t(lab.text.en, lab.text.ja)
+                    : custom.kind === 'flood'
+                      ? t(
+                          `Aged out: B → A is flooded out of ports ${ports(custom.egress)}.`,
+                          `エージングで消えています。B → A はポート ${ports(custom.egress)} へフラッディングされます。`,
+                        )
+                      : t(
+                          `Still in the table: B → A leaves by port ${ports(custom.egress)} only.`,
+                          `まだテーブルにあります。B → A はポート ${ports(custom.egress)} からだけ出ます。`,
+                        )}
+                </p>
+              </div>
               <RuleBreak
                 id={ruleBreak.id}
                 rule={ruleBreak.rule}
@@ -598,6 +635,7 @@ function MacLearningLesson() {
                 withRule={ruleBreak.withRule}
                 withoutRule={ruleBreak.withoutRule}
                 protects={ruleBreak.protects}
+                showTestId="ml2-lab-view"
               />
               <div style={{ marginTop: 10 }}>
                 <LessonChallenges

@@ -1,4 +1,4 @@
-import { useState } from 'react';
+import { useState, type CSSProperties } from 'react';
 import {
   LESSON_CARD,
   LESSON_LABEL,
@@ -24,7 +24,7 @@ import {
   sharedSpaceSize,
 } from './cgnat';
 import { cgnatChallenges } from './cgnatChallenges';
-import { NO_LIMIT, cgnatRuleBreak } from './cgnatRuleBreak';
+import { BLOCK, FLOOD_FLOWS, NO_LIMIT, cgnatRuleBreak } from './cgnatRuleBreak';
 
 const ASKED_BLOCK = 1024;
 const ASKED_FLOWS = 1200;
@@ -43,6 +43,16 @@ const cell: React.CSSProperties = {
 };
 const mono: React.CSSProperties = { ...cell, fontFamily: 'monospace', whiteSpace: 'nowrap' };
 const n = (value: number) => value.toLocaleString('en');
+/** Marks the lab while the rule is off (REQ-451). */
+const RULE_OFF_BADGE: CSSProperties = {
+  display: 'inline-block',
+  padding: '2px 8px',
+  borderRadius: 999,
+  border: '1px solid var(--netlab-accent-orange)',
+  color: 'var(--netlab-accent-orange)',
+  fontSize: 12,
+  fontWeight: 700,
+};
 
 const BAR_W = 400;
 
@@ -103,7 +113,10 @@ function CgnatLesson() {
   const [flows, setFlows] = useState(ASKED_FLOWS);
   const [view, setView] = useState<'blocks' | 'map'>('blocks');
   const [psidBits, setPsidBits] = useState(6);
-  // REQ-451: the per-subscriber port limit turned off in the lab.
+  // REQ-451: the per-subscriber port limit turned off in the lab. While it is
+  // off the lab shows the rule-break's scene (blocks of 1,024, the infected PC's
+  // 50,000 flows, no limit) and its controls are locked; the learner's own
+  // settings are kept and come back when the rule is restored.
   const [broken, setBroken] = useState(false);
   const ruleBreak = cgnatRuleBreak();
 
@@ -112,8 +125,11 @@ function CgnatLesson() {
   const askedHeavy = heavySubscriber(ASKED_BLOCK, 1, ASKED_FLOWS);
   const flowTruth: FlowAnswer = askedHeavy.firstRefusedFlow === null ? 'all-ok' : 'from-1025';
 
-  const lab = blocksPerAddress(blockSize);
-  const heavy = heavySubscriber(blockSize, broken ? NO_LIMIT : maxBlocks, flows);
+  const shownBlock = broken ? BLOCK : blockSize;
+  const shownFlows = broken ? FLOOD_FLOWS : flows;
+  const shownView = broken ? 'blocks' : view;
+  const lab = blocksPerAddress(shownBlock);
+  const heavy = heavySubscriber(shownBlock, broken ? NO_LIMIT : maxBlocks, shownFlows);
   const map = mapPortSet(psidBits, 1);
 
   const flowName = (answer: FlowAnswer) =>
@@ -277,6 +293,7 @@ function CgnatLesson() {
                 withRule={ruleBreak.withRule}
                 withoutRule={ruleBreak.withoutRule}
                 protects={ruleBreak.protects}
+                showTestId="cgnat-bar"
               />
             </>
           ) : (
@@ -307,12 +324,13 @@ function CgnatLesson() {
                 key={id}
                 type="button"
                 role="tab"
-                aria-selected={view === id}
+                aria-selected={shownView === id}
+                disabled={broken}
                 data-testid={`cgnat-view-${id}`}
                 onClick={() => setView(id)}
-                style={lessonChoice(view === id)}
+                style={lessonChoice(shownView === id)}
               >
-                {(view === id ? '✓ ' : '') +
+                {(shownView === id ? '✓ ' : '') +
                   (id === 'blocks'
                     ? t('Port blocks (CGN)', 'ポートブロック（CGN）')
                     : t('MAP-E port sets', 'MAP-E のポートセット'))}
@@ -320,8 +338,17 @@ function CgnatLesson() {
             ))}
           </div>
 
-          {view === 'blocks' ? (
+          {shownView === 'blocks' ? (
             <div style={{ marginTop: 8 }}>
+              {broken ? (
+                <p data-testid="cgnat-rule-off" style={{ margin: '0 0 8px', lineHeight: 1.7 }}>
+                  <span style={RULE_OFF_BADGE}>{t('Rule off', '規則なし')}</span>{' '}
+                  {t(
+                    `No per-subscriber limit. Shown: blocks of ${n(BLOCK)}, the infected PC’s ${n(FLOOD_FLOWS)} flows; the controls are locked until the rule is restored, which brings back your own settings.`,
+                    `加入者ごとの上限なし。表示中は ${n(BLOCK)} ポートのブロック、感染した PC の ${n(FLOOD_FLOWS)} 本の接続です。規則を元に戻すまで操作は固定され、戻すとあなたの設定に戻ります。`,
+                  )}
+                </p>
+              ) : null}
               <div style={{ fontSize: 13, marginBottom: 4 }}>
                 {t('Block size', 'ブロックの大きさ')}
               </div>
@@ -330,12 +357,13 @@ function CgnatLesson() {
                   <button
                     key={size}
                     type="button"
-                    aria-pressed={blockSize === size}
+                    aria-pressed={shownBlock === size}
+                    disabled={broken}
                     data-testid={`cgnat-block-${size}`}
                     onClick={() => setBlockSize(size)}
-                    style={lessonChoice(blockSize === size)}
+                    style={lessonChoice(shownBlock === size)}
                   >
-                    {(blockSize === size ? '✓ ' : '') + n(size)}
+                    {(shownBlock === size ? '✓ ' : '') + n(size)}
                   </button>
                 ))}
               </div>
@@ -356,11 +384,14 @@ function CgnatLesson() {
                     max={5000}
                     step={100}
                     value={flows}
+                    disabled={broken}
                     data-testid="cgnat-flows"
                     onChange={(event) => setFlows(Number(event.target.value))}
                     style={{ minHeight: 44 }}
                   />
-                  <span style={{ fontFamily: 'monospace' }}>{n(flows)}</span>
+                  <span style={{ fontFamily: 'monospace' }} data-testid="cgnat-flows-value">
+                    {n(shownFlows)}
+                  </span>
                 </label>
                 <label style={{ display: 'flex', gap: 6, alignItems: 'center' }}>
                   {t('Blocks allowed per subscriber', '加入者あたりの上限ブロック数')}
@@ -370,11 +401,14 @@ function CgnatLesson() {
                     max={4}
                     step={1}
                     value={maxBlocks}
+                    disabled={broken}
                     data-testid="cgnat-max-blocks"
                     onChange={(event) => setMaxBlocks(Number(event.target.value))}
                     style={{ minHeight: 44 }}
                   />
-                  <span style={{ fontFamily: 'monospace' }}>{maxBlocks}</span>
+                  <span style={{ fontFamily: 'monospace' }}>
+                    {broken ? t('no limit', '上限なし') : maxBlocks}
+                  </span>
                 </label>
               </div>
               <p
@@ -387,19 +421,19 @@ function CgnatLesson() {
                 style={{ margin: '8px 0 0', fontWeight: 700, lineHeight: 1.7 }}
               >
                 {t(
-                  `${lab.blocks} blocks of ${n(blockSize)} (${n(lab.unused)} ports unused). The household gets ${heavy.blocks} block${heavy.blocks > 1 ? 's' : ''} = ${n(heavy.ports)} ports: ${
+                  `${lab.blocks} blocks of ${n(shownBlock)} (${n(lab.unused)} ports unused). The household gets ${heavy.blocks} block${heavy.blocks > 1 ? 's' : ''} = ${n(heavy.ports)} ports: ${
                     heavy.firstRefusedFlow === null
                       ? 'every flow gets a port'
                       : `flow ${n(heavy.firstRefusedFlow)} on is refused (${n(heavy.refusedFlows)} flows)`
                   }. The address serves ${heavy.subscribersServed} subscribers.`,
-                  `${n(blockSize)} ポートのブロックが ${lab.blocks} 個（未使用 ${n(lab.unused)} ポート）。この世帯は ${heavy.blocks} ブロック = ${n(heavy.ports)} ポートを得て、${
+                  `${n(shownBlock)} ポートのブロックが ${lab.blocks} 個（未使用 ${n(lab.unused)} ポート）。この世帯は ${heavy.blocks} ブロック = ${n(heavy.ports)} ポートを得て、${
                     heavy.firstRefusedFlow === null
                       ? 'すべての接続にポートが付きます'
                       : `${n(heavy.firstRefusedFlow)} 本目以降（${n(heavy.refusedFlows)} 本）が拒否されます`
                   }。このアドレスで収容できるのは ${heavy.subscribersServed} 人です。`,
                 )}
               </p>
-              <PortBar blockSize={blockSize} heavyBlocks={heavy.blocks} />
+              <PortBar blockSize={shownBlock} heavyBlocks={heavy.blocks} />
               <p style={{ margin: '0 0 8px', fontSize: 13, color: 'var(--netlab-text-secondary)' }}>
                 {t(
                   'Orange: the busy household’s blocks. Cyan: one block per other subscriber. Grey: ports too few to make a block.',
@@ -417,7 +451,7 @@ function CgnatLesson() {
                   </thead>
                   <tbody>
                     {[0, 1, 2].map((index) => {
-                      const range = blockRange(blockSize, index);
+                      const range = blockRange(shownBlock, index);
                       return (
                         <tr key={index} data-testid={`cgnat-map-row-${index}`}>
                           <td style={mono}>{`100.64.0.${index + 1}`}</td>

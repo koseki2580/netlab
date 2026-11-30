@@ -16,10 +16,10 @@ test('TC-2467: plain Ethernet drops 257 frames, PFC none but V is held back, ECN
   await expect(page.getByTestId('ll-row-plain')).toHaveAttribute('data-drops', '257');
   const pfc = page.getByTestId('ll-row-pfc');
   await expect(pfc).toHaveAttribute('data-drops', '0');
-  await expect(pfc).toHaveAttribute('data-innocent', '174');
+  await expect(pfc).toHaveAttribute('data-innocent', '175');
   const ecn = page.getByTestId('ll-row-pfc-ecn');
   await expect(ecn).toHaveAttribute('data-pauses', '1');
-  await expect(ecn).toHaveAttribute('data-marks', '309');
+  await expect(ecn).toHaveAttribute('data-marks', '320');
   await page.getByTestId('ll-show-pfc-ecn').click();
   await expect(page.getByTestId('ll-chart')).toHaveAttribute('data-mode', 'pfc-ecn');
 });
@@ -36,14 +36,14 @@ test('TC-2468: too little headroom for the cable drops frames even with PFC', as
   await expect(tuned).toHaveAttribute('data-needed', '10');
   await expect(tuned).toHaveAttribute('data-drops', '0');
   await page.getByTestId('ll-headroom').fill('6');
-  await expect(tuned).toHaveAttribute('data-drops', '13');
+  await expect(tuned).toHaveAttribute('data-drops', '7');
   await page.getByTestId('ll-headroom').fill('10');
   await page.getByTestId('ll-cable').fill('192');
   await expect(tuned).toHaveAttribute('data-needed', '18');
-  await expect(tuned).toHaveAttribute('data-drops', '65');
+  await expect(tuned).toHaveAttribute('data-drops', '63');
 });
 
-test('TC-2633, TC-2722: after the reveal and an estimate, the smallest headroom that loses nothing at 192 m reaches the first challenge', async ({
+test('TC-2633, TC-2722, TC-2819: after the reveal and an estimate, the smallest headroom that loses nothing at 192 m reaches the first challenge', async ({
   page,
   demoPage,
 }) => {
@@ -56,6 +56,12 @@ test('TC-2633, TC-2722: after the reveal and an estimate, the smallest headroom 
   await expect(page.getByTestId('challenge-smallest-headroom-hint')).toHaveCount(0);
   await page.getByTestId('challenge-smallest-headroom-hint-button').click();
   await expect(page.getByTestId('challenge-smallest-headroom-hint')).toBeVisible();
+  await expect(page.getByTestId('challenge-smallest-headroom-estimate-question')).toHaveText(
+    'まず予想：192 m のケーブルで、フレームを 1 つも失わない最小のポートごとのヘッドルームは何フレーム？',
+  );
+  await expect(page.getByTestId('challenge-kindest-to-v-estimate-question')).toHaveText(
+    'まず予想：ポートごとのヘッドルームは何フレーム？',
+  );
   await page.getByTestId('challenge-smallest-headroom-estimate-input').fill('18');
   await page.getByTestId('challenge-smallest-headroom-estimate-set').click();
   await page.getByTestId('ll-cable').fill('192');
@@ -81,10 +87,10 @@ test('TC-2707: next to the sliders, the XOFF level, V’s sends and the drops fo
   await expect(readout).toContainText('ドロップ 0');
   await page.getByTestId('ll-headroom').fill('7');
   await expect(readout).toContainText('XOFF 水位 104/160');
-  await expect(readout).toContainText('V が送れた回数 187/350');
+  await expect(readout).toContainText('V が送れた回数 188/350');
 });
 
-test('TC-2786: PFC with no headroom drops 257 of 512 frames, as many as plain Ethernet, and restoring the rule brings back the headroom', async ({
+test('TC-2786, TC-2814: PFC with no headroom drops 223 of 512 frames, close to plain Ethernet’s 257, and restoring the rule brings back the headroom', async ({
   page,
   demoPage,
 }) => {
@@ -92,6 +98,9 @@ test('TC-2786: PFC with no headroom drops 257 of 512 frames, as many as plain Et
   await page.getByTestId('ll-guess-slowed').click();
   await page.getByTestId('ll-reveal-button').click();
   await expect(page.getByTestId('ll-tuned')).toHaveAttribute('data-drops', '0');
+  // 「ドロップ 0」 never breaks across lines on a phone.
+  await expect(page.getByTestId('ll-tuned-readout-2')).toHaveText('ドロップ 0');
+  await expect(page.getByTestId('ll-tuned-readout-2')).toHaveCSS('white-space', 'nowrap');
 
   const toggle = page.getByTestId('rulebreak-lossless-dc-toggle');
   await expect(toggle).toBeDisabled();
@@ -102,12 +111,28 @@ test('TC-2786: PFC with no headroom drops 257 of 512 frames, as many as plain Et
     'false',
   );
   await expect(page.getByTestId('rulebreak-lossless-dc-with')).toContainText('512');
-  await expect(page.getByTestId('rulebreak-lossless-dc-without')).toContainText('257');
+  await expect(page.getByTestId('rulebreak-lossless-dc-without')).toContainText('223');
   await expect(page.getByTestId('rulebreak-lossless-dc-protects')).toContainText('96 m');
-  await expect(page.getByTestId('ll-tuned')).toHaveAttribute('data-drops', '257');
+  await expect(page.getByTestId('ll-tuned')).toHaveAttribute('data-drops', '223');
+  // The PFC row and the chart re-run with no headroom, labelled; the controls are locked.
+  await expect(page.getByTestId('ll-rule-off')).toContainText('規則なし');
+  await expect(page.getByTestId('ll-row-pfc')).toHaveAttribute('data-drops', '223');
+  await expect(page.getByTestId('ll-row-pfc')).toContainText('ヘッドルーム 0・規則なし');
+  await expect(page.getByTestId('ll-chart')).toHaveAttribute('data-mode', 'pfc');
+  await expect(page.getByTestId('ll-chart')).toHaveAttribute('data-xoff', '160');
+  await expect(page.getByTestId('ll-chart')).toHaveAttribute('data-drops', '223');
+  await expect(page.getByTestId('ll-show-plain')).toBeDisabled();
+  await expect(page.getByTestId('ll-headroom')).toBeDisabled();
+  await expect(page.getByTestId('ll-cable')).toBeDisabled();
+  await page.getByTestId('rulebreak-lossless-dc-show').click();
+  await expect(page.getByTestId('ll-results')).toBeInViewport();
 
   await toggle.click();
   await expect(page.getByTestId('rulebreak-lossless-dc-result')).toHaveCount(0);
+  await expect(page.getByTestId('ll-rule-off')).toHaveCount(0);
+  await expect(page.getByTestId('ll-row-pfc')).toHaveAttribute('data-drops', '0');
+  await expect(page.getByTestId('ll-chart')).toHaveAttribute('data-xoff', '80');
   await expect(page.getByTestId('ll-tuned')).toHaveAttribute('data-drops', '0');
   await expect(page.getByTestId('ll-headroom')).toHaveValue('10');
+  await expect(page.getByTestId('ll-headroom')).toBeEnabled();
 });

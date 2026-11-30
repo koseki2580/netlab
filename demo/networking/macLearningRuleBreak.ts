@@ -6,7 +6,16 @@
  * it stays silent: the switch keeps forwarding its frames to the old port.
  */
 import type { Bilingual } from '../components/LessonChallenges';
-import { AGEING_TIME_S, A_LAST_SENT_S, SCENE_ONE, replay } from './macLearning';
+import {
+  AGEING_TIME_S,
+  A_LAST_SENT_S,
+  HOSTS,
+  HOST_IDS,
+  SCENE_ONE,
+  replay,
+  type HostId,
+  type Step,
+} from './macLearning';
 
 export interface RuleBreakSpec {
   readonly id: string;
@@ -55,6 +64,49 @@ export function silentMove(ageing: boolean): SilentMoveResult {
   };
 }
 
+export interface MovedLab {
+  /** B → A, `idleS` seconds after A last sent, with ageing off. */
+  readonly step: Step;
+  /** Where each host is: A on its new port. */
+  readonly where: Readonly<Record<HostId, number>>;
+  /** What the lab prints, from the step. */
+  readonly text: Bilingual;
+}
+
+/**
+ * The ageing lab while ageing is off (REQ-451): the same silent move as the
+ * rule break's question, so the lab shows the frame the broken rule loses.
+ */
+export function movedLab(idleS: number): MovedLab {
+  const steps = replay(
+    [
+      ...SCENE_ONE,
+      { kind: 'move', atS: MOVE_AT_S, host: 'A', port: NEW_PORT },
+      { kind: 'frame', atS: A_LAST_SENT_S + idleS, src: 'B', dst: 'A' },
+    ],
+    Number.POSITIVE_INFINITY,
+  );
+  const step = steps[steps.length - 1]!;
+  const where = {
+    ...(Object.fromEntries(HOST_IDS.map((id) => [id, HOSTS[id].port])) as Record<HostId, number>),
+    A: NEW_PORT,
+  };
+  const out = step.egress.join(', ');
+  return {
+    step,
+    where,
+    text: step.delivered
+      ? {
+          en: `A is on port ${NEW_PORT} now. B → A leaves by ports ${out} and reaches A.`,
+          ja: `A は今ポート ${NEW_PORT}。B → A はポート ${out} から出て、A に届きます。`,
+        }
+      : {
+          en: `A is on port ${NEW_PORT} now. B → A leaves by port ${out} only and does not reach A.`,
+          ja: `A は今ポート ${NEW_PORT}。B → A はポート ${out} からだけ出て、A には届きません。`,
+        },
+  };
+}
+
 const count = (result: SilentMoveResult) => result.delivered.filter(Boolean).length;
 const firstDelivered = (result: SilentMoveResult) => {
   const index = result.delivered.indexOf(true);
@@ -73,11 +125,11 @@ export function macLearningRuleBreak(): RuleBreakSpec {
     id: 'mac-learning-ageing',
     rule: {
       en: `An entry that is not refreshed by a frame from that address for the ageing time (${AGEING_TIME_S} s) is removed from the table (IEEE 802.1Q §8.8.3).`,
-      ja: `その MAC アドレスからのフレームで ${AGEING_TIME_S} 秒（エージングタイム）更新されなかったエントリは、表から消します（IEEE 802.1Q §8.8.3）。`,
+      ja: `その MAC アドレスからのフレームで ${AGEING_TIME_S} 秒（エージングタイム）更新されなかったエントリは、表から消されます（IEEE 802.1Q §8.8.3）。`,
     },
     question: {
-      en: `After scene 1, A is unplugged from port 1 and plugged into port ${NEW_PORT} at ${MOVE_AT_S} s, and then never sends a frame. B sends to A at ${t1} s, ${t2} s and ${t3} s. If the switch never removed old entries, which of B's frames would reach A?`,
-      ja: `シーン 1 のあと、A が ${MOVE_AT_S} 秒にポート 1 から抜かれてポート ${NEW_PORT} に挿し直され、それから一度もフレームを送りません。B は ${t1} 秒、${t2} 秒、${t3} 秒に A 宛てに送ります。スイッチが古いエントリを一切消さなかったら、B のフレームのうち A に届くのはどれ？`,
+      en: `After the “A host moves” scene, take the same move again: at ${MOVE_AT_S} s A moves, with port 1's link still up, silently to port ${NEW_PORT}, and then never sends a frame. B sends to A at ${t1} s, ${t2} s and ${t3} s. If the switch never removed old entries, which of B's frames would reach A?`,
+      ja: `「ホストが移動する」の場面のあと、同じ移動をもう一度考えます。A は ${MOVE_AT_S} 秒に、ポート 1 のリンクは上がったまま、黙ってポート ${NEW_PORT} へ移り、それから一度もフレームを送りません。B は ${t1} 秒、${t2} 秒、${t3} 秒に A 宛てに送ります。スイッチが古いエントリを一切消さなかったら、B のフレームのうち A に届くのはどれでしょう？`,
     },
     options: [
       {

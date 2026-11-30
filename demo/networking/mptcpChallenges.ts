@@ -37,6 +37,8 @@ export const EARLIEST_DONE_S =
   Array.from({ length: LOSS_RANGE_S.max }, (_, i) => i + LOSS_RANGE_S.min).find(doneBefore) ??
   LOSS_RANGE_S.max;
 const bothPaths = failover('mptcp', EARLIEST_DONE_S, true);
+/** One second earlier, the file is not yet complete. */
+const secondEarlier = failover('mptcp', EARLIEST_DONE_S - 1, true);
 
 export function mptcpChallenges(state: MptcpState): Challenge[] {
   const now = failover('mptcp', state.lossAtS, !state.stripped);
@@ -94,6 +96,18 @@ export function mptcpChallenges(state: MptcpState): Challenge[] {
         unit: { en: 's', ja: '秒' },
         value: EARLIEST_DONE_S,
         tolerance: 0.5,
+        question: {
+          en: 'First, estimate: the earliest whole second at which Wi-Fi can be lost with the download already complete?',
+          ja: 'まず予想：Wi-Fi が切れてもダウンロードがすでに終わっている、いちばん早い時刻は何秒？',
+        },
+        gapLow: {
+          en: `The file is ${FILE_MB} MB, ${FILE_MB * 8} Mbit: at ${WIFI.mbps} + ${LTE.mbps} = ${bothPaths.mbpsBefore} Mbit/s it takes ${bothPaths.finishSeconds} s. At ${EARLIEST_DONE_S - 1} s only ${secondEarlier.mbAtLoss} MB have arrived, so the first whole second with the file complete is ${EARLIEST_DONE_S} s.`,
+          ja: `ファイルは ${FILE_MB} MB、${FILE_MB * 8} Mbit です。${WIFI.mbps} + ${LTE.mbps} = ${bothPaths.mbpsBefore} Mbit/s で ${bothPaths.finishSeconds} 秒かかります。${EARLIEST_DONE_S - 1} 秒ではまだ ${secondEarlier.mbAtLoss} MB しか届いていないので、ファイルがそろっている最初の 1 秒単位の時刻は ${EARLIEST_DONE_S} 秒です。`,
+        },
+        gapHigh: {
+          en: `MPTCP does not keep LTE in reserve: both subflows carry the file at once, ${WIFI.mbps} + ${LTE.mbps} = ${bothPaths.mbpsBefore} Mbit/s, so its ${FILE_MB * 8} Mbit take ${bothPaths.finishSeconds} s and ${EARLIEST_DONE_S} s is the first whole second after. Wi-Fi alone (${WIFI.mbps} Mbit/s) would need ${(FILE_MB * 8) / WIFI.mbps} s.`,
+          ja: `MPTCP は LTE を予備として遊ばせません。2 本のサブフローが同時にファイルを運ぶので ${WIFI.mbps} + ${LTE.mbps} = ${bothPaths.mbpsBefore} Mbit/s になり、${FILE_MB * 8} Mbit は ${bothPaths.finishSeconds} 秒でそろい、その後の最初の 1 秒単位の時刻は ${EARLIEST_DONE_S} 秒です。Wi-Fi だけ（${WIFI.mbps} Mbit/s）なら ${(FILE_MB * 8) / WIFI.mbps} 秒かかります。`,
+        },
         gap: {
           en: `Both subflows carry the file at once: ${WIFI.mbps} + ${LTE.mbps} = ${bothPaths.mbpsBefore} Mbit/s, so its ${FILE_MB * 8} Mbit take ${bothPaths.finishSeconds} s and ${EARLIEST_DONE_S} s is the first whole second after. Wi-Fi alone (${WIFI.mbps} Mbit/s) would need ${(FILE_MB * 8) / WIFI.mbps} s.`,
           ja: `2 本のサブフローが同時にファイルを運びます。${WIFI.mbps} + ${LTE.mbps} = ${bothPaths.mbpsBefore} Mbit/s なので、${FILE_MB * 8} Mbit は ${bothPaths.finishSeconds} 秒でそろい、その後の最初の 1 秒単位の時刻は ${EARLIEST_DONE_S} 秒です。Wi-Fi だけ（${WIFI.mbps} Mbit/s）なら ${(FILE_MB * 8) / WIFI.mbps} 秒かかります。`,

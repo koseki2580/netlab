@@ -109,3 +109,26 @@ describe('TC-2743: the BGP GR find-the-time challenges ask for an estimate in se
     expect(challenge(DEFAULTS, 'saves-sixty').estimate).toBeUndefined();
   });
 });
+
+describe('TC-2827: the BGP GR estimates say which time in seconds they ask for, and an early and a late miss are explained by their own cause', () => {
+  const est = (id: string) => challenge(DEFAULTS, id).estimate!;
+  it('the questions name the time, the unit and the sliders’ ranges', () => {
+    expect(est('longest-safe-restart').question?.ja).toBe(
+      'まず予想：Restart Time 120 秒のまま、GR でも通信が失われない、セッションが戻るまでの最長の時間は何秒？（スライダーは 15〜240 秒、15 秒刻み）',
+    );
+    expect(est('shortest-restart-time').question?.ja).toBe(
+      'まず予想：セッションが 180 秒で戻るとき、GR で通信が失われない最短の Restart Time は何秒？（スライダーは 30〜300 秒、30 秒刻み）',
+    );
+  });
+  it('longest-safe-restart: early fits End-of-RIB in needlessly (135 s); late misses that the Restart Time counts from the drop', () => {
+    expect(est('longest-safe-restart').gapLow?.en).toContain('End-of-RIB does not have to fit');
+    expect(est('longest-safe-restart').gapLow?.en).toContain('135 s');
+    expect(est('longest-safe-restart').gapHigh?.en).toContain('A session back at 135 s is late');
+    expect(est('longest-safe-restart').gapHigh?.ja).toContain('切れた瞬間から数え');
+  });
+  it('shortest-restart-time: short deletes the routes before the session is back (150 s); long fits End-of-RIB (195 s) in needlessly', () => {
+    expect(est('shortest-restart-time').gapLow?.en).toContain('With 150 s, R2 deletes');
+    expect(est('shortest-restart-time').gapHigh?.en).toContain('End-of-RIB at 195 s');
+    expect(est('shortest-restart-time').gapHigh?.ja).toContain('180 秒で足ります');
+  });
+});

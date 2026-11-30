@@ -67,3 +67,22 @@ describe('TC-2742: the SCTP most-patient challenge asks for an estimate, the mod
     expect(challenge(DEFAULTS, 'sub-second').estimate).toBeUndefined();
   });
 });
+
+describe('TC-2826: the SCTP estimate says it asks for a Path.Max.Retrans value in the slider’s range; too few and too many are explained apart', () => {
+  const est = challenge(DEFAULTS, 'most-patient').estimate!;
+  it('the question names the value, the 10 s limit and the slider’s 1–10', () => {
+    expect(est.question?.ja).toBe(
+      'まず予想：RTO.Min 1 秒のまま、A が 10 秒以内にセカンダリへ移れる最大の Path.Max.Retrans はいくつ？（スライダーは 1〜10）',
+    );
+    expect(est.question?.en).toContain('largest Path.Max.Retrans');
+  });
+  it('too few: 1 is 3 s and 2 still fits at 7 s; too many: doubling (9 would fit at 1 s each) and n + 1 timeouts', () => {
+    expect(est.gapLow?.en).toContain('1 gives 2 timeouts, 3 s');
+    expect(est.gapLow?.en).toContain('1 + 2 + 4 = 7 s');
+    expect(est.gapLow?.ja).toContain('3 秒');
+    expect(est.gapHigh?.en).toContain('9 errors would fit');
+    expect(est.gapHigh?.en).toContain('already means 3 timeouts');
+    expect(est.gapHigh?.en).toContain('takes 15 s');
+    expect(est.gapHigh?.ja).toContain('9 回まで収まる');
+  });
+});

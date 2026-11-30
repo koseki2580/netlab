@@ -55,3 +55,24 @@ describe('TC-2733: the two Happy Eyeballs find-the-delay challenges ask for an e
     expect(broken?.gap.ja).toContain('100 − 30 = 70 ms');
   });
 });
+
+describe('TC-2829: the Happy Eyeballs estimates say which delay in ms they ask for, and a short and a long miss are explained by their own cause', () => {
+  const est = (id: string) => challenge(ATTEMPT_DELAY_MS, id).estimate!;
+  it('the questions name the delay, the unit and the slider’s 10–500 ms', () => {
+    expect(est('keep-slow-v6').question?.ja).toBe(
+      'まず予想：IPv6 が遅い（300 ms）とき、それでも IPv6 でつながる最短の待ち時間は何 ms？（スライダーは 10〜500 ms、10 ms 刻み）',
+    );
+    expect(est('quick-past-broken').question?.ja).toBe(
+      'まず予想：IPv6 が黙って届かないとき、100 ms 以内につながる最長の待ち時間は何 ms？（スライダーは 10〜500 ms、10 ms 刻み）',
+    );
+  });
+  it('keep-slow-v6: short lets IPv4 in first (250 ms → 280 ms); long waits for IPv6 within the delay needlessly', () => {
+    expect(est('keep-slow-v6').gapLow?.en).toContain('at 250 ms IPv4 is up at 280 ms');
+    expect(est('keep-slow-v6').gapHigh?.en).toContain('IPv6 need not answer within the delay');
+    expect(est('keep-slow-v6').gapHigh?.ja).toContain('300 − 30 = 270 ms');
+  });
+  it('quick-past-broken: short misses that exactly 100 ms is allowed; long forgets IPv4’s 30 ms round trip', () => {
+    expect(est('quick-past-broken').gapLow?.en).toContain('is exactly 100 ms');
+    expect(est('quick-past-broken').gapHigh?.en).toContain('100 − 30 = 70 ms');
+  });
+});

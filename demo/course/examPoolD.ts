@@ -228,8 +228,8 @@ const ENTRIES: readonly (readonly [string, ExamQuestion])[] = [
       ],
       answer: 1,
       explanation: {
-        en: 'PFC pauses one priority on a whole link, not one flow (IEEE 802.1Qbb). When the congested port’s buffer fills, the switch pauses S1’s link, and V, on that link and priority, stops too although its own port is idle: in the lesson V gets 174 of its 350 turns. Plain Ethernet pauses nothing but drops burst frames. The lossless Ethernet lesson runs all three modes.',
-        ja: 'PFC が止めるのはリンク全体の 1 つの優先度で、1 本のフローではありません（IEEE 802.1Qbb）。混んだポートのバッファが埋まると、スイッチは S1 のリンクを一時停止させます。同じリンク・同じ優先度の V も、自分の出口は空いているのに止まります。レッスンでは、V は 350 回の送信機会のうち 174 回しか送れません。普通の Ethernet は何も止めませんが、バーストのフレームを捨てます。ロスレス Ethernet のレッスンで、3 つの方式を試せます。',
+        en: 'PFC pauses one priority on a whole link, not one flow (IEEE 802.1Qbb). When the congested port’s buffer fills, the switch pauses S1’s link, and V, on that link and priority, stops too although its own port is idle: in the lesson V gets 175 of its 350 turns. Plain Ethernet pauses nothing but drops burst frames. The lossless Ethernet lesson runs all three modes.',
+        ja: 'PFC が止めるのはリンク全体の 1 つの優先度で、1 本のフローではありません（IEEE 802.1Qbb）。混んだポートのバッファが埋まると、スイッチは S1 のリンクを一時停止させます。同じリンク・同じ優先度の V も、自分の出口は空いているのに止まります。レッスンでは、V は 350 回の送信機会のうち 175 回しか送れません。普通の Ethernet は何も止めませんが、バーストのフレームを捨てます。ロスレス Ethernet のレッスンで、3 つの方式を試せます。',
       },
       taughtBy: 'lossless-dc',
     },

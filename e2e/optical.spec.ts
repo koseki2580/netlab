@@ -43,7 +43,7 @@ test('TC-2486: 44 channels fit the C-band on the 100 GHz grid, 87 on the 50 GHz 
   await expect(page.getByTestId('op-grid')).toHaveAttribute('data-count', '87');
 });
 
-test('TC-2631: after the reveal, 4 connectors at 30 km keep 3 dB only on 1550 nm, which reaches the first challenge', async ({
+test('TC-2631, TC-2819: after the reveal, 4 connectors at 30 km keep 3 dB only on 1550 nm, which reaches the first challenge', async ({
   page,
   demoPage,
 }) => {
@@ -63,6 +63,9 @@ test('TC-2631: after the reveal, 4 connectors at 30 km keep 3 dB only on 1550 nm
   await expect(first).toHaveAttribute('data-reached', 'true');
   await expect(page.getByTestId('challenge-fibre-only-why')).toBeVisible();
   await expect(page.getByTestId('challenges-count')).toHaveAttribute('data-reached', '1');
+  await expect(page.getByTestId('challenge-longest-comfortable-estimate-question')).toHaveText(
+    'まず予想：1310 nm・コネクタ 2 個で、3 dB の余裕を残せる最長のリンクは何 km？（0.1 km 単位）',
+  );
 });
 
 test('TC-2691: the length stepper moves the link by 0.1 km and the budget follows', async ({

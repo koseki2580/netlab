@@ -75,3 +75,15 @@ describe('TC-2756: done-before-loss asks for an estimate whose value is the mode
     expect(challenge(INITIAL, 'fair-four').estimate).toBeUndefined();
   });
 });
+
+describe('TC-2838: the done-before-loss estimate names the second it wants; a low miss and a high miss get their own causes', () => {
+  it('asks for a whole second; low says only 45 MB are there at 6 s, high says both subflows carry the file at once', () => {
+    const est = challenge(INITIAL, 'done-before-loss').estimate!;
+    expect(est.question?.ja).toBe(
+      'まず予想：Wi-Fi が切れてもダウンロードがすでに終わっている、いちばん早い時刻は何秒？',
+    );
+    expect(est.gapLow?.en).toContain('At 6 s only 45 MB have arrived');
+    expect(est.gapHigh?.en).toContain('does not keep LTE in reserve');
+    expect(est.gapHigh?.en).toContain('would need 10 s');
+  });
+});
