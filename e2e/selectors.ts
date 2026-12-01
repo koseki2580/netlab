@@ -179,6 +179,7 @@ export const SEL = {
     evpnType5: 'evpn-type5',
     arpSuppression: 'arp-suppression',
     arpSuppressionToggle: 'arp-suppression-toggle',
+    arpSuppressionModel: 'arp-suppression-model',
     wirelessAssociation: 'wireless-association',
     wirelessLoss: 'wireless-loss',
     wpaMessages: 'wpa-messages',

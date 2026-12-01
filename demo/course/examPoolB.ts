@@ -2204,8 +2204,8 @@ const ENTRIES: readonly (readonly [string, ExamQuestion])[] = [
       ],
       answer: 2,
       explanation: {
-        en: 'Suppression answers only from a known Type-2 entry; on a miss the request is flooded to the VTEPs of the VNI (RFC 7432). The VXLAN lesson shows the miss.',
-        ja: '抑止は知っている Type-2 からしか答えません。見つからなければ、要求を VNI の VTEP に広げて送ります（RFC 7432）。VXLAN のレッスンで、見つからない場合が見られます。',
+        en: 'Suppression answers only from a known Type-2 entry; on a miss the request is flooded to the VTEPs of the VNI (RFC 7432). The VXLAN lesson models the flood with suppression turned off.',
+        ja: '抑止は知っている Type-2 からしか答えません。見つからなければ、要求を VNI の VTEP に広げて送ります（RFC 7432）。VXLAN のレッスンのモデルでは、抑止を無効にしたときのフラッディングが見られます。',
       },
       taughtBy: 'vxlan',
     },

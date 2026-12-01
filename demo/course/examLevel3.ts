@@ -464,8 +464,8 @@ const QUESTIONS: readonly ExamQuestion[] = [
     ],
     answer: 3,
     explanation: {
-      en: 'A Type-2 route carries a host’s MAC and IP, which is exactly what an ARP reply needs; a Type-5 route carries only a prefix. The lesson showed “ARP suppression hit: 02:00:00:00:00:0b”, the MAC in the Type-2 route, and “miss: flood” once suppression was turned off.',
-      ja: 'Type-2 経路はホストの MAC と IP を運ぶので、ARP の応答に必要な情報がそろっています。Type-5 経路が運ぶのはプレフィックスだけです。レッスンでは「ARP 抑止でヒット: 02:00:00:00:00:0b」と Type-2 経路の MAC が表示され、抑止を無効にすると「ミス: フラッディングします」に変わりました。',
+      en: 'A Type-2 route carries a host’s MAC and IP, which is exactly what an ARP reply needs; a Type-5 route carries only a prefix. The lesson’s model reads “Suppression on — hit”, answering with 02:00:00:00:00:0b, the MAC in the Type-2 route; with suppression off, Leaf1 floods the request to every VTEP in VNI 10000.',
+      ja: 'Type-2 経路はホストの MAC と IP を運ぶので、ARP の応答に必要な情報がそろっています。Type-5 経路が運ぶのはプレフィックスだけです。レッスンのモデルでは「抑止あり — ヒット」と表示され、Type-2 経路の MAC 02:00:00:00:00:0b で答えます。抑止を無効にすると、Leaf1 は要求を VNI 10000 のすべての VTEP へフラッディングします。',
     },
     taughtBy: 'vxlan',
   },

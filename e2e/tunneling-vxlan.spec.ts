@@ -9,9 +9,14 @@ test(
 
     await expect(page.getByTestId(SEL.demo.evpnType2)).toContainText('10.20.0.10');
     await expect(page.getByTestId(SEL.demo.evpnType5)).toContainText('10.20.0.0/24');
-    await expect(page.getByTestId(SEL.demo.arpSuppression)).toContainText('hit');
+    await expect(page.getByTestId(SEL.demo.arpSuppressionModel)).toContainText(
+      'changes nothing the simulator sends',
+    );
+    await expect(page.getByTestId(SEL.demo.arpSuppression)).toContainText('Suppression on — hit');
     await page.getByTestId(SEL.demo.arpSuppressionToggle).click();
-    await expect(page.getByTestId(SEL.demo.arpSuppression)).toContainText('flood');
+    await expect(page.getByTestId(SEL.demo.arpSuppression)).toContainText(
+      'floods the request to every VTEP in VNI 10000',
+    );
 
     await page.getByTestId(SEL.demo.vxlanSend).click();
     await expect(page.getByTestId(SEL.demo.vxlanOuter)).toContainText('UDP/4789 VNI 10000');

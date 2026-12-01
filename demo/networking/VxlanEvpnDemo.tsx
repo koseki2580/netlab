@@ -301,10 +301,22 @@ function VxlanEvpnDemoInner({
               ? t('Disable ARP Suppression', 'ARP 抑止を無効にする')
               : t('Enable ARP Suppression', 'ARP 抑止を有効にする')}
           </button>
+          <div data-testid="arp-suppression-model" style={{ fontSize: 12, lineHeight: 1.6 }}>
+            {t(
+              'ARP suppression, modelled: what Leaf1 would do with an ARP request for 10.20.0.10 from a host in the same layer-2 VNI as Host B (RFC 7432 §10, RFC 9135). This fabric routes between subnets, so the ping never sends that request — Host A only ARPs for its gateway, 10.10.0.1 — and the toggle changes nothing the simulator sends.',
+              'ARP 抑止（モデル）: Host B と同じレイヤ 2 の VNI にいるホストが 10.20.0.10 を ARP で尋ねたとき、Leaf1 がどうするかを計算しています（RFC 7432 §10、RFC 9135）。このファブリックはサブネット間をルーティングするので、ping はこの要求を送りません。Host A が ARP で尋ねるのはゲートウェイ 10.10.0.1 だけです。このボタンでシミュレーターが送るものは何も変わりません。',
+            )}
+          </div>
           <div data-testid="arp-suppression">
             {arp.action === 'reply'
-              ? t(`ARP suppression hit: ${arp.mac}`, `ARP 抑止でヒット: ${arp.mac}`)
-              : t('ARP suppression miss: flood', 'ARP 抑止でミス: フラッディングします')}
+              ? t(
+                  `Suppression on — hit: Leaf1 answers itself, 10.20.0.10 is at ${arp.mac} (from the Type-2 route); nothing crosses the underlay`,
+                  `抑止あり — ヒット: Leaf1 が自分で答えます。10.20.0.10 は ${arp.mac}（Type-2 経路から）。アンダーレイには何も流れません`,
+                )
+              : t(
+                  `Suppression off: Leaf1 floods the request to every VTEP in VNI ${VNI}`,
+                  `抑止なし: Leaf1 は要求を VNI ${VNI} のすべての VTEP へフラッディングします`,
+                )}
           </div>
         </div>
       </aside>
