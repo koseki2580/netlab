@@ -81,3 +81,39 @@ test('TC-2651: giving a LAN the prefix …:5610::/64 is reached by choosing LAN 
   await expect(page.getByTestId('challenge-subnet-10-why')).toBeVisible();
   await expect(page.getByTestId('challenges-count')).toHaveAttribute('data-reached', '1');
 });
+
+test('TC-2864: with “::” allowed twice, 2001:db8::1::1 reads as 3 addresses in the explorer, which is locked and labelled; restoring brings back the learner’s own address', async ({
+  page,
+  demoPage,
+}) => {
+  await demoPage.goto('/networking/ipv6-addressing');
+  await page.getByTestId('ipv6a-guess-first').click();
+  await page.getByTestId('ipv6a-reveal-button').click();
+  await page.getByTestId('ipv6a-input').fill('2400:1::1');
+  const explore = page.getByTestId('ipv6a-explore');
+  await expect(explore).toHaveAttribute('data-canonical', '2400:1::1');
+  const id = 'rulebreak-ipv6-addressing-one-double-colon';
+  await expect(page.getByTestId(`${id}-toggle`)).toBeDisabled();
+  await page.getByTestId(`${id}-guess-one`).click();
+  await page.getByTestId(`${id}-toggle`).click();
+  await expect(page.getByTestId(`${id}-result`)).toHaveAttribute('data-right', 'false');
+  await expect(page.getByTestId(`${id}-with`)).toContainText('受け付けません');
+  await expect(page.getByTestId(`${id}-without`)).toContainText('3 つの異なるアドレス');
+  await expect(page.getByTestId(`${id}-protects`)).toContainText('3 台');
+  await expect(explore).toHaveAttribute('data-broken', 'true');
+  await expect(explore).toHaveAttribute('data-readings', '3');
+  await expect(page.getByTestId('ipv6a-rule-off')).toContainText('規則なし');
+  await expect(page.getByTestId('ipv6a-reading-1')).toContainText('2001:db8:0:1::1');
+  await expect(page.getByTestId('ipv6a-reading-2')).toContainText('2001:db8::1:0:0:1');
+  await expect(page.getByTestId('ipv6a-reading-3')).toContainText('2001:db8::1:0:1');
+  await expect(page.getByTestId('ipv6a-input')).toBeDisabled();
+  await expect(page.getByTestId('ipv6a-input')).toHaveValue('2001:db8::1::1');
+  await expect(page.getByTestId('ipv6a-example-::1')).toBeDisabled();
+  await page.getByTestId(`${id}-show`).click();
+  await expect(explore).toBeInViewport();
+  await page.getByTestId(`${id}-toggle`).click();
+  await expect(page.getByTestId('ipv6a-rule-off')).toHaveCount(0);
+  await expect(page.getByTestId('ipv6a-input')).toBeEnabled();
+  await expect(page.getByTestId('ipv6a-input')).toHaveValue('2400:1::1');
+  await expect(explore).toHaveAttribute('data-canonical', '2400:1::1');
+});

@@ -94,7 +94,11 @@ export function splicesFor(km: number): number {
   return Math.max(0, Math.ceil(km / SPLICE_EVERY_KM - 1e-9) - 1);
 }
 
-export function budget(link: Link): Budget {
+/**
+ * `reach: false` turns off the optic's specified range (REQ-451 "what if a
+ * rule broke?"): the verdict then comes from the power budget alone.
+ */
+export function budget(link: Link, rules: { readonly reach?: boolean } = {}): Budget {
   const fibre = FIBRES[link.fibre];
   const fibreLossDb = round(fibre.dbPerKm * link.km);
   const splices = splicesFor(link.km);
@@ -103,7 +107,7 @@ export function budget(link: Link): Budget {
   const totalLossDb = round(fibreLossDb + spliceLossDb + connectorLossDb);
   const rxDbm = round(fibre.txDbm - totalLossDb);
   const marginDb = round(rxDbm - fibre.sensitivityDbm);
-  const tooFar = fibre.reachKm !== null && link.km > fibre.reachKm;
+  const tooFar = rules.reach !== false && fibre.reachKm !== null && link.km > fibre.reachKm;
   const limit = marginDb < 0 ? 'loss' : tooFar ? 'reach' : null;
   const verdict: Verdict = limit ? 'down' : marginDb < THIN_MARGIN_DB ? 'thin' : 'comfortable';
   return {

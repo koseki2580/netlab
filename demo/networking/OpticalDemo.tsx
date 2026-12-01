@@ -8,6 +8,7 @@ import {
   predictionMark,
 } from '../components/lessonStyles';
 import { LessonChallenges } from '../components/LessonChallenges';
+import { RuleBreak } from '../components/RuleBreak';
 import DemoShell from '../DemoShell';
 import { useT } from '../localeContext';
 import {
@@ -30,6 +31,7 @@ import {
   type Verdict,
 } from './optical';
 import { opticalChallenges } from './opticalChallenges';
+import { RULE_BREAK_LINK, opticalRuleBreak } from './opticalRuleBreak';
 
 type CountAnswer = 'about-2' | 'about-40' | 'about-400';
 const COUNT_ANSWERS: readonly CountAnswer[] = ['about-2', 'about-40', 'about-400'];
@@ -187,18 +189,23 @@ function OpticalLesson() {
   const [guess2, setGuess2] = useState<CountAnswer | null>(null);
   const [revealed2, setRevealed2] = useState(false);
   const [spacingGhz, setSpacingGhz] = useState(100);
+  const [broken, setBroken] = useState(false);
+  const ruleBreak = opticalRuleBreak();
 
   const asked = budget(ASKED_LINK);
   const askedFibre = FIBRES[ASKED_LINK.fibre];
   const truth = asked.verdict;
-  const mine = budget(link);
-  const mineFibre = FIBRES[link.fibre];
-  const lossReach = lossLimitedKm(link.fibre, link.connectors);
+  // REQ-451: with the range rule off, the view shows the rule break's link,
+  // judged by the power budget alone; the learner's own link is kept.
+  const shown = broken ? RULE_BREAK_LINK : link;
+  const mine = budget(shown, { reach: !broken });
+  const mineFibre = FIBRES[shown.fibre];
+  const lossReach = lossLimitedKm(shown.fibre, shown.connectors);
   const grid100 = dwdmGrid(100);
   const truth2 = countAnswerOf(grid100.count);
   const grid = dwdmGrid(spacingGhz);
   const at1550 = { ...ASKED_LINK, fibre: 'smf-1550' as const };
-  const kmMax = link.fibre === 'mmf-850' ? 2 : 80;
+  const kmMax = shown.fibre === 'mmf-850' ? 2 : 80;
 
   const verdictName = (verdict: Verdict) =>
     ({
@@ -328,8 +335,9 @@ function OpticalLesson() {
                 key={id}
                 type="button"
                 role="tab"
-                aria-selected={link.fibre === id}
+                aria-selected={shown.fibre === id}
                 data-testid={`op-fibre-${id}`}
+                disabled={broken}
                 onClick={() =>
                   setLink((l) => ({
                     ...l,
@@ -337,7 +345,7 @@ function OpticalLesson() {
                     km: id === 'mmf-850' ? 0.3 : l.km < 1 ? ASKED_LINK.km : l.km,
                   }))
                 }
-                style={lessonChoice(link.fibre === id)}
+                style={lessonChoice(shown.fibre === id)}
               >
                 {fibreName(id)}
               </button>
@@ -360,12 +368,13 @@ function OpticalLesson() {
                   min={KM_MIN}
                   max={kmMax}
                   step={KM_STEP}
-                  value={link.km}
+                  value={shown.km}
                   data-testid="op-km"
+                  disabled={broken}
                   onChange={(event) => setLink((l) => ({ ...l, km: Number(event.target.value) }))}
                   style={{ minHeight: 44 }}
                 />
-                <span style={{ fontFamily: 'monospace' }}>{distance(link.km)}</span>
+                <span style={{ fontFamily: 'monospace' }}>{distance(shown.km)}</span>
               </label>
               {([-1, 1] as const).map((sign) => (
                 <button
@@ -377,7 +386,7 @@ function OpticalLesson() {
                       ? t(`${KM_STEP} km shorter`, `${KM_STEP} km 短く`)
                       : t(`${KM_STEP} km longer`, `${KM_STEP} km 長く`)
                   }
-                  disabled={sign < 0 ? link.km <= KM_MIN : link.km >= kmMax}
+                  disabled={broken || (sign < 0 ? shown.km <= KM_MIN : shown.km >= kmMax)}
                   onClick={() => setLink((l) => ({ ...l, km: stepKm(l.km, sign, kmMax) }))}
                   style={{ ...lessonChoice(false), minWidth: 44 }}
                 >
@@ -391,81 +400,100 @@ function OpticalLesson() {
                 type="range"
                 min={2}
                 max={8}
-                value={link.connectors}
+                value={shown.connectors}
                 data-testid="op-connectors"
+                disabled={broken}
                 onChange={(event) =>
                   setLink((l) => ({ ...l, connectors: Number(event.target.value) }))
                 }
                 style={{ minHeight: 44 }}
               />
-              <span style={{ fontFamily: 'monospace' }}>{link.connectors}</span>
+              <span style={{ fontFamily: 'monospace' }}>{shown.connectors}</span>
             </label>
           </div>
-          <div style={{ overflowX: 'auto', marginTop: 8 }}>
-            <table style={{ width: '100%', borderCollapse: 'collapse' }}>
-              <tbody>
-                <tr>
-                  <td style={cell}>{t('Transmit power', '送信パワー')}</td>
-                  <td style={mono}>{dbm(mineFibre.txDbm)}</td>
-                </tr>
-                <tr>
-                  <td style={cell}>
-                    {t(
-                      `Fibre, ${distance(link.km)} × ${mineFibre.dbPerKm} dB/km`,
-                      `ファイバ ${distance(link.km)} × ${mineFibre.dbPerKm} dB/km`,
-                    )}
-                  </td>
-                  <td style={mono}>{`−${db(mine.fibreLossDb)}`}</td>
-                </tr>
-                <tr>
-                  <td style={cell}>
-                    {t(
-                      `Splices, ${mine.splices} × ${SPLICE_DB} dB`,
-                      `融着 ${mine.splices} × ${SPLICE_DB} dB`,
-                    )}
-                  </td>
-                  <td style={mono}>{`−${db(mine.spliceLossDb)}`}</td>
-                </tr>
-                <tr>
-                  <td style={cell}>
-                    {t(
-                      `Connectors, ${link.connectors} × ${CONNECTOR_DB} dB`,
-                      `コネクタ ${link.connectors} × ${CONNECTOR_DB} dB`,
-                    )}
-                  </td>
-                  <td style={mono}>{`−${db(mine.connectorLossDb)}`}</td>
-                </tr>
-                <tr>
-                  <td style={cell}>{t('Received', '受信パワー')}</td>
-                  <td style={mono}>{dbm(mine.rxDbm)}</td>
-                </tr>
-                <tr>
-                  <td style={cell}>{t('Receiver sensitivity', '受信感度')}</td>
-                  <td style={mono}>{dbm(mineFibre.sensitivityDbm)}</td>
-                </tr>
-              </tbody>
-            </table>
+          <div data-testid="op-budget-view" data-broken={String(broken)}>
+            {broken ? (
+              <p
+                data-testid="op-rule-off"
+                style={{
+                  margin: '8px 0 0',
+                  fontSize: 13,
+                  fontWeight: 700,
+                  color: 'var(--netlab-accent-red)',
+                }}
+              >
+                {t(
+                  `Rule off: the optic’s specified range is ignored and only the power budget decides. As in the question: 10GBASE-SR over ${RULE_BREAK_LINK.km} km of OM3, ${RULE_BREAK_LINK.connectors} connectors. The link controls are locked until the rule is restored.`,
+                  `規則なし：モジュールの規定距離を無視し、光パワーの計算だけで判断しています。問題と同じく、OM3 ${RULE_BREAK_LINK.km} km・コネクタ ${RULE_BREAK_LINK.connectors} 個の 10GBASE-SR です。規則を元に戻すまでリンクは変えられません。`,
+                )}
+              </p>
+            ) : null}
+            <div style={{ overflowX: 'auto', marginTop: 8 }}>
+              <table style={{ width: '100%', borderCollapse: 'collapse' }}>
+                <tbody>
+                  <tr>
+                    <td style={cell}>{t('Transmit power', '送信パワー')}</td>
+                    <td style={mono}>{dbm(mineFibre.txDbm)}</td>
+                  </tr>
+                  <tr>
+                    <td style={cell}>
+                      {t(
+                        `Fibre, ${distance(shown.km)} × ${mineFibre.dbPerKm} dB/km`,
+                        `ファイバ ${distance(shown.km)} × ${mineFibre.dbPerKm} dB/km`,
+                      )}
+                    </td>
+                    <td style={mono}>{`−${db(mine.fibreLossDb)}`}</td>
+                  </tr>
+                  <tr>
+                    <td style={cell}>
+                      {t(
+                        `Splices, ${mine.splices} × ${SPLICE_DB} dB`,
+                        `融着 ${mine.splices} × ${SPLICE_DB} dB`,
+                      )}
+                    </td>
+                    <td style={mono}>{`−${db(mine.spliceLossDb)}`}</td>
+                  </tr>
+                  <tr>
+                    <td style={cell}>
+                      {t(
+                        `Connectors, ${shown.connectors} × ${CONNECTOR_DB} dB`,
+                        `コネクタ ${shown.connectors} × ${CONNECTOR_DB} dB`,
+                      )}
+                    </td>
+                    <td style={mono}>{`−${db(mine.connectorLossDb)}`}</td>
+                  </tr>
+                  <tr>
+                    <td style={cell}>{t('Received', '受信パワー')}</td>
+                    <td style={mono}>{dbm(mine.rxDbm)}</td>
+                  </tr>
+                  <tr>
+                    <td style={cell}>{t('Receiver sensitivity', '受信感度')}</td>
+                    <td style={mono}>{dbm(mineFibre.sensitivityDbm)}</td>
+                  </tr>
+                </tbody>
+              </table>
+            </div>
+            <PowerChart link={shown} />
+            <p
+              data-testid="op-result"
+              data-margin={mine.marginDb}
+              data-verdict={mine.verdict}
+              data-limit={mine.limit ?? 'none'}
+              style={{ margin: '8px 0 0', fontWeight: 700 }}
+            >
+              {verdictText(mine)}
+            </p>
+            <p
+              data-testid="op-loss-reach"
+              data-km={lossReach}
+              style={{ margin: '4px 0 0', fontSize: 13 }}
+            >
+              {t(
+                `By loss alone, this fibre and these connectors reach ${distance(lossReach)}.`,
+                `損失だけで考えると、このファイバとコネクタで届くのは ${distance(lossReach)} までです。`,
+              )}
+            </p>
           </div>
-          <PowerChart link={link} />
-          <p
-            data-testid="op-result"
-            data-margin={mine.marginDb}
-            data-verdict={mine.verdict}
-            data-limit={mine.limit ?? 'none'}
-            style={{ margin: '8px 0 0', fontWeight: 700 }}
-          >
-            {verdictText(mine)}
-          </p>
-          <p
-            data-testid="op-loss-reach"
-            data-km={lossReach}
-            style={{ margin: '4px 0 0', fontSize: 13 }}
-          >
-            {t(
-              `By loss alone, this fibre and these connectors reach ${distance(lossReach)}.`,
-              `損失だけで考えると、このファイバとコネクタで届くのは ${distance(lossReach)} までです。`,
-            )}
-          </p>
           <p style={{ margin: '8px 0 0', lineHeight: 1.7 }}>
             {t(
               `At 1550 nm the same glass loses less (${FIBRES['smf-1550'].dbPerKm} dB/km), so the same ${ASKED_LINK.km} km leaves ${db(budget(at1550).marginDb)}. Multimode fibre has a wide core and loses far more per kilometre; single-mode fibre has a narrow core with one path for the light and reaches tens of kilometres.`,
@@ -486,6 +514,22 @@ function OpticalLesson() {
             )}
           </p>
         </div>
+      ) : null}
+
+      {revealed ? (
+        <RuleBreak
+          id={ruleBreak.id}
+          rule={ruleBreak.rule}
+          question={ruleBreak.question}
+          options={ruleBreak.options}
+          answer={ruleBreak.answer}
+          broken={broken}
+          onBreak={setBroken}
+          withRule={ruleBreak.withRule}
+          withoutRule={ruleBreak.withoutRule}
+          protects={ruleBreak.protects}
+          showTestId="op-budget-view"
+        />
       ) : null}
 
       {revealed ? (

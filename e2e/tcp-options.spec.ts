@@ -76,3 +76,42 @@ test('TC-2687: after the reveal, stripping the option at a 50 ms round trip reac
   await expect(page.getByTestId('challenge-stripped-longest-estimate-result')).toBeVisible();
   await expect(page.getByTestId('challenges-count')).toHaveAttribute('data-reached', '1');
 });
+
+test('TC-2865: a client that scales without the server’s agreement reads as 36,621 bytes on the server and gets 2.0 Mbit/s; the path view is locked and labelled, and restoring brings back the learner’s round trip', async ({
+  page,
+  demoPage,
+}) => {
+  await demoPage.goto('/networking/tcp-options');
+  await page.getByTestId('tcpo-guess-few').click();
+  await page.getByTestId('tcpo-reveal-button').click();
+  await page.getByTestId('tcpo-rtt').fill('50');
+  const path = page.getByTestId('tcpo-path');
+  await expect(path).toHaveAttribute('data-shift', '7');
+  const id = 'rulebreak-tcp-options-window-scale-negotiation';
+  await expect(page.getByTestId(`${id}-toggle`)).toBeDisabled();
+  await page.getByTestId(`${id}-guess-same`).click();
+  await page.getByTestId(`${id}-toggle`).click();
+  await expect(page.getByTestId(`${id}-result`)).toHaveAttribute('data-right', 'false');
+  await expect(page.getByTestId(`${id}-with`)).toContainText('3.5 Mbit/s');
+  await expect(page.getByTestId(`${id}-without`)).toContainText('36,621');
+  await expect(page.getByTestId(`${id}-without`)).toContainText('2.0 Mbit/s');
+  await expect(page.getByTestId(`${id}-protects`)).toContainText('512 分の 1');
+  await expect(page.getByTestId('tcpo-path-view')).toHaveAttribute('data-broken', 'true');
+  await expect(page.getByTestId('tcpo-rule-off')).toContainText('規則なし');
+  await expect(path).toHaveAttribute('data-shift', '9');
+  await expect(path).toHaveAttribute('data-throughput', '1953120');
+  await expect(path).toContainText('36,621 バイト');
+  await expect(page.getByTestId('tcpo-rtt')).toBeDisabled();
+  await expect(page.getByTestId('tcpo-rtt')).toHaveValue('150');
+  await expect(page.getByTestId('tcpo-strip-on')).toBeDisabled();
+  await expect(page.getByTestId('tcpo-strip-on')).toHaveAttribute('aria-selected', 'true');
+  await page.getByTestId(`${id}-show`).click();
+  await expect(page.getByTestId('tcpo-path-view')).toBeInViewport();
+  await page.getByTestId(`${id}-toggle`).click();
+  await expect(page.getByTestId('tcpo-rule-off')).toHaveCount(0);
+  await expect(page.getByTestId('tcpo-rtt')).toBeEnabled();
+  await expect(page.getByTestId('tcpo-rtt')).toHaveValue('50');
+  await expect(page.getByTestId('tcpo-strip-off')).toHaveAttribute('aria-selected', 'true');
+  await expect(path).toHaveAttribute('data-shift', '7');
+  await expect(path).toHaveAttribute('data-throughput', '1000000000');
+});

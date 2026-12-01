@@ -1,5 +1,6 @@
 import { useState } from 'react';
 import { LessonChallenges } from '../components/LessonChallenges';
+import { RuleBreak } from '../components/RuleBreak';
 import {
   LESSON_CARD,
   LESSON_LABEL,
@@ -13,6 +14,7 @@ import { useT } from '../localeContext';
 import {
   DELEGATED,
   KIND_PREFIXES,
+  canonical,
   classify,
   compress,
   expand,
@@ -22,6 +24,7 @@ import {
   type AddressKind,
 } from './ipv6Addressing';
 import { ipv6AddressingChallenges } from './ipv6AddressingChallenges';
+import { AMBIGUOUS, ipv6AddressingRuleBreak, readings } from './ipv6AddressingRuleBreak';
 
 /** REQ-430 — the lesson page. Every address and count shown is computed by ipv6Addressing.ts. */
 
@@ -145,6 +148,11 @@ function Ipv6AddressingLesson() {
   const [lanRevealed, setLanRevealed] = useState(false);
   const [length, setLength] = useState<DelegatedLength>(56);
   const [lan, setLan] = useState(ASKED_LAN);
+  // REQ-451: “::” allowed more than once. The explorer shows the question's
+  // spelling and its readings; the learner's own text is kept for restoring.
+  const [broken, setBroken] = useState(false);
+  const ruleBreak = ipv6AddressingRuleBreak();
+  const brokenReadings = readings(AMBIGUOUS, false);
 
   const truth = compress(ASKED)!;
   const truthId = SPELLING_IDS.find((id) => SPELLINGS[id] === truth);
@@ -278,8 +286,9 @@ function Ipv6AddressingLesson() {
             {t('IPv6 address', 'IPv6 アドレス')}
             <input
               type="text"
-              value={typed}
+              value={broken ? AMBIGUOUS : typed}
               data-testid="ipv6a-input"
+              disabled={broken}
               spellCheck={false}
               autoCapitalize="off"
               onChange={(event) => setTyped(event.target.value)}
@@ -303,6 +312,7 @@ function Ipv6AddressingLesson() {
                 key={example}
                 type="button"
                 data-testid={`ipv6a-example-${example}`}
+                disabled={broken}
                 onClick={() => setTyped(example)}
                 style={lessonChoice(typed === example)}
               >
@@ -312,12 +322,55 @@ function Ipv6AddressingLesson() {
           </div>
           <div
             data-testid="ipv6a-explore"
-            data-valid={String(typedValue !== null)}
-            data-canonical={typedValue === null ? '' : compress(typed)!}
-            data-kind={typedValue === null ? '' : classify(typedValue)}
+            data-broken={String(broken)}
+            data-valid={String(broken ? brokenReadings.length > 0 : typedValue !== null)}
+            data-canonical={broken || typedValue === null ? '' : compress(typed)!}
+            data-kind={broken || typedValue === null ? '' : classify(typedValue)}
+            data-readings={broken ? brokenReadings.length : typedValue === null ? 0 : 1}
             style={{ overflowX: 'auto', marginTop: 8 }}
           >
-            {typedValue === null ? (
+            {broken ? (
+              <>
+                <p
+                  data-testid="ipv6a-rule-off"
+                  style={{
+                    margin: '0 0 6px',
+                    fontSize: 13,
+                    fontWeight: 700,
+                    color: 'var(--netlab-accent-red)',
+                  }}
+                >
+                  {t(
+                    `Rule off: “::” may appear more than once. The explorer shows ${AMBIGUOUS} from the question; it cannot be edited until the rule is restored.`,
+                    `規則なし：「::」を何回でも使えるようにしています。アドレス入力には問題の ${AMBIGUOUS} を表示しています。規則を元に戻すまで変更できません。`,
+                  )}
+                </p>
+                <table style={{ borderCollapse: 'collapse' }}>
+                  <thead>
+                    <tr style={{ textAlign: 'left', color: 'var(--netlab-text-secondary)' }}>
+                      <th style={cell}>{t('Reading', '読み方')}</th>
+                      <th style={cell}>{t('In full', '省略なし')}</th>
+                      <th style={cell}>{t('Canonical (RFC 5952)', '正規の書き方（RFC 5952）')}</th>
+                    </tr>
+                  </thead>
+                  <tbody>
+                    {brokenReadings.map((value, index) => (
+                      <tr key={expand(value)} data-testid={`ipv6a-reading-${index + 1}`}>
+                        <td style={cell}>{index + 1}</td>
+                        <td style={mono}>{expand(value)}</td>
+                        <td style={mono}>{canonical(value)}</td>
+                      </tr>
+                    ))}
+                  </tbody>
+                </table>
+                <p style={{ margin: '6px 0 0', fontWeight: 700 }} role="status">
+                  {t(
+                    `${AMBIGUOUS} now reads as ${brokenReadings.length} different addresses.`,
+                    `${AMBIGUOUS} は ${brokenReadings.length} 通りの異なるアドレスに読めます。`,
+                  )}
+                </p>
+              </>
+            ) : typedValue === null ? (
               <p style={{ margin: 0, fontWeight: 700 }} role="status">
                 {t(
                   'Not a valid IPv6 address (this lesson reads hex groups and :: only).',
@@ -346,6 +399,21 @@ function Ipv6AddressingLesson() {
                 </tbody>
               </table>
             )}
+          </div>
+          <div style={{ marginTop: 12 }}>
+            <RuleBreak
+              id={ruleBreak.id}
+              rule={ruleBreak.rule}
+              question={ruleBreak.question}
+              options={ruleBreak.options}
+              answer={ruleBreak.answer}
+              broken={broken}
+              onBreak={setBroken}
+              withRule={ruleBreak.withRule}
+              withoutRule={ruleBreak.withoutRule}
+              protects={ruleBreak.protects}
+              showTestId="ipv6a-explore"
+            />
           </div>
           <div style={{ overflowX: 'auto', marginTop: 12 }}>
             <table style={{ width: '100%', borderCollapse: 'collapse' }}>

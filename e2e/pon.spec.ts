@@ -74,3 +74,37 @@ test('TC-2657, TC-2819: after the loss reveal, 1:64 with two connectors over 20 
   );
   await expect(page.getByTestId('challenges-count')).toHaveAttribute('data-reached', '1');
 });
+
+test('TC-2855: with the OLT’s grants off, all four bursts start at 0 µs and only 2 Gb/s of ONU1 gets through; restoring returns the learner’s ONU1 demand', async ({
+  page,
+  demoPage,
+}) => {
+  await demoPage.goto('/networking/pon');
+  await page.getByTestId('pn-up-guess-grants').click();
+  await page.getByTestId('pn-up-reveal-button').click();
+  await page.getByTestId('pn-onu1').fill('1000');
+  await expect(page.getByTestId('pn-grant-1')).toHaveAttribute('data-delivered', '1000');
+  const id = 'rulebreak-pon-grants';
+  await expect(page.getByTestId(`${id}-toggle`)).toBeDisabled();
+  await page.getByTestId(`${id}-guess-same`).click();
+  await page.getByTestId(`${id}-toggle`).click();
+  await expect(page.getByTestId(`${id}-result`)).toHaveAttribute('data-right', 'false');
+  await expect(page.getByTestId(`${id}-with`)).toContainText('9.95 Gb/s');
+  await expect(page.getByTestId(`${id}-without`)).toContainText('75.4 µs から 100.5 µs');
+  await expect(page.getByTestId(`${id}-protects`)).toContainText('18.50 Gb/s');
+  await expect(page.getByTestId('pn-up-view')).toHaveAttribute('data-broken', 'true');
+  await expect(page.getByTestId('pn-rule-off')).toContainText('規則なし');
+  await expect(page.getByTestId('pn-grant-1')).toHaveAttribute('data-delivered', '2000');
+  await expect(page.getByTestId('pn-grant-2')).toHaveAttribute('data-delivered', '0');
+  await expect(page.getByTestId('pn-up-total')).toHaveAttribute('data-mbps', '2000');
+  await expect(page.getByTestId('pn-collision')).toBeVisible();
+  await expect(page.getByTestId('pn-onu1')).toBeDisabled();
+  await page.getByTestId(`${id}-show`).click();
+  await expect(page.getByTestId('pn-up-view')).toBeInViewport();
+  await page.getByTestId(`${id}-toggle`).click();
+  await expect(page.getByTestId('pn-rule-off')).toHaveCount(0);
+  await expect(page.getByTestId('pn-collision')).toHaveCount(0);
+  await expect(page.getByTestId('pn-onu1')).toBeEnabled();
+  await expect(page.getByTestId('pn-onu1')).toHaveValue('1000');
+  await expect(page.getByTestId('pn-grant-1')).toHaveAttribute('data-delivered', '1000');
+});

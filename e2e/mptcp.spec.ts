@@ -59,3 +59,40 @@ test('TC-2685: after the reveal, stripping MP_CAPABLE with Wi-Fi lost at 4 s rea
   await expect(page.getByTestId('challenge-break-it-why')).toBeVisible();
   await expect(page.getByTestId('challenges-count')).toHaveAttribute('data-reached', '1');
 });
+
+test('TC-2866: without coupled congestion control, 4 subflows take 24 of 30 Mbit/s (80 %); the share view is locked and labelled, and restoring brings back the learner’s settings', async ({
+  page,
+  demoPage,
+}) => {
+  await demoPage.goto('/networking/mptcp');
+  await page.getByTestId('mptcp-guess-slower').click();
+  await page.getByTestId('mptcp-reveal-button').click();
+  await page.getByTestId('mptcp-cc-coupled').click();
+  const share = page.getByTestId('mptcp-share');
+  await expect(share).toHaveAttribute('data-pct', '50');
+  const id = 'rulebreak-mptcp-coupled-cc';
+  await expect(page.getByTestId(`${id}-toggle`)).toBeDisabled();
+  await page.getByTestId(`${id}-guess-half`).click();
+  await page.getByTestId(`${id}-toggle`).click();
+  await expect(page.getByTestId(`${id}-result`)).toHaveAttribute('data-right', 'false');
+  await expect(page.getByTestId(`${id}-with`)).toContainText('15 Mbit/s（50 %）');
+  await expect(page.getByTestId(`${id}-without`)).toContainText('24 Mbit/s（80 %）');
+  await expect(page.getByTestId(`${id}-protects`)).toContainText('6 Mbit/s');
+  await expect(page.getByTestId('mptcp-share-view')).toHaveAttribute('data-broken', 'true');
+  await expect(page.getByTestId('mptcp-rule-off')).toContainText('規則なし');
+  await expect(share).toHaveAttribute('data-pct', '80');
+  await expect(share).toHaveAttribute('data-mptcp', '24');
+  await expect(share).toHaveAttribute('data-tcp', '6');
+  await expect(page.getByTestId('mptcp-subflows')).toBeDisabled();
+  await expect(page.getByTestId('mptcp-subflows')).toHaveValue('4');
+  await expect(page.getByTestId('mptcp-cc-coupled')).toBeDisabled();
+  await expect(page.getByTestId('mptcp-cc-uncoupled')).toHaveAttribute('aria-selected', 'true');
+  await page.getByTestId(`${id}-show`).click();
+  await expect(page.getByTestId('mptcp-share-view')).toBeInViewport();
+  await page.getByTestId(`${id}-toggle`).click();
+  await expect(page.getByTestId('mptcp-rule-off')).toHaveCount(0);
+  await expect(page.getByTestId('mptcp-subflows')).toBeEnabled();
+  await expect(page.getByTestId('mptcp-subflows')).toHaveValue('2');
+  await expect(page.getByTestId('mptcp-cc-coupled')).toHaveAttribute('aria-selected', 'true');
+  await expect(share).toHaveAttribute('data-pct', '50');
+});

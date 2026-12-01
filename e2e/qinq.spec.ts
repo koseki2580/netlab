@@ -77,3 +77,37 @@ test('TC-2655, TC-2819: after the reveals, a 1496-byte payload on the 1522-byte 
   await expect(page.getByTestId('challenge-fill-core-estimate-result')).toContainText('1526');
   await expect(page.getByTestId('challenges-count')).toHaveAttribute('data-reached', '1');
 });
+
+test('TC-2856: with the S-tag push off, B1’s broadcast crosses the core as C-VLAN 10 alone and reaches A2 and B2; the tabs lock and restoring returns the learner’s view', async ({
+  page,
+  demoPage,
+}) => {
+  await demoPage.goto('/networking/qinq');
+  await page.getByTestId('qq-who-guess-own').click();
+  await page.getByTestId('qq-who-reveal-button').click();
+  const delivered = page.getByTestId('qq-delivered');
+  await expect(delivered).toHaveAttribute('data-delivered', 'A2');
+  const id = 'rulebreak-qinq-s-tag';
+  await expect(page.getByTestId(`${id}-toggle`)).toBeDisabled();
+  await page.getByTestId(`${id}-guess-dropped`).click();
+  await page.getByTestId(`${id}-toggle`).click();
+  await expect(page.getByTestId(`${id}-result`)).toHaveAttribute('data-right', 'false');
+  await expect(page.getByTestId(`${id}-with`)).toContainText(
+    'S-VLAN 200 + C-VLAN 10（1,526 バイト）',
+  );
+  await expect(page.getByTestId(`${id}-without`)).toContainText('C-VLAN 10 だけ（1,522 バイト）');
+  await expect(page.getByTestId(`${id}-protects`)).toContainText('4,094');
+  await expect(page.getByTestId('qq-who-view')).toHaveAttribute('data-broken', 'true');
+  await expect(page.getByTestId('qq-rule-off')).toContainText('規則なし');
+  await expect(delivered).toHaveAttribute('data-delivered', 'A2,B2');
+  await expect(delivered).toHaveAttribute('data-core-tags', 'C10');
+  await expect(page.getByTestId('qq-mode-qinq')).toBeDisabled();
+  await expect(page.getByTestId('qq-customer-A')).toBeDisabled();
+  await page.getByTestId(`${id}-show`).click();
+  await expect(page.getByTestId('qq-who-view')).toBeInViewport();
+  await page.getByTestId(`${id}-toggle`).click();
+  await expect(page.getByTestId('qq-rule-off')).toHaveCount(0);
+  await expect(page.getByTestId('qq-mode-qinq')).toBeEnabled();
+  await expect(delivered).toHaveAttribute('data-delivered', 'A2');
+  await expect(delivered).toHaveAttribute('data-core-tags', 'S100/C10');
+});

@@ -8,6 +8,7 @@ import {
   predictionMark,
 } from '../components/lessonStyles';
 import { LessonChallenges } from '../components/LessonChallenges';
+import { RuleBreak } from '../components/RuleBreak';
 import DemoShell from '../DemoShell';
 import { useT } from '../localeContext';
 import {
@@ -22,6 +23,7 @@ import {
   type Timestamps,
 } from './timeSync';
 import { timeSyncChallenges } from './timeSyncChallenges';
+import { timeSyncRuleBreak } from './timeSyncRuleBreak';
 
 type First = 'right' | 'raw' | 'no-hold' | 'sign';
 const FIRSTS: readonly First[] = ['raw', 'right', 'no-hold', 'sign'];
@@ -140,6 +142,10 @@ function TimeSyncLesson() {
   const [thirdShown, setThirdShown] = useState(false);
   const [forward, setForward] = useState(ASYMMETRIC.forward);
   const [syncWaitUs, setSyncWaitUs] = useState(PTP_SCENE.syncWaitNs / 1000);
+  // REQ-451: the slave ignores correctionField. The comparison shows the
+  // question's scene; the learner's own Sync wait is kept for restoring.
+  const [broken, setBroken] = useState(false);
+  const ruleBreak = timeSyncRuleBreak();
 
   const even = measure(SYMMETRIC);
   const s = even.timestamps;
@@ -189,9 +195,10 @@ function TimeSyncLesson() {
     answer === 'zero'
       ? t('None at all', 'まったくずれない')
       : t(`About ${ns(thirdValues[answer])}`, `約 ${ns(thirdValues[answer])}`);
-  const slidPtp = withSyncWait(syncWaitUs * 1000);
+  const shownSyncWaitUs = broken ? PTP_SCENE.syncWaitNs / 1000 : syncWaitUs;
+  const slidPtp = withSyncWait(shownSyncWaitUs * 1000);
   const slidOrdinary = ptp(slidPtp, 'ordinary');
-  const slidTransparent = ptp(slidPtp, 'transparent');
+  const slidTransparent = ptp(slidPtp, 'transparent', { useCorrection: !broken });
 
   const verdict = (right: boolean) =>
     right
@@ -455,14 +462,31 @@ function TimeSyncLesson() {
               min={0}
               max={1000}
               step={20}
-              value={syncWaitUs}
+              value={shownSyncWaitUs}
               data-testid="ts-sync-wait"
+              disabled={broken}
               onChange={(event) => setSyncWaitUs(Number(event.target.value))}
               style={{ minHeight: 44 }}
             />
-            <span style={{ fontFamily: 'monospace' }}>{ns(syncWaitUs * 1000)}</span>
+            <span style={{ fontFamily: 'monospace' }}>{ns(shownSyncWaitUs * 1000)}</span>
           </label>
-          <div style={{ overflowX: 'auto' }}>
+          <div data-testid="ts-ptp-view" data-broken={String(broken)} style={{ overflowX: 'auto' }}>
+            {broken ? (
+              <p
+                data-testid="ts-rule-off"
+                style={{
+                  margin: '8px 0 0',
+                  fontSize: 13,
+                  fontWeight: 700,
+                  color: 'var(--netlab-accent-red)',
+                }}
+              >
+                {t(
+                  `Rule off: the slave ignores correctionField. Shown: the question's scene (Sync waits ${ns(PTP_SCENE.syncWaitNs)}); the slider is locked until the rule is restored.`,
+                  `規則なし：スレーブが correctionField を無視しています。表示は問題と同じ場面（Sync の待ち時間 ${ns(PTP_SCENE.syncWaitNs)}）です。規則を元に戻すまでスライダーは動かせません。`,
+                )}
+              </p>
+            ) : null}
             <table style={{ width: '100%', borderCollapse: 'collapse' }}>
               <thead>
                 <tr style={{ textAlign: 'left', color: 'var(--netlab-text-secondary)' }}>
@@ -476,7 +500,14 @@ function TimeSyncLesson() {
                   <td style={num}>{ns(slidOrdinary.errorNs)}</td>
                 </tr>
                 <tr data-testid="ts-ptp-transparent" data-error={slidTransparent.errorNs}>
-                  <td style={cell}>{t('Transparent clock', 'トランスペアレントクロック')}</td>
+                  <td style={cell}>
+                    {broken
+                      ? t(
+                          'Transparent clock, correctionField ignored',
+                          'トランスペアレントクロック（correctionField を無視）',
+                        )
+                      : t('Transparent clock', 'トランスペアレントクロック')}
+                  </td>
                   <td style={num}>{ns(slidTransparent.errorNs)}</td>
                 </tr>
               </tbody>
@@ -488,6 +519,21 @@ function TimeSyncLesson() {
               '簡略化しています。タイムスタンプは正確で、時計はずれていかないものとしました。実際のハードウェアタイムスタンプの分解能は数ナノ秒程度で、ネットワークカードによって異なります。スイッチの扱い方にはもう 1 つ、バウンダリクロックがあります。通過するメッセージを補正するのではなく、PTP のやりとりをそこで終わらせ、スレーブ向けに新しいやりとりを始めます。NTP のソフトウェアのタイムスタンプには OS の中で過ぎた時間も入りますが、このレッスンでは省いています。',
             )}
           </p>
+          <div style={{ marginTop: 12 }}>
+            <RuleBreak
+              id={ruleBreak.id}
+              rule={ruleBreak.rule}
+              question={ruleBreak.question}
+              options={ruleBreak.options}
+              answer={ruleBreak.answer}
+              broken={broken}
+              onBreak={setBroken}
+              withRule={ruleBreak.withRule}
+              withoutRule={ruleBreak.withoutRule}
+              protects={ruleBreak.protects}
+              showTestId="ts-ptp-view"
+            />
+          </div>
         </div>
       ) : null}
 

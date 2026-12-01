@@ -8,6 +8,7 @@ import {
   predictionMark,
 } from '../components/lessonStyles';
 import { LessonChallenges } from '../components/LessonChallenges';
+import { RuleBreak } from '../components/RuleBreak';
 import DemoShell from '../DemoShell';
 import { useT } from '../localeContext';
 import {
@@ -27,6 +28,7 @@ import {
   type Tag,
 } from './qinq';
 import { qinqChallenges } from './qinqChallenges';
+import { RULE_BREAK_CUSTOMER, qinqRuleBreak } from './qinqRuleBreak';
 
 type SizeAnswer = 'same' | 'plus-tag' | 'plus-header';
 const SIZE_ANSWERS: readonly SizeAnswer[] = ['same', 'plus-tag', 'plus-header'];
@@ -210,6 +212,8 @@ function QinqLesson() {
   const [mode, setMode] = useState<Mode>('qinq');
   const [countGuess, setCountGuess] = useState<CountAnswer | null>(null);
   const [countRevealed, setCountRevealed] = useState(false);
+  const [broken, setBroken] = useState(false);
+  const ruleBreak = qinqRuleBreak();
 
   const asked = journey('A', 'qinq', PAYLOAD);
   const coreBytes = asked.hops[1]!.bytes;
@@ -218,7 +222,11 @@ function QinqLesson() {
   const whoTruth: WhoAnswer =
     askedWho.length === 0 ? 'dropped' : askedWho.length > 1 ? 'both' : 'own';
   const countTruth = COUNT_ANSWERS.find((id) => COUNT_OF[id] === vlanSpace(2));
-  const mine = journey(customer, mode, payload);
+  // REQ-451: with the S-tag push off, the view shows the rule break's frame:
+  // B1's broadcast with no S-tag. The learner's own tabs are kept.
+  const shownCustomer = broken ? RULE_BREAK_CUSTOMER : customer;
+  const shownMode: Mode = broken ? 'shared-vlan' : mode;
+  const mine = journey(shownCustomer, shownMode, payload);
   const shared = journey('A', 'shared-vlan');
   const fits = maxPayload(coreLimit, 2);
 
@@ -492,10 +500,11 @@ function QinqLesson() {
                   key={id}
                   type="button"
                   role="tab"
-                  aria-selected={mode === id}
+                  aria-selected={shownMode === id}
                   data-testid={`qq-mode-${id}`}
+                  disabled={broken}
                   onClick={() => setMode(id)}
-                  style={lessonChoice(mode === id)}
+                  style={lessonChoice(shownMode === id)}
                 >
                   {id === 'qinq'
                     ? t('Q-in-Q (S-tag per customer)', 'Q-in-Q（顧客ごとの S タグ）')
@@ -509,27 +518,61 @@ function QinqLesson() {
                   key={id}
                   type="button"
                   role="tab"
-                  aria-selected={customer === id}
+                  aria-selected={shownCustomer === id}
                   data-testid={`qq-customer-${id}`}
+                  disabled={broken}
                   onClick={() => setCustomer(id)}
-                  style={lessonChoice(customer === id)}
+                  style={lessonChoice(shownCustomer === id)}
                 >
                   {t(`Sent from ${id}1`, `${id}1 から送る`)}
                 </button>
               ))}
             </div>
-            <Topology customer={customer} mode={mode} />
-            <p
-              data-testid="qq-delivered"
-              data-delivered={mine.deliveredTo.join(',')}
-              data-core-tags={mine.hops[1]!.tags.map((tag) => tag.kind + tag.vid).join('/')}
-              style={{ margin: '4px 0 0', fontWeight: 700, lineHeight: 1.7 }}
-            >
-              {t(
-                `In the core: ${mine.hops[1]!.tags.map(tagText).join(' + ')}. Delivered to ${mine.deliveredTo.join(' and ')}.`,
-                `コアでは ${mine.hops[1]!.tags.map(tagText).join(' + ')}。届く先は ${mine.deliveredTo.join(' と ')}。`,
-              )}
-            </p>
+            <div data-testid="qq-who-view" data-broken={String(broken)}>
+              {broken ? (
+                <p
+                  data-testid="qq-rule-off"
+                  style={{
+                    margin: '6px 0 0',
+                    fontSize: 13,
+                    fontWeight: 700,
+                    color: 'var(--netlab-accent-red)',
+                  }}
+                >
+                  {t(
+                    `Rule off: PE1 pushes no S-tag. As in the question, ${RULE_BREAK_CUSTOMER}1 sends a broadcast in VLAN ${CUSTOMER_VLAN}. The tabs are locked until the rule is restored.`,
+                    `規則なし：PE1 が S タグを付けません。問題と同じく、${RULE_BREAK_CUSTOMER}1 が VLAN ${CUSTOMER_VLAN} にブロードキャストを送ります。規則を元に戻すまでタブは切り替えられません。`,
+                  )}
+                </p>
+              ) : null}
+              <Topology customer={shownCustomer} mode={shownMode} />
+              <p
+                data-testid="qq-delivered"
+                data-delivered={mine.deliveredTo.join(',')}
+                data-core-tags={mine.hops[1]!.tags.map((tag) => tag.kind + tag.vid).join('/')}
+                style={{ margin: '4px 0 0', fontWeight: 700, lineHeight: 1.7 }}
+              >
+                {t(
+                  `In the core: ${mine.hops[1]!.tags.map(tagText).join(' + ')}. Delivered to ${mine.deliveredTo.join(' and ')}.`,
+                  `コアでは ${mine.hops[1]!.tags.map(tagText).join(' + ')}。届く先は ${mine.deliveredTo.join(' と ')}。`,
+                )}
+              </p>
+            </div>
+            <div style={{ marginTop: 10 }}>
+              <RuleBreak
+                id={ruleBreak.id}
+                rule={ruleBreak.rule}
+                question={ruleBreak.question}
+                options={ruleBreak.options}
+                answer={ruleBreak.answer}
+                broken={broken}
+                onBreak={setBroken}
+                withRule={ruleBreak.withRule}
+                withoutRule={ruleBreak.withoutRule}
+                protects={ruleBreak.protects}
+                showTestId="qq-who-view"
+              />
+            </div>
           </>
         ) : (
           <RevealButton

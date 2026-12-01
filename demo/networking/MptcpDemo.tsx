@@ -8,6 +8,7 @@ import {
   predictionMark,
 } from '../components/lessonStyles';
 import { LessonChallenges } from '../components/LessonChallenges';
+import { RuleBreak } from '../components/RuleBreak';
 import DemoShell from '../DemoShell';
 import { useT } from '../localeContext';
 import {
@@ -24,6 +25,7 @@ import {
   type Failover,
 } from './mptcp';
 import { ASKED_LOSS_S, mptcpChallenges } from './mptcpChallenges';
+import { RULE_SUBFLOWS, mptcpRuleBreak } from './mptcpRuleBreak';
 
 type Answer = 'breaks' | 'slower' | 'same' | 'waits';
 const ANSWERS: readonly Answer[] = ['breaks', 'waits', 'slower', 'same'];
@@ -151,6 +153,12 @@ function MptcpLesson() {
   const [stripped, setStripped] = useState(false);
   const [subflows, setSubflows] = useState(2);
   const [coupled, setCoupled] = useState(false);
+  // REQ-451: coupling off. The bottleneck view shows the question's
+  // RULE_SUBFLOWS uncoupled subflows; the learner's own choices are kept.
+  const [broken, setBroken] = useState(false);
+  const ruleBreak = mptcpRuleBreak();
+  const shownCoupled = broken ? false : coupled;
+  const shownSubflows = broken ? RULE_SUBFLOWS : subflows;
 
   const asked = failover('mptcp', ASKED_LOSS_S);
   const truth = answerOf(asked);
@@ -161,7 +169,7 @@ function MptcpLesson() {
   const burst = schedule(200);
   const tcpNow = failover('tcp', lossAtS);
   const mptcpNow = failover('mptcp', lossAtS, !stripped);
-  const shares = bottleneckShares(subflows, coupled);
+  const shares = bottleneckShares(shownSubflows, shownCoupled);
 
   const answerName = (answer: Answer) =>
     ({
@@ -432,12 +440,13 @@ function MptcpLesson() {
                 key={String(id)}
                 type="button"
                 role="tab"
-                aria-selected={coupled === id}
+                aria-selected={shownCoupled === id}
                 data-testid={`mptcp-cc-${id ? 'coupled' : 'uncoupled'}`}
+                disabled={broken}
                 onClick={() => setCoupled(id)}
-                style={{ ...lessonChoice(coupled === id), minHeight: 44 }}
+                style={{ ...lessonChoice(shownCoupled === id), minHeight: 44 }}
               >
-                {coupled === id ? '✓ ' : ''}
+                {shownCoupled === id ? '✓ ' : ''}
                 {label}
               </button>
             ))}
@@ -457,53 +466,87 @@ function MptcpLesson() {
               min={1}
               max={4}
               step={1}
-              value={subflows}
+              value={shownSubflows}
               data-testid="mptcp-subflows"
+              disabled={broken}
               onChange={(event) => setSubflows(Number(event.target.value))}
               style={{ minHeight: 44 }}
             />
-            <span style={{ fontFamily: 'monospace' }}>{subflows}</span>
+            <span style={{ fontFamily: 'monospace' }}>{shownSubflows}</span>
           </label>
-          <div
-            data-testid="mptcp-share"
-            data-mptcp={shares.mptcpMbps}
-            data-tcp={shares.tcpMbps}
-            data-pct={shares.mptcpPct}
-            style={{ marginTop: 8 }}
-          >
+          <div data-testid="mptcp-share-view" data-broken={String(broken)}>
+            {broken ? (
+              <p
+                data-testid="mptcp-rule-off"
+                style={{
+                  margin: '8px 0 0',
+                  fontSize: 13,
+                  fontWeight: 700,
+                  color: 'var(--netlab-accent-red)',
+                }}
+              >
+                {t(
+                  `Rule off: no coupled congestion control. Shown: the question's ${RULE_SUBFLOWS} subflows, each on its own; the controls are locked until the rule is restored.`,
+                  `規則なし：輻輳制御を連携させていません。表示は問題と同じ、それぞれ独立した ${RULE_SUBFLOWS} 本のサブフローです。規則を元に戻すまで操作できません。`,
+                )}
+              </p>
+            ) : null}
             <div
-              style={{
-                display: 'flex',
-                height: 28,
-                borderRadius: 6,
-                overflow: 'hidden',
-                border: '1px solid var(--netlab-border)',
-              }}
-              aria-hidden="true"
+              data-testid="mptcp-share"
+              data-mptcp={shares.mptcpMbps}
+              data-tcp={shares.tcpMbps}
+              data-pct={shares.mptcpPct}
+              style={{ marginTop: 8 }}
             >
               <div
-                style={{ width: `${shares.mptcpPct}%`, background: 'var(--netlab-accent-cyan)' }}
-              />
-              <div style={{ flex: 1, background: 'var(--netlab-accent-orange)' }} />
+                style={{
+                  display: 'flex',
+                  height: 28,
+                  borderRadius: 6,
+                  overflow: 'hidden',
+                  border: '1px solid var(--netlab-border)',
+                }}
+                aria-hidden="true"
+              >
+                <div
+                  style={{ width: `${shares.mptcpPct}%`, background: 'var(--netlab-accent-cyan)' }}
+                />
+                <div style={{ flex: 1, background: 'var(--netlab-accent-orange)' }} />
+              </div>
+              <p style={{ margin: '8px 0 0', fontWeight: 700 }}>
+                {t(
+                  `MPTCP ${shares.mptcpMbps} Mbit/s (${shares.mptcpPct} %), TCP ${shares.tcpMbps} Mbit/s (${100 - shares.mptcpPct} %)`,
+                  `MPTCP ${shares.mptcpMbps} Mbit/s（${shares.mptcpPct} %）、TCP ${shares.tcpMbps} Mbit/s（${100 - shares.mptcpPct} %）`,
+                )}
+              </p>
             </div>
-            <p style={{ margin: '8px 0 0', fontWeight: 700 }}>
-              {t(
-                `MPTCP ${shares.mptcpMbps} Mbit/s (${shares.mptcpPct} %), TCP ${shares.tcpMbps} Mbit/s (${100 - shares.mptcpPct} %)`,
-                `MPTCP ${shares.mptcpMbps} Mbit/s（${shares.mptcpPct} %）、TCP ${shares.tcpMbps} Mbit/s（${100 - shares.mptcpPct} %）`,
-              )}
+            <p style={{ margin: '8px 0 0', lineHeight: 1.7 }}>
+              {shownCoupled
+                ? t(
+                    `Coupled, the subflows raise their windows together: LIA (RFC 6356) makes their combined window grow no faster than one TCP flow’s, so together they settle at ${shares.mptcpWindow} segments, the same as the TCP flow’s ${shares.tcpWindow}. MPTCP gets no more than one TCP flow would, however many subflows it opens, and still moves its traffic towards the less congested path when the paths differ.`,
+                    `連携させると、サブフローはウィンドウを一緒に増やします。LIA（RFC 6356）は、合計のウィンドウが TCP フロー 1 本より速く増えないようにするので、合わせて ${shares.mptcpWindow} セグメントに落ち着き、TCP フローの ${shares.tcpWindow} と同じになります。サブフローを何本開いても、TCP 1 本分より多くは取りません。経路ごとに混み具合が違えば、空いているほうへ通信を寄せることはできます。`,
+                  )
+                : t(
+                    `Uncoupled, each subflow behaves as a TCP flow of its own and settles at a full TCP window (${shares.tcpWindow} segments here). With ${shownSubflows} of them against one TCP flow, MPTCP takes ${shownSubflows} parts out of ${shownSubflows + 1}: one phone pushes the other user aside just by opening more subflows.`,
+                    `連携させないと、各サブフローはそれぞれ独立した TCP フローとしてふるまい、TCP 1 本分のウィンドウ（ここでは ${shares.tcpWindow} セグメント）に落ち着きます。${shownSubflows} 本で TCP 1 本と競えば、MPTCP は ${shownSubflows + 1} 分の ${shownSubflows} を取ります。サブフローを増やすだけで、1 台のスマートフォンがほかの利用者を押しのけてしまいます。`,
+                  )}
             </p>
           </div>
-          <p style={{ margin: '8px 0 0', lineHeight: 1.7 }}>
-            {coupled
-              ? t(
-                  `Coupled, the subflows raise their windows together: LIA (RFC 6356) makes their combined window grow no faster than one TCP flow’s, so together they settle at ${shares.mptcpWindow} segments, the same as the TCP flow’s ${shares.tcpWindow}. MPTCP gets no more than one TCP flow would, however many subflows it opens, and still moves its traffic towards the less congested path when the paths differ.`,
-                  `連携させると、サブフローはウィンドウを一緒に増やします。LIA（RFC 6356）は、合計のウィンドウが TCP フロー 1 本より速く増えないようにするので、合わせて ${shares.mptcpWindow} セグメントに落ち着き、TCP フローの ${shares.tcpWindow} と同じになります。サブフローを何本開いても、TCP 1 本分より多くは取りません。経路ごとに混み具合が違えば、空いているほうへ通信を寄せることはできます。`,
-                )
-              : t(
-                  `Uncoupled, each subflow behaves as a TCP flow of its own and settles at a full TCP window (${shares.tcpWindow} segments here). With ${subflows} of them against one TCP flow, MPTCP takes ${subflows} parts out of ${subflows + 1}: one phone pushes the other user aside just by opening more subflows.`,
-                  `連携させないと、各サブフローはそれぞれ独立した TCP フローとしてふるまい、TCP 1 本分のウィンドウ（ここでは ${shares.tcpWindow} セグメント）に落ち着きます。${subflows} 本で TCP 1 本と競えば、MPTCP は ${subflows + 1} 分の ${subflows} を取ります。サブフローを増やすだけで、1 台のスマートフォンがほかの利用者を押しのけてしまいます。`,
-                )}
-          </p>
+          <div style={{ marginTop: 12 }}>
+            <RuleBreak
+              id={ruleBreak.id}
+              rule={ruleBreak.rule}
+              question={ruleBreak.question}
+              options={ruleBreak.options}
+              answer={ruleBreak.answer}
+              broken={broken}
+              onBreak={setBroken}
+              withRule={ruleBreak.withRule}
+              withoutRule={ruleBreak.withoutRule}
+              protects={ruleBreak.protects}
+              showTestId="mptcp-share-view"
+            />
+          </div>
           <p style={{ margin: '8px 0 0', fontSize: 13, color: 'var(--netlab-text-secondary)' }}>
             {t(
               `Simplified: rates are steady-state averages from the rule that a TCP window settles at √(2/p) segments under loss rate p (here p ≈ ${(shares.lossRate * 100).toFixed(2)} %), with ${BOTTLENECK.mssBytes}-byte segments. In part 1 each subflow runs at its path’s capacity from the start; slow start, handshakes and the data re-sent after Wi-Fi is lost are left out.`,

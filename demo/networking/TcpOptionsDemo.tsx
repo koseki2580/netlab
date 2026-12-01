@@ -8,6 +8,7 @@ import {
   predictionMark,
 } from '../components/lessonStyles';
 import { LessonChallenges } from '../components/LessonChallenges';
+import { RuleBreak } from '../components/RuleBreak';
 import DemoShell from '../DemoShell';
 import { useT } from '../localeContext';
 import { useViewport } from '../../src/utils/useViewport';
@@ -28,6 +29,7 @@ import {
   transfer,
 } from './tcpOptions';
 import { tcpOptionsChallenges } from './tcpOptionsChallenges';
+import { strippedDownload, tcpOptionsRuleBreak } from './tcpOptionsRuleBreak';
 
 type RateAnswer = 'link' | 'hundreds' | 'tens' | 'few';
 const RATE_ANSWERS: readonly RateAnswer[] = ['link', 'hundreds', 'tens', 'few'];
@@ -80,6 +82,13 @@ function TcpOptionsLesson() {
   const askedScaled = transfer(LINK_BPS, FAR_RTT_MS, { offered: true, stripped: false });
   const rateTruth = rateAnswerOf(asked.throughputBps);
   const explored = transfer(LINK_BPS, rttMs, { offered: true, stripped });
+  // REQ-451: the client scales although the SYN-ACK never agreed. The path
+  // view shows the question's path (150 ms, option stripped); the learner's
+  // own round trip and strip choice are kept for restoring.
+  const [broken, setBroken] = useState(false);
+  const ruleBreak = tcpOptionsRuleBreak();
+  const unagreed = strippedDownload(FAR_RTT_MS, false);
+  const shownBdp = transfer(LINK_BPS, FAR_RTT_MS, { offered: true, stripped: true }).bdpBytes;
 
   const asked2 = recovery(DEFAULT_LOST, false);
   const sackTruth = sackAnswerOf(asked2.roundTrips);
@@ -248,12 +257,13 @@ function TcpOptionsLesson() {
               min={5}
               max={300}
               step={5}
-              value={rttMs}
+              value={broken ? FAR_RTT_MS : rttMs}
               data-testid="tcpo-rtt"
+              disabled={broken}
               onChange={(event) => setRttMs(Number(event.target.value))}
               style={{ minHeight: 44 }}
             />
-            <span style={{ fontFamily: 'monospace' }}>{`${rttMs} ms`}</span>
+            <span style={{ fontFamily: 'monospace' }}>{`${broken ? FAR_RTT_MS : rttMs} ms`}</span>
           </label>
           <div role="tablist" style={{ display: 'flex', gap: 6, flexWrap: 'wrap', marginTop: 8 }}>
             {[false, true].map((value) => (
@@ -261,41 +271,80 @@ function TcpOptionsLesson() {
                 key={String(value)}
                 type="button"
                 role="tab"
-                aria-selected={stripped === value}
+                aria-selected={(broken || stripped) === value}
                 data-testid={`tcpo-strip-${value ? 'on' : 'off'}`}
+                disabled={broken}
                 onClick={() => setStripped(value)}
-                style={{ ...lessonChoice(stripped === value), minHeight: 44 }}
+                style={{ ...lessonChoice((broken || stripped) === value), minHeight: 44 }}
               >
-                {stripped === value ? '✓ ' : ''}
+                {(broken || stripped) === value ? '✓ ' : ''}
                 {value
                   ? t('A middlebox strips the option', '途中の機器がオプションを消す')
                   : t('Both ends offer window scaling', '両端がウィンドウスケールを示す')}
               </button>
             ))}
           </div>
-          <p
-            data-testid="tcpo-path"
-            data-bdp={Math.round(explored.bdpBytes)}
-            data-shift={explored.shiftNeeded ?? ''}
-            data-throughput={Math.round(explored.throughputBps)}
-            style={{ margin: '8px 0 0', fontWeight: 700, lineHeight: 1.7 }}
-          >
-            {stripped
-              ? t(
-                  `BDP ${megabytes(explored.bdpBytes)}, but scaling is off: window ${explored.windowBytes.toLocaleString('en')} bytes, ${rate(explored.throughputBps)} (${(explored.utilisation * 100).toFixed(1)} % of the link).`,
-                  `BDP は ${megabytes(explored.bdpBytes)} ですが、スケールは使われません。ウィンドウ ${explored.windowBytes.toLocaleString('ja')} バイトで ${rate(explored.throughputBps)}（回線の ${(explored.utilisation * 100).toFixed(1)} %）です。`,
-                )
-              : t(
-                  `BDP ${megabytes(explored.bdpBytes)}; shift ${explored.shiftNeeded} gives a window of ${explored.windowBytes.toLocaleString('en')} bytes: ${rate(explored.throughputBps)} (${(explored.utilisation * 100).toFixed(1)} % of the link).`,
-                  `BDP は ${megabytes(explored.bdpBytes)}。シフト ${explored.shiftNeeded} でウィンドウは ${explored.windowBytes.toLocaleString('ja')} バイトになり、${rate(explored.throughputBps)}（回線の ${(explored.utilisation * 100).toFixed(1)} %）です。`,
+          <div data-testid="tcpo-path-view" data-broken={String(broken)}>
+            {broken ? (
+              <p
+                data-testid="tcpo-rule-off"
+                style={{
+                  margin: '8px 0 0',
+                  fontSize: 13,
+                  fontWeight: 700,
+                  color: 'var(--netlab-accent-red)',
+                }}
+              >
+                {t(
+                  `Rule off: the client applies shift ${unagreed.shift} although the server never saw the option. Shown: the question's ${FAR_RTT_MS} ms path with the option stripped; the controls are locked until the rule is restored.`,
+                  `規則なし：サーバーがオプションを見ていないのに、クライアントがシフト ${unagreed.shift} を使っています。表示は問題と同じ往復 ${FAR_RTT_MS} ms・オプションが消される経路です。規則を元に戻すまで操作できません。`,
                 )}
-          </p>
+              </p>
+            ) : null}
+            <p
+              data-testid="tcpo-path"
+              data-bdp={Math.round(broken ? shownBdp : explored.bdpBytes)}
+              data-shift={broken ? unagreed.shift : (explored.shiftNeeded ?? '')}
+              data-throughput={Math.round(broken ? unagreed.throughputBps : explored.throughputBps)}
+              style={{ margin: '8px 0 0', fontWeight: 700, lineHeight: 1.7 }}
+            >
+              {broken
+                ? t(
+                    `BDP ${megabytes(shownBdp)}. The client writes ${Math.round(shownBdp).toLocaleString('en')} >> ${unagreed.shift} = ${unagreed.fieldValue.toLocaleString('en')} in the window field; the server applies no shift and reads ${unagreed.windowServerSees.toLocaleString('en')} bytes: ${rate(unagreed.throughputBps)} (${((unagreed.throughputBps / LINK_BPS) * 100).toFixed(1)} % of the link).`,
+                    `BDP は ${megabytes(shownBdp)}。クライアントはウィンドウ欄に ${Math.round(shownBdp).toLocaleString('ja')} >> ${unagreed.shift} = ${unagreed.fieldValue.toLocaleString('ja')} を書きますが、サーバーはシフトせず ${unagreed.windowServerSees.toLocaleString('ja')} バイトと読みます。${rate(unagreed.throughputBps)}（回線の ${((unagreed.throughputBps / LINK_BPS) * 100).toFixed(1)} %）です。`,
+                  )
+                : stripped
+                  ? t(
+                      `BDP ${megabytes(explored.bdpBytes)}, but scaling is off: window ${explored.windowBytes.toLocaleString('en')} bytes, ${rate(explored.throughputBps)} (${(explored.utilisation * 100).toFixed(1)} % of the link).`,
+                      `BDP は ${megabytes(explored.bdpBytes)} ですが、スケールは使われません。ウィンドウ ${explored.windowBytes.toLocaleString('ja')} バイトで ${rate(explored.throughputBps)}（回線の ${(explored.utilisation * 100).toFixed(1)} %）です。`,
+                    )
+                  : t(
+                      `BDP ${megabytes(explored.bdpBytes)}; shift ${explored.shiftNeeded} gives a window of ${explored.windowBytes.toLocaleString('en')} bytes: ${rate(explored.throughputBps)} (${(explored.utilisation * 100).toFixed(1)} % of the link).`,
+                      `BDP は ${megabytes(explored.bdpBytes)}。シフト ${explored.shiftNeeded} でウィンドウは ${explored.windowBytes.toLocaleString('ja')} バイトになり、${rate(explored.throughputBps)}（回線の ${(explored.utilisation * 100).toFixed(1)} %）です。`,
+                    )}
+            </p>
+          </div>
           <p style={{ margin: '8px 0 0', lineHeight: 1.7 }}>
             {t(
               'Window scaling counts only if both ends send the option: the client in its SYN, the server in its SYN-ACK, and the server may send it only if the SYN had it. A firewall or load balancer that removes unknown options from the SYN therefore turns scaling off for the whole connection, and nothing warns you: the transfer just runs slowly on long paths. The receiver must also have the buffer memory to offer a window that large.',
               'ウィンドウスケールは、両端がオプションを送ったときだけ有効です。クライアントは SYN で、サーバーは SYN-ACK で送り、サーバーは SYN に入っていたときだけ送れます。そのため、知らないオプションを SYN から消してしまうファイアウォールやロードバランサーがあると、その接続全体でスケールが使われません。警告は何も出ず、遠い相手との転送がただ遅くなります。また、受信側にもそれだけのウィンドウを示せるバッファのメモリが必要です。',
             )}
           </p>
+          <div style={{ marginTop: 12 }}>
+            <RuleBreak
+              id={ruleBreak.id}
+              rule={ruleBreak.rule}
+              question={ruleBreak.question}
+              options={ruleBreak.options}
+              answer={ruleBreak.answer}
+              broken={broken}
+              onBreak={setBroken}
+              withRule={ruleBreak.withRule}
+              withoutRule={ruleBreak.withoutRule}
+              protects={ruleBreak.protects}
+              showTestId="tcpo-path-view"
+            />
+          </div>
         </div>
       ) : null}
 

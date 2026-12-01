@@ -56,3 +56,36 @@ test('TC-2643: after the reveal, making long polling cost more than 5 s short po
   await expect(page.getByTestId('challenge-long-costs-more-why')).toBeVisible();
   await expect(page.getByTestId('challenges-count')).toHaveAttribute('data-reached', '1');
 });
+
+test('TC-2857: with the retry rule off, the client resends all 5 requests and the server ends with 2 orders and 20 points; restoring returns 1 order and 15', async ({
+  page,
+  demoPage,
+}) => {
+  await demoPage.goto('/networking/websocket');
+  for (const id of ['get-feed', 'put-name', 'delete-item', 'post-order', 'patch-points']) {
+    await page.getByTestId(`idem-guess-${id}-no`).click();
+  }
+  await page.getByTestId('idem-reveal-button').click();
+  const end = page.getByTestId('idem-end');
+  await expect(end).toHaveAttribute('data-orders', '1');
+  await expect(end).toHaveAttribute('data-points', '15');
+  const id = 'rulebreak-websocket-retry';
+  await expect(page.getByTestId(`${id}-toggle`)).toBeDisabled();
+  await page.getByTestId(`${id}-guess-post-only`).click();
+  await page.getByTestId(`${id}-toggle`).click();
+  await expect(page.getByTestId(`${id}-result`)).toHaveAttribute('data-right', 'false');
+  await expect(page.getByTestId(`${id}-with`)).toContainText('注文 1 件、points = 15');
+  await expect(page.getByTestId(`${id}-without`)).toContainText('注文 2 件、points = 20');
+  await expect(page.getByTestId(`${id}-protects`)).toContainText('5 ポイント');
+  await expect(page.getByTestId('idem-end-view')).toHaveAttribute('data-broken', 'true');
+  await expect(page.getByTestId('idem-rule-off')).toContainText('規則なし');
+  await expect(end).toHaveAttribute('data-orders', '2');
+  await expect(end).toHaveAttribute('data-points', '20');
+  await expect(end).toHaveAttribute('data-resent', '5');
+  await page.getByTestId(`${id}-show`).click();
+  await expect(page.getByTestId('idem-end-view')).toBeInViewport();
+  await page.getByTestId(`${id}-toggle`).click();
+  await expect(page.getByTestId('idem-rule-off')).toHaveCount(0);
+  await expect(end).toHaveAttribute('data-orders', '1');
+  await expect(end).toHaveAttribute('data-resent', '3');
+});

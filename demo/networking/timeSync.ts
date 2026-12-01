@@ -111,8 +111,17 @@ export interface PtpResult {
   readonly meanPathDelayNs: number;
 }
 
-export function ptp(path: PtpPath, kind: Switch): PtpResult {
-  const correct = kind === 'transparent';
+/**
+ * `useCorrection: false` is the broken rule of REQ-451: the transparent clock
+ * still writes each residence time into correctionField, but the slave leaves
+ * the field out of its arithmetic (IEEE 1588-2019 §11.3 says to subtract it).
+ */
+export function ptp(
+  path: PtpPath,
+  kind: Switch,
+  { useCorrection = true }: { readonly useCorrection?: boolean } = {},
+): PtpResult {
+  const correct = kind === 'transparent' && useCorrection;
   // The forward and backward times the slave's arithmetic ends up using.
   const forward = path.linkForwardNs + path.syncWaitNs - (correct ? path.syncWaitNs : 0);
   const backward = path.linkBackwardNs + path.delayReqWaitNs - (correct ? path.delayReqWaitNs : 0);

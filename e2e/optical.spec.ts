@@ -82,3 +82,39 @@ test('TC-2691: the length stepper moves the link by 0.1 km and the budget follow
   await expect(page.getByTestId('op-km')).toHaveValue('30.1');
   await expect(page.getByTestId('op-result')).toHaveAttribute('data-margin', '1.86');
 });
+
+test('TC-2854: with the optic’s range rule off, 1 km of OM3 is planned up with 5 dB of margin; the controls lock and restoring returns the learner’s link', async ({
+  page,
+  demoPage,
+}) => {
+  await demoPage.goto('/networking/optical');
+  await page.getByTestId('op-guess-thin').click();
+  await page.getByTestId('op-reveal-button').click();
+  await page.getByTestId('op-connectors').fill('4');
+  const result = page.getByTestId('op-result');
+  await expect(result).toHaveAttribute('data-margin', '1');
+  const id = 'rulebreak-optical-reach';
+  await expect(page.getByTestId(`${id}-toggle`)).toBeDisabled();
+  await page.getByTestId(`${id}-guess-down-loss`).click();
+  await page.getByTestId(`${id}-toggle`).click();
+  await expect(page.getByTestId(`${id}-result`)).toHaveAttribute('data-right', 'false');
+  await expect(page.getByTestId(`${id}-with`)).toContainText('300 m の 3.3 倍');
+  await expect(page.getByTestId(`${id}-without`)).toContainText('余裕 5.0 dB で上がる');
+  await expect(page.getByTestId(`${id}-protects`)).toContainText('2.6 km');
+  await expect(page.getByTestId('op-budget-view')).toHaveAttribute('data-broken', 'true');
+  await expect(page.getByTestId('op-rule-off')).toContainText('規則なし');
+  await expect(result).toHaveAttribute('data-verdict', 'comfortable');
+  await expect(result).toHaveAttribute('data-limit', 'none');
+  await expect(result).toHaveAttribute('data-margin', '5');
+  await expect(page.getByTestId('op-km')).toBeDisabled();
+  await expect(page.getByTestId('op-connectors')).toBeDisabled();
+  await expect(page.getByTestId('op-fibre-smf-1310')).toBeDisabled();
+  await page.getByTestId(`${id}-show`).click();
+  await expect(page.getByTestId('op-budget-view')).toBeInViewport();
+  await page.getByTestId(`${id}-toggle`).click();
+  await expect(page.getByTestId('op-rule-off')).toHaveCount(0);
+  await expect(page.getByTestId('op-km')).toBeEnabled();
+  await expect(page.getByTestId('op-connectors')).toHaveValue('4');
+  await expect(result).toHaveAttribute('data-margin', '1');
+  await expect(result).toHaveAttribute('data-verdict', 'thin');
+});

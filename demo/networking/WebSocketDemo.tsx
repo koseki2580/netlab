@@ -8,6 +8,7 @@ import {
   predictionMark,
 } from '../components/lessonStyles';
 import { LessonChallenges } from '../components/LessonChallenges';
+import { RuleBreak } from '../components/RuleBreak';
 import DemoShell from '../DemoShell';
 import { useT } from '../localeContext';
 import {
@@ -30,6 +31,7 @@ import {
   type ShopState,
 } from './websocket';
 import { FRAME_SIZES, POLL_RANGE_S, websocketChallenges } from './websocketChallenges';
+import { afterDrop, websocketRuleBreak } from './websocketRuleBreak';
 
 const ASKED_EVERY_S = 10;
 const ASKED_POLL_S = 5;
@@ -69,6 +71,12 @@ function WebSocketLesson() {
   const [fromClient, setFromClient] = useState(false);
   const [retryGuess, setRetryGuess] = useState<Partial<Record<ShopRequest['id'], boolean>>>({});
   const [retryRevealed, setRetryRevealed] = useState(false);
+  const [broken, setBroken] = useState(false);
+  const ruleBreak = websocketRuleBreak();
+  // REQ-451: what the server holds after every request arrived and every
+  // connection dropped, with the client resending idempotent requests only
+  // (the rule) or all of them (rule off).
+  const end = afterDrop(broken);
 
   const asked = cost('short', ASKED_EVERY_S, ASKED_POLL_S);
   const truth = ANSWERS.find((answer) => {
@@ -414,22 +422,73 @@ function WebSocketLesson() {
           })}
         </div>
         {retryRevealed ? (
-          <p
-            data-testid="idem-reveal"
-            data-right={String(retryRight)}
-            role="status"
-            style={{ margin: '8px 0 0', lineHeight: 1.7 }}
-          >
-            <strong>
-              {retryRight
-                ? t('As you predicted. ', '予想どおりです。')
-                : t('Not what you predicted. ', '予想とちがいました。')}
-            </strong>
-            {t(
-              `RFC 9110 (§9.2.2) calls GET, HEAD, OPTIONS, TRACE, PUT and DELETE idempotent: sending one twice leaves the server as sending it once would, so a client may resend it after a dropped connection. POST and PATCH are not: here a retried POST makes ${postTwice} orders, and a retried PATCH adds the points twice. A client should not resend them automatically unless it knows the request was never applied, which is why APIs often accept an idempotency key with a POST (an IETF draft).`,
-              `RFC 9110（§9.2.2）は GET・HEAD・OPTIONS・TRACE・PUT・DELETE を冪等としています。2 回送っても 1 回送ったのと同じ状態になるので、接続が切れたあと送り直してかまいません。POST と PATCH は冪等ではありません。ここでは送り直した POST で注文が ${postTwice} 件になり、PATCH ではポイントが 2 回加算されます。リクエストが適用されなかったと確かめられない限り、自動で送り直すべきではありません。そのため API は POST に冪等キーを付けられるようにしていることがよくあります（IETF のドラフト）。`,
-            )}
-          </p>
+          <>
+            <p
+              data-testid="idem-reveal"
+              data-right={String(retryRight)}
+              role="status"
+              style={{ margin: '8px 0 0', lineHeight: 1.7 }}
+            >
+              <strong>
+                {retryRight
+                  ? t('As you predicted. ', '予想どおりです。')
+                  : t('Not what you predicted. ', '予想とちがいました。')}
+              </strong>
+              {t(
+                `RFC 9110 (§9.2.2) calls GET, HEAD, OPTIONS, TRACE, PUT and DELETE idempotent: sending one twice leaves the server as sending it once would, so a client may resend it after a dropped connection. POST and PATCH are not: here a retried POST makes ${postTwice} orders, and a retried PATCH adds the points twice. A client should not resend them automatically unless it knows the request was never applied, which is why APIs often accept an idempotency key with a POST (an IETF draft).`,
+                `RFC 9110（§9.2.2）は GET・HEAD・OPTIONS・TRACE・PUT・DELETE を冪等としています。2 回送っても 1 回送ったのと同じ状態になるので、接続が切れたあと送り直してかまいません。POST と PATCH は冪等ではありません。ここでは送り直した POST で注文が ${postTwice} 件になり、PATCH ではポイントが 2 回加算されます。リクエストが適用されなかったと確かめられない限り、自動で送り直すべきではありません。そのため API は POST に冪等キーを付けられるようにしていることがよくあります（IETF のドラフト）。`,
+              )}
+            </p>
+            <div
+              data-testid="idem-end-view"
+              data-broken={String(broken)}
+              style={{ borderTop: '1px solid var(--netlab-border)', marginTop: 8, paddingTop: 6 }}
+            >
+              {broken ? (
+                <p
+                  data-testid="idem-rule-off"
+                  style={{
+                    margin: '0 0 4px',
+                    fontSize: 13,
+                    fontWeight: 700,
+                    color: 'var(--netlab-accent-red)',
+                  }}
+                >
+                  {t(
+                    'Rule off: the client resends every request after a dropped connection, whatever its method.',
+                    '規則なし：クライアントが、メソッドに関係なくすべてのリクエストを接続が切れたあとに送り直しています。',
+                  )}
+                </p>
+              ) : null}
+              <p
+                data-testid="idem-end"
+                data-orders={end.state.orders}
+                data-points={end.state.points}
+                data-resent={end.resent.length}
+                style={{ margin: 0, fontWeight: 700, lineHeight: 1.7 }}
+              >
+                {t(
+                  `All ${REQUESTS.length} arrived and every connection dropped. The client resent ${end.resent.length} (${end.resent.map((id) => REQUESTS.find((r) => r.id === id)!.method).join(', ')}). The server ends with name = ${end.state.name}, cart = [${end.state.cart.join(', ')}], ${end.state.orders} order(s), points = ${end.state.points}.`,
+                  `${REQUESTS.length} つとも届き、毎回接続が切れました。クライアントが送り直したのは ${end.resent.length} つ（${end.resent.map((id) => REQUESTS.find((r) => r.id === id)!.method).join('、')}）。サーバーの最後の状態は name = ${end.state.name}、cart = [${end.state.cart.join(', ')}]、注文 ${end.state.orders} 件、points = ${end.state.points} です。`,
+                )}
+              </p>
+            </div>
+            <div style={{ marginTop: 10 }}>
+              <RuleBreak
+                id={ruleBreak.id}
+                rule={ruleBreak.rule}
+                question={ruleBreak.question}
+                options={ruleBreak.options}
+                answer={ruleBreak.answer}
+                broken={broken}
+                onBreak={setBroken}
+                withRule={ruleBreak.withRule}
+                withoutRule={ruleBreak.withoutRule}
+                protects={ruleBreak.protects}
+                showTestId="idem-end-view"
+              />
+            </div>
+          </>
         ) : (
           <button
             type="button"

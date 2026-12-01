@@ -8,6 +8,7 @@ import {
   predictionMark,
 } from '../components/lessonStyles';
 import { LessonChallenges } from '../components/LessonChallenges';
+import { RuleBreak } from '../components/RuleBreak';
 import DemoShell from '../DemoShell';
 import { useT } from '../localeContext';
 import {
@@ -27,6 +28,14 @@ import {
   type TechId,
 } from './pon';
 import { ponChallenges } from './ponChallenges';
+import {
+  RULE_BREAK_DEMANDS,
+  collisionUs,
+  ponRuleBreak,
+  totalMbps,
+  upstream,
+  type Burst,
+} from './ponRuleBreak';
 
 const SPLIT = 32;
 const ASKED_PLANT = { split: SPLIT, km: 20, connectors: 4 };
@@ -147,11 +156,22 @@ function LossBar({ result, cls }: { result: Budget; cls: OpticalClass }) {
   );
 }
 
-/** One upstream frame, with each ONU's burst where the OLT placed it. */
-function Timeline({ demands }: { demands: readonly number[] }) {
+const LANE_H = 14;
+
+/**
+ * One upstream frame, with each ONU's burst where the OLT placed it. Without
+ * grants (REQ-451) the bursts overlap, so each ONU gets its own lane and the
+ * time where they collide is marked.
+ */
+function Timeline({ bursts, granted }: { bursts: readonly Burst[]; granted: boolean }) {
   const t = useT();
-  const grants = dbaGrants('xgspon', demands);
+  const clash = granted ? null : collisionUs(bursts);
   const x = (us: number) => (us / FRAME_US) * BAR_W;
+  const laneY = (i: number) => (granted ? 8 : 8 + i * LANE_H);
+  const laneH = granted ? 28 : LANE_H - 2;
+  const bottom = granted ? 36 : 8 + bursts.length * LANE_H;
+  // Granted: the original 70-unit frame; without grants, room for the lanes and the collision.
+  const labelY = granted ? 54 : bottom + 30;
   const colors = [
     'var(--netlab-accent-cyan)',
     'var(--netlab-accent-green)',
@@ -161,30 +181,38 @@ function Timeline({ demands }: { demands: readonly number[] }) {
   return (
     <svg
       data-testid="pn-timeline"
-      viewBox={`-10 0 ${BAR_W + 20} 70`}
+      data-granted={String(granted)}
+      viewBox={`-10 0 ${BAR_W + 20} ${labelY + 16}`}
       style={{ width: '100%', maxWidth: 560 }}
       role="img"
-      aria-label={t(
-        'One 125 µs upstream frame shared by the ONUs in turn',
-        '1 つの 125 µs の上りフレームを ONU が順番に使います',
-      )}
+      aria-label={
+        granted
+          ? t(
+              'One 125 µs upstream frame shared by the ONUs in turn',
+              '1 つの 125 µs の上りフレームを ONU が順番に使います',
+            )
+          : t(
+              'Without grants, every ONU sends from the start of the frame and the bursts overlap',
+              '割り当てがないと、どの ONU もフレームの始めから送り、バーストが重なります',
+            )
+      }
     >
-      {grants.map((g, i) => (
+      {bursts.map((g, i) => (
         <g key={g.onu}>
           <rect
             x={x(g.startUs)}
-            y={8}
+            y={laneY(i)}
             width={Math.max(0, x(g.endUs) - x(g.startUs))}
-            height={28}
+            height={laneH}
             fill={colors[i % colors.length]}
             stroke="var(--netlab-bg-primary)"
           />
           {x(g.endUs) - x(g.startUs) >= 34 ? (
             <text
               x={(x(g.startUs) + x(g.endUs)) / 2}
-              y={27}
+              y={granted ? 27 : laneY(i) + laneH - 2}
               textAnchor="middle"
-              fontSize={12}
+              fontSize={granted ? 12 : 10}
               fontFamily="monospace"
               fill="var(--netlab-bg-primary)"
             >
@@ -193,10 +221,30 @@ function Timeline({ demands }: { demands: readonly number[] }) {
           ) : null}
         </g>
       ))}
-      <text x={0} y={54} fontSize={12} fill="var(--netlab-text-secondary)">
+      {clash ? (
+        <g data-testid="pn-collision" data-end-us={clash.endUs}>
+          <rect
+            x={x(clash.startUs)}
+            y={bottom + 2}
+            width={x(clash.endUs) - x(clash.startUs)}
+            height={6}
+            fill="var(--netlab-accent-red)"
+          />
+          <text
+            x={x(clash.endUs) / 2}
+            y={bottom + 18}
+            textAnchor="middle"
+            fontSize={12}
+            fill="var(--netlab-accent-red)"
+          >
+            {t('collision: lost', '衝突：失われる')}
+          </text>
+        </g>
+      ) : null}
+      <text x={0} y={labelY} fontSize={12} fill="var(--netlab-text-secondary)">
         0 µs
       </text>
-      <text x={BAR_W} y={54} textAnchor="end" fontSize={12} fill="var(--netlab-text-secondary)">
+      <text x={BAR_W} y={labelY} textAnchor="end" fontSize={12} fill="var(--netlab-text-secondary)">
         {`${FRAME_US} µs`}
       </text>
     </svg>
@@ -253,6 +301,8 @@ function PonLesson() {
   const [upGuess, setUpGuess] = useState<UpAnswer | null>(null);
   const [upRevealed, setUpRevealed] = useState(false);
   const [onu1, setOnu1] = useState(8000);
+  const [broken, setBroken] = useState(false);
+  const ruleBreak = ponRuleBreak();
 
   const xgs = TECHS.xgspon;
   const asked = share('xgspon', SPLIT);
@@ -265,6 +315,11 @@ function PonLesson() {
   const askedBudget = budget(ASKED_PLANT, CLASSES.find((c) => c.id === 'N1')!);
   const demands = [onu1, ...OTHER_DEMANDS];
   const grants = dbaGrants('xgspon', demands);
+  // REQ-451: with grants off, the view shows the rule break's demands, every
+  // ONU sending at once; the learner's own ONU1 demand is kept.
+  const shownDemands = broken ? RULE_BREAK_DEMANDS : demands;
+  const bursts = upstream(shownDemands, !broken);
+  const wanted = shownDemands.reduce((sum, d) => sum + d, 0);
   // The OLT's grants never overlap: the ONUs take turns in time.
   const upTruth: UpAnswer = grants.every((g, i) => i === 0 || g.startUs >= grants[i - 1]!.endUs)
     ? 'grants'
@@ -718,34 +773,70 @@ function PonLesson() {
                 step={100}
                 value={onu1}
                 data-testid="pn-onu1"
+                disabled={broken}
                 onChange={(event) => setOnu1(Number(event.target.value))}
                 style={{ minHeight: 44 }}
               />
               <span style={{ fontFamily: 'monospace' }}>{rate(onu1)}</span>
             </label>
-            <div style={{ overflowX: 'auto', marginTop: 6 }}>
-              <table style={{ width: '100%', borderCollapse: 'collapse' }}>
-                <thead>
-                  <tr style={{ textAlign: 'left', color: 'var(--netlab-text-secondary)' }}>
-                    <th style={cell}>ONU</th>
-                    <th style={cell}>{t('Wants', '要求')}</th>
-                    <th style={cell}>{t('Granted', '割り当て')}</th>
-                    <th style={cell}>{t('Burst in each frame', '各フレームでの送信時間')}</th>
-                  </tr>
-                </thead>
-                <tbody>
-                  {grants.map((g) => (
-                    <tr key={g.onu} data-testid={`pn-grant-${g.onu}`} data-grant={g.grantMbps}>
-                      <td style={mono}>{`ONU${g.onu}`}</td>
-                      <td style={mono}>{rate(g.demandMbps)}</td>
-                      <td style={mono}>{rate(g.grantMbps)}</td>
-                      <td style={mono}>{`${g.startUs.toFixed(1)}–${g.endUs.toFixed(1)} µs`}</td>
+            <div data-testid="pn-up-view" data-broken={String(broken)}>
+              {broken ? (
+                <p
+                  data-testid="pn-rule-off"
+                  style={{
+                    margin: '6px 0 0',
+                    fontSize: 13,
+                    fontWeight: 700,
+                    color: 'var(--netlab-accent-red)',
+                  }}
+                >
+                  {t(
+                    `Rule off: the ONUs ignore the OLT’s grants and all send from the start of each frame. As in the question, they want ${RULE_BREAK_DEMANDS.map(rate).join(', ')}. The ONU1 slider is locked until the rule is restored.`,
+                    `規則なし：ONU が OLT の割り当てを無視し、どれもフレームの始めから送っています。問題と同じく、要求は ${RULE_BREAK_DEMANDS.map(rate).join('、')} です。規則を元に戻すまで ONU1 のスライダーは動かせません。`,
+                  )}
+                </p>
+              ) : null}
+              <div style={{ overflowX: 'auto', marginTop: 6 }}>
+                <table style={{ width: '100%', borderCollapse: 'collapse' }}>
+                  <thead>
+                    <tr style={{ textAlign: 'left', color: 'var(--netlab-text-secondary)' }}>
+                      <th style={cell}>ONU</th>
+                      <th style={cell}>{t('Wants', '要求')}</th>
+                      <th style={cell}>
+                        {broken ? t('Gets through', '届く量') : t('Granted', '割り当て')}
+                      </th>
+                      <th style={cell}>{t('Burst in each frame', '各フレームでの送信時間')}</th>
                     </tr>
-                  ))}
-                </tbody>
-              </table>
+                  </thead>
+                  <tbody>
+                    {bursts.map((g) => (
+                      <tr
+                        key={g.onu}
+                        data-testid={`pn-grant-${g.onu}`}
+                        data-grant={broken ? undefined : g.deliveredMbps}
+                        data-delivered={g.deliveredMbps}
+                      >
+                        <td style={mono}>{`ONU${g.onu}`}</td>
+                        <td style={mono}>{rate(g.demandMbps)}</td>
+                        <td style={mono}>{rate(g.deliveredMbps)}</td>
+                        <td style={mono}>{`${g.startUs.toFixed(1)}–${g.endUs.toFixed(1)} µs`}</td>
+                      </tr>
+                    ))}
+                  </tbody>
+                </table>
+              </div>
+              <Timeline bursts={bursts} granted={!broken} />
+              <p
+                data-testid="pn-up-total"
+                data-mbps={totalMbps(bursts)}
+                style={{ margin: '4px 0 0', fontWeight: 700 }}
+              >
+                {t(
+                  `Gets through: ${rate(totalMbps(bursts))} of the ${rate(wanted)} asked for.`,
+                  `届くのは、求められた ${rate(wanted)} のうち ${rate(totalMbps(bursts))} です。`,
+                )}
+              </p>
             </div>
-            <Timeline demands={demands} />
             <p
               style={{
                 margin: '4px 0 0',
@@ -759,6 +850,21 @@ function PonLesson() {
                 '簡略化しています。ここでの割り当ては公平な分け方（均等な取り分より少なく求める ONU には求めた分を、残りはほかの ONU で均等に分ける）で、各バーストの前のガードタイムやプリアンブルは省いています。実際の DBA は、サービスごとに固定・保証・非保証・ベストエフォートの部分を割り当てます。',
               )}
             </p>
+            <div style={{ marginTop: 10 }}>
+              <RuleBreak
+                id={ruleBreak.id}
+                rule={ruleBreak.rule}
+                question={ruleBreak.question}
+                options={ruleBreak.options}
+                answer={ruleBreak.answer}
+                broken={broken}
+                onBreak={setBroken}
+                withRule={ruleBreak.withRule}
+                withoutRule={ruleBreak.withoutRule}
+                protects={ruleBreak.protects}
+                showTestId="pn-up-view"
+              />
+            </div>
           </>
         ) : (
           <RevealButton
