@@ -3,6 +3,7 @@ import { NetlabCanvas } from '../../src/components/NetlabCanvas';
 import { PacketTimeline } from '../../src/components/simulation/PacketTimeline';
 import { SimulationProvider, useSimulation } from '../../src/simulation/SimulationContext';
 import { LessonChallenges } from '../components/LessonChallenges';
+import { RuleBreak } from '../components/RuleBreak';
 import { LessonCanvas, LessonPanel, LessonSplit } from '../components/LessonPanel';
 import {
   LESSON_CARD,
@@ -27,6 +28,7 @@ import {
   type Algorithm,
 } from './loadBalancer';
 import { loadBalancerChallenges } from './loadBalancerChallenges';
+import { DEAD, loadBalancerRuleBreak, ruleBreakAssignments } from './loadBalancerRuleBreak';
 
 const PANEL_STYLE: React.CSSProperties = {
   background: 'var(--netlab-bg-primary)',
@@ -114,9 +116,21 @@ function LoadBalancerLesson() {
   const [selected, setSelected] = useState(0);
   const [sending, setSending] = useState<{ backend: number; port: number } | null>(null);
   const [sentText, setSentText] = useState<string | null>(null);
-  const assignments = useMemo(() => assign(algorithm, REQUESTS, up), [algorithm, up]);
+  const [broken, setBroken] = useState(false);
+  const ruleBreak = loadBalancerRuleBreak();
+  // REQ-451: with the health check off, the view shows the question's case
+  // (least connections, web2 dead but still in the choice); the learner's
+  // algorithm and checkboxes come back when the rule is restored.
+  const shownAlgorithm: Algorithm = broken ? 'least-connections' : algorithm;
+  const assignments = useMemo(
+    () => (broken ? ruleBreakAssignments(false) : assign(algorithm, REQUESTS, up)),
+    [broken, algorithm, up],
+  );
   const peaks = peakOpen(assignments);
   const counts = SERVERS.map((_, server) => assignments.filter((a) => a.server === server).length);
+  const failedOn = SERVERS.map(
+    (_, server) => assignments.filter((a) => a.server === server && a.failed).length,
+  );
   const lowerPeak =
     Math.max(...peakOpen(assign('least-connections', REQUESTS))) <
     Math.max(...peakOpen(assign('round-robin', REQUESTS)))
@@ -216,18 +230,35 @@ function LoadBalancerLesson() {
                     key={a.id}
                     type="button"
                     role="tab"
-                    aria-selected={algorithm === a.id}
+                    aria-selected={shownAlgorithm === a.id}
                     data-testid={`lb-algorithm-${a.id}`}
+                    disabled={broken}
                     onClick={() => setAlgorithm(a.id)}
-                    style={lessonChoice(algorithm === a.id)}
+                    style={lessonChoice(shownAlgorithm === a.id)}
                   >
                     {t(a.en, a.ja)}
                   </button>
                 ))}
               </div>
               <p style={{ margin: '8px 0' }}>
-                {t(...ALGORITHMS.find((a) => a.id === algorithm)!.how)}
+                {t(...ALGORITHMS.find((a) => a.id === shownAlgorithm)!.how)}
               </p>
+              {broken ? (
+                <p
+                  data-testid="lb-rule-off"
+                  style={{
+                    margin: '0 0 8px',
+                    fontSize: 13,
+                    fontWeight: 700,
+                    color: 'var(--netlab-accent-red)',
+                  }}
+                >
+                  {t(
+                    'Rule off: no health check. As in the question, web2 has crashed and refuses every connection, but stays in the choice. The algorithm and the checkboxes are locked until the rule is restored.',
+                    '規則なし：ヘルスチェックがありません。問題と同じく web2 は故障して接続をすべて拒否しますが、選ぶ対象に残っています。規則を元に戻すまで割り当て方とチェックボックスは変えられません。',
+                  )}
+                </p>
+              ) : null}
               <div style={{ display: 'flex', gap: 12, flexWrap: 'wrap', marginBottom: 8 }}>
                 {SERVERS.map((name, index) => (
                   <label
@@ -237,7 +268,8 @@ function LoadBalancerLesson() {
                     <input
                       type="checkbox"
                       data-testid={`lb-up-${name}`}
-                      checked={up[index]}
+                      checked={broken ? true : up[index]}
+                      disabled={broken}
                       onChange={() =>
                         setUp((previous) =>
                           previous.map((value, i) => (i === index ? !value : value)),
@@ -245,17 +277,27 @@ function LoadBalancerLesson() {
                       }
                       style={{ width: 20, height: 20 }}
                     />
-                    {t(`${name} passes its health check`, `${name} はヘルスチェックに合格`)}
+                    {broken && DEAD[index]
+                      ? t(
+                          `${name}: crashed, no health check`,
+                          `${name}：故障中、ヘルスチェックなし`,
+                        )
+                      : t(`${name} passes its health check`, `${name} はヘルスチェックに合格`)}
                   </label>
                 ))}
               </div>
-              <div data-testid="lb-servers" style={{ display: 'grid', gap: 4 }}>
+              <div
+                data-testid="lb-servers"
+                data-broken={String(broken)}
+                style={{ display: 'grid', gap: 4 }}
+              >
                 {SERVERS.map((name, index) => (
                   <div
                     key={name}
                     data-server={name}
                     data-requests={counts[index]}
                     data-peak={peaks[index]}
+                    data-failed={failedOn[index]}
                   >
                     <span style={{ fontFamily: 'monospace' }}>{name}</span>{' '}
                     <span
@@ -268,10 +310,15 @@ function LoadBalancerLesson() {
                         verticalAlign: 'middle',
                       }}
                     />{' '}
-                    {t(
-                      `${counts[index]} requests, at most ${peaks[index]} open at once`,
-                      `${counts[index]} 件、同時に最大 ${peaks[index]} 接続`,
-                    )}
+                    {failedOn[index]
+                      ? t(
+                          `${counts[index]} requests, all ${failedOn[index]} refused`,
+                          `${counts[index]} 件、${failedOn[index]} 件すべて拒否`,
+                        )
+                      : t(
+                          `${counts[index]} requests, at most ${peaks[index]} open at once`,
+                          `${counts[index]} 件、同時に最大 ${peaks[index]} 接続`,
+                        )}
                   </div>
                 ))}
               </div>
@@ -307,12 +354,29 @@ function LoadBalancerLesson() {
                       </td>
                       <td style={{ padding: 2, fontFamily: 'monospace' }}>
                         {SERVERS[assignment.server]}
+                        {assignment.failed ? t(' ✕ refused', ' ✕ 拒否') : ''}
                       </td>
                     </tr>
                   ))}
                 </tbody>
               </table>
             </div>
+
+            {revealed ? (
+              <RuleBreak
+                id={ruleBreak.id}
+                rule={ruleBreak.rule}
+                question={ruleBreak.question}
+                options={ruleBreak.options}
+                answer={ruleBreak.answer}
+                broken={broken}
+                onBreak={setBroken}
+                withRule={ruleBreak.withRule}
+                withoutRule={ruleBreak.withoutRule}
+                protects={ruleBreak.protects}
+                showTestId="lb-servers"
+              />
+            ) : null}
 
             {revealed ? (
               <LessonChallenges
@@ -328,7 +392,8 @@ function LoadBalancerLesson() {
               <button
                 type="button"
                 data-testid="lb-send-button"
-                style={LESSON_TEAL_BUTTON}
+                disabled={broken}
+                style={broken ? LESSON_TEAL_BUTTON_DISABLED : LESSON_TEAL_BUTTON}
                 onClick={() => {
                   setSentText(null);
                   setSending({

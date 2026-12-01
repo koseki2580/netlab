@@ -1,5 +1,6 @@
 import { useState } from 'react';
 import { LessonChallenges } from '../components/LessonChallenges';
+import { RuleBreak } from '../components/RuleBreak';
 import {
   LESSON_CARD,
   LESSON_LABEL,
@@ -18,6 +19,7 @@ import {
   sdwanChallenges,
   videoPolicy,
 } from './sdwanChallenges';
+import { RUSH_PERIOD, sdwanRuleBreak } from './sdwanRuleBreak';
 
 const PERIOD_NAMES: readonly (readonly [string, string])[] = [
   ['09:00', '09:00'],
@@ -40,10 +42,16 @@ function SdwanLesson() {
   const [guess, setGuess] = useState<Uplink['id'] | null>(null);
   const [revealed, setRevealed] = useState(false);
   const [videoLossPct, setVideoLossPct] = useState(VIDEO_LOSS_PCT);
+  const [broken, setBroken] = useState(false);
+  const ruleBreak = sdwanRuleBreak();
+  // REQ-451: with the SLA check off, the table shows the question's case (the
+  // rush, the policies as given); the learner's period and loss limit come back
+  // when the rule is restored.
+  const shownPeriod = broken ? RUSH_PERIOD : period;
   // After the reveal the learner may change video meetings' loss limit; the reveal itself uses the policies as given.
-  const livePolicies = POLICIES.map((policy) =>
-    policy.id === 'video' ? videoPolicy(videoLossPct) : policy,
-  );
+  const livePolicies = broken
+    ? POLICIES
+    : POLICIES.map((policy) => (policy.id === 'video' ? videoPolicy(videoLossPct) : policy));
   const voice = POLICIES.find((policy) => policy.id === 'voice')!;
   const voiceInRush = choose(voice, 1);
   const linkName = (id: Uplink['id']) => UPLINKS.find((link) => link.id === id)!.name[locale];
@@ -165,17 +173,34 @@ function SdwanLesson() {
       </div>
 
       {revealed ? (
-        <div style={LESSON_CARD} data-testid="sdwan-periods">
+        <div style={LESSON_CARD} data-testid="sdwan-periods" data-broken={String(broken)}>
+          {broken ? (
+            <p
+              data-testid="sdwan-rule-off"
+              style={{
+                margin: '0 0 6px',
+                fontSize: 13,
+                fontWeight: 700,
+                color: 'var(--netlab-accent-red)',
+              }}
+            >
+              {t(
+                'Rule off: SD-WAN does not compare the measurements and always uses the cheapest link. As in the question, this is 18:00 with the limits as given. The time and the slider are locked until the rule is restored.',
+                '規則なし：SD-WAN は測定値を比べず、いつもいちばん安い回線を使っています。問題と同じく 18:00、上限は最初のままです。規則を元に戻すまで時刻とスライダーは変えられません。',
+              )}
+            </p>
+          ) : null}
           <div role="tablist" style={{ display: 'flex', gap: 6, flexWrap: 'wrap' }}>
             {Array.from({ length: PERIODS }, (_, index) => (
               <button
                 key={index}
                 type="button"
                 role="tab"
-                aria-selected={period === index}
+                aria-selected={shownPeriod === index}
                 data-testid={`sdwan-period-${index}`}
+                disabled={broken}
                 onClick={() => setPeriod(index)}
-                style={lessonChoice(period === index)}
+                style={lessonChoice(shownPeriod === index)}
               >
                 {t(...PERIOD_NAMES[index]!)}
               </button>
@@ -196,13 +221,14 @@ function SdwanLesson() {
               min={0}
               max={LOSS_MAX_PCT}
               step={LOSS_STEP_PCT}
-              value={videoLossPct}
+              value={broken ? VIDEO_LOSS_PCT : videoLossPct}
               data-testid="sdwan-video-loss"
+              disabled={broken}
               onChange={(event) => setVideoLossPct(Number(event.target.value))}
               style={{ minHeight: 44 }}
             />
             <span style={{ fontFamily: 'monospace' }} data-testid="sdwan-video-loss-value">
-              {`${videoLossPct} %`}
+              {`${broken ? VIDEO_LOSS_PCT : videoLossPct} %`}
             </span>
           </label>
           <table style={{ width: '100%', borderCollapse: 'collapse', marginTop: 8 }}>
@@ -219,7 +245,7 @@ function SdwanLesson() {
             </thead>
             <tbody>
               {UPLINKS.map((link) => {
-                const sample = link.samples[period]!;
+                const sample = link.samples[shownPeriod]!;
                 return (
                   <tr key={link.id}>
                     <td style={cell}>{link.name[locale]}</td>
@@ -227,14 +253,15 @@ function SdwanLesson() {
                       style={{ ...cell, fontFamily: 'monospace' }}
                     >{`${sample.latencyMs} / ${sample.jitterMs} / ${sample.lossPct}`}</td>
                     {livePolicies.map((policy) => {
-                      const chosen = choose(policy, period) === link.id;
+                      const chosen = choose(policy, shownPeriod, !broken) === link.id;
                       const ok = meets(sample, policy);
                       return (
                         <td
                           key={policy.id}
                           data-testid={`sdwan-cell-${link.id}-${policy.id}`}
                           data-chosen={String(chosen)}
-                          title={ok ? '' : misses(link, policy, period).join(', ')}
+                          data-meets={String(ok)}
+                          title={ok ? '' : misses(link, policy, shownPeriod).join(', ')}
                           style={{
                             ...cell,
                             whiteSpace: 'nowrap',
@@ -243,7 +270,9 @@ function SdwanLesson() {
                           }}
                         >
                           {chosen
-                            ? t('◉ uses it', '◉ 使う')
+                            ? ok
+                              ? t('◉ uses it', '◉ 使う')
+                              : t('◉ uses it ✕ misses', '◉ 使う ✕ 条件外')
                             : ok
                               ? t('meets', '条件内')
                               : t('✕ misses', '✕ 条件外')}
@@ -262,6 +291,21 @@ function SdwanLesson() {
             )}
           </p>
         </div>
+      ) : null}
+      {revealed ? (
+        <RuleBreak
+          id={ruleBreak.id}
+          rule={ruleBreak.rule}
+          question={ruleBreak.question}
+          options={ruleBreak.options}
+          answer={ruleBreak.answer}
+          broken={broken}
+          onBreak={setBroken}
+          withRule={ruleBreak.withRule}
+          withoutRule={ruleBreak.withoutRule}
+          protects={ruleBreak.protects}
+          showTestId="sdwan-periods"
+        />
       ) : null}
       {revealed ? (
         <LessonChallenges

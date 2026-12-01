@@ -23,6 +23,8 @@ export interface Assignment {
   readonly server: number;
   /** Connections each server had open when the request arrived. */
   readonly openBefore: readonly number[];
+  /** Sent to a dead server still in the choice: refused at once, never open. */
+  readonly failed?: true;
 }
 
 export const SERVERS = ['web1', 'web2', 'web3'] as const;
@@ -50,11 +52,18 @@ export function addressHash(ip: string): number {
   return hash;
 }
 
-/** Share `requests` among the servers left in by the health check (`up`). */
+/**
+ * Share `requests` among the servers left in by the health check (`up`).
+ *
+ * `dead` (REQ-451): servers that have stopped answering. One still in the
+ * choice (no health check took it out) refuses each connection at once, so
+ * the request fails and never counts as an open connection.
+ */
 export function assign(
   algorithm: Algorithm,
   requests: readonly LbRequest[],
   up: readonly boolean[] = SERVERS.map(() => true),
+  dead: readonly boolean[] = SERVERS.map(() => false),
 ): Assignment[] {
   const healthy = SERVERS.map((_, index) => index).filter((index) => up[index]);
   if (healthy.length === 0) return [];
@@ -64,7 +73,10 @@ export function assign(
     const openBefore = SERVERS.map(
       (_, server) =>
         result.filter(
-          (done) => done.server === server && done.request.at + done.request.duration > request.at,
+          (done) =>
+            done.server === server &&
+            !done.failed &&
+            done.request.at + done.request.duration > request.at,
         ).length,
     );
     let server: number;
@@ -78,7 +90,11 @@ export function assign(
     } else {
       server = healthy[addressHash(request.clientIp) % healthy.length]!;
     }
-    result.push({ request, server, openBefore });
+    result.push(
+      dead[server]
+        ? { request, server, openBefore, failed: true }
+        : { request, server, openBefore },
+    );
   }
   return result;
 }
@@ -93,6 +109,7 @@ export function peakOpen(assignments: readonly Assignment[]): number[] {
           assignments.filter(
             (other) =>
               other.server === server &&
+              !other.failed &&
               other.request.at <= assignment.request.at &&
               other.request.at + other.request.duration > assignment.request.at,
           ).length,

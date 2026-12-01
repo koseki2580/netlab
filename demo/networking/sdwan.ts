@@ -100,8 +100,13 @@ export function meets(sample: LinkSample, policy: AppPolicy): boolean {
 /**
  * The link a policy uses in a period: the cheapest that meets its needs; when
  * none does, the one with the least loss (traffic still has to go somewhere).
+ *
+ * `slaCheck` false (REQ-451, the rule broken): the measurements are not
+ * compared with the policy at all, so every kind of traffic takes the
+ * cheapest link.
  */
-export function choose(policy: AppPolicy, period: number): Uplink['id'] {
+export function choose(policy: AppPolicy, period: number, slaCheck = true): Uplink['id'] {
+  if (!slaCheck) return [...UPLINKS].sort((a, b) => a.cost - b.cost)[0]!.id;
   const fit = UPLINKS.filter((link) => meets(link.samples[period]!, policy)).sort(
     (a, b) => a.cost - b.cost,
   );

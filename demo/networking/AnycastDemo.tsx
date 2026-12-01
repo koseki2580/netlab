@@ -1,5 +1,6 @@
 import { useEffect, useRef, useState } from 'react';
 import { LessonChallenges } from '../components/LessonChallenges';
+import { RuleBreak } from '../components/RuleBreak';
 import {
   LESSON_CARD,
   LESSON_LABEL,
@@ -26,6 +27,7 @@ import {
   type UserId,
 } from './anycast';
 import { anycastChallenges } from './anycastChallenges';
+import { FAILED_SITE, anycastRuleBreak, siteFails } from './anycastRuleBreak';
 
 type Answer = 'tyo' | 'fra' | 'nyc' | 'spread';
 /** Display order: deliberate, so the right answers do not sit in one position across lessons. */
@@ -251,7 +253,12 @@ function AnycastLesson() {
   const [revealed, setRevealed] = useState(false);
   const [down, setDown] = useState<SiteId | null>(null);
   const [resolver, setResolver] = useState<Resolver>('public-london');
-  const live = SITES.filter((site) => site !== down);
+  const [broken, setBroken] = useState(false);
+  const ruleBreak = anycastRuleBreak();
+  // REQ-451: with the rule off, Frankfurt's servers have failed but every site
+  // still announces; the learner's own withdrawn site comes back on restore.
+  const failing = broken ? siteFails(false) : null;
+  const live = broken ? SITES : SITES.filter((site) => site !== down);
   const asked = routeFor(ASKED)!;
   const askedNearest = lowestLatency(ASKED)!;
   const truth = ANSWER_OF[asked.site];
@@ -300,7 +307,7 @@ function AnycastLesson() {
         <Topology
           bgpPath={shownBgp?.path}
           nearestPath={shownNearest?.path}
-          down={revealed ? down : null}
+          down={revealed && !broken ? down : null}
         />
         <p style={{ margin: 0, fontSize: 13, color: 'var(--netlab-text-secondary)' }}>
           {revealed
@@ -387,6 +394,22 @@ function AnycastLesson() {
               '拠点が故障したり保守で止めたりすると、その拠点は広告を取り下げます。ほかに何も変える必要はありません。各ネットワークは、まだ聞こえている経路のうち最良のものへ切り替わります。',
             )}
           </p>
+          {broken ? (
+            <p
+              data-testid="any-rule-off"
+              style={{
+                margin: '0 0 6px',
+                fontSize: 13,
+                fontWeight: 700,
+                color: 'var(--netlab-accent-red)',
+              }}
+            >
+              {t(
+                `Rule off: the servers in ${CITY[FAILED_SITE][0]} have failed, but its routers keep announcing the prefix. The site buttons are locked until the rule is restored.`,
+                `規則なし：${CITY[FAILED_SITE][1]}のサーバは止まっていますが、ルータはプレフィックスの広告を続けています。規則を元に戻すまで拠点のボタンは押せません。`,
+              )}
+            </p>
+          ) : null}
           <div
             role="tablist"
             aria-label={t('Which site is down', '止める拠点')}
@@ -397,19 +420,24 @@ function AnycastLesson() {
                 key={site ?? 'none'}
                 type="button"
                 role="tab"
-                aria-selected={down === site}
+                aria-selected={!broken && down === site}
                 data-testid={`any-down-${site ?? 'none'}`}
+                disabled={broken}
                 onClick={() => setDown(site)}
-                style={{ ...lessonChoice(down === site), minHeight: 44 }}
+                style={{ ...lessonChoice(!broken && down === site), minHeight: 44 }}
               >
-                {down === site ? '✓ ' : ''}
+                {!broken && down === site ? '✓ ' : ''}
                 {site === null
                   ? t('All sites up', '全拠点が稼働')
                   : t(`${CITY[site][0]} withdrawn`, `${CITY[site][1]}を取り下げ`)}
               </button>
             ))}
           </div>
-          <div style={{ overflowX: 'auto', marginTop: 8 }}>
+          <div
+            data-testid="any-withdraw-view"
+            data-broken={String(broken)}
+            style={{ overflowX: 'auto', marginTop: 8 }}
+          >
             <table style={{ width: '100%', borderCollapse: 'collapse' }}>
               <thead>
                 <tr style={{ textAlign: 'left', color: 'var(--netlab-text-secondary)' }}>
@@ -424,15 +452,28 @@ function AnycastLesson() {
                 {USERS.map((user) => {
                   const route = routeFor(user, live)!;
                   const nearest = lowestLatency(user, live)!;
+                  const answered = failing?.find((row) => row.user === user)?.answered ?? true;
                   return (
                     <tr
                       key={user}
                       data-testid={`any-row-${user}`}
                       data-site={route.site}
                       data-rtt={route.rttMs}
+                      data-answered={String(answered)}
                     >
                       <td style={cell}>{t(...NAMES[user])}</td>
-                      <td style={{ ...cell, whiteSpace: 'nowrap' }}>{city(route.site)}</td>
+                      <td
+                        style={{
+                          ...cell,
+                          whiteSpace: 'nowrap',
+                          color: answered ? undefined : 'var(--netlab-accent-red)',
+                          fontWeight: answered ? undefined : 700,
+                        }}
+                      >
+                        {answered
+                          ? city(route.site)
+                          : t(`${city(route.site)}: no answer`, `${city(route.site)}：応答なし`)}
+                      </td>
                       <td style={mono}>{route.asPath.join(' ')}</td>
                       <td style={mono}>{`${route.rttMs} ms`}</td>
                       <td style={{ ...cell, whiteSpace: 'nowrap' }}>
@@ -445,16 +486,21 @@ function AnycastLesson() {
             </table>
           </div>
           <p data-testid="any-shift" style={{ margin: '8px 0 0', lineHeight: 1.7 }}>
-            {moved.length === 0
-              ? t('Nobody moves.', '移る利用者はいません。')
-              : moved
-                  .map(({ user, before, after }) =>
-                    t(
-                      `${NAMES[user][0]}: ${CITY[before.site][0]} → ${CITY[after.site][0]} (${before.rttMs} → ${after.rttMs} ms).`,
-                      `${NAMES[user][1]}：${CITY[before.site][1]} → ${CITY[after.site][1]}（${before.rttMs} → ${after.rttMs} ms）。`,
-                    ),
-                  )
-                  .join(' ')}
+            {failing
+              ? t(
+                  `${failing.filter((row) => !row.answered).length} of ${USERS.length} users get no answer.`,
+                  `${USERS.length} 人のうち ${failing.filter((row) => !row.answered).length} 人が応答を得られません。`,
+                )
+              : moved.length === 0
+                ? t('Nobody moves.', '移る利用者はいません。')
+                : moved
+                    .map(({ user, before, after }) =>
+                      t(
+                        `${NAMES[user][0]}: ${CITY[before.site][0]} → ${CITY[after.site][0]} (${before.rttMs} → ${after.rttMs} ms).`,
+                        `${NAMES[user][1]}：${CITY[before.site][1]} → ${CITY[after.site][1]}（${before.rttMs} → ${after.rttMs} ms）。`,
+                      ),
+                    )
+                    .join(' ')}
           </p>
           <p style={{ margin: '8px 0 0', fontSize: 13, color: 'var(--netlab-text-secondary)' }}>
             {t(
@@ -462,6 +508,19 @@ function AnycastLesson() {
               'ここでは一瞬で切り替わりますが、実際のネットワークでは取り下げが伝わるまで 1 秒未満から数十秒かかり、その間に一部のパケットが失われます。長い TCP 接続は、途中で経路が変わると切れることがあります。新しい拠点はその接続を何も知らないからです。エニーキャストが DNS のような短いやりとりに特に向いているのはこのためです。',
             )}
           </p>
+          <RuleBreak
+            id={ruleBreak.id}
+            rule={ruleBreak.rule}
+            question={ruleBreak.question}
+            options={ruleBreak.options}
+            answer={ruleBreak.answer}
+            broken={broken}
+            onBreak={setBroken}
+            withRule={ruleBreak.withRule}
+            withoutRule={ruleBreak.withoutRule}
+            protects={ruleBreak.protects}
+            showTestId="any-withdraw-view"
+          />
         </div>
       ) : null}
 

@@ -107,3 +107,34 @@ test('TC-2692: next to each dropdown the page says what that side concluded and 
   await page.getByTestId('phy-b-setting').selectOption('100-full');
   await expect(page.getByTestId('phy-a-concluded')).toContainText('リンクなし');
 });
+
+test('TC-2934: with LLDP forwarded, access-1 lists all three other devices on its one cable; restoring brings back the learner’s device', async ({
+  page,
+  demoPage,
+}) => {
+  await demoPage.goto('/networking/physical-layer');
+  // The learner's own choice of device, which comes back after the rule is restored.
+  await page.getByTestId('phy-lldp-ap-3f').click();
+  const id = 'rulebreak-physical-lldp-filter';
+  await expect(page.getByTestId(`${id}-toggle`)).toBeDisabled();
+  await page.getByTestId(`${id}-guess-one`).click();
+  await page.getByTestId(`${id}-toggle`).click();
+  await expect(page.getByTestId(`${id}-result`)).toHaveAttribute('data-right', 'false');
+  await expect(page.getByTestId(`${id}-with`)).toContainText('隣接機器は 1 台');
+  await expect(page.getByTestId(`${id}-without`)).toContainText('3 台（core-1、access-2、ap-3f）');
+  await expect(page.getByTestId(`${id}-protects`)).toContainText('1 つのポートに 3 台');
+  // The table the rule changes: access-1's, with three neighbours on Gi1/0/48, labelled.
+  const table = page.getByTestId('phy-lldp-table');
+  await expect(page.getByTestId('phy-lldp-rule-off')).toContainText('規則なし');
+  await expect(table).toHaveAttribute('data-rows', '3');
+  await expect(table).toContainText('access-1 の隣接機器');
+  await expect(table).toContainText('ap-3f');
+  await expect(page.getByTestId('phy-lldp-core-1')).toBeDisabled();
+  await page.getByTestId(`${id}-show`).click();
+  await expect(page.getByTestId('phy-lldp-view')).toBeInViewport();
+  await page.getByTestId(`${id}-toggle`).click();
+  await expect(page.getByTestId('phy-lldp-rule-off')).toHaveCount(0);
+  await expect(table).toContainText('ap-3f の隣接機器');
+  await expect(table).toHaveAttribute('data-rows', '1');
+  await expect(page.getByTestId('phy-lldp-core-1')).toBeEnabled();
+});

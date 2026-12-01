@@ -1,5 +1,6 @@
 import { useState } from 'react';
 import { LessonChallenges } from '../components/LessonChallenges';
+import { RuleBreak } from '../components/RuleBreak';
 import {
   LESSON_CARD,
   LESSON_LABEL,
@@ -26,6 +27,7 @@ import {
   type SideResult,
 } from './physicalLayer';
 import { physicalLayerChallenges } from './physicalLayerChallenges';
+import { RULE_BREAK_DEVICE, physicalLayerRuleBreak } from './physicalLayerRuleBreak';
 
 type SettingKey = 'auto' | '100-full' | '100-half' | '10-full' | '10-half';
 const SETTINGS: readonly SettingKey[] = ['auto', '100-full', '100-half', '10-full', '10-half'];
@@ -465,7 +467,12 @@ function PoePart() {
 function LldpPart() {
   const t = useT();
   const [device, setDevice] = useState('core-1');
-  const table = lldpTable(device, LLDP_DEVICES, LLDP_CABLES);
+  const [broken, setBroken] = useState(false);
+  const ruleBreak = physicalLayerRuleBreak();
+  // REQ-451: with the rule off, the table shows the question's device with LLDP
+  // forwarded; the learner's own choice of device comes back when it is restored.
+  const shown = broken ? RULE_BREAK_DEVICE : device;
+  const table = lldpTable(shown, LLDP_DEVICES, LLDP_CABLES, broken);
   return (
     <div style={LESSON_CARD} data-testid="phy-lldp">
       <div style={LESSON_LABEL}>
@@ -489,23 +496,41 @@ function LldpPart() {
           <button
             key={entry.name}
             type="button"
-            aria-pressed={device === entry.name}
+            aria-pressed={shown === entry.name}
             data-testid={`phy-lldp-${entry.name}`}
+            disabled={broken}
             onClick={() => setDevice(entry.name)}
-            style={lessonChoice(device === entry.name)}
+            style={lessonChoice(shown === entry.name)}
           >
-            {device === entry.name ? '✓ ' : ''}
+            {shown === entry.name ? '✓ ' : ''}
             {entry.name}
           </button>
         ))}
       </div>
-      <div style={{ overflowX: 'auto' }}>
+      <div data-testid="phy-lldp-view" data-broken={String(broken)} style={{ overflowX: 'auto' }}>
+        {broken ? (
+          <p
+            data-testid="phy-lldp-rule-off"
+            style={{
+              margin: '8px 0 0',
+              fontSize: 13,
+              fontWeight: 700,
+              color: 'var(--netlab-accent-red)',
+            }}
+          >
+            {t(
+              `Rule off: the switches forward LLDP frames. As in the question, this is ${RULE_BREAK_DEVICE}'s table. The device buttons are locked until the rule is restored.`,
+              `規則なし：スイッチが LLDP フレームを転送しています。問題と同じく ${RULE_BREAK_DEVICE} の表です。規則を元に戻すまで機器のボタンは押せません。`,
+            )}
+          </p>
+        ) : null}
         <table
           data-testid="phy-lldp-table"
+          data-rows={table.length}
           style={{ borderCollapse: 'collapse', marginTop: 8, fontSize: 13 }}
         >
           <caption style={{ textAlign: 'left', fontWeight: 700, padding: 4 }}>
-            {t(`Neighbours of ${device}`, `${device} の隣接機器`)}
+            {t(`Neighbours of ${shown}`, `${shown} の隣接機器`)}
           </caption>
           <thead>
             <tr>
@@ -518,7 +543,7 @@ function LldpPart() {
           </thead>
           <tbody>
             {table.map((row) => (
-              <tr key={row.localPort} data-testid="phy-lldp-row">
+              <tr key={`${row.localPort}-${row.chassisId}`} data-testid="phy-lldp-row">
                 <td style={MONO}>{row.localPort}</td>
                 <td style={MONO}>{row.chassisId}</td>
                 <td style={MONO}>{row.portId}</td>
@@ -535,6 +560,19 @@ function LldpPart() {
           'core-1 の表に AP は出てきません。LLDP フレームの宛先 01-80-C2-00-00-0E はスイッチが転送しないアドレスなので、各機器が知るのは自分のケーブルの先にいる機器だけです。だから配線を図面と照らし合わせるのに役立ちます。CDP は同じ役目をする Cisco 独自のプロトコルです。',
         )}
       </p>
+      <RuleBreak
+        id={ruleBreak.id}
+        rule={ruleBreak.rule}
+        question={ruleBreak.question}
+        options={ruleBreak.options}
+        answer={ruleBreak.answer}
+        broken={broken}
+        onBreak={setBroken}
+        withRule={ruleBreak.withRule}
+        withoutRule={ruleBreak.withoutRule}
+        protects={ruleBreak.protects}
+        showTestId="phy-lldp-view"
+      />
     </div>
   );
 }

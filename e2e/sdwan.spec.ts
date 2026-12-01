@@ -73,3 +73,50 @@ test('TC-2677: after the reveal, a 1 % loss limit moves video to LTE in the rush
   );
   await expect(page.getByTestId('challenges-count')).toHaveAttribute('data-reached', '1');
 });
+
+test('TC-2935: without the SLA check, voice and video ride the busy internet line in the rush; restoring brings back the learner’s time and limit', async ({
+  page,
+  demoPage,
+}) => {
+  await demoPage.goto('/networking/sd-wan');
+  await page.getByTestId('sdwan-guess-lte').click();
+  await page.getByTestId('sdwan-reveal-button').click();
+  // The learner's own settings, which come back after the rule is restored.
+  await page.getByTestId('sdwan-period-3').click();
+  await page.getByTestId('sdwan-video-loss').fill('1');
+  const id = 'rulebreak-sdwan-sla-check';
+  await expect(page.getByTestId(`${id}-toggle`)).toBeDisabled();
+  await page.getByTestId(`${id}-guess-none`).click();
+  await page.getByTestId(`${id}-toggle`).click();
+  await expect(page.getByTestId(`${id}-result`)).toHaveAttribute('data-right', 'false');
+  await expect(page.getByTestId(`${id}-with`)).toContainText('音声通話 → LTE（モバイル）');
+  await expect(page.getByTestId(`${id}-without`)).toContainText('3 つのうち 2 つ');
+  await expect(page.getByTestId(`${id}-without`)).toContainText('揺らぎ 40 ms が上限 30 ms を超過');
+  await expect(page.getByTestId(`${id}-protects`)).toContainText('4 つの時点のうち 3 つ');
+  // The table the rule changes: 18:00, everything on the internet line, voice and video out of their limits.
+  await expect(page.getByTestId('sdwan-rule-off')).toContainText('規則なし');
+  await expect(page.getByTestId('sdwan-period-1')).toHaveAttribute('aria-selected', 'true');
+  for (const policy of ['voice', 'video', 'backup'])
+    await expect(page.getByTestId(`sdwan-cell-internet-${policy}`)).toHaveAttribute(
+      'data-chosen',
+      'true',
+    );
+  await expect(page.getByTestId('sdwan-cell-internet-voice')).toHaveAttribute(
+    'data-meets',
+    'false',
+  );
+  await expect(page.getByTestId('sdwan-cell-internet-video')).toContainText('条件外');
+  await expect(page.getByTestId('sdwan-cell-internet-backup')).toHaveAttribute(
+    'data-meets',
+    'true',
+  );
+  await expect(page.getByTestId('sdwan-video-loss')).toBeDisabled();
+  await expect(page.getByTestId('sdwan-period-3')).toBeDisabled();
+  await page.getByTestId(`${id}-show`).click();
+  await expect(page.getByTestId('sdwan-periods')).toBeInViewport();
+  await page.getByTestId(`${id}-toggle`).click();
+  await expect(page.getByTestId('sdwan-rule-off')).toHaveCount(0);
+  await expect(page.getByTestId('sdwan-period-3')).toHaveAttribute('aria-selected', 'true');
+  await expect(page.getByTestId('sdwan-video-loss-value')).toHaveText('1 %');
+  await expect(page.getByTestId('sdwan-video-loss')).toBeEnabled();
+});

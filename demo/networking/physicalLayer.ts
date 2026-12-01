@@ -226,13 +226,63 @@ export interface LldpNeighbor {
 /** Default msgTxInterval (30 s) × msgTxHold (4): a neighbour is kept 120 s after its last frame. */
 export const LLDP_TTL = 30 * 4;
 
-/** The neighbour table `device` learns: one entry per cable plugged into it, nothing beyond. */
+/**
+ * Where a frame sent out of `from` arrives if every device it reaches floods it
+ * out of all its other ports, as a bridge does with an unfiltered multicast.
+ * The cabling is a tree, so the flood ends.
+ */
+function floodArrivals(
+  from: { readonly device: string; readonly port: string },
+  cables: readonly Cable[],
+): { readonly device: string; readonly port: string }[] {
+  const cable = cables.find(
+    (c) =>
+      (c.a.device === from.device && c.a.port === from.port) ||
+      (c.b.device === from.device && c.b.port === from.port),
+  );
+  if (!cable) return [];
+  const at = cable.a.device === from.device && cable.a.port === from.port ? cable.b : cable.a;
+  const onward = cables
+    .flatMap((c) => [c.a, c.b])
+    .filter((end) => end.device === at.device && end.port !== at.port);
+  return [at, ...onward.flatMap((end) => floodArrivals(end, cables))];
+}
+
+/**
+ * The neighbour table `device` learns: one entry per cable plugged into it, nothing beyond.
+ *
+ * `forwarded` (REQ-451, the rule broken): bridges forward LLDP frames like any
+ * other multicast instead of filtering the nearest-bridge address
+ * 01-80-C2-00-00-0E (IEEE 802.1Q-2018 Table 8-1: a bridge shall not relay
+ * frames sent to it; IEEE 802.1AB-2016 §7.1), so a port also lists every
+ * device beyond its neighbour.
+ */
 export function lldpTable(
   device: string,
   devices: readonly LldpDevice[],
   cables: readonly Cable[],
+  forwarded = false,
 ): readonly LldpNeighbor[] {
   const byName = new Map(devices.map((entry) => [entry.name, entry]));
+  if (forwarded) {
+    const heard = devices.flatMap((peer) =>
+      cables
+        .flatMap((c) => [c.a, c.b])
+        .filter((end) => end.device === peer.name)
+        .flatMap((sent) =>
+          floodArrivals(sent, cables)
+            .filter((at) => at.device === device)
+            .map((at) => ({
+              localPort: at.port,
+              chassisId: peer.chassisId,
+              portId: sent.port,
+              systemName: peer.name,
+              ttl: LLDP_TTL,
+            })),
+        ),
+    );
+    return [...heard].sort((x, y) => x.localPort.localeCompare(y.localPort));
+  }
   const table: LldpNeighbor[] = [];
   for (const cable of cables) {
     for (const [near, far] of [
