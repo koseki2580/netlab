@@ -1,24 +1,28 @@
 import { useT } from '../localeContext';
-import { useEffect, useRef, useState, type CSSProperties } from 'react';
+import { useEffect, useMemo, useRef, useState, type CSSProperties } from 'react';
 import { NetlabCanvas } from '../../src/components/NetlabCanvas';
 import { NetlabProvider } from '../components/PhoneNetlabProvider';
 import { LessonCanvas, LessonNote, LessonPanel, LessonSplit } from '../components/LessonPanel';
 import { HopInspector } from '../../src/components/simulation/HopInspector';
 import { PacketTimeline } from '../../src/components/simulation/PacketTimeline';
 import { TraceSummary } from '../../src/components/simulation/TraceSummary';
+import { useNetlabContext } from '../../src/components/NetlabContext';
 import { FailureProvider } from '../../src/simulation/FailureContext';
 import { SimulationProvider, useSimulation } from '../../src/simulation/SimulationContext';
-import type { InFlightPacket } from '../../src/types/packets';
 import type { NetworkTopology } from '../../src/types/topology';
-import { ipToMulticastMac } from '../../src/utils/multicastMac';
 import DemoShell from '../DemoShell';
+import { LessonChallenges } from '../components/LessonChallenges';
+import {
+  MULTICAST_GROUP,
+  MULTICAST_PORT,
+  multicastChallenges,
+  multicastLessonActions,
+  multicastObservation,
+} from './multicastChallenges';
 
-const MULTICAST_GROUP = '224.1.2.3';
-const MULTICAST_MAC = ipToMulticastMac(MULTICAST_GROUP);
-const MULTICAST_PORT = 7000;
 const VLAN_10 = 10;
 
-const TOPOLOGY: NetworkTopology = {
+export const MULTICAST_TOPOLOGY: NetworkTopology = {
   nodes: [
     {
       id: 'sender',
@@ -163,40 +167,6 @@ const BTN_PRIMARY: CSSProperties = { ...BTN_BASE, background: '#0f766e', color: 
 const BTN_JOIN: CSSProperties = { ...BTN_BASE, background: '#065f46', color: '#d1fae5' };
 const BTN_LEAVE: CSSProperties = { ...BTN_BASE, background: '#7f1d1d', color: '#fee2e2' };
 
-/* ── Packet builder ─────────────────────────────── */
-
-function buildMulticastPacket(srcNodeId: string, dstNodeId: string, srcIp: string): InFlightPacket {
-  return {
-    id: `mcast-${Date.now()}`,
-    srcNodeId,
-    dstNodeId,
-    frame: {
-      layer: 'L2',
-      srcMac: '00:00:00:00:00:00',
-      dstMac: MULTICAST_MAC,
-      etherType: 0x0800,
-      payload: {
-        layer: 'L3',
-        srcIp,
-        dstIp: MULTICAST_GROUP,
-        ttl: 64,
-        protocol: 17,
-        payload: {
-          layer: 'L4',
-          srcPort: 5000,
-          dstPort: MULTICAST_PORT,
-          checksum: 0,
-          payload: { layer: 'raw', data: 'multicast-demo' },
-        },
-      },
-    },
-    currentDeviceId: srcNodeId,
-    ingressPortId: '',
-    path: [],
-    timestamp: Date.now(),
-  };
-}
-
 /* ── Receiver info ──────────────────────────────── */
 
 interface ReceiverInfo {
@@ -248,35 +218,26 @@ function getCaption(joined: Set<string>, t: (en: string, ja: string) => string):
 function MulticastDemoInner() {
   const t = useT();
   const { engine, sendPacket, state } = useSimulation();
+  const { topology } = useNetlabContext();
   const [joined, setJoined] = useState<Set<string>>(new Set());
   const didAutoSend = useRef(false);
 
+  // The same sends, joins and leaves the challenge tests call.
+  const actions = useMemo(() => multicastLessonActions(engine, sendPacket), [engine, sendPacket]);
+
   const toggle = (receiver: ReceiverInfo) => {
     const isJoined = joined.has(receiver.id);
-    if (isJoined) {
-      engine.removeMulticastMembership('switch-1', receiver.vlanId, MULTICAST_MAC, receiver.portId);
-      engine.removeJoinedGroup(receiver.id, MULTICAST_GROUP);
-      setJoined((prev) => {
-        const next = new Set(prev);
-        next.delete(receiver.id);
-        return next;
-      });
-    } else {
-      engine.addMulticastMembership('switch-1', receiver.vlanId, MULTICAST_MAC, receiver.portId);
-      engine.addJoinedGroup(receiver.id, MULTICAST_GROUP);
-      setJoined((prev) => new Set(prev).add(receiver.id));
-    }
+    actions.setMembership(receiver, !isJoined);
+    setJoined((prev) => {
+      const next = new Set(prev);
+      if (isJoined) next.delete(receiver.id);
+      else next.add(receiver.id);
+      return next;
+    });
   };
 
-  const sendMulticast = async () => {
-    engine.reset();
-    // Send one packet per VLAN-10 receiver to trace the path
-    const vlan10Receivers = ['receiver-a', 'receiver-b'];
-    for (const dstId of vlan10Receivers) {
-      const pkt = buildMulticastPacket('sender', dstId, '10.0.10.1');
-      await sendPacket(pkt);
-    }
-  };
+  // One datagram per VLAN-10 receiver, to trace the path to each.
+  const sendMulticast = () => actions.send();
 
   useEffect(() => {
     if (didAutoSend.current || state.status !== 'idle') return;
@@ -527,6 +488,13 @@ function MulticastDemoInner() {
               padding: 12,
             }}
           >
+            {/* After the first send: goals reached by what the engine did with the last one. */}
+            {state.traces.length > 0 && (
+              <LessonChallenges
+                lessonId="multicast"
+                challenges={multicastChallenges(multicastObservation(state, topology))}
+              />
+            )}
             <TraceSummary />
             <div
               style={{
@@ -558,7 +526,7 @@ export default function MulticastDemo() {
       title="IGMPv2 Multicast Snooping"
       desc="L2 multicast forwarding with IGMP snooping — join/leave groups and observe VLAN-scoped delivery"
     >
-      <NetlabProvider topology={TOPOLOGY}>
+      <NetlabProvider topology={MULTICAST_TOPOLOGY}>
         <FailureProvider>
           <SimulationProvider autoRecompute>
             <MulticastDemoInner />

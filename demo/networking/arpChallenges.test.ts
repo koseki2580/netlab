@@ -4,40 +4,29 @@
  * it kept. The engine runs headless here, driven the way the lesson drives it.
  */
 import { describe, expect, it } from 'vitest';
-import { enrichTopology } from '../../src/cli/runtime';
 import { basicArp } from '../../src/scenarios';
-import { makeEngine } from '../../src/simulation/__fixtures__/helpers';
-import type { SimulationEngine } from '../../src/simulation/SimulationEngine';
 import type { NetworkTopology } from '../../src/types/topology';
-import { arpChallenges, arpObservation } from './arpChallenges';
-import { ARP_LOCAL } from './arpScenes';
+import {
+  ARP_ROUTED_TARGET,
+  arpChallenges,
+  arpLessonActions,
+  arpObservation,
+} from './arpChallenges';
+import { ARP_LOCAL, type ArpScene } from './arpScenes';
+import { simHarness } from './simHarness';
 
-const SERVER_IP = '203.0.113.10';
+const SERVER_IP = ARP_ROUTED_TARGET;
 
-/** One scene of the lesson, with its two buttons. */
-function lesson(topology: NetworkTopology, target: string) {
-  const enriched = enrichTopology(topology);
-  const engine: SimulationEngine = makeEngine(enriched);
-  const challenges = () => arpChallenges(arpObservation(engine.getState(), enriched));
+/** One scene of the lesson, with its two buttons: the page's own actions. */
+function lesson(topology: NetworkTopology, scene: ArpScene) {
+  const harness = simHarness(topology);
+  const challenges = () => arpChallenges(arpObservation(harness.state(), harness.topology));
   const byId = (id: string) => challenges().find((c) => c.id === id)!;
-  return {
-    challenges,
-    byId,
-    /** "▶ Send": the lesson starts over, so every device asks again. */
-    send: async () => {
-      engine.clear();
-      await engine.ping('client-1', target);
-    },
-    /** "Send again, keeping the tables": what each device learned stays. */
-    sendAgain: async () => {
-      engine.reset();
-      await engine.ping('client-1', target);
-    },
-  };
+  return { challenges, byId, ...arpLessonActions(harness.engine, scene) };
 }
 
-const routed = () => lesson(basicArp.topology, SERVER_IP);
-const local = () => lesson(ARP_LOCAL.topology, ARP_LOCAL.target);
+const routed = () => lesson(basicArp.topology, 'routed');
+const local = () => lesson(ARP_LOCAL.topology, 'local');
 
 describe('TC-2798: the ARP challenges are reached only by what the engine did on the learner’s sends', () => {
   it('none is reached before anything is sent, in either scene', () => {

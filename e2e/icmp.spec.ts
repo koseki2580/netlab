@@ -43,3 +43,33 @@ test('TC-1762: the router that cannot go on is the one that answers', async ({
     await page.getByTestId('icmp-next').click();
   }
 });
+
+test('TC-2883: after the first send, the no-route situation reaches the farther-router challenge', async ({
+  page,
+  demoPage,
+}) => {
+  await demoPage.goto('/networking/icmp');
+  await expect(page.getByTestId('challenges')).toHaveCount(0);
+  const sendCase = async (expected: string) => {
+    await page.getByTestId(`icmp-guess-${expected}`).click();
+    await page.getByTestId('icmp-send').click();
+    await expect(page.getByTestId('icmp-result')).toHaveAttribute('data-kind', expected);
+  };
+  await sendCase(ICMP_CASES[0]!.expected);
+  const first = page.getByTestId('challenge-farther-router');
+  await expect(first).toHaveAttribute('data-reached', 'false');
+  await expect(page.getByTestId('challenge-farther-router-hint')).toHaveCount(0);
+  await page.getByTestId('challenge-farther-router-hint-button').click();
+  await expect(page.getByTestId('challenge-farther-router-hint')).toBeVisible();
+
+  // TTL 1 draws an answer from R1, the first router: not yet.
+  await page.getByTestId('icmp-next').click();
+  await sendCase(ICMP_CASES[1]!.expected);
+  await expect(first).toHaveAttribute('data-reached', 'false');
+  // No route at R2: the farther router answers.
+  await page.getByTestId('icmp-next').click();
+  await sendCase(ICMP_CASES[2]!.expected);
+  await expect(first).toHaveAttribute('data-reached', 'true');
+  await expect(page.getByTestId('challenge-farther-router-why')).toContainText('10.0.1.2');
+  await expect(page.getByTestId('challenges-count')).toHaveAttribute('data-reached', '1');
+});

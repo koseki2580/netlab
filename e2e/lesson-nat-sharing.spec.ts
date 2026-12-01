@@ -32,3 +32,28 @@ test(
     expect(globalPorts.size, 'kept apart by port').toBe(2);
   },
 );
+
+/** REQ-449 — the first challenge is reached by what the engine did: a reply told apart by port. */
+test.describe('challenges', () => {
+  test.use({ appLocale: 'en', viewportPreset: 'desktop' });
+
+  test('TC-2871: after the first send, a reply to Client B while A shares the address reaches the first challenge', async ({
+    page,
+    demoPage,
+  }) => {
+    await demoPage.goto('/simulation/nat');
+    await expect(page.getByTestId('challenges')).toHaveCount(0);
+    await page.getByTestId('nat-send-client-a').click();
+    const first = page.getByTestId('challenge-reply-shared');
+    await expect(first).toHaveAttribute('data-reached', 'false');
+    await expect(page.getByTestId('challenge-reply-shared-hint')).toHaveCount(0);
+    await page.getByTestId('challenge-reply-shared-hint-button').click();
+    await expect(page.getByTestId('challenge-reply-shared-hint')).toBeVisible();
+    await page.getByTestId('nat-send-client-b').click();
+    await expect(first).toHaveAttribute('data-reached', 'false');
+    await page.getByTestId('nat-send-reply').click();
+    await expect(first).toHaveAttribute('data-reached', 'true');
+    await expect(page.getByTestId('challenge-reply-shared-why')).toContainText('203.0.113.1:1025');
+    await expect(page.getByTestId('challenges-count')).toHaveAttribute('data-reached', '1');
+  });
+});

@@ -9,9 +9,11 @@ import { HopInspector } from '../../src/components/simulation/HopInspector';
 import { PacketTimeline } from '../../src/components/simulation/PacketTimeline';
 import { SimulationControls } from '../../src/components/simulation/SimulationControls';
 import { SimulationProvider, useSimulation } from '../../src/simulation/SimulationContext';
-import type { InFlightPacket } from '../../src/types/packets';
 import type { NetworkTopology } from '../../src/types/topology';
 import { useViewport } from '../../src/utils/useViewport';
+import { useNetlabContext } from '../../src/components/NetlabContext';
+import { LessonChallenges } from '../components/LessonChallenges';
+import { aclChallenges, aclLessonActions, aclObservation } from '../networking/aclChallenges';
 
 export const ACL_DEMO_TOPOLOGY: NetworkTopology = {
   nodes: [
@@ -127,48 +129,6 @@ export const ACL_DEMO_TOPOLOGY: NetworkTopology = {
   routeTables: new Map(),
 };
 
-function makePacket(
-  id: string,
-  srcNodeId: string,
-  dstNodeId: string,
-  srcIp: string,
-  dstIp: string,
-  srcPort: number,
-  dstPort: number,
-): InFlightPacket {
-  return {
-    id,
-    srcNodeId,
-    dstNodeId,
-    currentDeviceId: srcNodeId,
-    ingressPortId: '',
-    path: [],
-    timestamp: Date.now(),
-    frame: {
-      layer: 'L2',
-      srcMac: '00:00:00:00:00:01',
-      dstMac: '00:00:00:00:00:02',
-      etherType: 0x0800,
-      payload: {
-        layer: 'L3',
-        srcIp,
-        dstIp,
-        ttl: 64,
-        protocol: 6,
-        payload: {
-          layer: 'L4',
-          srcPort,
-          dstPort,
-          seq: 0,
-          ack: 0,
-          flags: { syn: true, ack: false, fin: false, rst: false, psh: false, urg: false },
-          payload: { layer: 'raw', data: 'acl demo' },
-        },
-      },
-    },
-  };
-}
-
 function ActionButton({
   label,
   onClick,
@@ -201,8 +161,11 @@ function ActionButton({
 
 function AclDemoInner() {
   const t = useT();
-  const { sendPacket } = useSimulation();
+  const { sendPacket, state } = useSimulation();
+  const { topology } = useNetlabContext();
   const { isNarrow } = useViewport();
+  // The same sends the challenge tests make.
+  const actions = aclLessonActions(sendPacket);
 
   return (
     <LessonSplit>
@@ -291,53 +254,17 @@ function AclDemoInner() {
             <ActionButton
               testId="acl-send-http"
               label={t('HTTP (permitted)', 'HTTP (許可)')}
-              onClick={() => {
-                void sendPacket(
-                  makePacket(
-                    `acl-http-${Date.now()}`,
-                    'client-1',
-                    'server-1',
-                    '10.0.1.10',
-                    '203.0.113.50',
-                    40000,
-                    80,
-                  ),
-                );
-              }}
+              onClick={() => void actions.sendHttp()}
             />
             <ActionButton
               testId="acl-send-ssh"
               label={t('SSH (blocked)', 'SSH (拒否)')}
-              onClick={() => {
-                void sendPacket(
-                  makePacket(
-                    `acl-ssh-${Date.now()}`,
-                    'client-1',
-                    'server-1',
-                    '10.0.1.10',
-                    '203.0.113.50',
-                    41000,
-                    22,
-                  ),
-                );
-              }}
+              onClick={() => void actions.sendSsh()}
             />
             <ActionButton
               testId="acl-send-return"
               label={t('Return Traffic', '戻りの通信')}
-              onClick={() => {
-                void sendPacket(
-                  makePacket(
-                    `acl-return-${Date.now()}`,
-                    'server-1',
-                    'client-1',
-                    '203.0.113.50',
-                    '10.0.1.10',
-                    80,
-                    40000,
-                  ),
-                );
-              }}
+              onClick={() => void actions.sendReturn()}
             />
           </div>
 
@@ -353,6 +280,13 @@ function AclDemoInner() {
           >
             <PacketTimeline />
           </div>
+
+          {state.traces.length > 0 && (
+            <LessonChallenges
+              lessonId="acl"
+              challenges={aclChallenges(aclObservation(state, topology))}
+            />
+          )}
 
           <div style={{ flex: 2, minHeight: 0 }}>
             <HopInspector />

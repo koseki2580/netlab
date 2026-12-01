@@ -49,3 +49,28 @@ test('TC-1302: the engine pushes, swaps and pops, and a missing label stops the 
   await page.getByTestId('mpls-remove-p-labels').click();
   await expect(status).toContainText('no entry for the label');
 });
+
+/** REQ-449 — the first challenge is reached by what the engine did: PE2 receives two labels. */
+test.describe('challenges', () => {
+  test.use({ appLocale: 'en', viewportPreset: 'desktop' });
+
+  test('TC-2897: with PHP off, P swaps and PE2 receives two labels, reaching the first challenge', async ({
+    page,
+    demoPage,
+  }) => {
+    await demoPage.goto('/networking/tunneling/mpls-l3vpn');
+    // The lesson sends its ping as it opens.
+    await expect(page.getByTestId('mpls-status')).toContainText('Delivered');
+    const first = page.getByTestId('challenge-two-labels-at-pe2');
+    await expect(first).toHaveAttribute('data-reached', 'false');
+    await expect(page.getByTestId('challenge-two-labels-at-pe2-hint')).toHaveCount(0);
+    await page.getByTestId('challenge-two-labels-at-pe2-hint-button').click();
+    await expect(page.getByTestId('challenge-two-labels-at-pe2-hint')).toBeVisible();
+    await page.getByTestId(SEL.demo.mplsPhpDisable).click();
+    await expect(first).toHaveAttribute('data-reached', 'true');
+    await expect(page.getByTestId('challenge-two-labels-at-pe2-why')).toContainText(
+      'PE2 received 16002 / 24010',
+    );
+    await expect(page.getByTestId('challenges-count')).toHaveAttribute('data-reached', '1');
+  });
+});

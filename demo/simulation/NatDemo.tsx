@@ -19,58 +19,21 @@ import { en } from '../../src/i18n/locales/en';
 import { ja } from '../../src/i18n/locales/ja';
 import { SimulationProvider, useSimulation } from '../../src/simulation/SimulationContext';
 import { useViewport } from '../../src/utils/useViewport';
-import type { InFlightPacket } from '../../src/types/packets';
 import type { PacketHop, PacketTrace } from '../../src/types/simulation';
 import { NAT_DEMO_TOPOLOGY } from './natDemoTopology';
-import { peerSeenBy } from '../../src/layers/l4-transport/peerSeenBy';
 import { readDemoEmbedParams } from '../embedParams';
 import { isNeighborLookupHop } from '../../src/types/simulation';
+import { useNetlabContext } from '../../src/components/NetlabContext';
+import { LessonChallenges } from '../components/LessonChallenges';
+import {
+  NAT_HOME_NODE,
+  natChallenges,
+  natLastOut,
+  natLessonActions,
+  natObservation,
+} from '../networking/natChallenges';
 
 export { NAT_DEMO_TOPOLOGY };
-
-function makePacket(
-  id: string,
-  srcNodeId: string,
-  dstNodeId: string,
-  srcIp: string,
-  dstIp: string,
-  srcPort: number,
-  dstPort: number,
-  /** The reply to a SYN is a SYN-ACK; everything else here opens a connection. */
-  reply = false,
-): InFlightPacket {
-  return {
-    id,
-    srcNodeId,
-    dstNodeId,
-    currentDeviceId: srcNodeId,
-    ingressPortId: '',
-    path: [],
-    timestamp: Date.now(),
-    frame: {
-      layer: 'L2',
-      srcMac: '00:00:00:00:00:01',
-      dstMac: '00:00:00:00:00:02',
-      etherType: 0x0800,
-      payload: {
-        layer: 'L3',
-        srcIp,
-        dstIp,
-        ttl: 64,
-        protocol: 6,
-        payload: {
-          layer: 'L4',
-          srcPort,
-          dstPort,
-          seq: 0,
-          ack: 0,
-          flags: { syn: true, ack: reply, fin: false, rst: false, psh: false, urg: false },
-          payload: { layer: 'raw', data: reply ? '' : 'GET / HTTP/1.1' },
-        },
-      },
-    },
-  };
-}
 
 /**
  * The address rewrite is said on the diagram, but only as "sender A → B":
@@ -295,12 +258,6 @@ function NatResult() {
   );
 }
 
-/** Which machine at home has each private address. */
-const HOME_NODE: Readonly<Record<string, { id: string; label: string }>> = {
-  '192.168.1.10': { id: 'client-1', label: 'Client A' },
-  '192.168.1.20': { id: 'client-2', label: 'Client B' },
-};
-
 /**
  * The rows of a send the lesson is about. The router's address lookup (ARP)
  * is the ARP lesson's subject; on the first send here it buried the two rows
@@ -318,7 +275,7 @@ function NatReplyResult() {
   if (!trace?.packetId.startsWith('nat-reply') || trace.status !== 'delivered') return null;
   const back = trace.hops.find((hop) => hop.natTranslation)?.natTranslation;
   if (!back) return null;
-  const home = HOME_NODE[back.postDstIp]?.label ?? back.postDstIp;
+  const home = NAT_HOME_NODE[back.postDstIp]?.label ?? back.postDstIp;
 
   return (
     <div
@@ -341,26 +298,13 @@ function NatReplyResult() {
 function NatDemoInner() {
   const t = useT();
   const { sendPacket, state } = useSimulation();
-  // The reply answers the send made last, the way a server answers whoever
-  // just spoke to it: to the address and port it saw, read from that send's
-  // trace by the rule the engine's own TCP uses (RFC 3022 §2.2, REQ-381).
-  const lastSent = [...state.traces]
-    .reverse()
-    .find((trace) => trace.packetId.startsWith('nat-snat') && trace.status === 'delivered');
-  const seen = lastSent ? peerSeenBy(lastSent, 'server-1') : null;
-  const atServer = lastSent?.hops.find(
-    (hop) => hop.nodeId === 'server-1' && hop.event === 'deliver',
-  );
-  const lastOut =
-    seen && atServer?.dstPort !== undefined
-      ? {
-          from: lastSent!.hops[0]!.srcIp,
-          seen,
-          serverIp: atServer.dstIp,
-          serverPort: atServer.dstPort,
-        }
-      : undefined;
-  const replyTo = lastOut ? HOME_NODE[lastOut.from] : undefined;
+  const { topology } = useNetlabContext();
+  // The same sends the challenge tests make. The reply answers the send made
+  // last, to the address and port the server saw (natLastOut).
+  const actions = natLessonActions(sendPacket);
+  const lastOut = natLastOut(state);
+  const replyTo = lastOut ? NAT_HOME_NODE[lastOut.from] : undefined;
+  const hasTrace = state.traces.length > 0;
 
   return (
     <LessonSplit pinned>
@@ -456,36 +400,12 @@ function NatDemoInner() {
               <ActionButton
                 testId="nat-send-client-a"
                 label={t('▶ Send out from Client A', '▶ Client A から外へ送る')}
-                onClick={() => {
-                  void sendPacket(
-                    makePacket(
-                      `nat-snat-${Date.now()}`,
-                      'client-1',
-                      'server-1',
-                      '192.168.1.10',
-                      '198.51.100.10',
-                      54321,
-                      80,
-                    ),
-                  );
-                }}
+                onClick={() => void actions.sendFromA()}
               />
               <ActionButton
                 testId="nat-send-client-b"
                 label={t('▶ Send out from Client B', '▶ Client B から外へ送る')}
-                onClick={() => {
-                  void sendPacket(
-                    makePacket(
-                      `nat-snat-b-${Date.now()}`,
-                      'client-2',
-                      'server-1',
-                      '192.168.1.20',
-                      '198.51.100.10',
-                      54322,
-                      80,
-                    ),
-                  );
-                }}
+                onClick={() => void actions.sendFromB()}
               />
               <ActionButton
                 testId="nat-send-reply"
@@ -498,23 +418,9 @@ function NatDemoInner() {
                       )
                     : t('▶ Send the reply from Internet Host', '▶ Internet Host から返事を送る')
                 }
-                onClick={() => {
-                  if (!lastOut || !replyTo) return;
-                  // Addressed to what the server saw: the shared address and
-                  // the port the router chose, never the address at home.
-                  void sendPacket(
-                    makePacket(
-                      `nat-reply-${Date.now()}`,
-                      'server-1',
-                      replyTo.id,
-                      lastOut.serverIp,
-                      lastOut.seen.ip,
-                      lastOut.serverPort,
-                      lastOut.seen.port,
-                      true,
-                    ),
-                  );
-                }}
+                // Addressed to what the server saw: the shared address and
+                // the port the router chose, never the address at home.
+                onClick={() => void actions.sendReply(lastOut)}
               />
               <ActionButton
                 testId="nat-send-inbound"
@@ -522,19 +428,7 @@ function NatDemoInner() {
                   '▶ Send in from outside to Client A (port 8080)',
                   '▶ 外から Client A へ送る（ポート 8080）',
                 )}
-                onClick={() => {
-                  void sendPacket(
-                    makePacket(
-                      `nat-dnat-${Date.now()}`,
-                      'server-1',
-                      'client-1',
-                      '198.51.100.10',
-                      '203.0.113.1',
-                      55000,
-                      8080,
-                    ),
-                  );
-                }}
+                onClick={() => void actions.sendInbound()}
               />
             </div>
           </LessonPinned>
@@ -552,6 +446,12 @@ function NatDemoInner() {
 
           <NatResult />
           <NatReplyResult />
+          {hasTrace && (
+            <LessonChallenges
+              lessonId="nat"
+              challenges={natChallenges(natObservation(state, topology))}
+            />
+          )}
 
           <NatSharingTable />
 

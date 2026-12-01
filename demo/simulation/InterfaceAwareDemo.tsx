@@ -8,10 +8,15 @@ import { HopInspector } from '../../src/components/simulation/HopInspector';
 import { PacketTimeline } from '../../src/components/simulation/PacketTimeline';
 import { TraceSummary } from '../../src/components/simulation/TraceSummary';
 import { SimulationProvider, useSimulation } from '../../src/simulation/SimulationContext';
-import type { InFlightPacket } from '../../src/types/packets';
 import type { PacketTrace } from '../../src/types/simulation';
 import type { NetworkTopology } from '../../src/types/topology';
 import DemoShell from '../DemoShell';
+import { LessonChallenges } from '../components/LessonChallenges';
+import {
+  interfaceAwareChallenges,
+  interfaceAwareLessonActions,
+  interfaceAwareObservation,
+} from './interfaceAwareChallenges';
 
 export const INTERFACE_AWARE_TOPOLOGY: NetworkTopology = {
   nodes: [
@@ -105,52 +110,6 @@ const BTN_DISABLED: CSSProperties = {
   cursor: 'not-allowed',
 };
 
-function buildPacket(
-  topology: NetworkTopology,
-  srcNodeId: string,
-  dstNodeId: string,
-): InFlightPacket | null {
-  const srcNode = topology.nodes.find((node) => node.id === srcNodeId);
-  const dstNode = topology.nodes.find((node) => node.id === dstNodeId);
-  const srcIp = srcNode?.data.ip;
-  const dstIp = dstNode?.data.ip;
-  if (!srcNode || !dstNode || typeof srcIp !== 'string' || typeof dstIp !== 'string') {
-    return null;
-  }
-
-  return {
-    id: `pkt-${Date.now()}`,
-    srcNodeId,
-    dstNodeId,
-    frame: {
-      layer: 'L2',
-      srcMac: '00:00:00:00:00:01',
-      dstMac: '00:00:00:00:00:02',
-      etherType: 0x0800,
-      payload: {
-        layer: 'L3',
-        srcIp,
-        dstIp,
-        ttl: 64,
-        protocol: 6,
-        payload: {
-          layer: 'L4',
-          srcPort: 12345,
-          dstPort: 80,
-          seq: 0,
-          ack: 0,
-          flags: { syn: true, ack: false, fin: false, rst: false, psh: false, urg: false },
-          payload: { layer: 'raw', data: 'GET / HTTP/1.1' },
-        },
-      },
-    },
-    currentDeviceId: srcNodeId,
-    ingressPortId: '',
-    path: [],
-    timestamp: Date.now(),
-  };
-}
-
 function findFirstRouterHopIndex(
   topology: NetworkTopology,
   traces: PacketTrace[],
@@ -184,11 +143,12 @@ function InterfaceAwareDemoControls() {
     }
   };
 
+  // Each send keeps the earlier traces; the same send the challenge tests call.
   const sendBetween = async (srcNodeId: string, dstNodeId: string) => {
-    const packet = buildPacket(topology, srcNodeId, dstNodeId);
-    if (!packet) return;
-    engine.reset();
-    await sendPacket(packet);
+    await interfaceAwareLessonActions(engine, topology, sendPacket).sendBetween(
+      srcNodeId,
+      dstNodeId,
+    );
     selectRouterHop();
   };
 
@@ -215,6 +175,7 @@ function InterfaceAwareDemoControls() {
     >
       <button
         type="button"
+        data-testid="interface-send-ab"
         onClick={() => void sendBetween('client-a', 'client-b')}
         style={BTN_PRIMARY}
       >
@@ -222,6 +183,7 @@ function InterfaceAwareDemoControls() {
       </button>
       <button
         type="button"
+        data-testid="interface-send-ba"
         onClick={() => void sendBetween('client-b', 'client-a')}
         style={BTN_SECONDARY}
       >
@@ -265,6 +227,19 @@ function InterfaceAwareDemoControls() {
   );
 }
 
+/** After the first send: goals reached by what the engine did with the last one. */
+function InterfaceAwareChallenges() {
+  const { topology } = useNetlabContext();
+  const { state } = useSimulation();
+  if (state.traces.length === 0) return null;
+  return (
+    <LessonChallenges
+      lessonId="interface-aware"
+      challenges={interfaceAwareChallenges(interfaceAwareObservation(state, topology))}
+    />
+  );
+}
+
 function InterfaceAwareDemoInner() {
   return (
     <LessonSplit>
@@ -290,6 +265,7 @@ function InterfaceAwareDemoInner() {
             }}
           >
             <TraceSummary />
+            <InterfaceAwareChallenges />
 
             <div
               style={{

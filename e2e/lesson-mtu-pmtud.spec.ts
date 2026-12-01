@@ -60,3 +60,29 @@ test.describe('Japanese', () => {
     );
   });
 });
+
+test.describe('challenges', () => {
+  test.use({ appLocale: 'en', viewportPreset: 'desktop' });
+
+  test('TC-2881: after the first ping, a tunnel MTU of 1228 gets the ping through whole', async ({
+    page,
+    demoPage,
+  }) => {
+    await demoPage.goto('/networking/mtu-fragmentation');
+    await expect(page.getByTestId('challenges')).toHaveCount(0);
+    await page.getByTestId('demo-primary-action').click();
+    const first = page.getByTestId('challenge-ping-whole');
+    await expect(first).toHaveAttribute('data-reached', 'false');
+    await expect(page.getByTestId('challenge-ping-whole-hint')).toHaveCount(0);
+    await page.getByTestId('challenge-ping-whole-hint-button').click();
+    await expect(page.getByTestId('challenge-ping-whole-hint')).toBeVisible();
+
+    await page.getByTestId('mtu-tunnel-slider').fill('1228');
+    await page.getByTestId('demo-primary-action').click();
+    await expect(first).toHaveAttribute('data-reached', 'true');
+    await expect(page.getByTestId('challenge-ping-whole-why')).toContainText(
+      'The tunnel MTU is 1228',
+    );
+    await expect(page.getByTestId('challenges-count')).toHaveAttribute('data-reached', '1');
+  });
+});

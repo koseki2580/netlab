@@ -1,0 +1,78 @@
+/**
+ * TC-2872: the firewall lesson's challenges (REQ-449) are reached only by what
+ * the simulation engine did on the learner's sends: the ACL decision on the
+ * trace and the firewall's connection table. The engine runs headless here,
+ * driven the way the lesson drives it.
+ */
+import { describe, expect, it } from 'vitest';
+import { ACL_DEMO_TOPOLOGY } from '../simulation/AclDemo';
+import { aclChallenges, aclLessonActions, aclObservation } from './aclChallenges';
+import { simHarness } from './simHarness';
+
+/** The lesson with its three buttons: the page's own actions. */
+function lesson() {
+  const harness = simHarness(ACL_DEMO_TOPOLOGY);
+  const challenges = () => aclChallenges(aclObservation(harness.state(), harness.topology));
+  const byId = (id: string) => challenges().find((c) => c.id === id)!;
+  return { challenges, byId, ...aclLessonActions(harness.sendPacket) };
+}
+
+describe('TC-2872: the firewall challenges are reached only by what the engine did on the learner’s sends', () => {
+  it('none is reached before anything is sent', () => {
+    expect(
+      lesson()
+        .challenges()
+        .map((c) => [c.id, c.reached]),
+    ).toEqual([
+      ['return-through', false],
+      ['default-deny', false],
+    ]);
+  });
+
+  it('return-through: after HTTP, the return comes in through eth1 on the tracked connection', async () => {
+    const scene = lesson();
+    await scene.sendHttp();
+    expect(scene.byId('return-through').reached).toBe(false);
+    await scene.sendReturn();
+    const reached = scene.byId('return-through');
+    expect(reached.reached).toBe(true);
+    // The engine's connection table and the rule eth1 holds.
+    expect(reached.why.en).toContain('10.0.1.10:40000 → 203.0.113.50:80 (established)');
+    expect(reached.why.en).toContain('deny-all (deny)');
+    expect(reached.why.en).toContain('eth1');
+    expect(reached.why.ja).toContain('10.0.1.10:40000 → 203.0.113.50:80（established）');
+  });
+
+  it('return-through is not reached by a return with no connection, sent first or after SSH', async () => {
+    const first = lesson();
+    await first.sendReturn();
+    expect(first.byId('return-through').reached).toBe(false);
+
+    const afterSsh = lesson();
+    await afterSsh.sendSsh();
+    await afterSsh.sendReturn();
+    expect(afterSsh.byId('return-through').reached).toBe(false);
+  });
+
+  it('default-deny: SSH matches no rule on eth0 and the default policy refuses it', async () => {
+    const scene = lesson();
+    await scene.sendSsh();
+    const reached = scene.byId('default-deny');
+    expect(reached.reached).toBe(true);
+    expect(reached.why.en).toContain('port 22');
+    expect(reached.why.en).toContain(
+      'allow-http (permit, port 80), allow-https (permit, port 443)',
+    );
+    expect(reached.why.ja).toContain('ポート 22');
+  });
+
+  it('default-deny is not reached by HTTP (permitted) nor by a return a deny rule refuses', async () => {
+    const http = lesson();
+    await http.sendHttp();
+    expect(http.byId('default-deny').reached).toBe(false);
+
+    const explicit = lesson();
+    await explicit.sendReturn();
+    expect(explicit.byId('default-deny').reached).toBe(false);
+  });
+});

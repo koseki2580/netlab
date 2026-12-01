@@ -1,0 +1,166 @@
+/**
+ * TC-2878: the failure-injection lesson's challenges (REQ-449) are reached only
+ * by what the simulation engine did with the Client's request under the
+ * learner's failures. The engine runs headless, sent to the way the page sends.
+ */
+import { describe, expect, it, vi } from 'vitest';
+import { enrichTopology } from '../../src/cli/runtime';
+import { HookEngine } from '../../src/hooks/HookEngine';
+import { SimulationEngine } from '../../src/simulation/SimulationEngine';
+import type { SimulationWorkerEvent } from '../../src/simulation/worker/protocol';
+import type { WorkerLike } from '../../src/simulation/worker/WorkerEngine';
+import { SimulationWorkerRuntime } from '../../src/simulation/worker/worker-engine-impl';
+import { EMPTY_FAILURE_STATE } from '../../src/types/failure';
+import {
+  FAILURE_SIM_DEMO_TOPOLOGY,
+  FAILURE_SIM_ENGINE_OPTIONS,
+} from '../simulation/FailureSimDemo';
+import {
+  failureLessonActions,
+  failureObservation,
+  failureSimChallenges,
+} from './failureSimChallenges';
+import { simHarness } from './simHarness';
+
+/** The simulation worker, run in this process, as a browser runs it in a Worker. */
+class InProcessWorker implements WorkerLike {
+  onmessage: ((event: MessageEvent<SimulationWorkerEvent>) => void) | null = null;
+  onerror: ((event: Event) => void) | null = null;
+  onmessageerror: ((event: MessageEvent) => void) | null = null;
+  private readonly runtime = new SimulationWorkerRuntime((event) => {
+    this.onmessage?.({ data: event } as MessageEvent<SimulationWorkerEvent>);
+  });
+
+  postMessage(message: unknown): void {
+    void this.runtime.handle(message);
+  }
+
+  terminate(): void {}
+}
+
+/** The lesson with its send and its link toggles. */
+function lesson() {
+  const harness = simHarness(FAILURE_SIM_DEMO_TOPOLOGY);
+  const challenges = () =>
+    failureSimChallenges(failureObservation(harness.state(), harness.topology));
+  const byId = (id: string) => challenges().find((c) => c.id === id)!;
+  return {
+    challenges,
+    byId,
+    cut: harness.toggleEdge,
+    ...failureLessonActions(harness.topology, harness.sendPacket),
+  };
+}
+
+describe('TC-2878: the failure challenges are reached only by what the engine did under the learner’s failures', () => {
+  it('none is reached before the request is sent, nor by the request with nothing cut', async () => {
+    const scene = lesson();
+    expect(scene.challenges().map((c) => [c.id, c.reached])).toEqual([
+      ['reroute', false],
+      ['loop', false],
+      ['router-no-route', false],
+    ]);
+    await scene.send();
+    expect(scene.challenges().every((c) => !c.reached)).toBe(true);
+  });
+
+  it('reroute: cutting R-1 ↔ R-2 delivers by R-1’s fallback route; cutting the unused R-1 ↔ R-3 does not', async () => {
+    const unused = lesson();
+    await unused.send();
+    await unused.cut('e3');
+    expect(unused.byId('reroute').reached).toBe(false);
+
+    const scene = lesson();
+    await scene.send();
+    await scene.cut('e2');
+    const reached = scene.byId('reroute');
+    expect(reached.reached).toBe(true);
+    // R-1's decision from the engine: the /24 it gave up and the default route it used.
+    expect(reached.why.en).toContain('203.0.113.0/24 via 172.16.0.2');
+    expect(reached.why.en).toContain('0.0.0.0/0 via 172.17.0.2');
+    expect(reached.why.en).toContain('Client → R-1 → R-3 → Server');
+    expect(reached.why.ja).toContain('0.0.0.0/0 via 172.17.0.2');
+  });
+
+  it('reroute, as in the browser: the page’s engine, built where a Worker exists, sends the request again when R-1 ↔ R-2 is cut', async () => {
+    // In a browser the provider's engine would run in a worker unless the page asks for the
+    // main thread; the worker engine keeps no last packet, so a cut sent nothing again.
+    const engine = new SimulationEngine(
+      enrichTopology(FAILURE_SIM_DEMO_TOPOLOGY),
+      new HookEngine(),
+      {
+        ...FAILURE_SIM_ENGINE_OPTIONS,
+        createWorker: () => new InProcessWorker(),
+      },
+    );
+    const topology = engine.getTopology();
+    await failureLessonActions(topology, (packet) => engine.send(packet)).send();
+    // What SimulationProvider autoRecompute does when a link is toggled.
+    const failure = { ...EMPTY_FAILURE_STATE, downEdgeIds: new Set(['e2']) };
+    if (engine.getLastPacket()) {
+      engine.reset();
+      await engine.resend(failure);
+    }
+    const reached = failureSimChallenges(failureObservation(engine.getState(), topology)).find(
+      (c) => c.id === 'reroute',
+    )!;
+    expect(reached.reached).toBe(true);
+    expect(reached.why.en).toContain('0.0.0.0/0 via 172.17.0.2');
+  });
+
+  it('reroute, when the sends fall in one millisecond: the newest trace is the one read', async () => {
+    // The engine names a resent packet `pkt-<ms>`; two sends in one millisecond share that id.
+    const now = vi.spyOn(Date, 'now').mockReturnValue(1_800_000_000_000);
+    try {
+      const scene = lesson();
+      await scene.send();
+      await scene.cut('e2');
+      expect(scene.byId('reroute').reached).toBe(true);
+      await scene.cut('e3');
+      expect(scene.byId('router-no-route').reached).toBe(true);
+    } finally {
+      now.mockRestore();
+    }
+  });
+
+  it('loop: cutting R-2 ↔ Server bounces the request between R-1 and R-2 until the TTL runs out', async () => {
+    const scene = lesson();
+    await scene.send();
+    await scene.cut('e4');
+    const reached = scene.byId('loop');
+    expect(reached.reached).toBe(true);
+    expect(reached.why.en).toContain('R-1 ⇄ R-2');
+    // R-2's fallback, back towards R-1, and the TTL the request started with.
+    expect(reached.why.en).toContain('0.0.0.0/0 via 172.16.0.1');
+    expect(reached.why.en).toContain('started at 64');
+    expect(reached.why.ja).toContain('R-1 ⇄ R-2');
+  });
+
+  it('loop is not reached by a cut that reroutes instead', async () => {
+    const scene = lesson();
+    await scene.send();
+    await scene.cut('e2');
+    expect(scene.byId('loop').reached).toBe(false);
+  });
+
+  it('router-no-route: with both of R-1’s links on the way cut, R-1 has no route and says so', async () => {
+    const scene = lesson();
+    await scene.send();
+    await scene.cut('e2');
+    expect(scene.byId('router-no-route').reached).toBe(false);
+    await scene.cut('e3');
+    const reached = scene.byId('router-no-route');
+    expect(reached.reached).toBe(true);
+    expect(reached.why.en).toContain('R-1 had 2 routes');
+    expect(reached.why.en).toContain('203.0.113.0/24 via 172.16.0.2, 0.0.0.0/0 via 172.17.0.2');
+    expect(reached.why.en).toContain('from 10.0.0.1');
+    expect(reached.why.ja).toContain('R-1 には 203.0.113.10 に合う経路が 2 つ');
+  });
+
+  it('router-no-route is not reached when the Client itself has no way out', async () => {
+    const scene = lesson();
+    await scene.send();
+    await scene.cut('e1');
+    expect(scene.byId('router-no-route').reached).toBe(false);
+  });
+});

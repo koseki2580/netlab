@@ -3,7 +3,6 @@ import { NetlabCanvas } from '../../src/components/NetlabCanvas';
 import { useNetlabContext } from '../../src/components/NetlabContext';
 import { PacketTimeline } from '../../src/components/simulation/PacketTimeline';
 import { SimulationProvider, useSimulation } from '../../src/simulation/SimulationContext';
-import type { PacketTrace } from '../../src/types/simulation';
 import { LessonCanvas, LessonPanel, LessonSplit } from '../components/LessonPanel';
 import {
   LESSON_BUTTON,
@@ -21,15 +20,14 @@ import {
   ICMP_CASES,
   ICMP_CODES,
   ICMP_SENDER,
-  ICMP_TARGET_IP,
-  ICMP_UNROUTED_IP,
-  ICMP_ABSENT_IP,
   icmpTopology,
   readIcmpOutcome,
   type IcmpKind,
   type IcmpOutcome,
 } from './icmpLesson';
-import { buildEchoPacket } from './pmtud';
+import { LessonChallenges } from '../components/LessonChallenges';
+import { icmpChallenges, icmpLessonActions, icmpObservation } from './icmpChallenges';
+import { currentTrace } from './simChallengeKit';
 
 const TOPOLOGY = icmpTopology();
 
@@ -85,25 +83,14 @@ function IcmpSteps() {
   const step = ICMP_CASES[index];
   const word = (kind: IcmpKind) => KIND_WORDS[kind][locale === 'ja' ? 1 : 0];
 
+  // The same action the challenge tests call.
+  const actions = icmpLessonActions(engine, topology);
+
   const send = async () => {
     if (!step || !guess) return;
     setSending(true);
     try {
-      let trace: PacketTrace | null = null;
-      if (step.id === 'echo') trace = await engine.ping(ICMP_SENDER, ICMP_TARGET_IP);
-      else if (step.id === 'ttl')
-        trace = await engine.ping(ICMP_SENDER, ICMP_TARGET_IP, { ttl: 1 });
-      else if (step.id === 'no-route') trace = await engine.ping(ICMP_SENDER, ICMP_UNROUTED_IP);
-      else if (step.id === 'no-host') trace = await engine.ping(ICMP_SENDER, ICMP_ABSENT_IP);
-      else {
-        // 1,472 bytes of data + 8 of ICMP header + 20 of IP header = 1,500, with DF set.
-        const packet = buildEchoPacket(topology, true, 1472);
-        if (packet) {
-          await engine.send(packet);
-          trace =
-            engine.getState().traces.find((candidate) => candidate.packetId === packet.id) ?? null;
-        }
-      }
+      const trace = await actions.send(step.id);
       const seen = trace ? readIcmpOutcome(trace, ICMP_SENDER) : { kind: 'nothing' as const };
       setOutcome(seen);
       setRight((previous) => [...previous, seen.kind === guess]);
@@ -256,6 +243,19 @@ function IcmpSteps() {
   );
 }
 
+/** The challenges, once the engine has a send to check them against. */
+function IcmpChallengesCard() {
+  const { state } = useSimulation();
+  const { topology } = useNetlabContext();
+  if (!currentTrace(state)) return null;
+  return (
+    <LessonChallenges
+      lessonId="icmp"
+      challenges={icmpChallenges(icmpObservation(state, topology))}
+    />
+  );
+}
+
 function IcmpLesson() {
   const t = useT();
   const topology = useMemo(() => TOPOLOGY, []);
@@ -276,6 +276,7 @@ function IcmpLesson() {
               </p>
             </div>
             <IcmpSteps />
+            <IcmpChallengesCard />
             <PacketTimeline />
           </LessonPanel>
         </LessonSplit>

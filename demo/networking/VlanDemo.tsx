@@ -9,11 +9,10 @@ import { PacketTimeline } from '../../src/components/simulation/PacketTimeline';
 import { TraceSummary } from '../../src/components/simulation/TraceSummary';
 import { FailureProvider, useFailure } from '../../src/simulation/FailureContext';
 import { SimulationProvider, useSimulation } from '../../src/simulation/SimulationContext';
-import type { InFlightPacket } from '../../src/types/packets';
 import type { NetworkTopology } from '../../src/types/topology';
 import DemoShell from '../DemoShell';
 import { LessonChallenges } from '../components/LessonChallenges';
-import { vlanChallenges, vlanObservation } from './vlanChallenges';
+import { vlanChallenges, vlanLessonActions, vlanObservation } from './vlanChallenges';
 import { useViewport } from '../../src/utils/useViewport';
 
 const TRUNK_EDGE_ID = 'e-trunk';
@@ -243,53 +242,6 @@ export function vlanDropWords(reason: string | undefined): { en: string; ja: str
   };
 }
 
-function buildPacket(
-  topology: NetworkTopology,
-  srcNodeId: string,
-  dstNodeId: string,
-): InFlightPacket | null {
-  const srcNode = topology.nodes.find((node) => node.id === srcNodeId);
-  const dstNode = topology.nodes.find((node) => node.id === dstNodeId);
-  const srcIp = srcNode?.data.ip;
-  const dstIp = dstNode?.data.ip;
-
-  if (!srcNode || !dstNode || typeof srcIp !== 'string' || typeof dstIp !== 'string') {
-    return null;
-  }
-
-  return {
-    id: `pkt-${Date.now()}`,
-    srcNodeId,
-    dstNodeId,
-    frame: {
-      layer: 'L2',
-      srcMac: '00:00:00:00:00:01',
-      dstMac: '00:00:00:00:00:02',
-      etherType: 0x0800,
-      payload: {
-        layer: 'L3',
-        srcIp,
-        dstIp,
-        ttl: 64,
-        protocol: 1,
-        payload: {
-          layer: 'L4',
-          type: 8,
-          code: 0,
-          checksum: 0,
-          identifier: 1,
-          sequenceNumber: 1,
-          data: 'vlan-demo',
-        },
-      },
-    },
-    currentDeviceId: srcNodeId,
-    ingressPortId: '',
-    path: [],
-    timestamp: Date.now(),
-  };
-}
-
 function VlanDemoInner() {
   const { topology } = useNetlabContext();
   const t = useT();
@@ -298,12 +250,8 @@ function VlanDemoInner() {
   const { isNarrow } = useViewport();
   const trunkDown = isEdgeDown(TRUNK_EDGE_ID);
 
-  const sendBetween = async (srcNodeId: string, dstNodeId: string) => {
-    const packet = buildPacket(topology, srcNodeId, dstNodeId);
-    if (!packet) return;
-    engine.reset();
-    await sendPacket(packet);
-  };
+  // The same sends the challenge tests make (vlanLessonActions).
+  const { sendBetween } = vlanLessonActions(engine, topology, sendPacket);
 
   // Nothing is sent until the learner presses a button: a result already on
   // screen when the lesson opened answered a question nobody had asked.

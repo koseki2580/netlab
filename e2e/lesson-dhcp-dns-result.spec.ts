@@ -27,3 +27,32 @@ test('running DHCP and then DNS states the address given and the name resolved',
   await expect(dns, 'the name and the address it became').toContainText('web.example.com');
   await expect(dns).toContainText('192.168.1.10');
 });
+
+/** REQ-449 — the challenge is reached by what the engine did: a fetch with no DNS message. */
+test.describe('challenges', () => {
+  test.use({ appLocale: 'en', viewportPreset: 'desktop' });
+
+  test('TC-2901: a second lookup answered from the cache reaches the challenge', async ({
+    page,
+    demoPage,
+  }) => {
+    await demoPage.goto('/services/dhcp-dns');
+    await expect(page.getByTestId('challenges')).toHaveCount(0);
+    await page.getByTestId('dhcp-run').click();
+    const first = page.getByTestId('challenge-from-cache');
+    await expect(first).toHaveAttribute('data-reached', 'false');
+    await expect(page.getByTestId('challenge-from-cache-hint')).toHaveCount(0);
+    await page.getByTestId('challenge-from-cache-hint-button').click();
+    await expect(page.getByTestId('challenge-from-cache-hint')).toBeVisible();
+    // The first lookup asks DNS.
+    await page.getByTestId('dns-run').click();
+    await expect(page.getByTestId('fetch-story-lookup')).toContainText('DNS QUERY');
+    await expect(first).toHaveAttribute('data-reached', 'false');
+    await page.getByTestId('dns-run').click();
+    await expect(first).toHaveAttribute('data-reached', 'true');
+    await expect(page.getByTestId('challenge-from-cache-why')).toContainText(
+      'web.example.com → 192.168.1.10',
+    );
+    await expect(page.getByTestId('challenges-count')).toHaveAttribute('data-reached', '1');
+  });
+});

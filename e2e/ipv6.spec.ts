@@ -25,3 +25,22 @@ test(
     expect(results.violations).toEqual([]);
   },
 );
+
+/** REQ-449 — the challenge is reached by what the engine did: an echo with no Neighbor Solicitation. */
+test('TC-2889: after the first echo, a second echo that asks nothing by NDP reaches the challenge', async ({
+  page,
+  demoPage,
+}) => {
+  await demoPage.goto('/networking/ipv6');
+  await expect(page.getByTestId('challenges')).toHaveCount(0);
+  await page.getByTestId(SEL.demo.ipv6SendEcho).click();
+  const first = page.getByTestId('challenge-no-ndp');
+  await expect(first).toHaveAttribute('data-reached', 'false');
+  await expect(page.getByTestId('challenge-no-ndp-hint')).toHaveCount(0);
+  await page.getByTestId('challenge-no-ndp-hint-button').click();
+  await expect(page.getByTestId('challenge-no-ndp-hint')).toBeVisible();
+  await page.getByTestId(SEL.demo.ipv6SendEcho).click();
+  await expect(first).toHaveAttribute('data-reached', 'true');
+  await expect(page.getByTestId('challenge-no-ndp-why')).toContainText('ff02::1:ff00:1');
+  await expect(page.getByTestId('challenges-count')).toHaveAttribute('data-reached', '1');
+});

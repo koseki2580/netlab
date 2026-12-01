@@ -3,9 +3,25 @@ import { NetlabProvider } from '../components/PhoneNetlabProvider';
 import { NetlabCanvas } from '../../src/components/NetlabCanvas';
 import { RouteTable } from '../../src/components/controls/RouteTable';
 import { SimulationProvider, useSimulation } from '../../src/simulation/SimulationContext';
+import type { PacketTrace } from '../../src/types/simulation';
 import type { NetworkTopology } from '../../src/types/topology';
 import { LessonCanvas, LessonPanel, LessonSplit } from '../components/LessonPanel';
-import { LESSON_CARD, LESSON_LABEL, LESSON_TEAL_BUTTON } from '../components/lessonStyles';
+import {
+  LESSON_BUTTON,
+  LESSON_CARD,
+  LESSON_LABEL,
+  LESSON_TEAL_BUTTON,
+} from '../components/lessonStyles';
+import { LessonChallenges } from '../components/LessonChallenges';
+import {
+  MULTI_HOP_SERVER_IP,
+  multiHopChallenges,
+  multiHopLessonActions,
+  multiHopObservation,
+  type MultiHopSend,
+} from '../networking/multiHopChallenges';
+import { currentTrace } from '../networking/simChallengeKit';
+import { useNetlabContext } from '../../src/components/NetlabContext';
 import DemoShell from '../DemoShell';
 import { useT } from '../localeContext';
 import { tracerouteRows, type TracerouteRow } from './traceroute';
@@ -132,7 +148,7 @@ export default function MultiHopDemo() {
               <RouteTable />
             </LessonCanvas>
             <LessonPanel defaultWidth={380} maxWidth={640} style={PANEL_STYLE}>
-              <TraceroutePanel />
+              <MultiHopTools />
             </LessonPanel>
           </LessonSplit>
         </SimulationProvider>
@@ -147,30 +163,136 @@ const PANEL_STYLE: React.CSSProperties = {
   padding: 12,
 };
 
-const SERVER_IP = '203.0.113.10';
+const SERVER_IP = MULTI_HOP_SERVER_IP;
+const MAX_TTL = 8;
+
+/** How a traceroute row's answer reads. */
+function useAnswerText() {
+  const t = useT();
+  return (row: TracerouteRow) =>
+    row.answer === 'time-exceeded'
+      ? t('time exceeded', '時間超過 (time exceeded)')
+      : row.answer === 'echo-reply'
+        ? t('echo reply: the destination', 'エコー応答: 宛先')
+        : t('no answer', '応答なし');
+}
+
+/** The ping and the traceroute, and the challenges they reach. */
+function MultiHopTools() {
+  const { engine, state } = useSimulation();
+  const { topology } = useNetlabContext();
+  const [lastSend, setLastSend] = useState<MultiHopSend | null>(null);
+  // The same actions the challenge tests call.
+  const actions = multiHopLessonActions(engine);
+  return (
+    <div style={{ display: 'grid', gap: 12 }}>
+      <TraceroutePanel
+        run={async () => {
+          setLastSend('traceroute');
+          return actions.traceroute();
+        }}
+      />
+      <TtlPingPanel
+        ping={async (ttl) => {
+          setLastSend('ping');
+          return actions.ping(ttl);
+        }}
+      />
+      {currentTrace(state) && (
+        <LessonChallenges
+          lessonId="multi-hop"
+          challenges={multiHopChallenges(multiHopObservation(state, topology, lastSend))}
+        />
+      )}
+    </div>
+  );
+}
+
+/** One ping from the client with the TTL the learner picks, and the answer it draws. */
+function TtlPingPanel({ ping }: { ping: (ttl: number) => Promise<PacketTrace> }) {
+  const t = useT();
+  const answerText = useAnswerText();
+  const { isRecomputing } = useSimulation();
+  const [ttl, setTtl] = useState(1);
+  const [answer, setAnswer] = useState<{ ttl: number; row: TracerouteRow } | null>(null);
+  const [running, setRunning] = useState(false);
+
+  const send = async () => {
+    setRunning(true);
+    try {
+      const [row] = tracerouteRows([await ping(ttl)], 'client-1');
+      setAnswer(row ? { ttl, row } : null);
+    } finally {
+      setRunning(false);
+    }
+  };
+
+  return (
+    <div style={LESSON_CARD} data-testid="ttl-ping">
+      <div style={LESSON_LABEL}>{t('One ping, your TTL', 'TTL を選んで ping')}</div>
+      <div style={{ display: 'flex', alignItems: 'center', gap: 8, flexWrap: 'wrap' }}>
+        <button
+          type="button"
+          data-testid="ttl-ping-down"
+          aria-label={t('TTL one less', 'TTL を 1 減らす')}
+          style={LESSON_BUTTON}
+          disabled={ttl <= 1}
+          onClick={() => setTtl((value) => Math.max(1, value - 1))}
+        >
+          −
+        </button>
+        <span data-testid="ttl-ping-value" style={{ fontFamily: 'monospace', minWidth: 56 }}>
+          {`TTL ${ttl}`}
+        </span>
+        <button
+          type="button"
+          data-testid="ttl-ping-up"
+          aria-label={t('TTL one more', 'TTL を 1 増やす')}
+          style={LESSON_BUTTON}
+          disabled={ttl >= MAX_TTL}
+          onClick={() => setTtl((value) => Math.min(MAX_TTL, value + 1))}
+        >
+          +
+        </button>
+        <button
+          type="button"
+          data-testid="ttl-ping-send"
+          style={LESSON_TEAL_BUTTON}
+          disabled={running || isRecomputing}
+          onClick={() => void send()}
+        >
+          {t(`ping Client → ${SERVER_IP}`, `Client から ${SERVER_IP} へ ping`)}
+        </button>
+      </div>
+      {answer ? (
+        <p
+          data-testid="ttl-ping-answer"
+          role="status"
+          style={{ margin: '10px 0 0', fontFamily: 'monospace', fontSize: 12 }}
+        >
+          {`TTL ${answer.ttl}: ${answer.row.device ? `${answer.row.device} (${answer.row.address})` : '*'} — ${answerText(answer.row)}`}
+        </p>
+      ) : null}
+    </div>
+  );
+}
 
 /** Runs the simulator's traceroute from the client and prints one row per probe. */
-function TraceroutePanel() {
+function TraceroutePanel({ run: traceroute }: { run: () => Promise<PacketTrace[]> }) {
   const t = useT();
-  const { engine, isRecomputing } = useSimulation();
+  const answerText = useAnswerText();
+  const { isRecomputing } = useSimulation();
   const [rows, setRows] = useState<TracerouteRow[] | null>(null);
   const [running, setRunning] = useState(false);
 
   const run = async () => {
     setRunning(true);
     try {
-      setRows(tracerouteRows(await engine.traceroute('client-1', SERVER_IP), 'client-1'));
+      setRows(tracerouteRows(await traceroute(), 'client-1'));
     } finally {
       setRunning(false);
     }
   };
-
-  const answerText = (row: TracerouteRow) =>
-    row.answer === 'time-exceeded'
-      ? t('time exceeded', '時間超過 (time exceeded)')
-      : row.answer === 'echo-reply'
-        ? t('echo reply: the destination', 'エコー応答: 宛先')
-        : t('no answer', '応答なし');
 
   return (
     <div style={LESSON_CARD} data-testid="traceroute">

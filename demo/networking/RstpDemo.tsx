@@ -1,6 +1,8 @@
 import { useMemo, useState } from 'react';
 import { NetlabCanvas } from '../../src/components/NetlabCanvas';
-import { SimulationProvider } from '../../src/simulation/SimulationContext';
+import { useNetlabContext } from '../../src/components/NetlabContext';
+import { SimulationProvider, useSimulation } from '../../src/simulation/SimulationContext';
+import { LessonChallenges } from '../components/LessonChallenges';
 import { LessonCanvas, LessonPanel, LessonSplit } from '../components/LessonPanel';
 import {
   LESSON_BUTTON,
@@ -24,6 +26,8 @@ import {
   type PortRole,
   type RstpRole,
 } from './rstpLesson';
+import { rstpChallenges, rstpLessonActions, rstpObservation } from './rstpChallenges';
+import { currentTrace, packetPath } from './simChallengeKit';
 
 type View = { kind: 'normal' } | { kind: 'cut' } | { kind: 'mst'; instance: 1 | 2 };
 
@@ -78,11 +82,67 @@ function RolesTable({ roles, testId }: { roles: readonly PortRole[]; testId: str
   );
 }
 
+/**
+ * A ping from Host A to Host C on the tree shown now (normal, A–C cut, or an
+ * MST instance), and the challenges the engine's trace checks. Each view has
+ * its own engine; `sent` survives the switch, so the challenges stay.
+ */
+function RstpPing({ sent, onSent }: { sent: boolean; onSent: () => void }) {
+  const t = useT();
+  const { engine, sendPacket, state } = useSimulation();
+  const { topology } = useNetlabContext();
+  const { pingAC } = rstpLessonActions(engine, sendPacket, topology);
+  const trace = currentTrace(state);
+
+  return (
+    <>
+      <div style={LESSON_CARD} data-testid="rstp-ping">
+        <div style={LESSON_LABEL}>{t('Send a ping', 'ping を送る')}</div>
+        <p style={{ margin: '0 0 8px', lineHeight: 1.7 }}>
+          {t(
+            'The simulator forwards it over the tree shown now: try it before and after cutting a link, and in each MST instance.',
+            'シミュレータは、いま表示しているツリーで転送します。回線を切る前と後、MST の各インスタンスで試してみましょう。',
+          )}
+        </p>
+        <button
+          type="button"
+          data-testid="rstp-ping-ac"
+          style={LESSON_TEAL_BUTTON}
+          onClick={() => {
+            onSent();
+            void pingAC();
+          }}
+        >
+          {t('▶ Ping Host A → Host C', '▶ Host A → Host C に ping')}
+        </button>
+        {trace ? (
+          <p
+            data-testid="rstp-ping-path"
+            data-status={trace.status}
+            style={{ margin: '8px 0 0', fontFamily: 'monospace' }}
+          >
+            {`${packetPath(trace, topology).join(' → ')} (${
+              trace.status === 'delivered' ? t('delivered', '届いた') : t('dropped', '落ちた')
+            })`}
+          </p>
+        ) : null}
+      </div>
+      {sent && (
+        <LessonChallenges
+          lessonId="rstp"
+          challenges={rstpChallenges(rstpObservation(state, topology))}
+        />
+      )}
+    </>
+  );
+}
+
 /** The lesson, inside DemoShell so it reads the page's language (L023). */
 function RstpLesson() {
   const t = useT();
   const [view, setView] = useState<View>({ kind: 'normal' });
   const [guess, setGuess] = useState<string | null>(null);
+  const [sent, setSent] = useState(false);
   const normal = useMemo(() => rstpTopology(), []);
   const cut = useMemo(() => withLinkCut('switch-c', 'ca'), []);
   const topology =
@@ -113,6 +173,8 @@ function RstpLesson() {
               </p>
               <RolesTable roles={normalRoles} testId="rstp-roles" />
             </div>
+
+            <RstpPing sent={sent} onSent={() => setSent(true)} />
 
             <div style={LESSON_CARD} data-testid="rstp-cut">
               <div style={LESSON_LABEL}>

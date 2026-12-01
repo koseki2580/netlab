@@ -48,9 +48,13 @@ import { useViewport } from '../../src/utils/useViewport';
 import { LinkCostsPanel } from './OspfLinkCosts';
 import { routeNextHops } from './routeDisplay';
 import { isNeighborLookupHop } from '../../src/types/simulation';
-
-/** The inter-router link this lesson fails; the assessment names the same id. */
-const PRIMARY_LINK_ID = 'e-r2-r4';
+import { LessonChallenges } from '../components/LessonChallenges';
+import {
+  ospfConvergenceChallenges,
+  ospfConvergenceLessonActions,
+  ospfConvergenceObservation,
+  PRIMARY_LINK_ID,
+} from './ospfConvergenceChallenges';
 
 /**
  * The scenario's brief in Japanese. The scenario authors it in English; the
@@ -466,10 +470,9 @@ function OspfConvergenceInner({
     [navigate],
   );
 
-  const sendProbe = useCallback(async () => {
-    engine.clearTraces();
-    await engine.ping('c1', '10.4.0.10');
-  }, [engine]);
+  // The same send the challenge tests call.
+  const { sendProbe } = useMemo(() => ospfConvergenceLessonActions(engine), [engine]);
+  const { topology } = useNetlabContext();
 
   // Keep each finished probe's path. Failing the link rebuilds the topology and
   // the simulation with it, which wiped the run the learner was meant to compare
@@ -833,6 +836,15 @@ function OspfConvergenceInner({
               <RouteSummaryPanel runs={runs} linkDown={primaryLinkDown} />
               <RouterTablesPanel {...(beforeFailure ? { beforeFailure } : {})} />
               <LinkCostsPanel />
+              {/* After the first probe: goals reached by what the engine did with the last one. */}
+              {runs.length > 0 && (
+                <LessonChallenges
+                  lessonId="ospf-convergence"
+                  challenges={ospfConvergenceChallenges(
+                    ospfConvergenceObservation(state, topology, primaryLinkDown, runs),
+                  )}
+                />
+              )}
             </div>
 
             <div style={{ minHeight: 0 }}>

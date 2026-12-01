@@ -35,3 +35,24 @@ test('a receiver that joins the group receives the multicast', async ({ page, de
   await expect(hops.filter({ hasText: 'DELIVER' }).first()).toBeVisible();
   await expect(hops.filter({ hasText: 'not-group-member' })).toHaveCount(0);
 });
+
+/** REQ-449 — the first challenge is reached by what the engine did: SW1 keeps B's copy off its port. */
+test('TC-2893: after the first send, joining only A and sending reaches the first challenge', async ({
+  page,
+  demoPage,
+}) => {
+  await demoPage.goto('/networking/multicast');
+  // The page sends once by itself when it opens.
+  const first = page.getByTestId('challenge-only-member');
+  await expect(first).toHaveAttribute('data-reached', 'false');
+  await expect(page.getByTestId('challenge-only-member-hint')).toHaveCount(0);
+  await page.getByTestId('challenge-only-member-hint-button').click();
+  await expect(page.getByTestId('challenge-only-member-hint')).toBeVisible();
+  await page.getByTestId(SEL.multicast.membership('a')).click();
+  // Joining sends nothing by itself.
+  await expect(first).toHaveAttribute('data-reached', 'false');
+  await page.getByTestId(SEL.multicast.send).click();
+  await expect(first).toHaveAttribute('data-reached', 'true');
+  await expect(page.getByTestId('challenge-only-member-why')).toContainText('no-egress-in-vlan');
+  await expect(page.getByTestId('challenges-count')).toHaveAttribute('data-reached', '1');
+});

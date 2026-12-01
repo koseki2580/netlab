@@ -4,66 +4,24 @@
  * delivered or dropped, the path, and why. The engine runs headless here.
  */
 import { describe, expect, it } from 'vitest';
-import { enrichTopology } from '../../src/cli/runtime';
-import { makeEngine } from '../../src/simulation/__fixtures__/helpers';
-import { EMPTY_FAILURE_STATE, type FailureState } from '../../src/types/failure';
-import type { InFlightPacket } from '../../src/types/packets';
-import { vlanChallenges, vlanObservation } from './vlanChallenges';
+import { simHarness } from './simHarness';
+import { vlanChallenges, vlanLessonActions, vlanObservation } from './vlanChallenges';
 import { VLAN_DEMO_TOPOLOGY } from './VlanDemo';
 
 const TRUNK = 'e-trunk';
 
-function ping(src: string, dst: string): InFlightPacket {
-  const ip = (id: string) =>
-    VLAN_DEMO_TOPOLOGY.nodes.find((node) => node.id === id)!.data.ip as string;
-  return {
-    id: `p-${src}-${dst}-${Math.random()}`,
-    srcNodeId: src,
-    dstNodeId: dst,
-    currentDeviceId: src,
-    ingressPortId: '',
-    path: [],
-    timestamp: 0,
-    frame: {
-      layer: 'L2',
-      srcMac: '00:00:00:00:00:01',
-      dstMac: '00:00:00:00:00:02',
-      etherType: 0x0800,
-      payload: {
-        layer: 'L3',
-        srcIp: ip(src),
-        dstIp: ip(dst),
-        ttl: 64,
-        protocol: 1,
-        payload: { layer: 'L4', type: 8, code: 0, checksum: 0, identifier: 1, sequenceNumber: 1 },
-      },
-    },
-  };
-}
-
-/** The lesson: its two send buttons and the trunk button, on one engine. */
+/** The lesson: its two send buttons and the trunk button, on one engine — the page's own actions. */
 function lesson() {
-  const topology = enrichTopology(VLAN_DEMO_TOPOLOGY);
-  const engine = makeEngine(topology);
-  let failure: FailureState = EMPTY_FAILURE_STATE;
-  const trunkDown = () => failure.downEdgeIds.has(TRUNK);
+  const harness = simHarness(VLAN_DEMO_TOPOLOGY);
   const challenges = () =>
-    vlanChallenges(vlanObservation(engine.getState(), topology, trunkDown()));
+    vlanChallenges(vlanObservation(harness.state(), harness.topology, harness.isEdgeDown(TRUNK)));
+  const { sendBetween } = vlanLessonActions(harness.engine, harness.topology, harness.sendPacket);
   return {
     challenges,
     byId: (id: string) => challenges().find((c) => c.id === id)!,
-    send: async (src: string, dst: string) => {
-      engine.reset();
-      await engine.send(ping(src, dst), failure);
-    },
+    send: sendBetween,
     /** Break or restore the trunk; the lesson then sends the last packet again. */
-    toggleTrunk: async () => {
-      failure = {
-        ...EMPTY_FAILURE_STATE,
-        downEdgeIds: trunkDown() ? new Set() : new Set([TRUNK]),
-      };
-      await engine.resend(failure);
-    },
+    toggleTrunk: () => harness.toggleEdge(TRUNK),
   };
 }
 

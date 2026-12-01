@@ -12,9 +12,16 @@ import DemoShell from '../DemoShell';
 import { readDemoEmbedParams } from '../embedParams';
 import { useT } from '../localeContext';
 import { LESSON_CARD, LESSON_LABEL, LESSON_TEAL_BUTTON } from '../components/lessonStyles';
-import { buildEchoPacket, pathMtuOf, pmtudDataBytes, readFragNeeded } from './pmtud';
+import { pathMtuOf, readFragNeeded } from './pmtud';
+import { LessonChallenges } from '../components/LessonChallenges';
+import {
+  MTU_PING_PAYLOAD_BYTES,
+  mtuFragmentationChallenges,
+  mtuLessonActions,
+  mtuObservation,
+} from './mtuFragmentationChallenges';
 
-const PING_PAYLOAD_BYTES = 1200;
+const PING_PAYLOAD_BYTES = MTU_PING_PAYLOAD_BYTES;
 const ICMP_HEADER_BYTES = 8;
 const IP_HEADER_BYTES = 20;
 
@@ -121,12 +128,10 @@ function FragmentationDemoInner({
     t,
   );
 
-  const sendPing = async () => {
-    const packet = buildEchoPacket(topology, dfEnabled, PING_PAYLOAD_BYTES);
-    if (!packet) return;
-    engine.reset();
-    await sendPacket(packet);
-  };
+  // Both buttons send again keeping what the devices learned. The same actions
+  // the challenge tests call.
+  const actions = mtuLessonActions(engine, topology, sendPacket);
+  const sendPing = () => actions.ping(dfEnabled);
 
   // Path MTU discovery: the newest "fragmentation needed" answer the simulator
   // recorded, and the path MTU Host A has learned from it.
@@ -148,14 +153,7 @@ function FragmentationDemoInner({
     resendLast.event === 'deliver' &&
     !resendTrace.hops.some((hop) => hop.action === 'fragment');
 
-  const resendAtPathMtu = async () => {
-    if (pathMtu === null) return;
-    const packet = buildEchoPacket(topology, true, pmtudDataBytes(pathMtu));
-    if (!packet) return;
-    engine.reset();
-    setResendId(packet.id);
-    await sendPacket(packet);
-  };
+  const resendAtPathMtu = () => actions.resendAtPathMtu((packet) => setResendId(packet.id));
 
   return (
     // Side by side on a wide screen. On a narrow one the panel alone is wider
@@ -378,6 +376,12 @@ function FragmentationDemoInner({
               ) : null}
             </div>
           </div>
+          {activeTrace && (
+            <LessonChallenges
+              lessonId="mtu-fragmentation"
+              challenges={mtuFragmentationChallenges(mtuObservation(state, topology, engine))}
+            />
+          )}
           <div style={LESSON_CARD}>
             <div style={LESSON_LABEL}>
               {t('Why You See Multiple Packets', 'パケットが複数に見える理由')}

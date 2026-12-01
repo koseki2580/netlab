@@ -11,6 +11,8 @@ import { useT } from '../localeContext';
 import { LESSON_BUTTON } from '../components/lessonStyles';
 import { useNetlabContext } from '../../src/components/NetlabContext';
 import { solicitedNodeAddress, solicitedNodeMac } from './ndp';
+import { LessonChallenges } from '../components/LessonChallenges';
+import { ipv6Challenges, ipv6LessonActions, ipv6Observation } from './ipv6Challenges';
 
 function route(nodeId: string, destination: string, nextHop: string): RouteEntry {
   return {
@@ -23,7 +25,7 @@ function route(nodeId: string, destination: string, nextHop: string): RouteEntry
   };
 }
 
-function buildTopology(): NetworkTopology {
+export function buildIpv6DualStackTopology(): NetworkTopology {
   return {
     nodes: [
       {
@@ -113,6 +115,8 @@ function buildTopology(): NetworkTopology {
 function DemoInner() {
   const t = useT();
   const { engine, state } = useSimulation();
+  // The same send the challenge tests call.
+  const { sendEcho } = useMemo(() => ipv6LessonActions(engine), [engine]);
   const ipv6Hops = useMemo(
     () => state.traces.flatMap((trace) => trace.hops.filter((hop) => hop.protocol === 'ICMPv6')),
     [state.traces],
@@ -162,11 +166,15 @@ function DemoInner() {
           type="button"
           data-testid="ipv6-send-echo"
           style={LESSON_BUTTON}
-          onClick={() => void engine.ping('client-1', '2001:db8:2::20')}
+          onClick={() => void sendEcho()}
         >
           {t('Send IPv6 Echo', 'IPv6 の Echo を送る')}
         </button>
         <TraceSummary />
+        {/* After the first echo: goals reached by what the engine did with the last one. */}
+        {state.traces.length > 0 && (
+          <LessonChallenges lessonId="ipv6" challenges={ipv6Challenges(ipv6Observation(state))} />
+        )}
         <div
           data-testid="demo-trace-log"
           style={{
@@ -287,7 +295,7 @@ function NdpStep() {
 }
 
 export default function Ipv6Demo() {
-  const topology = useMemo(() => buildTopology(), []);
+  const topology = useMemo(() => buildIpv6DualStackTopology(), []);
 
   return (
     <DemoShell

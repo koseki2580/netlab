@@ -29,3 +29,30 @@ test(
     await expect(hops.last(), 'the return is delivered').toHaveAttribute('data-event', 'deliver');
   },
 );
+
+/** REQ-449 — the first challenge is reached by what the engine did: a return let in by the tracked connection. */
+test.describe('challenges', () => {
+  test.use({ appLocale: 'en', viewportPreset: 'desktop' });
+
+  test('TC-2873: after the first send, a return on the client’s own connection reaches the first challenge', async ({
+    page,
+    demoPage,
+  }) => {
+    await demoPage.goto('/simulation/acl');
+    await expect(page.getByTestId('challenges')).toHaveCount(0);
+    // Sent first, the return has no connection and is denied.
+    await page.getByTestId('acl-send-return').click();
+    const first = page.getByTestId('challenge-return-through');
+    await expect(first).toHaveAttribute('data-reached', 'false');
+    await expect(page.getByTestId('challenge-return-through-hint')).toHaveCount(0);
+    await page.getByTestId('challenge-return-through-hint-button').click();
+    await expect(page.getByTestId('challenge-return-through-hint')).toBeVisible();
+    await page.getByTestId('acl-send-http').click();
+    await page.getByTestId('acl-send-return').click();
+    await expect(first).toHaveAttribute('data-reached', 'true');
+    await expect(page.getByTestId('challenge-return-through-why')).toContainText(
+      '10.0.1.10:40000 → 203.0.113.50:80',
+    );
+    await expect(page.getByTestId('challenges-count')).toHaveAttribute('data-reached', '1');
+  });
+});

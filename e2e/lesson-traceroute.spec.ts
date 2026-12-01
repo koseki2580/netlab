@@ -58,3 +58,33 @@ test.describe('phone', () => {
     expect(overflow).toBeLessThanOrEqual(0);
   });
 });
+
+test.describe('challenges', () => {
+  test.use({ appLocale: 'en', viewportPreset: 'desktop' });
+
+  test('TC-2885: after a TTL 1 ping, a TTL 2 ping makes R-2 answer and reaches the first challenge', async ({
+    page,
+    demoPage,
+  }) => {
+    await demoPage.goto('/routing/multi-hop');
+    await expect(page.getByTestId('challenges')).toHaveCount(0);
+    await page.getByTestId('ttl-ping-send').click();
+    await expect(page.getByTestId('ttl-ping-answer')).toHaveText(
+      'TTL 1: R-1 (10.0.0.1) — time exceeded',
+    );
+    const first = page.getByTestId('challenge-second-router');
+    await expect(first).toHaveAttribute('data-reached', 'false');
+    await expect(page.getByTestId('challenge-second-router-hint')).toHaveCount(0);
+    await page.getByTestId('challenge-second-router-hint-button').click();
+    await expect(page.getByTestId('challenge-second-router-hint')).toBeVisible();
+
+    await page.getByTestId('ttl-ping-up').click();
+    await page.getByTestId('ttl-ping-send').click();
+    await expect(page.getByTestId('ttl-ping-answer')).toHaveText(
+      'TTL 2: R-2 (172.16.0.2) — time exceeded',
+    );
+    await expect(first).toHaveAttribute('data-reached', 'true');
+    await expect(page.getByTestId('challenge-second-router-why')).toContainText('172.16.0.2');
+    await expect(page.getByTestId('challenges-count')).toHaveAttribute('data-reached', '1');
+  });
+});

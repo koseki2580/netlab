@@ -1,9 +1,9 @@
 import { useMemo } from 'react';
 import { NetlabCanvas } from '../../src/components/NetlabCanvas';
+import { useNetlabContext } from '../../src/components/NetlabContext';
 import { NetlabProvider } from '../components/PhoneNetlabProvider';
 import { PacketTimeline } from '../../src/components/simulation/PacketTimeline';
 import { TraceSummary } from '../../src/components/simulation/TraceSummary';
-import { buildUdpPacket } from '../../src/layers/l4-transport/udpPacketBuilder';
 import { SimulationProvider, useSimulation } from '../../src/simulation/SimulationContext';
 import type { PacketHop } from '../../src/types/simulation';
 import type { RouteEntry } from '../../src/types/routing';
@@ -11,6 +11,13 @@ import type { NetworkTopology } from '../../src/types/topology';
 import DemoShell from '../DemoShell';
 import { useT } from '../localeContext';
 import { LESSON_BUTTON } from '../components/lessonStyles';
+import { LessonChallenges } from '../components/LessonChallenges';
+import {
+  ecmpChallenges,
+  ecmpLessonActions,
+  ecmpObservation,
+  FLOWS_PER_BURST,
+} from './ecmpChallenges';
 
 function route(nodeId: string, destination: string, nextHop: string, metric = 0): RouteEntry {
   return {
@@ -23,7 +30,7 @@ function route(nodeId: string, destination: string, nextHop: string, metric = 0)
   };
 }
 
-function buildTopology(): NetworkTopology {
+export function ecmpTopology(): NetworkTopology {
   return {
     nodes: [
       {
@@ -219,9 +226,6 @@ function buildTopology(): NetworkTopology {
   };
 }
 
-const FLOWS_PER_BURST = 8;
-const FIRST_SOURCE_PORT = 49152;
-
 /** The path a decision took, as one comparable value. */
 function decisionKey(hop: PacketHop): string {
   return `${hop.srcPort ?? ''}>${hop.ecmpTrace?.chosen.nextHop ?? ''}`;
@@ -324,29 +328,15 @@ export function EcmpDecisions({ hops }: { hops: readonly PacketHop[] }) {
 function DemoInner() {
   const t = useT();
   const { sendPacket, state } = useSimulation();
+  const { topology } = useNetlabContext();
   const ecmpHops = useMemo(
     () => state.traces.flatMap((trace) => trace.hops.filter((hop) => hop.ecmpTrace)),
     [state.traces],
   );
 
-  const sendFlows = async () => {
-    for (let index = 0; index < FLOWS_PER_BURST; index += 1) {
-      const packet = buildUdpPacket({
-        srcNodeId: 'client-1',
-        dstNodeId: 'server-1',
-        srcIp: '10.0.0.10',
-        dstIp: '10.0.4.10',
-        srcPort: FIRST_SOURCE_PORT + index,
-        dstPort: 443,
-        srcMac: '02:00:00:00:00:10',
-        dstMac: '02:00:00:00:00:20',
-        timestamp: 1_000 + index,
-        packetId: `ecmp-${index + 1}`,
-        payload: { layer: 'raw', data: `flow-${index + 1}` },
-      });
-      await sendPacket(packet);
-    }
-  };
+  // Eight flows that differ only in source port; each press adds a run. The
+  // same action the challenge tests call.
+  const { sendFlows } = ecmpLessonActions(sendPacket);
 
   return (
     <main
@@ -412,6 +402,14 @@ function DemoInner() {
           </h2>
           <EcmpDecisions hops={ecmpHops} />
         </section>
+        {ecmpHops.length > 0 && (
+          <div style={{ marginTop: 12 }}>
+            <LessonChallenges
+              lessonId="ecmp"
+              challenges={ecmpChallenges(ecmpObservation(state, topology))}
+            />
+          </div>
+        )}
         <div style={{ marginTop: 14 }}>
           <TraceSummary />
           <PacketTimeline />
@@ -422,7 +420,7 @@ function DemoInner() {
 }
 
 export default function EcmpDemo() {
-  const topology = useMemo(() => buildTopology(), []);
+  const topology = useMemo(() => ecmpTopology(), []);
 
   return (
     <DemoShell

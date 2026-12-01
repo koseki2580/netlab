@@ -75,3 +75,28 @@ test.describe(() => {
     await expect(page.getByTestId(OSPF.changed('r2'))).toHaveAttribute('aria-label', '変化あり');
   });
 });
+
+/** REQ-449 — the first challenge is reached by what the engine did: a probe on the backup path. */
+test('TC-2887: after the first probe, failing the link and probing again reaches the first challenge', async ({
+  page,
+  demoPage,
+}) => {
+  await demoPage.goto('/routing/ospf-convergence');
+  await demoPage.dismissBrief();
+  await expect(page.getByTestId('challenges')).toHaveCount(0);
+  await page.getByTestId('ospf-send-probe').click();
+  const first = page.getByTestId('challenge-backup-path');
+  await expect(first).toHaveAttribute('data-reached', 'false');
+  await expect(page.getByTestId('challenge-backup-path-hint')).toHaveCount(0);
+  await page.getByTestId('challenge-backup-path-hint-button').click();
+  await expect(page.getByTestId('challenge-backup-path-hint')).toBeVisible();
+  // Failing the link alone sends nothing.
+  await page.getByTestId(OSPF.failLink).click();
+  await expect(first).toHaveAttribute('data-reached', 'false');
+  await page.getByTestId('ospf-send-probe').click();
+  await expect(first).toHaveAttribute('data-reached', 'true');
+  await expect(page.getByTestId('challenge-backup-path-why')).toContainText(
+    'C1 → R1 → R3 → R4 → C2',
+  );
+  await expect(page.getByTestId('challenges-count')).toHaveAttribute('data-reached', '1');
+});

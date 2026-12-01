@@ -11,6 +11,10 @@ import type { MplsTables, VrfConfig } from '../../src/types/tunneling';
 import DemoShell from '../DemoShell';
 import { useT } from '../localeContext';
 import { LESSON_PANEL } from '../components/lessonStyles';
+import { LessonChallenges } from '../components/LessonChallenges';
+import { useNetlabContext } from '../../src/components/NetlabContext';
+import { currentTrace } from './simChallengeKit';
+import { mplsL3vpnChallenges, mplsLessonActions, mplsObservation } from './mplsL3vpnChallenges';
 
 const blue: VrfConfig = {
   name: 'blue',
@@ -212,7 +216,8 @@ function MplsL3vpnDemoInner({
   onPLabels: (has: boolean) => void;
 }) {
   const t = useT();
-  const { engine } = useSimulation();
+  const { engine, state } = useSimulation();
+  const { topology } = useNetlabContext();
   const [run, setRun] = useState<{ intoP: number[]; intoPe2: number[]; delivered: boolean } | null>(
     null,
   );
@@ -225,10 +230,11 @@ function MplsL3vpnDemoInner({
     vpnLabel: VPN_TO_CE2,
   });
 
-  // The stacks on each link are what the engine put on the wire.
+  // The stacks on each link are what the engine put on the wire. The send is
+  // the one the challenge tests call: start over, then ping CE2.
   const send = async () => {
-    engine.clear();
-    const trace = await engine.ping('ce1', '10.0.2.10');
+    const trace = await mplsLessonActions(engine).send();
+    if (!trace) return;
     const after = (nodeId: string) =>
       trace.hops.find((hop) => hop.nodeId === nodeId && hop.mpls)?.mpls?.after ?? [];
     const onCable = trace.hops.find(
@@ -362,6 +368,12 @@ function MplsL3vpnDemoInner({
                 )}
           </div>
         </div>
+        {currentTrace(state) && (
+          <LessonChallenges
+            lessonId="mpls-l3vpn"
+            challenges={mplsL3vpnChallenges(mplsObservation(state, topology))}
+          />
+        )}
       </aside>
     </div>
   );

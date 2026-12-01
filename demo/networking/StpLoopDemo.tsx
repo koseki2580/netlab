@@ -1,5 +1,5 @@
 import { useT } from '../localeContext';
-import { useCallback, useMemo, useState, type CSSProperties } from 'react';
+import { useMemo, useState, type CSSProperties } from 'react';
 import { NetlabProvider } from '../components/PhoneNetlabProvider';
 import { useNetlabContext } from '../../src/components/NetlabContext';
 import { NetlabCanvas } from '../../src/components/NetlabCanvas';
@@ -12,11 +12,12 @@ import {
 } from '../../src/layers/l2-datalink/stp/BridgeId';
 import { computeStp } from '../../src/layers/l2-datalink/stp/computeStp';
 import { SimulationProvider, useSimulation } from '../../src/simulation/SimulationContext';
-import type { InFlightPacket } from '../../src/types/packets';
 import type { NetworkTopology, SwitchPort } from '../../src/types/topology';
 import DemoShell from '../DemoShell';
 import { LESSON_CARD } from '../components/lessonStyles';
 import { isNeighborLookupHop } from '../../src/types/simulation';
+import { LessonChallenges } from '../components/LessonChallenges';
+import { stpChallenges, stpLessonActions, stpObservation } from './stpChallenges';
 
 export type SwitchId = 'switch-a' | 'switch-b' | 'switch-c';
 type HostId = 'host-a' | 'host-b' | 'host-c';
@@ -330,60 +331,6 @@ export function blockedLinks(topology: NetworkTopology): { label: string; blocke
     }));
 }
 
-function buildPingPacket(
-  topology: NetworkTopology,
-  srcNodeId: HostId,
-  dstNodeId: HostId,
-): InFlightPacket | null {
-  const srcNode = topology.nodes.find((node) => node.id === srcNodeId);
-  const dstNode = topology.nodes.find((node) => node.id === dstNodeId);
-  const srcIp = srcNode?.data.ip;
-  const dstIp = dstNode?.data.ip;
-  const srcMac = srcNode?.data.mac;
-
-  if (
-    !srcNode ||
-    !dstNode ||
-    typeof srcIp !== 'string' ||
-    typeof dstIp !== 'string' ||
-    typeof srcMac !== 'string'
-  ) {
-    return null;
-  }
-
-  return {
-    id: `stp-ping-${srcNodeId}-${dstNodeId}-${Date.now()}`,
-    srcNodeId,
-    dstNodeId,
-    currentDeviceId: srcNodeId,
-    ingressPortId: '',
-    path: [],
-    timestamp: Date.now(),
-    frame: {
-      layer: 'L2',
-      srcMac,
-      dstMac: '00:00:00:00:00:00',
-      etherType: 0x0800,
-      payload: {
-        layer: 'L3',
-        srcIp,
-        dstIp,
-        ttl: 64,
-        protocol: 1,
-        payload: {
-          layer: 'L4',
-          type: 8,
-          code: 0,
-          checksum: 0,
-          identifier: 1,
-          sequenceNumber: 1,
-          data: 'stp-demo',
-        },
-      },
-    },
-  };
-}
-
 function StpStatusCard({ switchId }: { switchId: SwitchId }) {
   const t = useT();
   const { topology } = useNetlabContext();
@@ -641,22 +588,15 @@ function StpLoopDemoInner({
 }) {
   const t = useT();
   const { topology } = useNetlabContext();
-  const { engine, sendPacket } = useSimulation();
+  const { engine, sendPacket, state } = useSimulation();
   const [lastScenario, setLastScenario] = useState<string | null>(null);
+  // The same pings the challenge tests send: each keeps what the switches learned.
+  const actions = stpLessonActions(engine, sendPacket, topology);
 
-  const runPing = useCallback(
-    async (srcNodeId: HostId, dstNodeId: HostId, label: string) => {
-      const packet = buildPingPacket(topology, srcNodeId, dstNodeId);
-      if (!packet) {
-        return;
-      }
-
-      setLastScenario(label);
-      engine.reset();
-      await sendPacket(packet);
-    },
-    [engine, sendPacket, topology],
-  );
+  const runPing = async (srcNodeId: HostId, dstNodeId: HostId, label: string) => {
+    setLastScenario(label);
+    await actions.ping(srcNodeId, dstNodeId);
+  };
 
   const updatePriority = (switchId: SwitchId, value: string) => {
     const parsed = Number(value);
@@ -749,6 +689,14 @@ function StpLoopDemoInner({
           </div>
 
           <TracePanel lastScenario={lastScenario} />
+
+          {/* After the first ping; a change to the switches clears the trace but not these. */}
+          {lastScenario !== null && (
+            <LessonChallenges
+              lessonId="stp"
+              challenges={stpChallenges(stpObservation(state, topology))}
+            />
+          )}
 
           <div style={CARD_STYLE}>
             <div style={SECTION_TITLE_STYLE}>{t('Priorities', '優先度')}</div>

@@ -15,6 +15,10 @@ import { NetlabProvider } from '../components/PhoneNetlabProvider';
 import DemoShell from '../DemoShell';
 import { useT } from '../localeContext';
 import { LESSON_PANEL } from '../components/lessonStyles';
+import { LessonChallenges } from '../components/LessonChallenges';
+import { useNetlabContext } from '../../src/components/NetlabContext';
+import { currentTrace } from './simChallengeKit';
+import { vxlanEvpnChallenges, vxlanLessonActions, vxlanObservation } from './vxlanEvpnChallenges';
 
 const VNI = 10000;
 const OTHER_VNI = 20000;
@@ -171,7 +175,8 @@ function VxlanEvpnDemoInner({
   onChangeVni: (vni: number) => void;
 }) {
   const t = useT();
-  const { engine } = useSimulation();
+  const { engine, state } = useSimulation();
+  const { topology } = useNetlabContext();
   const [result, setResult] = useState<{ tunnel: HopTunnel; delivered: boolean } | null>(null);
   const [suppression, setSuppression] = useState(true);
 
@@ -195,9 +200,10 @@ function VxlanEvpnDemoInner({
     ? answerArpFromEvpnCache([learnType2(type2)], { vni: VNI, targetIp: '10.20.0.10' })
     : { action: 'flood' as const };
 
+  // The same send the challenge tests call: start over, then ping Host B.
   const send = async () => {
-    engine.clear();
-    const trace = await engine.ping('host-a', '10.20.0.10');
+    const trace = await vxlanLessonActions(engine).send();
+    if (!trace) return;
     const wrap = trace.hops.find((hop) => hop.tunnel?.stage === 'encap');
     const spine = trace.hops.find((hop) => hop.nodeId === 'spine' && hop.dstPort === 4789);
     engine.selectTrace(trace.packetId);
@@ -272,6 +278,12 @@ function VxlanEvpnDemoInner({
                   )}
           </div>
         </div>
+        {currentTrace(state) && (
+          <LessonChallenges
+            lessonId="vxlan-evpn"
+            challenges={vxlanEvpnChallenges(vxlanObservation(state, topology))}
+          />
+        )}
         <div style={LESSON_PANEL}>
           <h3 style={{ marginTop: 0 }}>
             {t('EVPN (worked out, not sent)', 'EVPN（計算のみ、送信はしない）')}

@@ -15,16 +15,11 @@ import {
 import { StepControls } from '../../src/components/simulation/StepControls';
 import { useViewport } from '../../src/utils/useViewport';
 import { SimulationProvider, useSimulation } from '../../src/simulation/SimulationContext';
-import type { HttpMessage, InFlightPacket } from '../../src/types/packets';
 import type { NetworkTopology } from '../../src/types/topology';
-import {
-  buildAckPacket,
-  buildSynAckPacket,
-  buildSynPacket,
-  generateISN,
-} from '../../src/layers/l4-transport/tcpPacketBuilder';
 import DemoShell from '../DemoShell';
 import { atLastHop, dhcpClientNow, shownStep } from '../components/stateAtStep';
+import { LessonChallenges } from '../components/LessonChallenges';
+import { dhcpDnsChallenges, dhcpDnsLessonActions, dhcpDnsObservation } from './dhcpDnsChallenges';
 
 const TOPOLOGY: NetworkTopology = {
   nodes: [
@@ -111,63 +106,6 @@ const TOPOLOGY: NetworkTopology = {
 
 export const DHCP_DNS_DEMO_TOPOLOGY = TOPOLOGY;
 
-const WEB_NAME = 'web.example.com';
-const WEB_ADDRESS = '192.168.1.10';
-
-interface HttpStep {
-  readonly from: 'dhcp-client' | 'web-server';
-  readonly clientIp: string;
-  readonly clientPort: number;
-  /** The numbers the handshake before it agreed on, so they read as its continuation. */
-  readonly seq: number;
-  readonly ack: number;
-  readonly message: HttpMessage;
-}
-
-/** One HTTP message on the connection the handshake opened: the GET, or the answer to it. */
-function buildHttpPacket(step: HttpStep): InFlightPacket {
-  const outward = step.from === 'dhcp-client';
-  return {
-    id: `http-web-${outward ? 'fetch' : 'answer'}-${Date.now()}`,
-    srcNodeId: step.from,
-    dstNodeId: outward ? 'web-server' : 'dhcp-client',
-    frame: {
-      layer: 'L2',
-      srcMac: '00:00:00:00:00:01',
-      dstMac: '00:00:00:00:00:02',
-      etherType: 0x0800,
-      payload: {
-        layer: 'L3',
-        srcIp: outward ? step.clientIp : WEB_ADDRESS,
-        dstIp: outward ? WEB_ADDRESS : step.clientIp,
-        ttl: 64,
-        protocol: 6,
-        payload: {
-          layer: 'L4',
-          srcPort: outward ? step.clientPort : 80,
-          dstPort: outward ? 80 : step.clientPort,
-          seq: step.seq,
-          ack: step.ack,
-          flags: {
-            syn: false,
-            // Every segment after the handshake carries ACK.
-            ack: true,
-            fin: false,
-            rst: false,
-            psh: true,
-            urg: false,
-          },
-          payload: step.message,
-        },
-      },
-    },
-    currentDeviceId: step.from,
-    ingressPortId: '',
-    path: [],
-    timestamp: Date.now(),
-  };
-}
-
 /**
  * What one press of ② ran, as the lesson tells it: look the name up, open a
  * connection, fetch the page. Worked out from the labels of the recorded
@@ -252,100 +190,19 @@ function DhcpDnsDemoInner() {
     ? dhcpClientNow(shownLabel, atLastHop(shown), lease?.assignedIp ?? null)
     : null;
 
-  // Each run records its exchange as several traces and leaves the last one
-  // selected. Start the step-through at the first message instead, so stepping
-  // walks the whole exchange in order (the step control carries on from one
-  // message to the next).
-  const selectFirstTrace = () => {
-    const first = engine.getState().traces[0];
-    if (first) engine.selectTrace(first.packetId);
-  };
-
-  const handleRunDhcp = async () => {
-    engine.clear();
-    setResolved(null);
-    await simulateDhcp('dhcp-client');
-    setLease(engine.getDhcpLeaseState('dhcp-client'));
-    selectFirstTrace();
-  };
-
   // A client takes a fresh port for each connection it opens.
   const nextPort = useRef(49152);
+  // ① starts over and runs DHCP; ② looks the name up, opens a connection
+  // (TCP's three messages), and only then asks for the page. The same actions
+  // the challenge tests call; the step-through starts at the first message.
+  const actions = dhcpDnsLessonActions(engine, { simulateDhcp, simulateDns, sendPacket }, nextPort);
 
-  // The story in the order a real client lives it: look the name up, open a
-  // connection (TCP's three messages), and only then ask for the page. The GET
-  // used to follow the DNS answer directly, on the lesson after the one that
-  // teaches that TCP data waits for the handshake.
-  const handleResolveAndFetch = async () => {
-    engine.clearTraces();
-    const clientIp = engine.getRuntimeNodeIp('dhcp-client');
-    if (!clientIp) return;
-    const address = await simulateDns('dhcp-client', WEB_NAME);
-    const entry = engine.getDnsCache('dhcp-client')?.[WEB_NAME];
-    setResolved(entry ? { name: WEB_NAME, address: entry.address } : null);
-    if (address) {
-      const clientPort = nextPort.current;
-      nextPort.current += 1;
-      // The engine's own connect reads a device's configured address, and this
-      // client's address came from DHCP, so the three messages are built and
-      // sent here: the same packets, through the same network.
-      const clientIsn = generateISN('dhcp-client', clientPort);
-      const serverIsn = generateISN('web-server', 80);
-      const outward = {
-        srcNodeId: 'dhcp-client',
-        dstNodeId: 'web-server',
-        srcIp: clientIp,
-        dstIp: address,
-        srcPort: clientPort,
-        dstPort: 80,
-      };
-      const back = {
-        srcNodeId: 'web-server',
-        dstNodeId: 'dhcp-client',
-        srcIp: address,
-        dstIp: clientIp,
-        srcPort: 80,
-        dstPort: clientPort,
-      };
-      await sendPacket(buildSynPacket({ ...outward, seq: clientIsn, ack: 0 }));
-      await sendPacket(buildSynAckPacket({ ...back, seq: serverIsn, ack: clientIsn + 1 }));
-      await sendPacket(buildAckPacket({ ...outward, seq: clientIsn + 1, ack: serverIsn + 1 }));
-      await sendPacket(
-        buildHttpPacket({
-          from: 'dhcp-client',
-          clientIp,
-          clientPort,
-          seq: clientIsn + 1,
-          ack: serverIsn + 1,
-          message: {
-            layer: 'L7',
-            httpVersion: 'HTTP/1.1',
-            method: 'GET',
-            url: `http://${WEB_NAME}/api`,
-            headers: { host: WEB_NAME },
-          },
-        }),
-      );
-      await sendPacket(
-        buildHttpPacket({
-          from: 'web-server',
-          clientIp,
-          clientPort,
-          seq: serverIsn + 1,
-          ack: clientIsn + 1,
-          message: {
-            layer: 'L7',
-            httpVersion: 'HTTP/1.1',
-            statusCode: 200,
-            reasonPhrase: 'OK',
-            headers: { 'content-type': 'text/html' },
-            body: '<h1>web.example.com</h1>',
-          },
-        }),
-      );
-    }
-    selectFirstTrace();
+  const handleRunDhcp = async () => {
+    setResolved(null);
+    setLease(await actions.getAddress());
   };
+
+  const handleResolveAndFetch = () => actions.resolveAndFetch(setResolved);
 
   const leaseExtras = [
     lease?.defaultGateway
@@ -673,6 +530,14 @@ function DhcpDnsDemoInner() {
           borderLeft: '1px solid var(--netlab-bg-surface)',
         }}
       >
+        {hasAddress && (
+          <LessonChallenges
+            lessonId="dhcp-dns"
+            challenges={dhcpDnsChallenges(
+              dhcpDnsObservation(state, engine.getDnsCache('dhcp-client')),
+            )}
+          />
+        )}
         <StepControls continueAcrossTraces />
       </LessonPanel>
     </LessonSplit>

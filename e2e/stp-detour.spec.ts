@@ -62,3 +62,29 @@ test('every ping the spanning-tree lesson offers arrives', async ({ page, demoPa
     });
   }
 });
+
+/** REQ-449 — the first challenge is reached by what the engine did: B → C straight, after a new root. */
+test.describe('challenges', () => {
+  test.use({ appLocale: 'en', viewportPreset: 'desktop' });
+
+  test('TC-2875: after the first ping, making Switch B root sends B → C straight and reaches the first challenge', async ({
+    page,
+    demoPage,
+  }) => {
+    await demoPage.goto('/networking/stp');
+    await expect(page.getByTestId('challenges')).toHaveCount(0);
+    await page.getByTestId('stp-ping-bc').click();
+    const first = page.getByTestId('challenge-direct-bc');
+    await expect(first).toHaveAttribute('data-reached', 'false');
+    await expect(page.getByTestId('challenge-direct-bc-hint')).toHaveCount(0);
+    await page.getByTestId('challenge-direct-bc-hint-button').click();
+    await expect(page.getByTestId('challenge-direct-bc-hint')).toBeVisible();
+    await page.getByTestId('stp-priority-switch-b').fill('0');
+    await page.getByTestId('stp-ping-bc').click();
+    await expect(first).toHaveAttribute('data-reached', 'true');
+    await expect(page.getByTestId('challenge-direct-bc-why')).toContainText(
+      'Host B → Switch B → Switch C → Host C',
+    );
+    await expect(page.getByTestId('challenges-count')).toHaveAttribute('data-reached', '1');
+  });
+});

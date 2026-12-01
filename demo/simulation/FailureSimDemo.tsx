@@ -7,10 +7,16 @@ import { FailureTogglePanel } from '../../src/components/simulation/FailureToggl
 import { StepControls } from '../../src/components/simulation/StepControls';
 import { FailureProvider, useFailure } from '../../src/simulation/FailureContext';
 import { SimulationProvider, useSimulation } from '../../src/simulation/SimulationContext';
-import type { InFlightPacket } from '../../src/types/packets';
 import type { NetworkTopology } from '../../src/types/topology';
 import DemoShell from '../DemoShell';
 import { useT } from '../localeContext';
+import { LessonChallenges } from '../components/LessonChallenges';
+import {
+  failureLessonActions,
+  failureObservation,
+  failureSimChallenges,
+} from '../networking/failureSimChallenges';
+import { currentTrace } from '../networking/simChallengeKit';
 
 // ────────────────────────────────────────────────────────────────────────────
 // Diamond topology with primary and backup paths:
@@ -31,7 +37,8 @@ import { useT } from '../localeContext';
 //   R-2: 203.0.113.0/24 direct
 //   R-3: 203.0.113.0/24 direct
 //
-// Toggle e2 down → R-1 can no longer reach R-2 → no-route drop at R-1
+// Toggle e2 down → R-1 falls back to its default route via R-3 and still delivers;
+//   cutting R-1↔R-3 as well leaves R-1 with no route → no-route drop at R-1
 // Toggle R-2 down → packet arrives at R-2 but drops with node-down
 // ────────────────────────────────────────────────────────────────────────────
 
@@ -167,46 +174,13 @@ const TOPOLOGY: NetworkTopology = {
 
 export const FAILURE_SIM_DEMO_TOPOLOGY = TOPOLOGY;
 
-// ── Helper to build a packet ─────────────────────────────────────────────────
-
-function makePacket(
-  srcNodeId: string,
-  dstNodeId: string,
-  srcIp: string,
-  dstIp: string,
-): InFlightPacket {
-  return {
-    id: `pkt-${Date.now()}`,
-    srcNodeId,
-    dstNodeId,
-    frame: {
-      layer: 'L2',
-      srcMac: '00:00:00:00:00:01',
-      dstMac: '00:00:00:00:00:02',
-      etherType: 0x0800,
-      payload: {
-        layer: 'L3',
-        srcIp,
-        dstIp,
-        ttl: 64,
-        protocol: 6,
-        payload: {
-          layer: 'L4',
-          srcPort: 12345,
-          dstPort: 80,
-          seq: 0,
-          ack: 0,
-          flags: { syn: true, ack: false, fin: false, rst: false, psh: false, urg: false },
-          payload: { layer: 'raw', data: 'GET / HTTP/1.1' },
-        },
-      },
-    },
-    currentDeviceId: srcNodeId,
-    ingressPortId: '',
-    path: [],
-    timestamp: Date.now(),
-  };
-}
+/**
+ * How the lesson builds its engine: on the main thread, the same engine the
+ * challenge tests drive headless. (Toggling a failure sends the last request
+ * again under `autoRecompute`; the worker engine now remembers that request too,
+ * REQ-452, so the main thread is a choice for parity with the tests, not a fix.)
+ */
+export const FAILURE_SIM_ENGINE_OPTIONS = { useMainThread: true } as const;
 
 // ── Inner component ──────────────────────────────────────────────────────────
 
@@ -216,15 +190,13 @@ function FailureSimDemoInner() {
   const { topology } = useNetlabContext();
   const { failureState } = useFailure();
 
+  // The Client's request, sent once as the lesson opens; each failure toggled
+  // sends it again. The same action the challenge tests call.
   useEffect(() => {
     if (state.status !== 'idle') return;
-    const client = topology.nodes.find((n) => n.data.role === 'client');
-    const server = topology.nodes.find((n) => n.data.role === 'server');
-    if (!client || !server) return;
-    const srcIp = client.data.ip ?? '0.0.0.0';
-    const dstIp = server.data.ip ?? '0.0.0.0';
-    void sendPacket(makePacket(client.id, server.id, srcIp, dstIp));
+    void failureLessonActions(topology, sendPacket).send();
   }, []);
+  const trace = currentTrace(state);
 
   const downCount =
     failureState.downNodeIds.size +
@@ -271,6 +243,23 @@ function FailureSimDemoInner() {
           <FailureTogglePanel />
         </div>
 
+        {trace && (
+          <div
+            style={{
+              flexShrink: 0,
+              maxHeight: '45%',
+              overflowY: 'auto',
+              padding: 12,
+              borderTop: '1px solid var(--netlab-bg-surface)',
+            }}
+          >
+            <LessonChallenges
+              lessonId="failure"
+              challenges={failureSimChallenges(failureObservation(state, topology))}
+            />
+          </div>
+        )}
+
         <div style={{ height: 1, background: 'var(--netlab-bg-surface)', flexShrink: 0 }} />
 
         <div style={{ padding: '8px 12px', borderBottom: '1px solid var(--netlab-bg-surface)' }}>
@@ -313,7 +302,10 @@ export default function FailureSimDemo() {
     >
       <NetlabProvider topology={TOPOLOGY}>
         <FailureProvider>
-          <SimulationProvider autoRecompute>
+          <SimulationProvider
+            autoRecompute
+            useMainThread={FAILURE_SIM_ENGINE_OPTIONS.useMainThread}
+          >
             <FailureSimDemoInner />
           </SimulationProvider>
         </FailureProvider>

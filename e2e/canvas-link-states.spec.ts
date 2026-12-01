@@ -114,3 +114,26 @@ for (const path of ['/simulation/tcp-congestion', '/simulation/data-transfer']) 
     });
   }
 }
+
+test('TC-2879: in the failure lesson, cutting R-1 ↔ R-2 reaches the reroute challenge', async ({
+  page,
+  demoPage,
+}) => {
+  await demoPage.goto('/simulation/failure');
+  await demoPage.dismissBrief();
+  // The lesson sends the Client's request as it opens: the challenges follow it.
+  const first = page.getByTestId('challenge-reroute');
+  await expect(first).toHaveAttribute('data-reached', 'false');
+  await expect(page.getByTestId('challenge-reroute-hint')).toHaveCount(0);
+  await page.getByTestId('challenge-reroute-hint-button').click();
+  await expect(page.getByTestId('challenge-reroute-hint')).toBeVisible();
+
+  const panel = page.getByTestId(T.failurePanel);
+  const linksGroup = panel.getByTestId(T.failureLinksGroup);
+  if (await linksGroup.isVisible().catch(() => false)) await linksGroup.click();
+  await panel.locator('[role="switch"][aria-label*="R-1 ↔ R-2"]').click();
+
+  await expect(first).toHaveAttribute('data-reached', 'true');
+  await expect(page.getByTestId('challenge-reroute-why')).toContainText('0.0.0.0/0 via 172.17.0.2');
+  await expect(page.getByTestId('challenges-count')).toHaveAttribute('data-reached', '1');
+});

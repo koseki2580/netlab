@@ -31,7 +31,7 @@ import { ARP_LOCAL, arpSceneFromSearch, type ArpScene } from './arpScenes';
 import { arpLearnedAt, arpTablesAtStep, shownStep } from '../components/stateAtStep';
 import { LESSON_CARD, LESSON_LABEL } from '../components/lessonStyles';
 import { LessonChallenges } from '../components/LessonChallenges';
-import { arpChallenges, arpObservation } from './arpChallenges';
+import { arpChallenges, arpLessonActions, arpObservation } from './arpChallenges';
 
 const CARD_STYLE: CSSProperties = { ...LESSON_CARD, border: '1px solid var(--netlab-bg-surface)' };
 
@@ -226,16 +226,9 @@ function ArpDemoInner({ scene, onScene }: { scene: ArpScene; onScene: (next: Arp
   const hopChosen = state.selectedHop !== null;
   const { isNarrow } = useViewport();
 
-  const sendPing = async () => {
-    engine.clear();
-    await engine.ping('client-1', local ? ARP_LOCAL.target : '203.0.113.10');
-  };
-
-  // The same send, but each device keeps what it learned (engine.reset keeps the ARP tables).
-  const sendAgainKeeping = async () => {
-    engine.reset();
-    await engine.ping('client-1', local ? ARP_LOCAL.target : '203.0.113.10');
-  };
+  // "▶ Send" starts over; "Send again, keeping the tables" keeps what each
+  // device learned. The same actions the challenge tests call.
+  const { send: sendPing, sendAgain: sendAgainKeeping } = arpLessonActions(engine, scene);
 
   return (
     <LessonSplit pinned>

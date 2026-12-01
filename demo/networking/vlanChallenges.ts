@@ -4,9 +4,43 @@
  * with the learner's last send — delivered or dropped, its path and why.
  */
 import type { Challenge } from '../components/LessonChallenges';
-import type { PacketHop, PacketTrace, SimulationState } from '../../src/types/simulation';
-import { packetEnd } from '../../src/types/simulation';
+import type { SimulationEngine } from '../../src/simulation/SimulationEngine';
+import type { InFlightPacket } from '../../src/types/packets';
+import type { PacketTrace, SimulationState } from '../../src/types/simulation';
 import type { NetworkTopology } from '../../src/types/topology';
+import {
+  accessVlanOf,
+  arpAsks,
+  askedIp,
+  currentTrace,
+  labelOf,
+  packetBetween,
+  packetEndsWith,
+  packetPath,
+  portCrossings,
+  routerHops,
+  sendKeeping,
+  simChallenge,
+} from './simChallengeKit';
+
+/**
+ * The lesson's send buttons, called by the page and by the tests alike: a
+ * ping between two hosts, keeping what the devices learned, sent by
+ * `sendPacket` (the page's, which sends under the failure state).
+ */
+export function vlanLessonActions(
+  engine: Pick<SimulationEngine, 'clear' | 'reset'>,
+  topology: NetworkTopology,
+  sendPacket: (packet: InFlightPacket) => Promise<void>,
+) {
+  return {
+    sendBetween: async (srcNodeId: string, dstNodeId: string) => {
+      const packet = packetBetween(topology, srcNodeId, dstNodeId, 'vlan-demo');
+      if (!packet) return;
+      await sendKeeping(engine, () => sendPacket(packet));
+    },
+  };
+}
 
 /** What the engine did with the last send, under the trunk's state. */
 export interface VlanObservation {
@@ -21,32 +55,7 @@ export function vlanObservation(
   topology: NetworkTopology,
   trunkDown: boolean,
 ): VlanObservation {
-  return {
-    trace: state.traces.find((trace) => trace.packetId === state.currentTraceId) ?? null,
-    trunkDown,
-    topology,
-  };
-}
-
-const labelOf = (topology: NetworkTopology, nodeId: string) =>
-  topology.nodes.find((node) => node.id === nodeId)?.data.label ?? nodeId;
-
-/** The VLAN of the access port a host is plugged into. */
-function vlanOf(topology: NetworkTopology, hostId: string): number | undefined {
-  for (const edge of topology.edges) {
-    const [switchId, portId] =
-      edge.source === hostId
-        ? [edge.target, edge.targetHandle]
-        : edge.target === hostId
-          ? [edge.source, edge.sourceHandle]
-          : [undefined, undefined];
-    if (!switchId) continue;
-    const port = topology.nodes
-      .find((node) => node.id === switchId)
-      ?.data.ports?.find((candidate) => candidate.id === portId);
-    if (port?.vlanMode === 'access') return port.accessVlan;
-  }
-  return undefined;
+  return { trace: currentTrace(state), trunkDown, topology };
 }
 
 const trunkPortNames = (topology: NetworkTopology) =>
@@ -54,101 +63,32 @@ const trunkPortNames = (topology: NetworkTopology) =>
     (node.data.ports ?? []).filter((port) => port.vlanMode === 'trunk').map((port) => port.name),
   );
 
-const isRouter = (topology: NetworkTopology, nodeId: string) =>
-  topology.nodes.find((node) => node.id === nodeId)?.data.role === 'router';
+const senderAsk = (trace: PacketTrace) => arpAsks(trace, { by: trace.srcNodeId })[0];
 
-/** The devices the packet passed, in order, without the ARP exchanges beside its path. */
-function path(topology: NetworkTopology, trace: PacketTrace): string[] {
-  const nodes = trace.hops
-    .filter((hop) => hop.event !== 'arp-request' && hop.event !== 'arp-reply')
-    .map((hop) => hop.nodeId);
-  return nodes.filter((id, at) => id !== nodes[at - 1]).map((id) => labelOf(topology, id));
+function crossesVlans(o: VlanObservation): PacketTrace | null {
+  if (!o.trace || o.trace.status !== 'delivered') return null;
+  const from = accessVlanOf(o.topology, o.trace.srcNodeId);
+  const to = accessVlanOf(o.topology, o.trace.dstNodeId);
+  return from !== undefined && to !== undefined && from !== to ? o.trace : null;
 }
 
-const senderAsk = (trace: PacketTrace): PacketHop | undefined =>
-  trace.hops.find((hop) => hop.event === 'arp-request' && hop.nodeId === trace.srcNodeId);
-
-function crossesVlans(o: VlanObservation): o is VlanObservation & { trace: PacketTrace } {
-  if (!o.trace || o.trace.status !== 'delivered') return false;
-  const from = vlanOf(o.topology, o.trace.srcNodeId);
-  const to = vlanOf(o.topology, o.trace.dstNodeId);
-  return from !== undefined && to !== undefined && from !== to;
+function staysLocal(o: VlanObservation): PacketTrace | null {
+  return o.trunkDown && o.trace !== null && o.trace.status === 'delivered' ? o.trace : null;
 }
 
-function staysLocal(o: VlanObservation): o is VlanObservation & { trace: PacketTrace } {
-  return o.trunkDown && o.trace !== null && o.trace.status === 'delivered';
-}
-
-function unanswered(o: VlanObservation): o is VlanObservation & { trace: PacketTrace } {
-  if (!o.trace) return false;
-  const end = packetEnd(o.trace);
-  return end?.event === 'drop' && end.reason === 'arp-no-reply';
+function unanswered(o: VlanObservation): PacketTrace | null {
+  return o.trace && packetEndsWith(o.trace, 'drop', 'arp-no-reply') ? o.trace : null;
 }
 
 export function vlanChallenges(observation: VlanObservation): Challenge[] {
   const { topology } = observation;
-  const trunks = new Set(trunkPortNames(topology));
-  const trunkName = [...trunks].join(', ');
-
-  let crossWhy: Challenge['why'] = {
-    en: 'A switch keeps each VLAN apart; only a router moves a packet from one to another.',
-    ja: 'スイッチは VLAN どうしを分けたままにします。VLAN の間でパケットを運べるのはルータだけです。',
-  };
-  if (crossesVlans(observation)) {
-    const { trace } = observation;
-    const src = labelOf(topology, trace.srcNodeId);
-    const dst = labelOf(topology, trace.dstNodeId);
-    const from = vlanOf(topology, trace.srcNodeId);
-    const to = vlanOf(topology, trace.dstNodeId);
-    const gateway = senderAsk(trace)?.arpFrame?.payload.targetIp ?? '';
-    const routed = trace.hops.find(
-      (hop) => hop.event === 'forward' && isRouter(topology, hop.nodeId),
-    );
-    const router = routed ? labelOf(topology, routed.nodeId) : '';
-    const crossings = trace.hops.filter(
-      (hop) =>
-        hop.event === 'forward' &&
-        (trunks.has(hop.ingressInterfaceName ?? '') || trunks.has(hop.egressInterfaceName ?? '')),
-    ).length;
-    crossWhy = {
-      en: `${src} (VLAN ${from}) asked by ARP for ${gateway}, its router, not for ${dst}. ${router} took the packet in on ${routed?.ingressInterfaceName} (VLAN ${from}) and sent it out on ${routed?.egressInterfaceName} (VLAN ${to}), so it crossed the trunk ${trunkName} ${crossings} times: up in VLAN ${from}, back down in VLAN ${to}. The switch never moves a frame between VLANs itself.`,
-      ja: `${src}（VLAN ${from}）は ARP で、${dst} ではなく自分のルータ ${gateway} をたずねました。${router} はパケットを ${routed?.ingressInterfaceName}（VLAN ${from}）で受け取り、${routed?.egressInterfaceName}（VLAN ${to}）から送り出しました。そのためパケットはトランク ${trunkName} を ${crossings} 回通っています。行きは VLAN ${from}、帰りは VLAN ${to} です。スイッチ自身が VLAN の間でフレームを運ぶことはありません。`,
-    };
-  }
-
-  let localWhy: Challenge['why'] = {
-    en: 'Inside one VLAN the switch delivers by itself; the router is not on the path.',
-    ja: '同じ VLAN の中なら、スイッチだけで届きます。ルータは経路に入りません。',
-  };
-  if (staysLocal(observation)) {
-    const { trace } = observation;
-    const at = trace.hops.find((hop) => hop.event === 'forward' && !!hop.ingressInterfaceName);
-    const route = path(topology, trace).join(' → ');
-    localWhy = {
-      en: `The packet went ${route}, in by ${at?.ingressInterfaceName} and out by ${at?.egressInterfaceName}, both ports of VLAN ${vlanOf(topology, trace.srcNodeId)}. The router is not on that path, so the cut trunk did not matter.`,
-      ja: `パケットは ${route} と進み、SW1 では ${at?.ingressInterfaceName} から入って ${at?.egressInterfaceName} から出ました。どちらも VLAN ${vlanOf(topology, trace.srcNodeId)} のポートです。ルータはこの経路に入らないので、トランクが切れていても関係ありません。`,
-    };
-  }
-
-  let answerWhy: Challenge['why'] = {
-    en: 'A host asks by ARP only inside its own VLAN, and the router is reached only over the trunk.',
-    ja: 'ホストの ARP は自分の VLAN の中にしか届かず、ルータへはトランクを通るしかありません。',
-  };
-  if (unanswered(observation)) {
-    const { trace } = observation;
-    const src = labelOf(topology, trace.srcNodeId);
-    const dstIp = trace.hops[0]?.dstIp ?? '';
-    const ask = senderAsk(trace);
-    const asked = ask?.arpFrame?.payload.targetIp ?? '';
-    const heard = (ask?.flood?.copies ?? []).map((copy) => labelOf(topology, copy.toNodeId));
-    answerWhy = {
-      en: `${dstIp} is on another network, so ${src} asked by ARP for its router, ${asked}, not for ${dstIp}. The question stays in VLAN ${vlanOf(topology, trace.srcNodeId)}: ${heard.length > 0 ? `only ${heard.join(', ')} heard it, and threw it away` : 'nobody heard it'}. The router is reached only over the trunk, which is down, so nobody answered and nothing was sent.`,
-      ja: `${dstIp} は別のネットワークなので、${src} は ${dstIp} ではなく自分のルータ ${asked} を ARP でたずねました。この質問は VLAN ${vlanOf(topology, trace.srcNodeId)} の中にしか届きません。${heard.length > 0 ? `聞いたのは ${heard.join('、')} だけで、自分あてではないので捨てました。` : 'だれにも届きませんでした。'}ルータへはトランクを通るしかなく、そのトランクが切れているので、だれも答えず、何も送られませんでした。`,
-    };
-  }
+  const trunks = trunkPortNames(topology);
+  const trunkName = [...new Set(trunks)].join(', ');
+  const nameOf = (nodeId: string) => labelOf(topology, nodeId);
+  const vlanOf = (hostId: string) => accessVlanOf(topology, hostId);
 
   return [
-    {
+    simChallenge({
       id: 'cross-vlan',
       goal: {
         en: 'Get a packet from VLAN 10 delivered to a host in VLAN 20.',
@@ -158,10 +98,28 @@ export function vlanChallenges(observation: VlanObservation): Challenge[] {
         en: 'A frame stays inside its VLAN. Which device can move a packet between two networks, and over which cable does it hear both VLANs?',
         ja: 'フレームは自分の VLAN から出ません。2 つのネットワークの間でパケットを運べるのはどの機器で、その機器はどのケーブルで両方の VLAN を聞いているでしょうか？',
       },
-      reached: crossesVlans(observation),
-      why: crossWhy,
-    },
-    {
+      placeholder: {
+        en: 'A switch keeps each VLAN apart; only a router moves a packet from one to another.',
+        ja: 'スイッチは VLAN どうしを分けたままにします。VLAN の間でパケットを運べるのはルータだけです。',
+      },
+      facts: crossesVlans(observation),
+      why: (trace) => {
+        const src = nameOf(trace.srcNodeId);
+        const dst = nameOf(trace.dstNodeId);
+        const from = vlanOf(trace.srcNodeId);
+        const to = vlanOf(trace.dstNodeId);
+        const ask = senderAsk(trace);
+        const gateway = (ask && askedIp(ask)) ?? '';
+        const routed = routerHops(trace, topology)[0];
+        const router = routed ? nameOf(routed.nodeId) : '';
+        const crossings = portCrossings(trace, trunks);
+        return {
+          en: `${src} (VLAN ${from}) asked by ARP for ${gateway}, its router, not for ${dst}. ${router} took the packet in on ${routed?.ingressInterfaceName} (VLAN ${from}) and sent it out on ${routed?.egressInterfaceName} (VLAN ${to}), so it crossed the trunk ${trunkName} ${crossings} times: up in VLAN ${from}, back down in VLAN ${to}. The switch never moves a frame between VLANs itself.`,
+          ja: `${src}（VLAN ${from}）は ARP で、${dst} ではなく自分のルータ ${gateway} をたずねました。${router} はパケットを ${routed?.ingressInterfaceName}（VLAN ${from}）で受け取り、${routed?.egressInterfaceName}（VLAN ${to}）から送り出しました。そのためパケットはトランク ${trunkName} を ${crossings} 回通っています。行きは VLAN ${from}、帰りは VLAN ${to} です。スイッチ自身が VLAN の間でフレームを運ぶことはありません。`,
+        };
+      },
+    }),
+    simChallenge({
       id: 'stays-local',
       goal: {
         en: 'With the trunk cut, still get a packet delivered.',
@@ -171,10 +129,21 @@ export function vlanChallenges(observation: VlanObservation): Challenge[] {
         en: 'Which traffic never needs the router, and so never needs the trunk?',
         ja: 'ルータを必要としない、つまりトランクも必要としない通信はどれでしょうか？',
       },
-      reached: staysLocal(observation),
-      why: localWhy,
-    },
-    {
+      placeholder: {
+        en: 'Inside one VLAN the switch delivers by itself; the router is not on the path.',
+        ja: '同じ VLAN の中なら、スイッチだけで届きます。ルータは経路に入りません。',
+      },
+      facts: staysLocal(observation),
+      why: (trace) => {
+        const at = trace.hops.find((hop) => hop.event === 'forward' && !!hop.ingressInterfaceName);
+        const route = packetPath(trace, topology).join(' → ');
+        return {
+          en: `The packet went ${route}, in by ${at?.ingressInterfaceName} and out by ${at?.egressInterfaceName}, both ports of VLAN ${vlanOf(trace.srcNodeId)}. The router is not on that path, so the cut trunk did not matter.`,
+          ja: `パケットは ${route} と進み、SW1 では ${at?.ingressInterfaceName} から入って ${at?.egressInterfaceName} から出ました。どちらも VLAN ${vlanOf(trace.srcNodeId)} のポートです。ルータはこの経路に入らないので、トランクが切れていても関係ありません。`,
+        };
+      },
+    }),
+    simChallenge({
       id: 'no-answer',
       goal: {
         en: 'Make A1’s ARP question go unanswered, so nothing is sent.',
@@ -184,8 +153,22 @@ export function vlanChallenges(observation: VlanObservation): Challenge[] {
         en: 'For an address on another network, whom does A1 ask for, and where must that device’s answer come from?',
         ja: '別のネットワークのアドレスに送るとき、A1 はだれをたずね、その答えはどこを通って返ってくるはずでしょうか？',
       },
-      reached: unanswered(observation),
-      why: answerWhy,
-    },
+      placeholder: {
+        en: 'A host asks by ARP only inside its own VLAN, and the router is reached only over the trunk.',
+        ja: 'ホストの ARP は自分の VLAN の中にしか届かず、ルータへはトランクを通るしかありません。',
+      },
+      facts: unanswered(observation),
+      why: (trace) => {
+        const src = nameOf(trace.srcNodeId);
+        const dstIp = trace.hops[0]?.dstIp ?? '';
+        const ask = senderAsk(trace);
+        const asked = (ask && askedIp(ask)) ?? '';
+        const heard = (ask?.flood?.copies ?? []).map((copy) => nameOf(copy.toNodeId));
+        return {
+          en: `${dstIp} is on another network, so ${src} asked by ARP for its router, ${asked}, not for ${dstIp}. The question stays in VLAN ${vlanOf(trace.srcNodeId)}: ${heard.length > 0 ? `only ${heard.join(', ')} heard it, and threw it away` : 'nobody heard it'}. The router is reached only over the trunk, which is down, so nobody answered and nothing was sent.`,
+          ja: `${dstIp} は別のネットワークなので、${src} は ${dstIp} ではなく自分のルータ ${asked} を ARP でたずねました。この質問は VLAN ${vlanOf(trace.srcNodeId)} の中にしか届きません。${heard.length > 0 ? `聞いたのは ${heard.join('、')} だけで、自分あてではないので捨てました。` : 'だれにも届きませんでした。'}ルータへはトランクを通るしかなく、そのトランクが切れているので、だれも答えず、何も送られませんでした。`,
+        };
+      },
+    }),
   ];
 }
