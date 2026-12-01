@@ -67,6 +67,9 @@ const EMPTY_RUNTIME: SimulationRuntimeSnapshot = {
   igmpMemberships: {},
 };
 
+// Numbers resent packets, so two resends in one millisecond get different ids.
+let resendSequence = 0;
+
 function clone<T>(value: T): T {
   return structuredClone(value);
 }
@@ -106,6 +109,7 @@ export class WorkerEngine implements SimulationEnginePort {
   private readonly listeners = new Set<(state: SimulationState) => void>();
   private playIntervalMs: number;
   private pcapRecords: PcapRecord[] = [];
+  private lastPacket: InFlightPacket | null = null;
   private readonly traceDetailLevel: TraceDetailLevel;
   private readonly arpCache: ArpCacheMode | undefined;
   private disposed = false;
@@ -257,28 +261,23 @@ export class WorkerEngine implements SimulationEnginePort {
     packet: InFlightPacket,
     failureState: FailureState = EMPTY_FAILURE_STATE,
   ): Promise<void> {
+    this.lastPacket = packet;
     await this.request({ type: 'send', packet, failureState });
     await this.refreshPcapRecords();
   }
 
   async resend(failureState?: FailureState): Promise<void> {
-    const packet = this.getLastPacket();
+    const packet = this.lastPacket;
     if (!packet) return;
     const timestamp = Date.now();
     await this.send(
-      { ...packet, id: `pkt-${timestamp}`, timestamp },
+      { ...packet, id: `pkt-${timestamp}-${++resendSequence}`, timestamp },
       failureState ?? EMPTY_FAILURE_STATE,
     );
   }
 
   getLastPacket(): InFlightPacket | null {
-    const currentTrace = this.state.traces.find(
-      (trace) => trace.packetId === this.state.currentTraceId,
-    );
-    const packet = this.state.selectedPacket;
-    if (packet) return packet;
-    if (!currentTrace) return null;
-    return null;
+    return this.lastPacket;
   }
 
   getTransferController(): DataTransferController | null {
@@ -341,12 +340,14 @@ export class WorkerEngine implements SimulationEnginePort {
   clear(): void {
     this.state = clone(INITIAL_SIMULATION_STATE);
     this.pcapRecords = [];
+    this.lastPacket = null;
     this.notify();
     this.fireAndForget({ type: 'clear' });
   }
 
   clearTraces(): void {
     this.pcapRecords = [];
+    this.lastPacket = null;
     this.fireAndForget({ type: 'clearTraces' });
   }
 

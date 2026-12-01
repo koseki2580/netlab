@@ -1,5 +1,6 @@
 import { describe, expect, it, vi } from 'vitest';
 import { HookEngine } from '../../hooks/HookEngine';
+import { EMPTY_FAILURE_STATE } from '../../types/failure';
 import { directTopology } from '../__fixtures__/topologies';
 import { makePacket } from '../__fixtures__/helpers';
 import type { SimulationWorkerEvent } from './protocol';
@@ -142,5 +143,78 @@ describe('WorkerEngine', () => {
       expect.objectContaining({ sourceNodeId: 'client-1' }),
       expect.any(Function),
     );
+  });
+
+  async function startedEngine(): Promise<{ engine: WorkerEngine; worker: RuntimeBackedWorker }> {
+    const worker = new RuntimeBackedWorker();
+    const engine = new WorkerEngine(directTopology(), new HookEngine(), {
+      createWorker: () => worker,
+      timeoutMs: 1000,
+    });
+    await worker.flush();
+    await engine.ready();
+    return { engine, worker };
+  }
+
+  // TC-2910 — the worker engine forgot the sent packet unless a hop was
+  // selected, so a resend (and autoRecompute) did nothing.
+  it('remembers the last sent packet like the main-thread engine: kept by reset, dropped by clear and clearTraces', async () => {
+    const { engine, worker } = await startedEngine();
+    const packet = makePacket('last', 'client-1', 'server-1', '10.0.0.10', '203.0.113.10');
+
+    await engine.send(packet);
+    await worker.flush();
+    expect(engine.getLastPacket()?.id).toBe('last');
+
+    engine.reset();
+    await worker.flush();
+    expect(engine.getLastPacket()?.id).toBe('last');
+
+    engine.clearTraces();
+    expect(engine.getLastPacket()).toBeNull();
+
+    await engine.send(packet);
+    engine.clear();
+    expect(engine.getLastPacket()).toBeNull();
+    engine.dispose();
+  });
+
+  // TC-2911 — a resend under a failure sends a new trace on the worker engine.
+  it('resends the last packet as a new trace under the given failure', async () => {
+    const { engine, worker } = await startedEngine();
+    await engine.send(makePacket('p1', 'client-1', 'server-1', '10.0.0.10', '203.0.113.10'));
+    await worker.flush();
+
+    await engine.resend({ ...EMPTY_FAILURE_STATE, downEdgeIds: new Set(['e1']) });
+    await worker.flush();
+
+    const state = engine.getState();
+    expect(state.traces).toHaveLength(2);
+    const current = state.traces.find((trace) => trace.packetId === state.currentTraceId);
+    expect(current?.packetId).not.toBe('p1');
+    expect(current?.status).toBe('dropped');
+    engine.dispose();
+  });
+
+  // TC-2912 — two resends in one millisecond get different ids on the worker engine too.
+  it('gives two resends in the same millisecond different ids, and the current trace is the newer', async () => {
+    const { engine, worker } = await startedEngine();
+    await engine.send(makePacket('p1', 'client-1', 'server-1', '10.0.0.10', '203.0.113.10'));
+    await worker.flush();
+    vi.spyOn(Date, 'now').mockReturnValue(1_700_000_000_000);
+    try {
+      await engine.resend(EMPTY_FAILURE_STATE);
+      await engine.resend({ ...EMPTY_FAILURE_STATE, downEdgeIds: new Set(['e1']) });
+      await worker.flush();
+    } finally {
+      vi.restoreAllMocks();
+    }
+
+    const state = engine.getState();
+    const [, first, second] = state.traces;
+    expect(first?.packetId).not.toBe(second?.packetId);
+    const current = state.traces.find((trace) => trace.packetId === state.currentTraceId);
+    expect(current?.status).toBe('dropped');
+    engine.dispose();
   });
 });

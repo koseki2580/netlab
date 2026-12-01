@@ -722,7 +722,6 @@ describe('SimulationEngine last-packet tracking', () => {
     await engine.send(packet);
 
     vi.setSystemTime(new Date('2026-04-14T00:00:01Z'));
-    const sendSpy = vi.spyOn(engine, 'send');
     const failureState: FailureState = {
       downNodeIds: new Set(),
       downEdgeIds: new Set(['e2']),
@@ -731,14 +730,37 @@ describe('SimulationEngine last-packet tracking', () => {
 
     await engine.resend(failureState);
 
-    expect(sendSpy).toHaveBeenCalledTimes(1);
-    const resentPacket = sendSpy.mock.calls[0]?.[0];
-    const resentFailureState = sendSpy.mock.calls[0]?.[1];
+    const resentPacket = engine.getLastPacket();
     expect(resentPacket?.id).not.toBe(packet.id);
     expect(resentPacket?.timestamp).not.toBe(packet.timestamp);
-    expect(resentFailureState).toBe(failureState);
+    const state = engine.getState();
+    expect(state.traces).toHaveLength(2);
+    const current = state.traces.find((trace) => trace.packetId === state.currentTraceId);
+    expect(current?.packetId).toBe(resentPacket?.id);
+    expect(current?.status).toBe('dropped');
 
     vi.useRealTimers();
+  });
+
+  // TC-2912 — two resends in one millisecond used to share the id `pkt-<ms>`,
+  // so a lookup of the current trace by id read the older one.
+  it('gives two resends in the same millisecond different ids, and the current trace is the newer', async () => {
+    vi.spyOn(Date, 'now').mockReturnValue(1_700_000_000_000);
+    try {
+      const engine = makeEngine(directTopology());
+      await engine.send(makePacket('same-ms', 'client-1', 'server-1', '10.0.0.10', '203.0.113.10'));
+
+      await engine.resend(EMPTY_FAILURE_STATE);
+      await engine.resend({ ...EMPTY_FAILURE_STATE, downEdgeIds: new Set(['e1']) });
+
+      const state = engine.getState();
+      const [, first, second] = state.traces;
+      expect(first?.packetId).not.toBe(second?.packetId);
+      const current = state.traces.find((trace) => trace.packetId === state.currentTraceId);
+      expect(current?.status).toBe('dropped');
+    } finally {
+      vi.restoreAllMocks();
+    }
   });
 
   it('resend() is a no-op when no packet has been sent yet', async () => {

@@ -14,6 +14,26 @@ import {
 import { EMPTY_FAILURE_STATE, type FailureState } from '../types/failure';
 import { directTopology } from './__fixtures__/topologies';
 import { makePacket } from './__fixtures__/helpers';
+import type { SimulationWorkerEvent } from './worker/protocol';
+import { SimulationWorkerRuntime } from './worker/worker-engine-impl';
+
+/** A stand-in for the browser's module worker: the real worker runtime, in this thread. */
+class InThreadWorker {
+  onmessage: ((event: MessageEvent<SimulationWorkerEvent>) => void) | null = null;
+  onerror: ((event: Event) => void) | null = null;
+  onmessageerror: ((event: MessageEvent) => void) | null = null;
+  private readonly runtime = new SimulationWorkerRuntime((event) => {
+    this.onmessage?.({ data: event } as MessageEvent<SimulationWorkerEvent>);
+  });
+
+  postMessage(message: unknown): void {
+    void this.runtime.handle(message);
+  }
+
+  terminate(): void {
+    return undefined;
+  }
+}
 
 const TOPOLOGY = directTopology();
 const HOOK_ENGINE = new HookEngine();
@@ -227,6 +247,40 @@ describe('SimulationProvider autoRecompute', () => {
     });
 
     expect(currentSimulation().isRecomputing).toBe(false);
+  });
+});
+
+describe('SimulationProvider autoRecompute on the worker engine', () => {
+  // TC-2913 — with the engine in a worker, a failure toggle recomputed nothing:
+  // the provider asked for the last packet and the worker engine had none.
+  it('sends a new trace under the failure when a failure is toggled', async () => {
+    vi.stubGlobal('Worker', InThreadWorker);
+    try {
+      const view = render({ autoRecompute: true, failureState: makeFailureState() });
+      await act(async () => {
+        await currentSimulation().sendPacket(
+          makePacket('ctx-worker', 'client-1', 'server-1', '10.0.0.10', '203.0.113.10'),
+        );
+      });
+      await vi.waitFor(() => expect(currentSimulation().state.traces).toHaveLength(1));
+
+      await act(async () => {
+        view.rerender({
+          autoRecompute: true,
+          failureState: makeFailureState({ downEdgeIds: ['e1'] }),
+        });
+      });
+
+      await vi.waitFor(() => {
+        const { state } = currentSimulation();
+        expect(state.traces).toHaveLength(2);
+        const current = state.traces.find((trace) => trace.packetId === state.currentTraceId);
+        expect(current?.packetId).not.toBe('ctx-worker');
+        expect(current?.status).toBe('dropped');
+      });
+    } finally {
+      vi.unstubAllGlobals();
+    }
   });
 });
 

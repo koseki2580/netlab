@@ -22,6 +22,8 @@ import type { TraceDetailLevel } from './TraceRecorder';
 import type { ArpCacheMode } from './types';
 
 const DEFAULT_PLAY_INTERVAL_MS = 500;
+// Numbers resent packets, so two resends in one millisecond get different ids.
+let resendSequence = 0;
 const INITIAL_STATE: SimulationState = {
   status: 'idle',
   traces: [],
@@ -243,7 +245,7 @@ export class LocalSimulationEngine {
     await this.send(
       {
         ...this.lastPacket,
-        id: `pkt-${timestamp}`,
+        id: `pkt-${timestamp}-${++resendSequence}`,
         timestamp,
       },
       failureState ?? this.lastFailureState,

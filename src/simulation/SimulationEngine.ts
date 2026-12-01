@@ -145,13 +145,6 @@ export class SimulationEngine {
   }
 
   resend(failureState?: FailureState): Promise<void> {
-    if (failureState !== undefined) {
-      const packet = this.getLastPacket();
-      if (!packet) return Promise.resolve();
-      const timestamp = Date.now();
-      return this.send({ ...packet, id: `pkt-${timestamp}`, timestamp }, failureState);
-    }
-
     return this.impl.resend(failureState);
   }
 
