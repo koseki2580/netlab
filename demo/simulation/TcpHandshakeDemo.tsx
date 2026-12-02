@@ -23,6 +23,13 @@ import type { TcpSegment } from '../../src/types/packets';
 import type { PacketTrace, SimulationStatus } from '../../src/types/simulation';
 import type { TcpState } from '../../src/types/tcp';
 import { readDemoEmbedParams } from '../embedParams';
+import { LessonChallenges } from '../components/LessonChallenges';
+import { useNetlabContext } from '../../src/components/NetlabContext';
+import {
+  tcpHandshakeChallenges,
+  tcpHandshakeLessonActions,
+  tcpHandshakeObservation,
+} from '../networking/tcpHandshakeChallenges';
 
 const TOPOLOGY = tcpHandshake.topology;
 
@@ -558,40 +565,12 @@ function TcpHandshakeDemoInner() {
     </>
   );
 
-  // Start the step-through at the first segment, so the learner watches the
-  // exchange from its beginning instead of landing on the last one.
-  const selectFirstTrace = () => {
-    const first = engine.getState().traces[0];
-    if (first) engine.selectTrace(first.packetId);
-  };
-
-  const handleConnect = async () => {
-    engine.clear();
-    await engine.tcpConnect('client-1', 'server-1', 12345, 80);
-    selectFirstTrace();
-  };
-
-  const handleDisconnect = async () => {
-    const connection = engine.getTcpConnections()[0];
-    if (!connection) {
-      return;
-    }
-
-    engine.clearTraces();
-    await engine.tcpDisconnect(connection.id);
-    selectFirstTrace();
-  };
-
-  // One press shows one whole segment travel. Stepping it by hand takes five
-  // presses a segment, most of them the router's address lookup, and learners
-  // gave up before the SYN-ACK ever moved.
-  const playSegment = (index: number) => {
-    const trace = engine.getState().traces[index];
-    if (!trace) return;
-    engine.selectTrace(trace.packetId);
-    engine.step();
-    engine.play(450);
-  };
+  const {
+    connect: handleConnect,
+    disconnect: handleDisconnect,
+    playSegment,
+  } = tcpHandshakeLessonActions(engine);
+  const { topology } = useNetlabContext();
 
   return (
     <LessonSplit pinned>
@@ -860,6 +839,14 @@ function TcpHandshakeDemoInner() {
             </div>
           ) : null}
           <MoreDetail connected={connected} />
+          {state.traces.length > 0 ? (
+            <LessonChallenges
+              lessonId="tcp-handshake"
+              challenges={tcpHandshakeChallenges(
+                tcpHandshakeObservation(state, topology, nodeStates),
+              )}
+            />
+          ) : null}
         </div>
       </LessonPanel>
     </LessonSplit>

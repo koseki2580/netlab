@@ -55,3 +55,33 @@ test('TC-2009: communities decide which routers keep the route and what LOCAL_PR
   await expect(page.getByTestId('bgp-router-c1')).toHaveAttribute('data-local-pref', '80');
   await expect(page.getByTestId('bgp-router-peer')).toHaveAttribute('data-local-pref', '100');
 });
+
+test('TC-2965: after the MED reveal, always-compare-med with ISP-A MED 20 reaches the first challenge and MED 20 alone does not', async ({
+  page,
+  demoPage,
+}) => {
+  await demoPage.goto('/networking/bgp-policy');
+  await page.getByTestId('bgp-guess-isp-b').click();
+  await page.getByTestId('bgp-reveal-button').click();
+  await expect(page.getByTestId('challenges')).toHaveCount(0);
+  await page.getByTestId('bgp-guess-med-isp-a').click();
+  await page.getByTestId('bgp-med-reveal-button').click();
+  const first = page.getByTestId('challenge-isp-a-highest-med');
+  await expect(first).toHaveAttribute('data-reached', 'false');
+  await expect(page.getByTestId('challenge-isp-a-highest-med-hint')).toHaveCount(0);
+  await page.getByTestId('challenge-isp-a-highest-med-hint-button').click();
+  await expect(page.getByTestId('challenge-isp-a-highest-med-hint')).toBeVisible();
+  await page.getByTestId('challenge-isp-a-highest-med-estimate-input').fill('20');
+  await page.getByTestId('challenge-isp-a-highest-med-estimate-set').click();
+  await page.getByTestId('bgp-isp-a-med').fill('20');
+  const result = page.getByTestId('bgp-explore-result');
+  await expect(result).toHaveAttribute('data-winner', 'isp-b');
+  await expect(first).toHaveAttribute('data-reached', 'false');
+  await page.getByTestId('bgp-always-compare-med').check();
+  await expect(result).toHaveAttribute('data-winner', 'isp-a');
+  await expect(result).toHaveAttribute('data-step', 'ebgp');
+  await expect(first).toHaveAttribute('data-reached', 'true');
+  await expect(page.getByTestId('challenge-isp-a-highest-med-why')).toBeVisible();
+  await expect(page.getByTestId('challenge-isp-a-highest-med-estimate-result')).toBeVisible();
+  await expect(page.getByTestId('challenges-count')).toHaveAttribute('data-reached', '1');
+});

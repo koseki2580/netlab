@@ -7,12 +7,13 @@ import { LessonCanvas, LessonNote, LessonPanel, LessonSplit } from '../component
 import { HopInspector } from '../../src/components/simulation/HopInspector';
 import { PacketTimeline } from '../../src/components/simulation/PacketTimeline';
 import { TraceSummary } from '../../src/components/simulation/TraceSummary';
-import { buildUdpPacket } from '../../src/layers/l4-transport/udpPacketBuilder';
 import { SimulationProvider, useSimulation } from '../../src/simulation/SimulationContext';
 import type { PacketTrace } from '../../src/types/simulation';
 import type { NetworkTopology } from '../../src/types/topology';
 import DemoShell from '../DemoShell';
 import { LESSON_CARD, LESSON_LABEL, LESSON_TEAL_BUTTON } from '../components/lessonStyles';
+import { LessonChallenges } from '../components/LessonChallenges';
+import { udpChallenges, udpLessonActions, udpObservation } from './udpChallenges';
 
 const DEFAULT_PORT = 7777;
 const DEFAULT_PAYLOAD = 'hello';
@@ -114,7 +115,9 @@ function buildTopology(): NetworkTopology {
   };
 }
 
-const TOPOLOGY = buildTopology();
+/** The lesson's network: Client — SW1 — Server, exported for its challenge tests. */
+export const UDP_TOPOLOGY = buildTopology();
+const TOPOLOGY = UDP_TOPOLOGY;
 
 const IP_HEADER_BYTES = 20;
 const UDP_HEADER_BYTES = 8;
@@ -175,30 +178,10 @@ function UdpDemoInner() {
     ? (state.traces.find((t) => t.packetId === state.currentTraceId) ?? null)
     : null;
 
+  const { send } = udpLessonActions(engine, sendPacket, topology);
   const sendUdp = async (payloadText: string) => {
-    const srcNode = topology.nodes.find((n) => n.id === 'client-1');
-    const dstNode = topology.nodes.find((n) => n.id === 'server-1');
-    if (!srcNode || !dstNode) return;
-    const srcIp = typeof srcNode.data.ip === 'string' ? srcNode.data.ip : '';
-    const dstIp = typeof dstNode.data.ip === 'string' ? dstNode.data.ip : '';
-    const srcMac = typeof srcNode.data.mac === 'string' ? srcNode.data.mac : undefined;
-    const dstMac = typeof dstNode.data.mac === 'string' ? dstNode.data.mac : undefined;
-
-    const packet = buildUdpPacket({
-      srcNodeId: 'client-1',
-      dstNodeId: 'server-1',
-      srcIp,
-      dstIp,
-      srcPort: 49200,
-      dstPort: port,
-      payload: { layer: 'raw', data: payloadText },
-      ...(srcMac !== undefined ? { srcMac } : {}),
-      ...(dstMac !== undefined ? { dstMac } : {}),
-    });
-
     setSentPayloadBytes(new TextEncoder().encode(payloadText).length);
-    engine.reset();
-    await sendPacket(packet);
+    await send(port, payloadText);
   };
 
   const sendLargePayload = () => sendUdp('X'.repeat(4000));
@@ -384,6 +367,13 @@ function UdpDemoInner() {
                 'あいさつなしで、いきなり送りました。通信はこの 1 通だけです。UDP は、届いたかどうかを確かめていません。もし途中でなくなっても、何もしません（送り直しません）。',
               )}
             </div>
+          )}
+
+          {activeTrace && (
+            <LessonChallenges
+              lessonId="udp"
+              challenges={udpChallenges(udpObservation(state, topology))}
+            />
           )}
 
           {activeTrace && sentPayloadBytes !== null && (

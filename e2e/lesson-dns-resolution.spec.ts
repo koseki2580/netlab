@@ -60,3 +60,29 @@ test.describe('phone', () => {
     expect(overflow).toBeLessThanOrEqual(0);
   });
 });
+
+test.describe('challenges', () => {
+  test.use({ appLocale: 'en', viewportPreset: 'desktop' });
+
+  test('TC-2951: after the walk, a new name answered by one server reaches the first challenge', async ({
+    page,
+    demoPage,
+  }) => {
+    await demoPage.goto('/services/dns-resolution');
+    await expect(page.getByTestId('challenges')).toHaveCount(0);
+    await page.getByTestId('dns-lookup-first').click();
+    await expect(page.getByTestId('dns-step-count')).toHaveText('The resolver asked 3 servers.');
+
+    const first = page.getByTestId('challenge-one-server');
+    await expect(first).toHaveAttribute('data-reached', 'false');
+    await expect(page.getByTestId('challenge-one-server-hint')).toHaveCount(0);
+    await page.getByTestId('challenge-one-server-hint-button').click();
+    await expect(page.getByTestId('challenge-one-server-hint')).toBeVisible();
+
+    await page.getByTestId('dns-lookup-missing').click();
+    await expect(page.getByTestId('dns-steps').getByRole('listitem')).toHaveCount(4);
+    await expect(first).toHaveAttribute('data-reached', 'true');
+    await expect(page.getByTestId('challenge-one-server-why')).toBeVisible();
+    await expect(page.getByTestId('challenges-count')).toHaveAttribute('data-reached', '1');
+  });
+});

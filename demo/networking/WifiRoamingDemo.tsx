@@ -7,6 +7,7 @@ import {
   lessonChoice,
   predictionMark,
 } from '../components/lessonStyles';
+import { LessonChallenges } from '../components/LessonChallenges';
 import DemoShell from '../DemoShell';
 import { useT } from '../localeContext';
 import {
@@ -29,6 +30,7 @@ import {
   type RoamStepId,
   type Switching,
 } from './wifiRoaming';
+import { wifiRoamingChallenges } from './wifiRoamingChallenges';
 
 type Answer = 'both' | 'only-ft' | 'only-full' | 'neither';
 const ANSWERS: readonly Answer[] = ['both', 'only-ft', 'only-full', 'neither'];
@@ -510,6 +512,13 @@ function WifiRoamingLesson() {
             )}
           </p>
         </div>
+      ) : null}
+
+      {revealed ? (
+        <LessonChallenges
+          lessonId="wifi-roaming"
+          challenges={wifiRoamingChallenges({ radiusRttMs, thresholdDbm, mode, dstAp })}
+        />
       ) : null}
     </div>
   );

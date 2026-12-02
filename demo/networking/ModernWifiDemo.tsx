@@ -7,6 +7,7 @@ import {
   lessonChoice,
   predictionMark,
 } from '../components/lessonStyles';
+import { LessonChallenges } from '../components/LessonChallenges';
 import DemoShell from '../DemoShell';
 import { useT } from '../localeContext';
 import {
@@ -26,6 +27,7 @@ import {
   type AirtimeMode,
   type Region,
 } from './modernWifi';
+import { modernWifiChallenges } from './modernWifiChallenges';
 
 type Answer = 'faster' | 'ofdma' | 'same';
 const ANSWERS: readonly Answer[] = ['faster', 'ofdma', 'same'];
@@ -410,6 +412,13 @@ function ModernWifiLesson() {
             )}
           </p>
         </div>
+      ) : null}
+
+      {revealed ? (
+        <LessonChallenges
+          lessonId="modern-wifi"
+          challenges={modernWifiChallenges({ clients, bytes, region })}
+        />
       ) : null}
     </div>
   );

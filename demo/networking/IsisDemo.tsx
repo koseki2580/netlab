@@ -1,4 +1,5 @@
 import { useState } from 'react';
+import { LessonChallenges } from '../components/LessonChallenges';
 import {
   LESSON_CARD,
   LESSON_LABEL,
@@ -29,6 +30,7 @@ import {
   type Network,
   type RouterId,
 } from './isis';
+import { isisChallenges } from './isisChallenges';
 
 type Answer = 'direct' | 'via-r2' | 'via-r3' | 'none';
 const ANSWERS: readonly Answer[] = ['direct', 'via-r2', 'via-r3', 'none'];
@@ -539,6 +541,13 @@ function IsisLesson() {
             )}
           </p>
         </div>
+      ) : null}
+
+      {revealed ? (
+        <LessonChallenges
+          lessonId="isis"
+          challenges={isisChallenges({ r1: r1Level, r5: r5Level })}
+        />
       ) : null}
 
       {revealed ? (

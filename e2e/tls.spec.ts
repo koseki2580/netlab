@@ -35,3 +35,25 @@ test(
     expect(results.violations).toEqual([]);
   },
 );
+
+test('TC-2953: offering h2 too completes the handshake with the h2-only server, reaching the first challenge', async ({
+  page,
+  demoPage,
+}) => {
+  await demoPage.goto('/networking/https');
+  await expect(page.getByTestId('challenges')).toHaveCount(0);
+  await page.getByTestId(SEL.demo.tlsForceAlpnMismatch).click();
+
+  const first = page.getByTestId('challenge-agree-h2');
+  await expect(first).toHaveAttribute('data-reached', 'false');
+  await expect(page.getByTestId('challenge-agree-h2-hint')).toHaveCount(0);
+  await page.getByTestId('challenge-agree-h2-hint-button').click();
+  await expect(page.getByTestId('challenge-agree-h2-hint')).toBeVisible();
+
+  await page.getByTestId('tls-client-offer-h2-http11').click();
+  await page.getByTestId(SEL.demo.tlsForceAlpnMismatch).click();
+  await expect(page.getByTestId(SEL.demo.tlsAlpn)).toContainText('ALPN: h2');
+  await expect(first).toHaveAttribute('data-reached', 'true');
+  await expect(page.getByTestId('challenge-agree-h2-why')).toBeVisible();
+  await expect(page.getByTestId('challenges-count')).toHaveAttribute('data-reached', '1');
+});

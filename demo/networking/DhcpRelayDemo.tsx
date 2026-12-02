@@ -7,6 +7,7 @@ import {
   lessonChoice,
   predictionMark,
 } from '../components/lessonStyles';
+import { LessonChallenges } from '../components/LessonChallenges';
 import DemoShell from '../DemoShell';
 import { useT } from '../localeContext';
 import {
@@ -19,6 +20,7 @@ import {
   type RelayResult,
   type ScenarioId,
 } from './dhcpRelay';
+import { dhcpRelayChallenges } from './dhcpRelayChallenges';
 
 type Answer = 'first-pool' | 'giaddr' | 'mac' | 'none';
 /** Display order: deliberate, so the right answers do not sit in one position across lessons. */
@@ -373,6 +375,10 @@ function DhcpRelayLesson() {
             )}
           </p>
         </div>
+      ) : null}
+
+      {revealed ? (
+        <LessonChallenges lessonId="dhcp-relay" challenges={dhcpRelayChallenges({ shown, port })} />
       ) : null}
 
       {revealed ? (

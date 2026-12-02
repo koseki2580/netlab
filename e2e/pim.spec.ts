@@ -44,3 +44,31 @@ test('TC-2058: the RPF check drops a copy from the wrong neighbour, and SSM need
   await expect(page.getByTestId('pim-ssm')).toHaveAttribute('data-same', 'true');
   await expect(page.getByTestId('pim-ssm')).toHaveAttribute('data-links', '6');
 });
+
+test('TC-2979: after the reveal, an RP on R4 reaches the first challenge: R5 and R7 already get their shortest delay on the shared tree', async ({
+  page,
+  demoPage,
+}) => {
+  await demoPage.goto('/networking/pim');
+  await expect(page.getByTestId('challenges')).toHaveCount(0);
+  await page.getByTestId('pim-guess-r6').click();
+  await page.getByTestId('pim-reveal-button').click();
+
+  const first = page.getByTestId('challenge-rp-on-the-way');
+  await expect(first).toHaveAttribute('data-reached', 'false');
+  await expect(page.getByTestId('challenge-rp-on-the-way-hint')).toHaveCount(0);
+  await page.getByTestId('challenge-rp-on-the-way-hint-button').click();
+  await expect(page.getByTestId('challenge-rp-on-the-way-hint')).toBeVisible();
+
+  // Near miss: an RP on R6 is on the way to R6 only.
+  await page.getByTestId('pim-rp-R6').click();
+  await expect(page.getByTestId('pim-row-R5')).toHaveAttribute('data-before', '13');
+  await expect(first).toHaveAttribute('data-reached', 'false');
+
+  await page.getByTestId('pim-rp-R4').click();
+  await expect(page.getByTestId('pim-row-R5')).toHaveAttribute('data-before', '5');
+  await expect(page.getByTestId('pim-row-R7')).toHaveAttribute('data-before', '6');
+  await expect(first).toHaveAttribute('data-reached', 'true');
+  await expect(page.getByTestId('challenge-rp-on-the-way-why')).toBeVisible();
+  await expect(page.getByTestId('challenges-count')).toHaveAttribute('data-reached', '1');
+});

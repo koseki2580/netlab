@@ -94,3 +94,27 @@ test.describe('phone', () => {
     expect(overflow).toBeLessThanOrEqual(0);
   });
 });
+
+test.describe('challenges', () => {
+  test.use({ appLocale: 'ja', viewportPreset: 'desktop' });
+
+  test('TC-2969: starting R7 alone does not make it DR; restarting all together does and reaches the first challenge', async ({
+    page,
+    demoPage,
+  }) => {
+    await demoPage.goto('/routing/ospf-areas');
+    const first = page.getByTestId('challenge-r7-dr');
+    await expect(first).toHaveAttribute('data-reached', 'false');
+    await expect(page.getByTestId('challenge-r7-dr-hint')).toHaveCount(0);
+    await page.getByTestId('challenge-r7-dr-hint-button').click();
+    await expect(page.getByTestId('challenge-r7-dr-hint')).toBeVisible();
+    await page.getByTestId('ospf-lan-toggle-r7').click();
+    await expect(page.getByTestId('ospf-lan-dr')).toHaveText('DR: R2');
+    await expect(first).toHaveAttribute('data-reached', 'false');
+    await page.getByTestId('ospf-lan-restart').click();
+    await expect(page.getByTestId('ospf-lan-dr')).toHaveText('DR: R7');
+    await expect(first).toHaveAttribute('data-reached', 'true');
+    await expect(page.getByTestId('challenge-r7-dr-why')).toBeVisible();
+    await expect(page.getByTestId('challenges-count')).toHaveAttribute('data-reached', '1');
+  });
+});

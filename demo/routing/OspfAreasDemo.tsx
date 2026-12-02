@@ -2,6 +2,7 @@ import { useMemo, useState } from 'react';
 import { NetlabCanvas } from '../../src/components/NetlabCanvas';
 import { routerLsdb } from '../../src/routing/ospf/OspfLsdb';
 import type { OspfPathType } from '../../src/types/routing';
+import { LessonChallenges } from '../components/LessonChallenges';
 import { LessonCanvas, LessonPanel, LessonSplit } from '../components/LessonPanel';
 import { LESSON_CARD, LESSON_LABEL, LESSON_TEAL_BUTTON } from '../components/lessonStyles';
 import { NetlabProvider } from '../components/PhoneNetlabProvider';
@@ -20,6 +21,7 @@ import {
   lessonTopology,
   type LanState,
 } from './ospfAreasLesson';
+import { ospfAreasChallenges } from './ospfAreasChallenges';
 
 const PANEL_STYLE: React.CSSProperties = {
   background: 'var(--netlab-bg-primary)',
@@ -181,6 +183,8 @@ function AreasPanel({ lan, onLan }: { lan: LanState; onLan: (next: LanState) => 
           </button>
         </div>
       </div>
+
+      <LessonChallenges lessonId="ospf-areas" challenges={ospfAreasChallenges(lan)} />
     </>
   );
 }

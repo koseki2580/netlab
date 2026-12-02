@@ -30,3 +30,22 @@ test('IPv6 routing demo withdraws the MP-BGP route when its link fails', async (
   await page.getByTestId(SEL.demo.ospfv3LinkFail).click();
   await expect(page.getByTestId(SEL.demo.mpBgpRoute)).toContainText('via 2001:db8:12::2');
 });
+
+test('TC-2977: failing R1–R3 reaches the first challenge: one OSPFv3 next hop left and the MP-BGP route kept', async ({
+  page,
+  demoPage,
+}) => {
+  await demoPage.goto('/networking/ipv6-routing');
+  const first = page.getByTestId('challenge-single-path-keeps-bgp');
+  await expect(first).toHaveAttribute('data-reached', 'false');
+  await expect(page.getByTestId('challenge-single-path-keeps-bgp-hint')).toHaveCount(0);
+  await page.getByTestId('challenge-single-path-keeps-bgp-hint-button').click();
+  await expect(page.getByTestId('challenge-single-path-keeps-bgp-hint')).toBeVisible();
+
+  await page.getByTestId('ospfv3-link-fail-r1r3').click();
+  await expect(page.getByTestId('ospfv3-ecmp')).toContainText('1 active next hop');
+  await expect(page.getByTestId('mp-bgp-route')).toContainText('via 2001:db8:12::2');
+  await expect(first).toHaveAttribute('data-reached', 'true');
+  await expect(page.getByTestId('challenge-single-path-keeps-bgp-why')).toBeVisible();
+  await expect(page.getByTestId('challenges-count')).toHaveAttribute('data-reached', '1');
+});

@@ -1,4 +1,5 @@
 import { useState } from 'react';
+import { LessonChallenges } from '../components/LessonChallenges';
 import {
   LESSON_CARD,
   LESSON_LABEL,
@@ -27,6 +28,12 @@ import {
   type Step,
   type Transport,
 } from './quicMigration';
+import {
+  QM_RTT_MAX_MS,
+  QM_RTT_MIN_MS,
+  QM_RTT_STEP_MS,
+  quicMigrationChallenges,
+} from './quicMigrationChallenges';
 
 type Answer = 'both-continue' | 'tcp-breaks' | 'quic-breaks' | 'both-break';
 const ANSWERS: readonly Answer[] = ['both-continue', 'tcp-breaks', 'quic-breaks', 'both-break'];
@@ -302,9 +309,9 @@ function QuicMigrationLesson() {
               RTT
               <input
                 type="range"
-                min={10}
-                max={300}
-                step={10}
+                min={QM_RTT_MIN_MS}
+                max={QM_RTT_MAX_MS}
+                step={QM_RTT_STEP_MS}
                 value={rttMs}
                 data-testid="qm-rtt"
                 onChange={(event) => setRttMs(Number(event.target.value))}
@@ -395,6 +402,13 @@ function QuicMigrationLesson() {
             )}
           </p>
         </div>
+      ) : null}
+
+      {revealed ? (
+        <LessonChallenges
+          lessonId="quic-migration"
+          challenges={quicMigrationChallenges({ rttMs, method })}
+        />
       ) : null}
     </div>
   );

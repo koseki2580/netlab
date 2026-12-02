@@ -1,8 +1,9 @@
-import { useMemo, useState } from 'react';
-import { Http3Orchestrator } from '../../src/layers/l7-application/h3/Http3Orchestrator';
+import { useState } from 'react';
 import DemoShell from '../DemoShell';
 import { useT } from '../localeContext';
-import { LESSON_BUTTON, LESSON_PANEL } from '../components/lessonStyles';
+import { LessonChallenges } from '../components/LessonChallenges';
+import { LESSON_BUTTON, LESSON_PANEL, lessonChoice } from '../components/lessonStyles';
+import { HTTP3_DEFAULT_LOST, http3Challenges, http3Run } from './http3Challenges';
 
 export default function Http3Demo() {
   return (
@@ -17,9 +18,10 @@ export default function Http3Demo() {
 
 function Http3DemoInner() {
   const t = useT();
-  const [loss, setLoss] = useState(false);
-  const orchestrator = useMemo(() => new Http3Orchestrator(), []);
-  const run = orchestrator.runRequests(['/a', '/b', '/c', '/d'], loss ? { lostStreamId: 4n } : {});
+  /** The stream that loses a packet, or null for no loss. */
+  const [lost, setLost] = useState<bigint | null>(null);
+  const loss = lost !== null;
+  const run = http3Run(lost);
 
   return (
     <main
@@ -58,12 +60,33 @@ function Http3DemoInner() {
           type="button"
           data-testid="h3-quic-loss-toggle"
           style={LESSON_BUTTON}
-          onClick={() => setLoss((value) => !value)}
+          onClick={() => setLost((value) => (value === null ? HTTP3_DEFAULT_LOST : null))}
         >
           {loss
             ? t('Disable QUIC Stream Loss', 'QUIC ストリームのロスを止める')
             : t('Enable QUIC Stream Loss', 'QUIC ストリームのロスを起こす')}
         </button>
+        <div
+          role="group"
+          aria-label={t('Which stream loses a packet', 'パケットを失うストリーム')}
+          style={{ display: 'flex', flexWrap: 'wrap', gap: 8, alignItems: 'center', marginTop: 8 }}
+        >
+          <span style={{ fontSize: 12 }}>
+            {t('Lose a packet of stream:', 'パケットを失うストリーム：')}
+          </span>
+          {run.streams.map((stream) => (
+            <button
+              key={String(stream.id)}
+              type="button"
+              data-testid={`h3-lose-stream-${stream.id}`}
+              aria-pressed={lost === stream.id}
+              onClick={() => setLost(stream.id)}
+              style={{ ...lessonChoice(lost === stream.id), width: 'auto' }}
+            >
+              {String(stream.id)}
+            </button>
+          ))}
+        </div>
         <div style={{ display: 'grid', gap: 8, marginTop: 12 }}>
           {run.streams.map((stream) => (
             <div key={String(stream.id)} data-testid={`h3-stream-${stream.id}`}>
@@ -71,6 +94,10 @@ function Http3DemoInner() {
               {stream.status === 'stalled' ? t('stalled', '停止中') : t('complete', '完了')}
             </div>
           ))}
+        </div>
+        {/* Shown from the start: the estimates must come before the loss is seen (REQ-450). */}
+        <div style={{ marginTop: 12 }}>
+          <LessonChallenges lessonId="http3" challenges={http3Challenges(lost)} />
         </div>
       </section>
       <aside

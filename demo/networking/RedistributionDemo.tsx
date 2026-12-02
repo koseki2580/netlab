@@ -1,4 +1,5 @@
 import { useState } from 'react';
+import { LessonChallenges } from '../components/LessonChallenges';
 import {
   LESSON_CARD,
   LESSON_LABEL,
@@ -29,6 +30,7 @@ import {
   type SourceId,
   type Step,
 } from './redistribution';
+import { redistributionChallenges } from './redistributionChallenges';
 
 type AdAnswer = SourceId | 'share';
 /** Display order: deliberate, so the right answers do not sit in one position across lessons. */
@@ -622,6 +624,13 @@ function RedistributionLesson() {
             )}
           </p>
         </div>
+      ) : null}
+
+      {adRevealed && revealed ? (
+        <LessonChallenges
+          lessonId="redistribution"
+          challenges={redistributionChallenges({ present, fix })}
+        />
       ) : null}
     </div>
   );

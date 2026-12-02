@@ -7,6 +7,7 @@ import {
   lessonChoice,
   predictionMark,
 } from '../components/lessonStyles';
+import { LessonChallenges } from '../components/LessonChallenges';
 import DemoShell from '../DemoShell';
 import { useT } from '../localeContext';
 import {
@@ -24,12 +25,11 @@ import {
   type NdEvent,
   type NdState,
 } from './ipv6Nd';
+import { ND_MACS as MACS, ND_PREFIX as PREFIX, ipv6NdChallenges } from './ipv6NdChallenges';
 
 type Answer = 'drop-now' | 'resolve-again' | 'probe-later' | 'keeps-forever';
 const ANSWERS: readonly Answer[] = ['drop-now', 'resolve-again', 'probe-later', 'keeps-forever'];
 
-const PREFIX = '2001:db8:1::/64';
-const MACS = ['00:1a:2b:3c:4d:5e', '02:00:5e:10:00:01', '3c:22:fb:7a:01:9c'] as const;
 const SECOND_SEND_MS = 40_000;
 
 const cell: React.CSSProperties = {
@@ -562,6 +562,13 @@ function Ipv6NdLesson() {
             )}
           </p>
         </div>
+      ) : null}
+
+      {revealed ? (
+        <LessonChallenges
+          lessonId="ipv6-nd"
+          challenges={ipv6NdChallenges({ bGone, step, mac, inUse })}
+        />
       ) : null}
     </div>
   );

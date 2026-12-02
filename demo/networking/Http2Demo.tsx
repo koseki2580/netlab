@@ -1,8 +1,9 @@
-import { useMemo, useState } from 'react';
-import { Http2Orchestrator } from '../../src/layers/l7-application/h2/Http2Orchestrator';
+import { useState } from 'react';
 import DemoShell from '../DemoShell';
 import { useT } from '../localeContext';
+import { LessonChallenges } from '../components/LessonChallenges';
 import { LESSON_BUTTON, LESSON_PANEL } from '../components/lessonStyles';
+import { http2Challenges, http2Run } from './http2Challenges';
 
 export default function Http2Demo() {
   return (
@@ -18,10 +19,7 @@ export default function Http2Demo() {
 function Http2DemoInner() {
   const t = useT();
   const [loss, setLoss] = useState(false);
-  const orchestrator = useMemo(() => new Http2Orchestrator(), []);
-  const run = orchestrator.runMultiplexedRequests(['/a', '/b', '/c', '/d'], {
-    transportLoss: loss,
-  });
+  const run = http2Run(loss);
 
   return (
     <main
@@ -65,6 +63,10 @@ function Http2DemoInner() {
               {stream.status === 'stalled' ? t('stalled', '停止中') : t('complete', '完了')}
             </div>
           ))}
+        </div>
+        {/* Shown from the start: the estimate must come before the loss is seen (REQ-450). */}
+        <div style={{ marginTop: 12 }}>
+          <LessonChallenges lessonId="http2" challenges={http2Challenges(loss)} />
         </div>
       </section>
       <aside style={LESSON_PANEL} aria-label={t('HTTP/2 frame order', 'HTTP/2 のフレームの順序')}>

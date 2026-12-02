@@ -7,6 +7,7 @@ import {
   lessonChoice,
   predictionMark,
 } from '../components/lessonStyles';
+import { LessonChallenges } from '../components/LessonChallenges';
 import DemoShell from '../DemoShell';
 import { useT } from '../localeContext';
 import {
@@ -28,6 +29,7 @@ import {
   type RouterId,
   type TreeResult,
 } from './pim';
+import { pimChallenges } from './pimChallenges';
 
 type Answer = 'all' | 'r6' | 'r5-r7' | 'none';
 /** Display order: deliberate, so the right answers do not sit in one position across lessons. */
@@ -528,6 +530,10 @@ function PimLesson() {
             )}
           </p>
         </div>
+      ) : null}
+
+      {revealed ? (
+        <LessonChallenges lessonId="pim" challenges={pimChallenges({ rp, rpfRouter, rpfFrom })} />
       ) : null}
 
       {revealed ? (

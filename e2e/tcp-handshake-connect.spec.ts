@@ -37,3 +37,27 @@ test(
     await expect(page.getByTestId(SEL.tcp.serverState)).toContainText('ESTABLISHED');
   },
 );
+
+test('TC-2941: playing only the SYN leaves the Server half-open and reaches the first challenge', async ({
+  page,
+  lessonPage,
+}) => {
+  await lessonPage.open('/simulation/tcp-handshake');
+  await expect(page.getByTestId('challenges')).toHaveCount(0);
+  await page.getByTestId(SEL.tcp.connect).click();
+
+  const first = page.getByTestId('challenge-half-open');
+  await expect(first).toHaveAttribute('data-reached', 'false');
+  await expect(page.getByTestId('challenge-half-open-hint')).toHaveCount(0);
+  await page.getByTestId('challenge-half-open-hint-button').click();
+  await expect(page.getByTestId('challenge-half-open-hint')).toBeVisible();
+
+  await page.getByTestId('tcp-jump-1').click();
+  await expect(page.getByTestId(SEL.tcp.serverState)).toContainText('SYN_RECEIVED', {
+    timeout: 15000,
+  });
+  await expect(page.getByTestId(SEL.tcp.clientState)).toContainText('SYN_SENT');
+  await expect(first).toHaveAttribute('data-reached', 'true');
+  await expect(page.getByTestId('challenge-half-open-why')).toBeVisible();
+  await expect(page.getByTestId('challenges-count')).toHaveAttribute('data-reached', '1');
+});

@@ -70,6 +70,32 @@ test.describe('English', () => {
   });
 });
 
+test.describe('a challenge', () => {
+  test.use({ appLocale: 'en', viewportPreset: 'desktop' });
+
+  test('TC-2943: a slow reader makes the Server reopen its window more than once, reaching the first challenge', async ({
+    page,
+    demoPage,
+  }) => {
+    await demoPage.goto(PATH);
+    await expect(page.getByTestId('challenges')).toHaveCount(0);
+    await page.getByTestId('tcp-flow-run').click();
+
+    const first = page.getByTestId('challenge-several-updates');
+    await expect(first).toHaveAttribute('data-reached', 'false');
+    await expect(page.getByTestId('challenge-several-updates-hint')).toHaveCount(0);
+    await page.getByTestId('challenge-several-updates-hint-button').click();
+    await expect(page.getByTestId('challenge-several-updates-hint')).toBeVisible();
+
+    await page.getByTestId('tcp-flow-speed-slow').check();
+    await page.getByTestId('tcp-flow-run').click();
+    await expect(page.getByTestId('tcp-flow-stopped')).toContainText('3 window updates');
+    await expect(first).toHaveAttribute('data-reached', 'true');
+    await expect(page.getByTestId('challenge-several-updates-why')).toBeVisible();
+    await expect(page.getByTestId('challenges-count')).toHaveAttribute('data-reached', '1');
+  });
+});
+
 test.describe('Japanese', () => {
   test.use({ appLocale: 'ja', viewportPreset: 'desktop' });
 

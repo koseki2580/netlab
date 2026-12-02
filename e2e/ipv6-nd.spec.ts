@@ -38,3 +38,34 @@ test('TC-2079: a stale entry for a vanished neighbour is probed three times and 
     '2001:db8:1::5eff:fe10:1',
   );
 });
+
+test('TC-2975: after the reveal and an estimate, stepping to the deletion at 48 s reaches the first challenge; the last probe at 47 s does not', async ({
+  page,
+  demoPage,
+}) => {
+  await demoPage.goto('/networking/ipv6-nd');
+  await expect(page.getByTestId('challenges')).toHaveCount(0);
+  await page.getByTestId('nd-guess-probe-later').click();
+  await page.getByTestId('nd-reveal-button').click();
+
+  const first = page.getByTestId('challenge-when-given-up');
+  await expect(first).toHaveAttribute('data-reached', 'false');
+  await expect(page.getByTestId('challenge-when-given-up-hint')).toHaveCount(0);
+  await page.getByTestId('challenge-when-given-up-hint-button').click();
+  await expect(page.getByTestId('challenge-when-given-up-hint')).toBeVisible();
+  await page.getByTestId('challenge-when-given-up-estimate-input').fill('35');
+  await page.getByTestId('challenge-when-given-up-estimate-set').click();
+
+  // Near miss: the third unicast probe, one second before the entry goes.
+  await page.getByTestId('nd-step').fill('8');
+  await expect(page.getByTestId('nd-state')).toHaveAttribute('data-at', '47000');
+  await expect(first).toHaveAttribute('data-reached', 'false');
+
+  await page.getByTestId('nd-step').fill('9');
+  await expect(page.getByTestId('nd-state')).toHaveAttribute('data-state', 'NONE');
+  await expect(page.getByTestId('nd-state')).toHaveAttribute('data-at', '48000');
+  await expect(first).toHaveAttribute('data-reached', 'true');
+  await expect(page.getByTestId('challenge-when-given-up-why')).toBeVisible();
+  await expect(page.getByTestId('challenge-when-given-up-estimate-result')).toBeVisible();
+  await expect(page.getByTestId('challenges-count')).toHaveAttribute('data-reached', '1');
+});

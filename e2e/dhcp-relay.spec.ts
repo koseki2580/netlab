@@ -49,3 +49,31 @@ test('TC-2036: the server offers from the giaddr pool, each hop carries its own 
     'circuit-id',
   );
 });
+
+test('TC-2971: after the reveal, the VLAN 30 client reaches the first challenge: the DISCOVER reaches the server but no pool fits giaddr', async ({
+  page,
+  demoPage,
+}) => {
+  await demoPage.goto('/networking/dhcp-relay');
+  await expect(page.getByTestId('challenges')).toHaveCount(0);
+  await page.getByTestId('relay-guess-giaddr').click();
+  await page.getByTestId('relay-reveal-button').click();
+
+  const first = page.getByTestId('challenge-silent-server');
+  await expect(first).toHaveAttribute('data-reached', 'false');
+  await expect(page.getByTestId('challenge-silent-server-hint')).toHaveCount(0);
+  await page.getByTestId('challenge-silent-server-hint-button').click();
+  await expect(page.getByTestId('challenge-silent-server-hint')).toBeVisible();
+
+  // Near miss: with no relay the DISCOVER stops at the router.
+  await page.getByTestId('relay-scenario-no-relay').click();
+  await expect(page.getByTestId('relay-outcome')).toHaveAttribute('data-packets', '1');
+  await expect(first).toHaveAttribute('data-reached', 'false');
+
+  await page.getByTestId('relay-scenario-no-pool').click();
+  await expect(page.getByTestId('relay-outcome')).toHaveAttribute('data-outcome', 'no-pool');
+  await expect(first).toHaveAttribute('data-reached', 'true');
+  await expect(page.getByTestId('challenge-silent-server-why')).toBeVisible();
+  await expect(page.getByTestId('challenge-silent-server-why')).toContainText('10.0.30.1');
+  await expect(page.getByTestId('challenges-count')).toHaveAttribute('data-reached', '1');
+});

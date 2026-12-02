@@ -39,3 +39,26 @@ test('TC-2159: without a feasible successor R1 queries C, X and Y, picks C at 36
   await expect(failover).toHaveAttribute('data-new-distance', '36');
   await expect(page.getByTestId('eigrp-loop')).toHaveAttribute('data-path', 'R1>X>Y>R1');
 });
+
+test('TC-2961: after the reveal, C cost 29 reaches the first challenge and 30 does not', async ({
+  page,
+  demoPage,
+}) => {
+  await demoPage.goto('/networking/eigrp');
+  await expect(page.getByTestId('challenges')).toHaveCount(0);
+  await page.getByTestId('eigrp-guess-bd').click();
+  await page.getByTestId('eigrp-reveal-button').click();
+  const first = page.getByTestId('challenge-highest-backup');
+  await expect(first).toHaveAttribute('data-reached', 'false');
+  await expect(page.getByTestId('challenge-highest-backup-hint')).toHaveCount(0);
+  await page.getByTestId('challenge-highest-backup-hint-button').click();
+  await expect(page.getByTestId('challenge-highest-backup-hint')).toBeVisible();
+  await page.getByTestId('challenge-highest-backup-estimate-input').fill('25');
+  await page.getByTestId('challenge-highest-backup-estimate-set').click();
+  await page.getByTestId('eigrp-c-cost').fill('29');
+  await expect(page.getByTestId('eigrp-whatif-result')).toHaveAttribute('data-fs', 'B,C,D');
+  await expect(first).toHaveAttribute('data-reached', 'true');
+  await expect(page.getByTestId('challenge-highest-backup-why')).toBeVisible();
+  await expect(page.getByTestId('challenge-highest-backup-estimate-result')).toBeVisible();
+  await expect(page.getByTestId('challenges-count')).toHaveAttribute('data-reached', '1');
+});

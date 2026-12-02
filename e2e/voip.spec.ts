@@ -52,3 +52,26 @@ test('TC-2119: a 60 ms jitter buffer is the smallest choice under 1 % loss, and 
   await expect(page.getByTestId('voip-buffer-custom')).toHaveAttribute('data-late', '0');
   await expect(page.getByTestId('voip-buffer-custom')).toHaveAttribute('data-delay', '112');
 });
+
+test('TC-2987: after the reveal, a G.722-only callee reaches the refused call and a callee with both codecs does not', async ({
+  page,
+  demoPage,
+}) => {
+  await demoPage.goto('/networking/voip');
+  await expect(page.getByTestId('challenges')).toHaveCount(0);
+  await page.getByTestId('voip-guess-opus').click();
+  await page.getByTestId('voip-reveal-button').click();
+  const first = page.getByTestId('challenge-refused-488');
+  await expect(first).toHaveAttribute('data-reached', 'false');
+  await expect(page.getByTestId('challenge-refused-488-hint')).toHaveCount(0);
+  await page.getByTestId('challenge-refused-488-hint-button').click();
+  await expect(page.getByTestId('challenge-refused-488-hint')).toBeVisible();
+  await page.getByTestId('voip-callee-both').click();
+  await expect(page.getByTestId('voip-chosen')).toHaveAttribute('data-status', '200');
+  await expect(first).toHaveAttribute('data-reached', 'false');
+  await page.getByTestId('voip-callee-g722-only').click();
+  await expect(page.getByTestId('voip-chosen')).toHaveAttribute('data-status', '488');
+  await expect(first).toHaveAttribute('data-reached', 'true');
+  await expect(page.getByTestId('challenge-refused-488-why')).toBeVisible();
+  await expect(page.getByTestId('challenges-count')).toHaveAttribute('data-reached', '1');
+});

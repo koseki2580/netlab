@@ -1,4 +1,5 @@
 import { useState } from 'react';
+import { LessonChallenges } from '../components/LessonChallenges';
 import {
   LESSON_CARD,
   LESSON_LABEL,
@@ -23,6 +24,7 @@ import {
   type Selection,
   type Topology,
 } from './eigrp';
+import { eigrpChallenges } from './eigrpChallenges';
 
 type Answer = 'b' | 'bc' | 'bd' | 'bcd' | 'none';
 const ANSWERS: readonly Answer[] = ['bcd', 'bc', 'b', 'bd', 'none'];
@@ -434,6 +436,8 @@ function EigrpLesson() {
           </p>
         </div>
       ) : null}
+
+      {revealed ? <LessonChallenges lessonId="eigrp" challenges={eigrpChallenges(cToN)} /> : null}
     </div>
   );
 }

@@ -1,4 +1,5 @@
 import { useState } from 'react';
+import { LessonChallenges } from '../components/LessonChallenges';
 import {
   LESSON_CARD,
   LESSON_LABEL,
@@ -26,6 +27,7 @@ import {
   type RouterId,
   type StepId,
 } from './bgpPolicy';
+import { bgpPolicyChallenges } from './bgpPolicyChallenges';
 
 /** Display order: deliberate, so the right answers do not sit in one position across lessons. */
 const PATH_IDS: readonly PathId[] = ['isp-b', 'isp-a', 'ibgp'];
@@ -396,6 +398,13 @@ function BgpPolicyLesson() {
             )}
           </p>
         </div>
+      ) : null}
+
+      {medRevealed ? (
+        <LessonChallenges
+          lessonId="bgp-policy"
+          challenges={bgpPolicyChallenges({ ispAMed, ibgpLocalPref, alwaysCompareMed })}
+        />
       ) : null}
 
       <div style={LESSON_CARD} data-testid="bgp-community-predict">

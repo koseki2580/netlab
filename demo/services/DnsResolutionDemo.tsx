@@ -13,7 +13,14 @@ import { LESSON_CARD, LESSON_LABEL, LESSON_TEAL_BUTTON } from '../components/les
 import { NetlabProvider } from '../../src/components/NetlabProvider';
 import DemoShell from '../DemoShell';
 import { useT } from '../localeContext';
-import { describeStep, dnsSteps, type DnsStep } from './dnsResolutionLesson';
+import { LessonChallenges } from '../components/LessonChallenges';
+import {
+  dnsResolutionChallenges,
+  dnsResolutionLessonActions,
+  dnsResolutionObservation,
+  type DnsResolutionObservation,
+} from './dnsResolutionChallenges';
+import { describeStep } from './dnsResolutionLesson';
 
 const TOPOLOGY = dnsLabTopology();
 
@@ -35,19 +42,15 @@ const LOOKUPS = [
 function ResolutionPanel() {
   const t = useT();
   const { engine, simulateDns, isRecomputing } = useSimulation();
-  const [steps, setSteps] = useState<DnsStep[] | null>(null);
+  const [observation, setObservation] = useState<DnsResolutionObservation | null>(null);
   const [busy, setBusy] = useState(false);
+  const steps = observation?.steps ?? null;
 
   const run = async (client: string, name: string) => {
     setBusy(true);
     try {
-      engine.clearTraces();
-      await simulateDns(client, name);
-      setSteps(
-        dnsSteps(engine.getTopology(), engine.getState().traces, (id) =>
-          engine.exportPcapRecords(id),
-        ),
-      );
+      await dnsResolutionLessonActions(engine, simulateDns).lookup(client, name);
+      setObservation(dnsResolutionObservation(engine));
     } finally {
       setBusy(false);
     }
@@ -119,6 +122,12 @@ function ResolutionPanel() {
           )}
         </div>
       </div>
+      {observation !== null ? (
+        <LessonChallenges
+          lessonId="dns-resolution"
+          challenges={dnsResolutionChallenges(observation)}
+        />
+      ) : null}
     </>
   );
 }

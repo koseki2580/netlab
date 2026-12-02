@@ -6,6 +6,8 @@ import { SimulationProvider, useSimulation } from '../../src/simulation/Simulati
 import type { TcpHeaderOptions } from '../../src/types/packets';
 import { NetlabProvider } from '../components/PhoneNetlabProvider';
 import { LessonCanvas, LessonPanel, LessonSplit } from '../components/LessonPanel';
+import { LessonChallenges } from '../components/LessonChallenges';
+import { tcpFlowControlChallenges } from '../networking/tcpFlowControlChallenges';
 import DemoShell from '../DemoShell';
 import { useT } from '../localeContext';
 import {
@@ -368,6 +370,10 @@ function FlowControlInner() {
           {run ? (
             <>
               <Summary run={run} />
+              <LessonChallenges
+                lessonId="tcp-flow-control"
+                challenges={tcpFlowControlChallenges(run)}
+              />
               <NegotiatedCard run={run} />
               <div style={CARD}>
                 <Rows rows={run.rows} onChoose={choose} chosen={chosen} />

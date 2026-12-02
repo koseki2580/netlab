@@ -39,3 +39,30 @@ test('TC-1978: time to first byte follows the RTT, and POST gets no 0-RTT gain',
   await expect(page.getByTestId('qm-ttfb-quic-0rtt')).toHaveAttribute('data-ms', '200');
   await expect(page.getByTestId('qm-method-note')).toHaveAttribute('data-zero-rtt', 'false');
 });
+
+test('TC-2948: after an estimate, the smallest RTT where 0-RTT QUIC saves 300 ms reaches the first challenge', async ({
+  page,
+  demoPage,
+}) => {
+  await demoPage.goto('/networking/quic-migration');
+  await expect(page.getByTestId('challenges')).toHaveCount(0);
+  await page.getByTestId('qm-guess-tcp-breaks').click();
+  await page.getByTestId('qm-reveal-button').click();
+
+  const first = page.getByTestId('challenge-zero-rtt-saving');
+  await expect(first).toHaveAttribute('data-reached', 'false');
+  await expect(page.getByTestId('challenge-zero-rtt-saving-hint')).toHaveCount(0);
+  await page.getByTestId('challenge-zero-rtt-saving-hint-button').click();
+  await expect(page.getByTestId('challenge-zero-rtt-saving-hint')).toBeVisible();
+
+  await page.getByTestId('challenge-zero-rtt-saving-estimate-input').fill('300');
+  await page.getByTestId('challenge-zero-rtt-saving-estimate-set').click();
+  await page.getByTestId('qm-rtt').fill('140');
+  await expect(first).toHaveAttribute('data-reached', 'false');
+  await page.getByTestId('qm-rtt').fill('150');
+  await expect(page.getByTestId('qm-ttfb-tcp-tls')).toHaveAttribute('data-ms', '450');
+  await expect(first).toHaveAttribute('data-reached', 'true');
+  await expect(page.getByTestId('challenge-zero-rtt-saving-why')).toBeVisible();
+  await expect(page.getByTestId('challenge-zero-rtt-saving-estimate-result')).toBeVisible();
+  await expect(page.getByTestId('challenges-count')).toHaveAttribute('data-reached', '1');
+});

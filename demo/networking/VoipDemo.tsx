@@ -7,6 +7,7 @@ import {
   lessonChoice,
   predictionMark,
 } from '../components/lessonStyles';
+import { LessonChallenges } from '../components/LessonChallenges';
 import DemoShell from '../DemoShell';
 import { useT } from '../localeContext';
 import {
@@ -30,9 +31,9 @@ import {
   jitterBuffer,
   lossFreeBufferMs,
   type CalleeId,
-  type Codec,
   type SipMessage,
 } from './voip';
+import { CODEC_NAMES, voipChallenges } from './voipChallenges';
 
 type Answer = 'opus' | 'pcmu' | 'refused' | 'each-own';
 const ANSWERS: readonly Answer[] = ['opus', 'pcmu', 'refused', 'each-own'];
@@ -51,12 +52,6 @@ const pre: React.CSSProperties = {
   background: 'var(--netlab-bg-surface)',
   border: '1px solid var(--netlab-border-subtle)',
   borderRadius: 6,
-};
-
-const CODEC_NAMES: Record<Codec, string> = {
-  opus: 'Opus',
-  pcmu: 'G.711 µ-law',
-  g722: 'G.722',
 };
 
 const CHART_W = 400;
@@ -583,6 +578,13 @@ function VoipLesson() {
             )}
           </p>
         </div>
+      ) : null}
+
+      {revealed ? (
+        <LessonChallenges
+          lessonId="voip"
+          challenges={voipChallenges({ callee, packetMs, bufferMs })}
+        />
       ) : null}
     </div>
   );

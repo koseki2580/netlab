@@ -46,3 +46,33 @@ test('TC-2179: central switching sends a packet through the WLC; local switching
   await expect(path).toHaveAttribute('data-links', '2');
   await expect(path).toHaveAttribute('data-via-wlc', 'false');
 });
+
+test('TC-2983: after the reveal, an estimate first, then a 15 ms RADIUS round trip reaches the longest one that keeps the call and 20 ms does not', async ({
+  page,
+  demoPage,
+}) => {
+  await demoPage.goto('/networking/wifi-roaming');
+  await expect(page.getByTestId('challenges')).toHaveCount(0);
+  await page.getByTestId('roam-guess-both').click();
+  await page.getByTestId('roam-reveal-button').click();
+  const first = page.getByTestId('challenge-radius-budget');
+  await expect(first).toHaveAttribute('data-reached', 'false');
+  await expect(page.getByTestId('challenge-radius-budget-hint')).toHaveCount(0);
+  await page.getByTestId('challenge-radius-budget-hint-button').click();
+  await expect(page.getByTestId('challenge-radius-budget-hint')).toBeVisible();
+  await page.getByTestId('challenge-radius-budget-estimate-input').fill('20');
+  await page.getByTestId('challenge-radius-budget-estimate-set').click();
+  const full = page.getByTestId('roam-total-full-8021x');
+  await page.getByTestId('roam-radius').fill('20');
+  await expect(full).toHaveAttribute('data-ms', '180');
+  await expect(first).toHaveAttribute('data-reached', 'false');
+  await page.getByTestId('roam-radius').fill('15');
+  await expect(full).toHaveAttribute('data-ms', '140');
+  await expect(first).toHaveAttribute('data-reached', 'true');
+  await expect(page.getByTestId('challenge-radius-budget-why')).toBeVisible();
+  await expect(page.getByTestId('challenge-radius-budget-estimate-result')).toHaveAttribute(
+    'data-close',
+    'false',
+  );
+  await expect(page.getByTestId('challenges-count')).toHaveAttribute('data-reached', '1');
+});

@@ -37,3 +37,33 @@ test('TC-1996: OFDMA needs 4 transmissions and 1346 µs for 30 phones, 6 GHz cha
   await page.getByTestId('wifi-words-100000000').click();
   await expect(page.getByTestId('wifi-crack-offline')).toHaveAttribute('data-seconds', '100');
 });
+
+test('TC-2985: after the reveal, an estimate first, then 28 phones reach the fewest that need a 4th OFDMA transmission and 27 do not', async ({
+  page,
+  demoPage,
+}) => {
+  await demoPage.goto('/networking/modern-wifi');
+  await expect(page.getByTestId('challenges')).toHaveCount(0);
+  await page.getByTestId('wifi-guess-faster').click();
+  await page.getByTestId('wifi-reveal-button').click();
+  const first = page.getByTestId('challenge-fourth-transmission');
+  await expect(first).toHaveAttribute('data-reached', 'false');
+  await expect(page.getByTestId('challenge-fourth-transmission-hint')).toHaveCount(0);
+  await page.getByTestId('challenge-fourth-transmission-hint-button').click();
+  await expect(page.getByTestId('challenge-fourth-transmission-hint')).toBeVisible();
+  await page.getByTestId('challenge-fourth-transmission-estimate-input').fill('27');
+  await page.getByTestId('challenge-fourth-transmission-estimate-set').click();
+  const ofdma = page.getByTestId('wifi-airtime-ofdma');
+  await page.getByTestId('wifi-clients').fill('27');
+  await expect(ofdma).toHaveAttribute('data-tx', '3');
+  await expect(first).toHaveAttribute('data-reached', 'false');
+  await page.getByTestId('wifi-clients').fill('28');
+  await expect(ofdma).toHaveAttribute('data-tx', '4');
+  await expect(first).toHaveAttribute('data-reached', 'true');
+  await expect(page.getByTestId('challenge-fourth-transmission-why')).toBeVisible();
+  await expect(page.getByTestId('challenge-fourth-transmission-estimate-result')).toHaveAttribute(
+    'data-close',
+    'false',
+  );
+  await expect(page.getByTestId('challenges-count')).toHaveAttribute('data-reached', '1');
+});

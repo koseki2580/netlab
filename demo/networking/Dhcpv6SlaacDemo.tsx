@@ -1,19 +1,18 @@
 import { useMemo, useState } from 'react';
 import { NetlabCanvas } from '../../src/components/NetlabCanvas';
 import { NetlabProvider } from '../components/PhoneNetlabProvider';
-import {
-  applyRouterAdvertisement,
-  buildRouterAdvertisement,
-  type RouterAdvertisementResult,
-} from '../../src/simulation/icmpv6';
-import { Dhcpv6Client } from '../../src/services/dhcpv6/Dhcpv6Client';
-import { Dhcpv6Server } from '../../src/services/dhcpv6/Dhcpv6Server';
+import type { RouterAdvertisementResult } from '../../src/simulation/icmpv6';
 import type { NetworkTopology } from '../../src/types/topology';
 import DemoShell from '../DemoShell';
 import { useT } from '../localeContext';
 import { LESSON_BUTTON } from '../components/lessonStyles';
-
-type Mode = 'managed' | 'other' | 'slaac';
+import { LessonChallenges } from '../components/LessonChallenges';
+import {
+  dhcpv6SlaacChallenges,
+  resolveSlaacMode,
+  type SlaacFlags as Mode,
+  type SlaacResolution,
+} from './dhcpv6SlaacChallenges';
 
 function buildTopology(hostAddress: string): NetworkTopology {
   return {
@@ -59,35 +58,6 @@ function buildTopology(hostAddress: string): NetworkTopology {
   };
 }
 
-function resolveMode(mode: Mode) {
-  const flags =
-    mode === 'managed'
-      ? { managed: true, otherConfig: false }
-      : mode === 'other'
-        ? { managed: false, otherConfig: true }
-        : { managed: false, otherConfig: false };
-  const ra = buildRouterAdvertisement({ prefix: '2001:db8:30::/64', ...flags });
-  const raResult = applyRouterAdvertisement(ra, '02:00:00:00:00:0a');
-
-  if (raResult.needsDhcpv6Address) {
-    const server = new Dhcpv6Server({
-      serverDuid: 'router-1',
-      pool: { start: '2001:db8:30::100', end: '2001:db8:30::10f' },
-      dnsServers: ['2001:db8::53'],
-    });
-    const client = new Dhcpv6Client({ macAddress: '02:00:00:00:00:0a', seed: 30 });
-    const reply = server.handle(client.handleAdvertise(server.handle(client.buildSolicit())));
-    const lease = client.handleReply(reply);
-    return { address: lease.address, dns: lease.dnsServers.join(', '), mode: raResult.mode };
-  }
-
-  return {
-    address: raResult.slaacAddress ?? 'unassigned',
-    dns: raResult.needsDhcpv6OtherConfig ? '2001:db8::53' : 'none',
-    mode: raResult.mode,
-  };
-}
-
 /** The mode in words, not the identifier the simulator uses for it. */
 function modeName(
   mode: RouterAdvertisementResult['mode'],
@@ -106,17 +76,24 @@ function modeName(
 // Rendered inside DemoShell so it reads the learner's language; the page
 // component itself sits outside the shell's locale provider.
 function ModeControls({
+  mode,
   resolved,
   setMode,
 }: {
-  readonly resolved: ReturnType<typeof resolveMode>;
+  readonly mode: Mode;
+  readonly resolved: SlaacResolution;
   readonly setMode: (mode: Mode) => void;
 }) {
   const t = useT();
 
   return (
     <aside style={{ display: 'flex', flexDirection: 'column', gap: 12 }}>
-      <button type="button" style={LESSON_BUTTON} onClick={() => setMode('managed')}>
+      <button
+        type="button"
+        data-testid="dhcpv6-flag-m1"
+        style={LESSON_BUTTON}
+        onClick={() => setMode('managed')}
+      >
         {t('M=1 DHCPv6 Address', 'M=1 DHCPv6 でアドレス取得')}
       </button>
       <button
@@ -165,13 +142,14 @@ function ModeControls({
           'M が 1 から 0 に変わると、このレッスンでは分かりやすさのため DHCPv6 のアドレスをすぐ外します。実際のホストはリース期間が切れるまでそのアドレスを使い続けます。',
         )}
       </p>
+      <LessonChallenges lessonId="dhcpv6" challenges={dhcpv6SlaacChallenges(mode)} />
     </aside>
   );
 }
 
 export default function Dhcpv6SlaacDemo() {
   const [mode, setMode] = useState<Mode>('managed');
-  const resolved = useMemo(() => resolveMode(mode), [mode]);
+  const resolved = useMemo(() => resolveSlaacMode(mode), [mode]);
   const topology = useMemo(() => buildTopology(resolved.address), [resolved.address]);
 
   return (
@@ -192,7 +170,7 @@ export default function Dhcpv6SlaacDemo() {
           <section style={{ minHeight: 500, border: '1px solid var(--netlab-border-subtle)' }}>
             <NetlabCanvas style={{ height: 500 }} />
           </section>
-          <ModeControls resolved={resolved} setMode={setMode} />
+          <ModeControls mode={mode} resolved={resolved} setMode={setMode} />
         </div>
       </NetlabProvider>
     </DemoShell>

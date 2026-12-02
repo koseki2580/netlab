@@ -26,3 +26,26 @@ test('TC-1969: two L1 routers in different areas form no adjacency, R1 defaults 
   await expect(page.getByTestId('isis-trace')).toHaveAttribute('data-metric', '10');
   await expect(page.getByTestId('isis-route-default')).toHaveCount(0);
 });
+
+test('TC-2963: after the reveal, L2 on both R1 and R5 reaches the direct-link challenge and R5 alone does not', async ({
+  page,
+  demoPage,
+}) => {
+  await demoPage.goto('/networking/isis');
+  await expect(page.getByTestId('challenges')).toHaveCount(0);
+  await page.getByTestId('isis-guess-via-r2').click();
+  await page.getByTestId('isis-reveal-button').click();
+  const first = page.getByTestId('challenge-direct-link');
+  await expect(first).toHaveAttribute('data-reached', 'false');
+  await expect(page.getByTestId('challenge-direct-link-hint')).toHaveCount(0);
+  await page.getByTestId('challenge-direct-link-hint-button').click();
+  await expect(page.getByTestId('challenge-direct-link-hint')).toBeVisible();
+  await page.getByTestId('isis-level-R5-L2').click();
+  await expect(page.getByTestId('isis-trace')).toHaveAttribute('data-hops', 'R1 R2 R4 R5');
+  await expect(first).toHaveAttribute('data-reached', 'false');
+  await page.getByTestId('isis-level-R1-L2').click();
+  await expect(page.getByTestId('isis-trace')).toHaveAttribute('data-hops', 'R1 R5');
+  await expect(first).toHaveAttribute('data-reached', 'true');
+  await expect(page.getByTestId('challenge-direct-link-why')).toBeVisible();
+  await expect(page.getByTestId('challenges-count')).toHaveAttribute('data-reached', '1');
+});

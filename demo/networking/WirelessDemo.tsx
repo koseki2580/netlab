@@ -8,18 +8,13 @@ import { WirelessLinkController } from '../../src/layers/l1-physical/wireless/Wi
 import { transitionWirelessState } from '../../src/layers/l1-physical/wireless/WirelessStateMachine';
 import { WpaFourWayHandshake } from '../../src/layers/l1-physical/wireless/WpaFourWayHandshake';
 import type { WpaFourWayHandshakeResult } from '../../src/layers/l1-physical/wireless/WpaFourWayHandshake';
-import type {
-  WirelessAssociationPhase,
-  WirelessAssociationState,
-  WirelessLinkConfig,
-} from '../../src/types/wireless';
+import type { WirelessAssociationPhase, WirelessAssociationState } from '../../src/types/wireless';
 import type { NetworkTopology } from '../../src/types/topology';
 import DemoShell from '../DemoShell';
 import { useT } from '../localeContext';
 import { LESSON_BUTTON, LESSON_PANEL } from '../components/lessonStyles';
-
-const DISTANCE_MIN_M = 5;
-const DISTANCE_MAX_M = 300;
+import { LessonChallenges } from '../components/LessonChallenges';
+import { DISTANCE_MAX_M, DISTANCE_MIN_M, WIRELESS, wirelessChallenges } from './wirelessChallenges';
 
 const PHASE_LABELS: Record<WirelessAssociationPhase, readonly [string, string]> = {
   unassociated: ['not associated', '未接続'],
@@ -28,14 +23,6 @@ const PHASE_LABELS: Record<WirelessAssociationPhase, readonly [string, string]> 
   associated: ['associated', 'アソシエーション済み'],
   '4way': ['WPA2 4-way handshake', 'WPA2 4 ウェイハンドシェイク中'],
   connected: ['connected', '接続済み'],
-};
-
-const WIRELESS: WirelessLinkConfig = {
-  ssid: 'netlab-wifi',
-  channel: 6,
-  bandMhz: 2437,
-  txPowerDbm: 20,
-  lossSeed: 81,
 };
 
 function connectedState(): WirelessAssociationState {
@@ -270,6 +257,7 @@ function WirelessControls({
             : t('No collision', '衝突なし')}
         </div>
       </div>
+      <LessonChallenges lessonId="wireless" challenges={wirelessChallenges(distance)} />
     </aside>
   );
 }

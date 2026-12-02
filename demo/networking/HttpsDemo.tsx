@@ -3,7 +3,17 @@ import { TlsHandshakeView } from '../../src/components/simulation/TlsHandshakeVi
 import { TlsOrchestrator, type TlsHandshakeRun } from '../../src/layers/l5-tls/TlsOrchestrator';
 import DemoShell from '../DemoShell';
 import { useT } from '../localeContext';
-import { LESSON_BUTTON_PLAIN } from '../components/lessonStyles';
+import { LessonChallenges } from '../components/LessonChallenges';
+import { LESSON_BUTTON_PLAIN, lessonChoice } from '../components/lessonStyles';
+import {
+  CLIENT_OFFERS,
+  httpsChallenges,
+  httpsHandshakeOptions,
+  SERVER_H2_ONLY,
+  SERVER_NORMAL,
+  type ClientOffer,
+  type HttpsObservation,
+} from './httpsChallenges';
 
 const PANEL_STYLE: CSSProperties = {
   background: 'var(--netlab-bg-panel)',
@@ -28,18 +38,13 @@ function HttpsDemoInner() {
   const t = useT();
   const orchestrator = useMemo(() => new TlsOrchestrator(), []);
   const [run, setRun] = useState<TlsHandshakeRun | null>(null);
+  const [offer, setOffer] = useState<ClientOffer>(CLIENT_OFFERS[0]);
+  const [observation, setObservation] = useState<HttpsObservation | null>(null);
 
   const execute = async (serverAlpn: readonly string[]) => {
-    const result = await orchestrator.runHandshake({
-      clientNodeId: 'client-1',
-      serverNodeId: 'server-1',
-      clientIp: '10.0.0.10',
-      serverIp: '203.0.113.10',
-      clientAlpn: ['http/1.1'],
-      hostname: 'www.example.test',
-      server: { enabled: true, alpnProtocols: serverAlpn, hostname: 'www.example.test' },
-    });
+    const result = await orchestrator.runHandshake(httpsHandshakeOptions(offer, serverAlpn));
     setRun(result);
+    setObservation({ clientAlpn: offer, serverAlpn, annotations: result.annotations });
   };
 
   return (
@@ -77,11 +82,36 @@ function HttpsDemoInner() {
             )}
           </div>
         </div>
+        <div
+          role="group"
+          aria-label={t('What the client offers by ALPN', 'クライアントが ALPN で示すもの')}
+          style={{
+            display: 'flex',
+            flexWrap: 'wrap',
+            gap: 8,
+            alignItems: 'center',
+            marginBottom: 10,
+          }}
+        >
+          <span style={{ fontSize: 12 }}>{t('Client offers:', 'クライアントが示す ALPN：')}</span>
+          {CLIENT_OFFERS.map((choice) => (
+            <button
+              key={choice.join(',')}
+              type="button"
+              data-testid={`tls-client-offer-${choice.join('-').replace(/[^a-z0-9-]/g, '')}`}
+              aria-pressed={choice === offer}
+              onClick={() => setOffer(choice)}
+              style={{ ...lessonChoice(choice === offer), width: 'auto' }}
+            >
+              {choice.join(', ')}
+            </button>
+          ))}
+        </div>
         <div style={{ display: 'flex', gap: 8, marginBottom: 14 }}>
           <button
             type="button"
             data-testid="tls-run-handshake"
-            onClick={() => void execute(['http/1.1'])}
+            onClick={() => void execute(SERVER_NORMAL)}
             style={{
               ...LESSON_BUTTON_PLAIN,
               background: 'var(--netlab-accent-cyan)',
@@ -93,7 +123,7 @@ function HttpsDemoInner() {
           <button
             type="button"
             data-testid="tls-force-alpn-mismatch"
-            onClick={() => void execute(['h2'])}
+            onClick={() => void execute(SERVER_H2_ONLY)}
             style={{
               ...LESSON_BUTTON_PLAIN,
               background: 'var(--netlab-bg-elevated)',
@@ -122,6 +152,11 @@ function HttpsDemoInner() {
             </li>
           ))}
         </ol>
+        {observation !== null ? (
+          <div style={{ marginTop: 14 }}>
+            <LessonChallenges lessonId="https" challenges={httpsChallenges(observation)} />
+          </div>
+        ) : null}
       </section>
       <aside>
         <TlsHandshakeView
