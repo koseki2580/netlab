@@ -143,12 +143,23 @@ export interface Selection {
   readonly feasibleSuccessors: readonly NeighbourRow[];
 }
 
+export interface DualOptions {
+  /**
+   * Apply the feasibility condition, RD < FD (default true). With false, any
+   * other neighbour that reports a finite distance is kept as a backup
+   * (REQ-451 rule break).
+   */
+  readonly feasibilityCondition?: boolean;
+}
+
 /** DUAL's choice: lowest total distance wins; others qualify only if RD < FD. */
-export function select(rows: readonly NeighbourRow[]): Selection {
+export function select(rows: readonly NeighbourRow[], options: DualOptions = {}): Selection {
+  const condition = options.feasibilityCondition ?? true;
   const successor = rows.reduce((best, row) => (row.fd < best.fd ? row : best));
   const feasibleDistance = successor.fd;
   const feasibleSuccessors = rows.filter(
-    (row) => row.id !== successor.id && row.rd < feasibleDistance,
+    (row) =>
+      row.id !== successor.id && (condition ? row.rd < feasibleDistance : Number.isFinite(row.rd)),
   );
   return { successor, feasibleDistance, feasibleSuccessors };
 }
@@ -170,9 +181,9 @@ export interface Failover {
 }
 
 /** The successor's link fails. */
-export function failSuccessor(topology: Topology): Failover {
+export function failSuccessor(topology: Topology, options: DualOptions = {}): Failover {
   const rows = topologyTable(topology);
-  const { successor, feasibleSuccessors } = select(rows);
+  const { successor, feasibleSuccessors } = select(rows, options);
   const failed = successor.id;
   if (feasibleSuccessors.length > 0) {
     const next = feasibleSuccessors.reduce((best, row) => (row.fd < best.fd ? row : best));

@@ -58,8 +58,19 @@ export interface Negotiation {
   readonly status: 200 | 488;
 }
 
-export function negotiate(offered: readonly Codec[], supported: readonly Codec[]): Negotiation {
-  const answered = offered.filter((codec) => supported.includes(codec));
+/**
+ * `answerFromOffer` (default true) is RFC 3264 §6.1: the answer lists only
+ * codecs that were in the offer. The rule break (REQ-451) turns it off: the
+ * callee then answers with every codec it supports, offered or not.
+ */
+export function negotiate(
+  offered: readonly Codec[],
+  supported: readonly Codec[],
+  answerFromOffer = true,
+): Negotiation {
+  const answered = answerFromOffer
+    ? offered.filter((codec) => supported.includes(codec))
+    : [...supported];
   const chosen = answered[0] ?? null;
   return { answered, chosen, status: chosen ? 200 : 488 };
 }
@@ -91,8 +102,8 @@ export interface CallSetup extends Negotiation {
   readonly rtp: { readonly callerSendsTo: string; readonly calleeSendsTo: string } | null;
 }
 
-export function callSetup(callee: CalleeId): CallSetup {
-  const result = negotiate(OFFERED, CALLEES[callee]);
+export function callSetup(callee: CalleeId, answerFromOffer = true): CallSetup {
+  const result = negotiate(OFFERED, CALLEES[callee], answerFromOffer);
   const invite: SipMessage = { from: 'caller', label: 'INVITE', body: 'offer' };
   const trying: SipMessage = { from: 'callee', label: '100 Trying', body: null };
   const ack: SipMessage = { from: 'caller', label: 'ACK', body: null };

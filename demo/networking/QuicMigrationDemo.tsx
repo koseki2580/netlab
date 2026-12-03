@@ -1,5 +1,6 @@
 import { useState } from 'react';
 import { LessonChallenges } from '../components/LessonChallenges';
+import { RuleBreak } from '../components/RuleBreak';
 import {
   LESSON_CARD,
   LESSON_LABEL,
@@ -34,6 +35,7 @@ import {
   QM_RTT_STEP_MS,
   quicMigrationChallenges,
 } from './quicMigrationChallenges';
+import { cidResult, quicMigrationRuleBreak } from './quicMigrationRuleBreak';
 
 type Answer = 'both-continue' | 'tcp-breaks' | 'quic-breaks' | 'both-break';
 const ANSWERS: readonly Answer[] = ['both-continue', 'tcp-breaks', 'quic-breaks', 'both-break'];
@@ -59,6 +61,9 @@ function QuicMigrationLesson() {
   const [revealed, setRevealed] = useState(false);
   const [rttMs, setRttMs] = useState(60);
   const [method, setMethod] = useState<(typeof METHODS)[number]>('GET');
+  // REQ-451: whether the phone keeps its connection ID on the new network.
+  const [broken, setBroken] = useState(false);
+  const ruleBreak = quicMigrationRuleBreak();
   const tcp = interruption('tcp', 'new-network');
   const quic = interruption('quic', 'new-network');
   const truth = answerOf(tcp.survives, quic.survives);
@@ -197,8 +202,24 @@ function QuicMigrationLesson() {
       </div>
 
       {revealed ? (
-        <div style={LESSON_CARD} data-testid="qm-lookup">
+        <div style={LESSON_CARD} data-testid="qm-lookup" data-broken={String(broken)}>
           <div style={LESSON_LABEL}>{t('What the server looks up', 'サーバーが探すもの')}</div>
+          {broken ? (
+            <p
+              data-testid="qm-rule-off"
+              style={{
+                margin: '0 0 6px',
+                fontSize: 13,
+                fontWeight: 700,
+                color: 'var(--netlab-accent-red)',
+              }}
+            >
+              {t(
+                `Rule off: on mobile data the phone keeps connection ID ${cidResult(false).onWifi}, the same one it used on Wi-Fi. The server still finds the connection, and anyone watching both networks sees the same ID.`,
+                `規則なし：スマートフォンはモバイル通信でも、Wi-Fi で使っていたコネクション ID ${cidResult(false).onWifi} をそのまま使います。サーバーは接続を見つけますが、両方のネットワークを見ている人にも同じ ID が見えます。`,
+              )}
+            </p>
+          ) : null}
           <div style={{ overflowX: 'auto' }}>
             <table style={{ width: '100%', borderCollapse: 'collapse' }}>
               <thead>
@@ -211,12 +232,13 @@ function QuicMigrationLesson() {
               </thead>
               <tbody>
                 {TRANSPORTS.map((transport) => {
-                  const arrival = arrive(transport, 'new-network');
+                  const arrival = arrive(transport, 'new-network', { freshCid: !broken });
                   return (
                     <tr
                       key={transport}
                       data-testid={`qm-lookup-${transport}`}
                       data-matched={String(arrival.matched)}
+                      data-key={arrival.arrivingKey}
                     >
                       <td style={mono}>{transportName(transport)}</td>
                       <td style={mono}>{arrival.knownKey}</td>
@@ -235,6 +257,22 @@ function QuicMigrationLesson() {
             )}
           </p>
         </div>
+      ) : null}
+
+      {revealed ? (
+        <RuleBreak
+          id={ruleBreak.id}
+          rule={ruleBreak.rule}
+          question={ruleBreak.question}
+          options={ruleBreak.options}
+          answer={ruleBreak.answer}
+          broken={broken}
+          onBreak={setBroken}
+          showTestId="qm-lookup"
+          withRule={ruleBreak.withRule}
+          withoutRule={ruleBreak.withoutRule}
+          protects={ruleBreak.protects}
+        />
       ) : null}
 
       {revealed ? (

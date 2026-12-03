@@ -42,11 +42,19 @@ export interface Reading {
   readonly utilPct: number;
 }
 
-/** Readings every `interval` seconds, each from two counter readings. */
-export function readings(interval: number): Reading[] {
+/**
+ * Readings every `interval` seconds, each from two counter readings. With
+ * `counterBits` 32 (REQ-451: the rule that a 1 Gbit/s interface's octet
+ * counter is 64 bits, RFC 2863 §3.1.6, broken) the counter wraps at 2^32 and
+ * the monitor allows for one wrap between two readings, as pollers do.
+ */
+export function readings(interval: number, counterBits: 32 | 64 = 64): Reading[] {
   const out: Reading[] = [];
+  const wrap = 2 ** 32;
+  const counter = (t: number) => (counterBits === 32 ? inOctets(t) % wrap : inOctets(t));
   for (let at = interval; at <= SECONDS; at += interval) {
-    const bytes = inOctets(at) - inOctets(at - interval);
+    const diff = counter(at) - counter(at - interval);
+    const bytes = counterBits === 32 && diff < 0 ? diff + wrap : diff;
     out.push({ at, utilPct: Math.round((bytes / (CAPACITY_BYTES_PER_S * interval)) * 1000) / 10 });
   }
   return out;

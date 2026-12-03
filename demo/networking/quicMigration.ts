@@ -74,16 +74,21 @@ export interface Arrival {
  * server find the connection? A QUIC client moving to a new network switches
  * to an unused connection ID (RFC 9000 §9.5) so an observer cannot link the
  * two paths; when only the NAT changed the port, the phone does not know and
- * keeps its ID.
+ * keeps its ID. `freshCid: false` breaks that rule (REQ-451): the phone keeps
+ * its ID on the new network too.
  */
-export function arrive(transport: Transport, change: PathChange): Arrival {
+export function arrive(
+  transport: Transport,
+  change: PathChange,
+  { freshCid = true }: { readonly freshCid?: boolean } = {},
+): Arrival {
   const { client } = pathAfter(change);
   if (transport === 'tcp') {
     const knownKey = tupleKey(WIFI);
     const arrivingKey = tupleKey(client);
     return { knownKey, arrivingKey, matched: arrivingKey === knownKey };
   }
-  const arrivingKey = change === 'new-network' ? ISSUED_CIDS[1]! : ISSUED_CIDS[0]!;
+  const arrivingKey = change === 'new-network' && freshCid ? ISSUED_CIDS[1]! : ISSUED_CIDS[0]!;
   return {
     knownKey: ISSUED_CIDS.join(', '),
     arrivingKey,
@@ -103,9 +108,13 @@ export interface Interruption {
   readonly slowStartAgain: boolean;
 }
 
-export function interruption(transport: Transport, change: PathChange): Interruption {
+export function interruption(
+  transport: Transport,
+  change: PathChange,
+  opts: { readonly freshCid?: boolean } = {},
+): Interruption {
   const { rttMs } = pathAfter(change);
-  const survives = arrive(transport, change).matched;
+  const survives = arrive(transport, change, opts).matched;
   let steps: Step[] = [];
   if (change !== 'none') {
     if (survives) steps = ['path-validation'];

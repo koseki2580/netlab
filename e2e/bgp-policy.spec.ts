@@ -85,3 +85,37 @@ test('TC-2965: after the MED reveal, always-compare-med with ISP-A MED 20 reache
   await expect(page.getByTestId('challenge-isp-a-highest-med-estimate-result')).toBeVisible();
   await expect(page.getByTestId('challenges-count')).toHaveAttribute('data-reached', '1');
 });
+
+test('TC-2996: with NO_EXPORT ignored E2 sends the route to AS65002; restoring brings back the learner’s community', async ({
+  page,
+  demoPage,
+}) => {
+  await demoPage.goto('/networking/bgp-policy');
+  await page.getByTestId('bgp-guess-spread-everyone').click();
+  await page.getByTestId('bgp-spread-reveal-button').click();
+  // The learner's own community, which comes back after the rule is restored.
+  await page.getByTestId('bgp-community-lp-80').click();
+  const id = 'rulebreak-bgp-no-export';
+  await expect(page.getByTestId(`${id}-toggle`)).toBeDisabled();
+  await page.getByTestId(`${id}-guess-nothing`).click();
+  await page.getByTestId(`${id}-toggle`).click();
+  await expect(page.getByTestId(`${id}-result`)).toHaveAttribute('data-right', 'false');
+  await expect(page.getByTestId(`${id}-with`)).toContainText('3 台（E1、C1、E2）');
+  await expect(page.getByTestId(`${id}-without`)).toContainText('4 台（E1、C1、E2、AS65002）');
+  await expect(page.getByTestId(`${id}-protects`)).toContainText('AS 1 つ');
+  // The view the rule changes: NO_EXPORT shown, AS65002 holds the route, labelled.
+  await expect(page.getByTestId('bgp-communities')).toHaveAttribute('data-broken', 'true');
+  await expect(page.getByTestId('bgp-rule-off')).toContainText('規則なし');
+  await expect(page.getByTestId('bgp-router-peer')).toHaveAttribute('data-holds', 'true');
+  await expect(page.getByTestId('bgp-community-caption')).toContainText('全部で 4 台');
+  await expect(page.getByTestId('bgp-community-no-export')).toHaveAttribute(
+    'aria-selected',
+    'true',
+  );
+  await expect(page.getByTestId('bgp-community-none')).toBeDisabled();
+  await expect(page.getByTestId('bgp-community-lp-80')).toBeDisabled();
+  await page.getByTestId(`${id}-toggle`).click();
+  await expect(page.getByTestId('bgp-rule-off')).toHaveCount(0);
+  await expect(page.getByTestId('bgp-community-lp-80')).toHaveAttribute('aria-selected', 'true');
+  await expect(page.getByTestId('bgp-router-peer')).toHaveAttribute('data-local-pref', '100');
+});

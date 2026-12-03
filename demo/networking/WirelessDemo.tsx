@@ -14,7 +14,9 @@ import DemoShell from '../DemoShell';
 import { useT } from '../localeContext';
 import { LESSON_BUTTON, LESSON_PANEL } from '../components/lessonStyles';
 import { LessonChallenges } from '../components/LessonChallenges';
+import { RuleBreak } from '../components/RuleBreak';
 import { DISTANCE_MAX_M, DISTANCE_MIN_M, WIRELESS, wirelessChallenges } from './wirelessChallenges';
+import { stations, wirelessRuleBreak } from './wirelessRuleBreak';
 
 const PHASE_LABELS: Record<WirelessAssociationPhase, readonly [string, string]> = {
   unassociated: ['not associated', '未接続'],
@@ -112,6 +114,8 @@ function WirelessControls({
   hiddenNode,
   onToggleHiddenNode,
   collidedStationIds,
+  broken,
+  onBreak,
 }: {
   readonly distance: number;
   readonly onDistanceChange: (distance: number) => void;
@@ -122,8 +126,11 @@ function WirelessControls({
   readonly hiddenNode: boolean;
   readonly onToggleHiddenNode: () => void;
   readonly collidedStationIds: readonly string[];
+  readonly broken: boolean;
+  readonly onBreak: (off: boolean) => void;
 }) {
   const t = useT();
+  const ruleBreak = wirelessRuleBreak();
   const { topology: shown } = useNetlabContext();
   const [draftDistance, setDraftDistance] = useState<string | null>(null);
   // Name stations the way the canvas does — Station A, not sta-a.
@@ -249,14 +256,43 @@ function WirelessControls({
           ? t('Disable Hidden Node', '隠れ端末問題を解消する')
           : t('Enable Hidden Node', '隠れ端末問題を起こす')}
       </button>
-      <div style={LESSON_PANEL}>
+      <div style={LESSON_PANEL} data-testid="wireless-csma" data-broken={String(broken)}>
         <h3 style={{ marginTop: 0 }}>CSMA/CA</h3>
+        {broken ? (
+          <p
+            data-testid="wireless-rule-off"
+            style={{
+              margin: '0 0 6px',
+              fontSize: 13,
+              fontWeight: 700,
+              color: 'var(--netlab-accent-red)',
+            }}
+          >
+            {t(
+              'Rule off: stations send without listening to the channel first, so Station A and Station B collide even when they hear each other. Toggle the hidden-node problem to compare.',
+              '規則なし：端末は送信の前にチャネルを聞きません。互いに聞こえていても、Station A と Station B は衝突します。隠れ端末問題を切り替えて見比べてください。',
+            )}
+          </p>
+        ) : null}
         <div data-testid="hidden-node">
           {collided.length > 0
             ? t(`Collision: ${collided.join(', ')}`, `衝突: ${collided.join(', ')}`)
             : t('No collision', '衝突なし')}
         </div>
       </div>
+      <RuleBreak
+        id={ruleBreak.id}
+        rule={ruleBreak.rule}
+        question={ruleBreak.question}
+        options={ruleBreak.options}
+        answer={ruleBreak.answer}
+        broken={broken}
+        onBreak={onBreak}
+        showTestId="wireless-csma"
+        withRule={ruleBreak.withRule}
+        withoutRule={ruleBreak.withoutRule}
+        protects={ruleBreak.protects}
+      />
       <LessonChallenges lessonId="wireless" challenges={wirelessChallenges(distance)} />
     </aside>
   );
@@ -265,21 +301,21 @@ function WirelessControls({
 export default function WirelessDemo() {
   const [distance, setDistance] = useState(20);
   const [hiddenNode, setHiddenNode] = useState(false);
+  // REQ-451: carrier sense turned off; both layouts then collide at the AP.
+  const [broken, setBroken] = useState(false);
   const [handshake, setHandshake] = useState<WpaFourWayHandshakeResult | null>(null);
   const currentTopology = useMemo(() => topology(distance), [distance]);
   const controller = useMemo(() => new WirelessLinkController(WIRELESS), []);
   const rssi = controller.rssiForDistance(distance);
   const loss = controller.lossPctForDistance(distance);
   const association = connectedState();
-  const collision = hiddenNode
-    ? detectHiddenNodeCollision({
-        apId: 'ap-1',
-        transmissions: [
-          { stationId: 'sta-a', apReachable: true, peerReachableStationIds: [] },
-          { stationId: 'sta-b', apReachable: true, peerReachableStationIds: [] },
-        ],
-      })
-    : { collidedStationIds: [] };
+  const collision =
+    hiddenNode || broken
+      ? detectHiddenNodeCollision(
+          { apId: 'ap-1', transmissions: stations(hiddenNode ? 'hidden' : 'heard') },
+          { carrierSense: !broken },
+        )
+      : { collidedStationIds: [] };
 
   useEffect(() => {
     const wpa = new WpaFourWayHandshake(new FakeDeterministicProvider());
@@ -322,6 +358,8 @@ export default function WirelessDemo() {
             hiddenNode={hiddenNode}
             onToggleHiddenNode={() => setHiddenNode((value) => !value)}
             collidedStationIds={collision.collidedStationIds}
+            broken={broken}
+            onBreak={setBroken}
           />
         </div>
       </NetlabProvider>

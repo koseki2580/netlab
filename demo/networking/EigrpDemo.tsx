@@ -1,5 +1,6 @@
 import { useState } from 'react';
 import { LessonChallenges } from '../components/LessonChallenges';
+import { RuleBreak } from '../components/RuleBreak';
 import {
   LESSON_CARD,
   LESSON_LABEL,
@@ -25,6 +26,7 @@ import {
   type Topology,
 } from './eigrp';
 import { eigrpChallenges } from './eigrpChallenges';
+import { eigrpRuleBreak } from './eigrpRuleBreak';
 
 type Answer = 'b' | 'bc' | 'bd' | 'bcd' | 'none';
 const ANSWERS: readonly Answer[] = ['bcd', 'bc', 'b', 'bd', 'none'];
@@ -141,15 +143,22 @@ function NeighbourTable({
   rows,
   selection,
   testid,
+  ruleOff = false,
 }: {
   rows: readonly NeighbourRow[];
   selection?: Selection;
   testid: string;
+  /** REQ-451: the feasibility condition is off, so backups are not checked against the FD. */
+  ruleOff?: boolean;
 }) {
   const t = useT();
   const role = (row: NeighbourRow) => {
     if (!selection) return null;
     if (row.id === selection.successor.id) return t('Successor', 'サクセサ');
+    if (ruleOff)
+      return selection.feasibleSuccessors.some((fs) => fs.id === row.id)
+        ? t(`Backup, unchecked (RD ${metric(row.rd)})`, `確認なしの予備（RD ${metric(row.rd)}）`)
+        : t('Not a backup (no distance)', '予備にならない（距離なし）');
     if (selection.feasibleSuccessors.some((fs) => fs.id === row.id))
       return t(
         `Feasible successor (${metric(row.rd)} < ${selection.feasibleDistance})`,
@@ -195,6 +204,12 @@ function EigrpLesson() {
   const [revealed, setRevealed] = useState(false);
   const [tab, setTab] = useState<Topology['id']>('with-fs');
   const [cToN, setCToN] = useState(30);
+  // REQ-451: with the feasibility condition off, the failure view shows the
+  // network the question is about; the learner's tab is kept and comes back
+  // when the rule is restored.
+  const [ruleOff, setRuleOff] = useState(false);
+  const ruleBreak = eigrpRuleBreak();
+  const shownTab: Topology['id'] = ruleOff ? 'no-fs' : tab;
 
   const rows = topologyTable(WITH_FS);
   const selection = select(rows);
@@ -202,10 +217,11 @@ function EigrpLesson() {
   const fd = selection.feasibleDistance;
   const row = (id: string) => rows.find((entry) => entry.id === id)!;
 
-  const topology = tab === 'with-fs' ? WITH_FS : NO_FS;
+  const topology = shownTab === 'with-fs' ? WITH_FS : NO_FS;
   const tabRows = topologyTable(topology);
-  const tabSelection = select(tabRows);
-  const failover = failSuccessor(topology);
+  const tabSelection = select(tabRows, { feasibilityCondition: !ruleOff });
+  const failover = failSuccessor(topology, { feasibilityCondition: !ruleOff });
+  const failoverPath = failover.newSuccessor ? pathFrom(topology, failover.newSuccessor) : [];
   const loopPath = pathFrom(NO_FS, 'X');
   const noFsRows = topologyTable(NO_FS);
   const noFsFd = select(noFsRows).feasibleDistance;
@@ -333,10 +349,26 @@ function EigrpLesson() {
       </div>
 
       {revealed ? (
-        <div style={LESSON_CARD} data-testid="eigrp-fail">
+        <div style={LESSON_CARD} data-testid="eigrp-fail" data-broken={String(ruleOff)}>
           <div style={LESSON_LABEL}>
             {t('The successor’s link fails', 'サクセサへのリンクが切れる')}
           </div>
+          {ruleOff ? (
+            <p
+              data-testid="eigrp-rule-off"
+              style={{
+                margin: '0 0 6px',
+                fontSize: 13,
+                fontWeight: 700,
+                color: 'var(--netlab-accent-red)',
+              }}
+            >
+              {t(
+                'Rule off: any neighbour with a finite distance counts as a backup; nobody checks its reported distance against the FD. The networks are locked until the rule is restored.',
+                '規則なし：距離が有限のネイバーはすべて予備として数え、報告距離を FD と比べません。規則を元に戻すまでネットワークは切り替えられません。',
+              )}
+            </p>
+          ) : null}
           <div
             role="tablist"
             aria-label={t('Network', 'ネットワーク')}
@@ -347,12 +379,13 @@ function EigrpLesson() {
                 key={id}
                 type="button"
                 role="tab"
-                aria-selected={tab === id}
+                aria-selected={shownTab === id}
                 data-testid={`eigrp-tab-${id}`}
+                disabled={ruleOff}
                 onClick={() => setTab(id)}
-                style={{ ...lessonChoice(tab === id), minHeight: 44 }}
+                style={{ ...lessonChoice(shownTab === id), minHeight: 44 }}
               >
-                {tab === id ? '✓ ' : ''}
+                {shownTab === id ? '✓ ' : ''}
                 {id === 'with-fs'
                   ? t('With a feasible successor', 'フィージブルサクセサあり')
                   : t('Without one', 'フィージブルサクセサなし')}
@@ -360,26 +393,37 @@ function EigrpLesson() {
             ))}
           </div>
           <TopologyDiagram topology={topology} />
-          <NeighbourTable rows={tabRows} selection={tabSelection} testid="eigrp-fail-table" />
+          <NeighbourTable
+            rows={tabRows}
+            selection={tabSelection}
+            testid="eigrp-fail-table"
+            ruleOff={ruleOff}
+          />
           <p
             data-testid="eigrp-failover"
             data-state={failover.state}
+            data-path={failoverPath.join('>')}
             data-queried={failover.queried.join(',')}
             data-new-successor={failover.newSuccessor ?? ''}
             data-new-distance={failover.newDistance}
             style={{ margin: '8px 0 0', lineHeight: 1.7 }}
           >
-            {failover.state === 'passive'
+            {ruleOff && failover.state === 'passive'
               ? t(
-                  `${failover.failed}’s link goes down. R1 already has a feasible successor, so it switches to ${failover.newSuccessor} at once (distance ${failover.newDistance}). The route stays passive: no queries are sent, and nobody else has to recompute anything before traffic flows again.`,
-                  `${failover.failed} へのリンクが切れます。R1 にはもうフィージブルサクセサがあるので、すぐに ${failover.newSuccessor} へ切り替えます（距離 ${failover.newDistance}）。経路はパッシブのままです。クエリは送らず、通信が再開するまでにほかのルータが計算し直す必要もありません。`,
+                  `${failover.failed}’s link goes down. With the rule off, R1 already counts ${failover.newSuccessor} as a backup, so it switches to it at once (distance ${failover.newDistance}) and sends no queries. Traffic goes ${failoverPath.join(' → ')}${failoverPath[failoverPath.length - 1] === ROUTER ? ': back to R1, a loop that never reaches N.' : '.'}`,
+                  `${failover.failed} へのリンクが切れます。規則がないので、R1 は ${failover.newSuccessor} をすでに予備として数えており、クエリを送らずにすぐ切り替えます（距離 ${failover.newDistance}）。通信は ${failoverPath.join(' → ')} と進みます${failoverPath[failoverPath.length - 1] === ROUTER ? '。R1 に戻ってくるループで、N には届きません。' : '。'}`,
                 )
-              : t(
-                  `${failover.failed}’s link goes down and R1 has no feasible successor, so the route goes active: R1 sends a query to every other neighbour (${failover.queried.join(', ')}) and must wait for every reply before choosing. The replies: ${failover.replies.map((reply) => `${reply.id} ${metric(reply.distance)}`).join(', ')}. The new successor is ${failover.newSuccessor} at ${failover.newDistance}. Until the replies arrive, traffic for N has nowhere safe to go.`,
-                  `${failover.failed} へのリンクが切れ、R1 にはフィージブルサクセサがないので、経路はアクティブになります。R1 はほかのすべてのネイバー（${failover.queried.join('、')}）にクエリを送り、全員の返事（リプライ）を待ってから選びます。返事は ${failover.replies.map((reply) => `${reply.id} ${metric(reply.distance)}`).join('、')}。新しいサクセサは ${failover.newSuccessor}（距離 ${failover.newDistance}）です。返事がそろうまで、N 行きの通信には安全な行き先がありません。`,
-                )}
+              : failover.state === 'passive'
+                ? t(
+                    `${failover.failed}’s link goes down. R1 already has a feasible successor, so it switches to ${failover.newSuccessor} at once (distance ${failover.newDistance}). The route stays passive: no queries are sent, and nobody else has to recompute anything before traffic flows again.`,
+                    `${failover.failed} へのリンクが切れます。R1 にはもうフィージブルサクセサがあるので、すぐに ${failover.newSuccessor} へ切り替えます（距離 ${failover.newDistance}）。経路はパッシブのままです。クエリは送らず、通信が再開するまでにほかのルータが計算し直す必要もありません。`,
+                  )
+                : t(
+                    `${failover.failed}’s link goes down and R1 has no feasible successor, so the route goes active: R1 sends a query to every other neighbour (${failover.queried.join(', ')}) and must wait for every reply before choosing. The replies: ${failover.replies.map((reply) => `${reply.id} ${metric(reply.distance)}`).join(', ')}. The new successor is ${failover.newSuccessor} at ${failover.newDistance}. Until the replies arrive, traffic for N has nowhere safe to go.`,
+                    `${failover.failed} へのリンクが切れ、R1 にはフィージブルサクセサがないので、経路はアクティブになります。R1 はほかのすべてのネイバー（${failover.queried.join('、')}）にクエリを送り、全員の返事（リプライ）を待ってから選びます。返事は ${failover.replies.map((reply) => `${reply.id} ${metric(reply.distance)}`).join('、')}。新しいサクセサは ${failover.newSuccessor}（距離 ${failover.newDistance}）です。返事がそろうまで、N 行きの通信には安全な行き先がありません。`,
+                  )}
           </p>
-          {tab === 'no-fs' ? (
+          {shownTab === 'no-fs' && !ruleOff ? (
             <p
               data-testid="eigrp-loop"
               data-path={loopPath.join('>')}
@@ -435,6 +479,22 @@ function EigrpLesson() {
             )}
           </p>
         </div>
+      ) : null}
+
+      {revealed ? (
+        <RuleBreak
+          id={ruleBreak.id}
+          rule={ruleBreak.rule}
+          question={ruleBreak.question}
+          options={ruleBreak.options}
+          answer={ruleBreak.answer}
+          broken={ruleOff}
+          onBreak={setRuleOff}
+          showTestId="eigrp-fail"
+          withRule={ruleBreak.withRule}
+          withoutRule={ruleBreak.withoutRule}
+          protects={ruleBreak.protects}
+        />
       ) : null}
 
       {revealed ? <LessonChallenges lessonId="eigrp" challenges={eigrpChallenges(cToN)} /> : null}

@@ -45,3 +45,37 @@ test('TC-2679: after the reveal, a 30-second SAMPLE interval reaches the first c
   await expect(page.getByTestId('challenge-burst-over-half-estimate-result')).toBeVisible();
   await expect(page.getByTestId('challenges-count')).toHaveAttribute('data-reached', '1');
 });
+
+test('TC-3027: with a 32-bit counter the five-minute poll reads 9.2 % and 2 % while the 10-second stream stays at 100 %; restoring brings back the learner’s interval', async ({
+  page,
+  demoPage,
+}) => {
+  await demoPage.goto('/networking/telemetry');
+  await page.getByTestId('telemetry-guess-fifth').click();
+  await page.getByTestId('telemetry-reveal-button').click();
+  // The learner's own interval, which must come back after the rule is restored.
+  await page.getByTestId('telemetry-interval-60').click();
+  const id = 'rulebreak-telemetry-64-bit-counter';
+  await expect(page.getByTestId(`${id}-toggle`)).toBeDisabled();
+  await page.getByTestId(`${id}-guess-nothing`).click();
+  await page.getByTestId(`${id}-toggle`).click();
+  await expect(page.getByTestId(`${id}-result`)).toHaveAttribute('data-right', 'false');
+  await expect(page.getByTestId(`${id}-with`)).toContainText('20.7 %、13.5 %');
+  await expect(page.getByTestId(`${id}-without`)).toContainText('9.2 %、2 %');
+  await expect(page.getByTestId(`${id}-protects`)).toContainText('20.7 % ではなく 9.2 %');
+  await expect(page.getByTestId('telemetry-rule-off')).toContainText('規則なし');
+  await expect(page.getByTestId('telemetry-rule-off')).toContainText('9.2 %、2 %');
+  await expect(page.getByTestId('telemetry-poll')).toHaveAttribute('data-peak', '9.2');
+  await expect(page.getByTestId('telemetry-stream')).toHaveAttribute('data-peak', '100');
+  await expect(page.getByTestId('telemetry-interval-10')).toHaveAttribute('aria-checked', 'true');
+  await expect(page.getByTestId('telemetry-interval-60')).toBeDisabled();
+  // The reveal still describes the lesson with the rule on.
+  await expect(page.getByTestId('telemetry-reveal')).toContainText('20.7 %');
+  await page.getByTestId(`${id}-show`).click();
+  await expect(page.getByTestId('telemetry-graphs')).toBeInViewport();
+  await page.getByTestId(`${id}-toggle`).click();
+  await expect(page.getByTestId('telemetry-rule-off')).toHaveCount(0);
+  await expect(page.getByTestId('telemetry-interval-60')).toHaveAttribute('aria-checked', 'true');
+  await expect(page.getByTestId('telemetry-poll')).toHaveAttribute('data-peak', '20.7');
+  await expect(page.getByTestId('telemetry-stream')).toHaveAttribute('data-peak', '43.3');
+});

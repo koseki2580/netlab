@@ -76,6 +76,12 @@ export interface RelayOptions {
   readonly broadcastFlag?: boolean;
   /** The relay adds option 82 with this circuit ID (the client's switch port). */
   readonly circuitId?: string;
+  /**
+   * Whether the relay writes its address on the client's VLAN into giaddr
+   * (RFC 2131 §4.1, RFC 1542 §4.1.1). Default true; false leaves giaddr
+   * 0.0.0.0, for the rule-break (REQ-451).
+   */
+  readonly writeGiaddr?: boolean;
 }
 
 const ZERO = '0.0.0.0';
@@ -129,11 +135,13 @@ export function relay(
     src: network.upstream,
     srcPort: SERVER_PORT,
     dst: ingress.helper,
-    giaddr: ingress.address,
+    giaddr: options.writeGiaddr === false ? ZERO : ingress.address,
     hops: discover.hops + 1,
     circuitId,
   };
-  const pool = selectPool(network.pools, relayed.giaddr);
+  // RFC 2131 §4.3.1: with giaddr 0 the server uses the subnet it received the
+  // request on, its own; the lesson's server has no pool there.
+  const pool = selectPool(network.pools, relayed.giaddr === ZERO ? network.server : relayed.giaddr);
   if (!pool) {
     // The server has no address for that subnet, so it stays silent.
     return {

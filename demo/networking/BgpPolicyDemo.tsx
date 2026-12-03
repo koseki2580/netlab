@@ -1,5 +1,6 @@
 import { useState } from 'react';
 import { LessonChallenges } from '../components/LessonChallenges';
+import { RuleBreak } from '../components/RuleBreak';
 import {
   LESSON_CARD,
   LESSON_LABEL,
@@ -28,6 +29,7 @@ import {
   type StepId,
 } from './bgpPolicy';
 import { bgpPolicyChallenges } from './bgpPolicyChallenges';
+import { bgpPolicyRuleBreak } from './bgpPolicyRuleBreak';
 
 /** Display order: deliberate, so the right answers do not sit in one position across lessons. */
 const PATH_IDS: readonly PathId[] = ['isp-b', 'isp-a', 'ibgp'];
@@ -70,6 +72,12 @@ function BgpPolicyLesson() {
   const [spreadGuess, setSpreadGuess] = useState<Spread | null>(null);
   const [spreadRevealed, setSpreadRevealed] = useState(false);
   const [community, setCommunity] = useState<CommunityId>('no-export');
+  // REQ-451: with NO_EXPORT ignored, the communities view shows the question's
+  // case (NO_EXPORT); the learner's community is kept and comes back when the
+  // rule is restored.
+  const [ruleOff, setRuleOff] = useState(false);
+  const ruleBreak = bgpPolicyRuleBreak();
+  const shownCommunity: CommunityId = ruleOff ? 'no-export' : community;
 
   const base = decide(BASE_PATHS);
   const lowered = withChange('isp-a', { med: 0 });
@@ -82,7 +90,7 @@ function BgpPolicyLesson() {
   );
   const explored = decide(explorePaths, { alwaysCompareMed });
   const spreadTruth = spreadOf('no-export');
-  const states = propagate(community);
+  const states = propagate(shownCommunity, { honourNoExport: !ruleOff });
 
   const pathName = (id: PathId) =>
     ({
@@ -450,26 +458,43 @@ function BgpPolicyLesson() {
       </div>
 
       {spreadRevealed ? (
-        <div style={LESSON_CARD} data-testid="bgp-communities">
+        <div style={LESSON_CARD} data-testid="bgp-communities" data-broken={String(ruleOff)}>
           <div style={LESSON_LABEL}>{t('Try each community', 'コミュニティを切り替える')}</div>
+          {ruleOff ? (
+            <p
+              data-testid="bgp-rule-off"
+              style={{
+                margin: '0 0 6px',
+                fontSize: 13,
+                fontWeight: 700,
+                color: 'var(--netlab-accent-red)',
+              }}
+            >
+              {t(
+                'Rule off: no router honours NO_EXPORT. The route is tagged NO_EXPORT, as in the question; the communities are locked until the rule is restored.',
+                '規則なし：どのルータも NO_EXPORT を守りません。問題と同じく経路には NO_EXPORT が付いています。規則を元に戻すまでコミュニティは切り替えられません。',
+              )}
+            </p>
+          ) : null}
           <div role="tablist" style={{ display: 'flex', gap: 6, flexWrap: 'wrap' }}>
             {COMMUNITIES.map((id) => (
               <button
                 key={id}
                 type="button"
                 role="tab"
-                aria-selected={community === id}
+                aria-selected={shownCommunity === id}
                 data-testid={`bgp-community-${id}`}
+                disabled={ruleOff}
                 onClick={() => setCommunity(id)}
-                style={{ ...lessonChoice(community === id), minHeight: 44 }}
+                style={{ ...lessonChoice(shownCommunity === id), minHeight: 44 }}
               >
-                {community === id ? '✓ ' : ''}
+                {shownCommunity === id ? '✓ ' : ''}
                 {communityName(id)}
               </button>
             ))}
           </div>
           <p style={{ margin: '8px 0', fontFamily: 'monospace', fontSize: 13 }}>
-            {`community: ${COMMUNITY_VALUE[community]}`}
+            {`community: ${COMMUNITY_VALUE[shownCommunity]}`}
           </p>
           <div style={{ overflowX: 'auto' }}>
             <table style={{ width: '100%', borderCollapse: 'collapse' }}>
@@ -510,29 +535,51 @@ function BgpPolicyLesson() {
               </tbody>
             </table>
           </div>
-          <p style={{ margin: '8px 0 0', lineHeight: 1.7, fontSize: 13 }}>
-            {
-              {
-                none: t(
-                  'Untagged, the route goes everywhere. C1 learned it over iBGP, so it does not pass it to another iBGP peer: inside an AS, every router hears it from the edge that received it.',
-                  'タグがなければ経路はどこへでも届きます。C1 は iBGP で受け取ったので、ほかの iBGP ピアへは渡しません。AS の中では、各ルータは受け取った境界ルータから直接聞きます。',
-                ),
-                'no-export': t(
-                  'NO_EXPORT: kept inside AS65001 (or inside a confederation, if the AS is one), never sent over eBGP.',
-                  'NO_EXPORT：AS65001 の中（AS がコンフェデレーションなら、その中）にとどまり、eBGP では送られません。',
-                ),
-                'no-advertise': t(
-                  'NO_ADVERTISE: the router that receives it uses it but sends it to no BGP peer at all, not even inside its own AS.',
-                  'NO_ADVERTISE：受け取ったルータは経路を使いますが、同じ AS の中も含めてどの BGP ピアにも送りません。',
-                ),
-                'lp-80': t(
-                  `65001:80 is not a standard value: it means something only because AS65001 publishes a policy that routes tagged with it get LOCAL_PREF ${TAGGED_LOCAL_PREF} instead of ${DEFAULT_LOCAL_PREF}. A customer with two providers uses such a tag to make this one a backup. The route still goes everywhere; LOCAL_PREF is never sent over eBGP, so AS65002 starts again at its own ${DEFAULT_LOCAL_PREF}.`,
-                  `65001:80 は標準の値ではありません。AS65001 が「このタグの付いた経路は LOCAL_PREF を ${DEFAULT_LOCAL_PREF} ではなく ${TAGGED_LOCAL_PREF} にする」というポリシーを公開しているから意味を持ちます。2 つのプロバイダを使う顧客が、こちらを予備にしたいときに付けます。経路はどこへでも届きます。LOCAL_PREF は eBGP では送られないので、AS65002 では自分の ${DEFAULT_LOCAL_PREF} から始まります。`,
-                ),
-              }[community]
-            }
+          <p
+            data-testid="bgp-community-caption"
+            style={{ margin: '8px 0 0', lineHeight: 1.7, fontSize: 13 }}
+          >
+            {ruleOff
+              ? t(
+                  `NO_EXPORT ignored: E2 treats the route like any other and sends it over eBGP, so AS65002 now holds it too (${states.filter((router) => router.id !== 'cust' && router.holds).length} routers in all). The tag is still on the route; only the receivers can act on it, and here they do not.`,
+                  `NO_EXPORT を無視：E2 はほかの経路と同じように扱って eBGP で送るので、AS65002 も経路を持ちます（全部で ${states.filter((router) => router.id !== 'cust' && router.holds).length} 台）。タグは経路に付いたままですが、それに従えるのは受け取った側だけで、ここでは従っていません。`,
+                )
+              : {
+                  none: t(
+                    'Untagged, the route goes everywhere. C1 learned it over iBGP, so it does not pass it to another iBGP peer: inside an AS, every router hears it from the edge that received it.',
+                    'タグがなければ経路はどこへでも届きます。C1 は iBGP で受け取ったので、ほかの iBGP ピアへは渡しません。AS の中では、各ルータは受け取った境界ルータから直接聞きます。',
+                  ),
+                  'no-export': t(
+                    'NO_EXPORT: kept inside AS65001 (or inside a confederation, if the AS is one), never sent over eBGP.',
+                    'NO_EXPORT：AS65001 の中（AS がコンフェデレーションなら、その中）にとどまり、eBGP では送られません。',
+                  ),
+                  'no-advertise': t(
+                    'NO_ADVERTISE: the router that receives it uses it but sends it to no BGP peer at all, not even inside its own AS.',
+                    'NO_ADVERTISE：受け取ったルータは経路を使いますが、同じ AS の中も含めてどの BGP ピアにも送りません。',
+                  ),
+                  'lp-80': t(
+                    `65001:80 is not a standard value: it means something only because AS65001 publishes a policy that routes tagged with it get LOCAL_PREF ${TAGGED_LOCAL_PREF} instead of ${DEFAULT_LOCAL_PREF}. A customer with two providers uses such a tag to make this one a backup. The route still goes everywhere; LOCAL_PREF is never sent over eBGP, so AS65002 starts again at its own ${DEFAULT_LOCAL_PREF}.`,
+                    `65001:80 は標準の値ではありません。AS65001 が「このタグの付いた経路は LOCAL_PREF を ${DEFAULT_LOCAL_PREF} ではなく ${TAGGED_LOCAL_PREF} にする」というポリシーを公開しているから意味を持ちます。2 つのプロバイダを使う顧客が、こちらを予備にしたいときに付けます。経路はどこへでも届きます。LOCAL_PREF は eBGP では送られないので、AS65002 では自分の ${DEFAULT_LOCAL_PREF} から始まります。`,
+                  ),
+                }[community]}
           </p>
         </div>
+      ) : null}
+
+      {spreadRevealed ? (
+        <RuleBreak
+          id={ruleBreak.id}
+          rule={ruleBreak.rule}
+          question={ruleBreak.question}
+          options={ruleBreak.options}
+          answer={ruleBreak.answer}
+          broken={ruleOff}
+          onBreak={setRuleOff}
+          showTestId="bgp-communities"
+          withRule={ruleBreak.withRule}
+          withoutRule={ruleBreak.withoutRule}
+          protects={ruleBreak.protects}
+        />
       ) : null}
 
       <div style={LESSON_CARD}>

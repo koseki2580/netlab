@@ -66,3 +66,39 @@ test('TC-2967: after both reveals, turning off the static route and R8 reaches t
   await expect(page.getByTestId('challenge-via-r7-why')).toBeVisible();
   await expect(page.getByTestId('challenges-count')).toHaveAttribute('data-reached', '1');
 });
+
+test('TC-2997: redistributing every heard route makes R2 and O2 point at each other; restoring brings back the learner’s fix', async ({
+  page,
+  demoPage,
+}) => {
+  await demoPage.goto('/networking/redistribution');
+  await page.getByTestId('redist-guess-direct').click();
+  await page.getByTestId('redist-reveal-button').click();
+  // The learner's own fix, which comes back after the rule is restored.
+  await page.getByTestId('redist-fix-tag').click();
+  const id = 'rulebreak-redistribution-installed-only';
+  await expect(page.getByTestId(`${id}-toggle`)).toBeDisabled();
+  await page.getByTestId(`${id}-guess-short`).click();
+  await page.getByTestId(`${id}-toggle`).click();
+  await expect(page.getByTestId(`${id}-result`)).toHaveAttribute('data-right', 'false');
+  await expect(page.getByTestId(`${id}-with`)).toContainText('4 ホップ');
+  await expect(page.getByTestId(`${id}-without`)).toContainText('4 台（R1、R2、O1、O2）がループ');
+  await expect(page.getByTestId(`${id}-protects`)).toContainText('4 台がループする');
+  // The view the rule changes: no fix, R2's packet loops, labelled.
+  await expect(page.getByTestId('redist-tables')).toHaveAttribute('data-broken', 'true');
+  await expect(page.getByTestId('redist-rule-off')).toContainText('規則なし');
+  const path = page.getByTestId('redist-path');
+  await expect(path).toHaveAttribute('data-fix', 'none');
+  await expect(path).toHaveAttribute('data-loop', 'true');
+  await expect(path).toHaveAttribute('data-path', 'R2-O2-R2');
+  await expect(path).toContainText('ループ');
+  await expect(page.getByTestId('redist-fix-none')).toHaveAttribute('aria-selected', 'true');
+  await expect(page.getByTestId('redist-fix-tag')).toBeDisabled();
+  await expect(page.getByTestId('redist-fix-distance')).toBeDisabled();
+  await page.getByTestId(`${id}-toggle`).click();
+  await expect(page.getByTestId('redist-rule-off')).toHaveCount(0);
+  await expect(page.getByTestId('redist-fix-tag')).toHaveAttribute('aria-selected', 'true');
+  await expect(path).toHaveAttribute('data-fix', 'tag');
+  await expect(path).toHaveAttribute('data-hops', '1');
+  await expect(path).toHaveAttribute('data-loop', 'false');
+});

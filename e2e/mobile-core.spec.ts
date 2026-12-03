@@ -69,3 +69,43 @@ test('TC-2653, TC-2747, TC-2828: after an estimate, the smallest transport MTU t
   );
   await expect(page.getByTestId('challenges-count')).toHaveAttribute('data-reached', '1');
 });
+
+test('TC-3026: without the path switch, the UPF still sends downlink to gNB1 while the UE is on gNB2; restoring brings back the learner’s gNB', async ({
+  page,
+  demoPage,
+}) => {
+  await demoPage.goto('/networking/mobile-core');
+  await page.getByTestId('mc-guess-full').click();
+  await page.getByTestId('mc-reveal-button').click();
+  await page.getByTestId('mc-ho-guess-tunnel').click();
+  await page.getByTestId('mc-ho-reveal-button').click();
+  // The learner's own choice, which must come back after the rule is restored.
+  await page.getByTestId('mc-serving-gnb1').click();
+  const id = 'rulebreak-mobile-core-path-switch';
+  await expect(page.getByTestId(`${id}-toggle`)).toBeDisabled();
+  await page.getByTestId(`${id}-guess-nothing`).click();
+  await page.getByTestId(`${id}-toggle`).click();
+  await expect(page.getByTestId(`${id}-result`)).toHaveAttribute('data-right', 'false');
+  await expect(page.getByTestId(`${id}-with`)).toContainText('gNB2 192.0.2.12 TEID 0x00000b07');
+  await expect(page.getByTestId(`${id}-without`)).toContainText('gNB1 192.0.2.11 TEID 0x00000a01');
+  await expect(page.getByTestId(`${id}-without`)).toContainText('10.45.0.7');
+  await expect(page.getByTestId('mc-rule-off')).toContainText('規則なし');
+  await expect(page.getByTestId('mc-rule-off')).toContainText('gNB1 192.0.2.11 TEID 0x00000a01');
+  await expect(page.getByTestId('mc-serving-gnb2')).toHaveAttribute('aria-selected', 'true');
+  await expect(page.getByTestId('mc-row-downlink')).toHaveAttribute(
+    'data-now',
+    'gNB1 192.0.2.11 TEID 0x00000a01',
+  );
+  await expect(page.getByTestId('mc-row-ueIp')).toHaveAttribute('data-now', '10.45.0.7');
+  await expect(page.getByTestId('mc-serving-gnb1')).toBeDisabled();
+  await page.getByTestId(`${id}-show`).click();
+  await expect(page.getByTestId('mc-session')).toBeInViewport();
+  await page.getByTestId(`${id}-toggle`).click();
+  await expect(page.getByTestId('mc-rule-off')).toHaveCount(0);
+  await expect(page.getByTestId('mc-serving-gnb1')).toHaveAttribute('aria-selected', 'true');
+  await page.getByTestId('mc-serving-gnb2').click();
+  await expect(page.getByTestId('mc-row-downlink')).toHaveAttribute(
+    'data-now',
+    'gNB2 192.0.2.12 TEID 0x00000b07',
+  );
+});

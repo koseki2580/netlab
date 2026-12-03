@@ -53,6 +53,12 @@ export interface NudScenario {
   readonly bGoneAtMs: number | null;
   /** Simulate up to this time, ms. */
   readonly untilMs: number;
+  /**
+   * Whether A verifies a STALE entry it uses (DELAY, then unicast probes,
+   * RFC 4861 §7.3.3). Default true; false keeps sending to the cached MAC
+   * with no check, for the rule-break (REQ-451).
+   */
+  readonly nud?: boolean;
 }
 
 /** The lesson's story: A talks to B at 0 s and again at 40 s; B may vanish at 35 s. */
@@ -124,7 +130,7 @@ export function nudTimeline(scenario: NudScenario): NdEvent[] {
       log(now, 'send');
       entry.solicits = 0;
       solicit(now, 'ns-multicast');
-    } else if (entry.state === 'STALE') {
+    } else if (entry.state === 'STALE' && scenario.nud !== false) {
       // The packet goes out at once to the cached MAC; reachability is checked afterwards.
       entry.state = 'DELAY';
       entry.timerAt = now + DELAY_FIRST_PROBE_TIME_MS;

@@ -8,6 +8,7 @@ import {
   predictionMark,
 } from '../components/lessonStyles';
 import { LessonChallenges } from '../components/LessonChallenges';
+import { RuleBreak } from '../components/RuleBreak';
 import DemoShell from '../DemoShell';
 import { useT } from '../localeContext';
 import {
@@ -30,6 +31,7 @@ import {
   type TreeResult,
 } from './pim';
 import { pimChallenges } from './pimChallenges';
+import { RULE_BREAK_RP, pimRuleBreak, switchCopies, switchSummary } from './pimRuleBreak';
 
 type Answer = 'all' | 'r6' | 'r5-r7' | 'none';
 /** Display order: deliberate, so the right answers do not sit in one position across lessons. */
@@ -180,6 +182,21 @@ function PimLesson() {
   const [rpfRouter, setRpfRouter] = useState<RouterId>('R5');
   const [rpfFrom, setRpfFrom] = useState<RouterId>('R3');
   const [rpfTree, setRpfTree] = useState<'shared' | 'source'>('source');
+  // REQ-451: the RP chosen before the RPF check was turned off; null while it is on.
+  const [beforeBreak, setBeforeBreak] = useState<RouterId | null>(null);
+  const broken = beforeBreak !== null;
+  const ruleBreak = pimRuleBreak();
+  const breakRule = (off: boolean) => {
+    if (off) {
+      setBeforeBreak(rp);
+      setRp(RULE_BREAK_RP);
+    } else if (beforeBreak) {
+      setRp(beforeBreak);
+      setBeforeBreak(null);
+    }
+  };
+  const copies = switchCopies(rp, !broken);
+  const brokenSummary = switchSummary(false);
 
   const asked = viaSourceTree(DEFAULT_RP);
   const askedViaRp = asked.deliveries.filter((d) => d.viaRp).map((d) => d.receiver);
@@ -321,8 +338,24 @@ function PimLesson() {
       </div>
 
       {revealed ? (
-        <div style={LESSON_CARD} data-testid="pim-trees">
+        <div style={LESSON_CARD} data-testid="pim-trees" data-broken={String(broken)}>
           <div style={LESSON_LABEL}>{t('Before and after the switch', '切り替えの前と後')}</div>
+          {broken ? (
+            <p
+              data-testid="pim-rule-off"
+              style={{
+                margin: '0 0 6px',
+                fontSize: 13,
+                fontWeight: 700,
+                color: 'var(--netlab-accent-red)',
+              }}
+            >
+              {t(
+                `Rule off: no router makes the RPF check. At the switch both trees still carry the packets, so each packet reaches the hosts ${brokenSummary.total} times: ${brokenSummary.doubled.join(' and ')} take it twice (see the last column). The RP stays on ${RULE_BREAK_RP} until the rule is restored.`,
+                `規則なし：どのルータも RPF チェックをしません。切り替えの瞬間は両方のツリーがまだパケットを運ぶので、各パケットはホストに合わせて ${brokenSummary.total} 回届きます。${brokenSummary.doubled.join(' と ')} は 2 回ずつ受け取ります（最後の列）。規則を元に戻すまで RP は ${RULE_BREAK_RP} から動かせません。`,
+              )}
+            </p>
+          ) : null}
           <div style={{ display: 'flex', gap: 6, flexWrap: 'wrap', alignItems: 'center' }}>
             <span style={{ fontSize: 13 }}>{t('Put the RP on', 'RP の場所')}</span>
             <div
@@ -337,6 +370,7 @@ function PimLesson() {
                   role="tab"
                   aria-selected={rp === choice}
                   data-testid={`pim-rp-${choice}`}
+                  disabled={broken}
                   onClick={() => setRp(choice)}
                   style={{ ...lessonChoice(rp === choice), minHeight: 44 }}
                 >
@@ -376,6 +410,9 @@ function PimLesson() {
                   <th style={cell}>{t('Delay', '遅延')}</th>
                   <th style={cell}>{t('Source tree: path', '送信元ツリーの経路')}</th>
                   <th style={cell}>{t('Delay', '遅延')}</th>
+                  {broken ? (
+                    <th style={cell}>{t('Copies at the switch', '切り替え時のコピー数')}</th>
+                  ) : null}
                 </tr>
               </thead>
               <tbody>
@@ -395,6 +432,18 @@ function PimLesson() {
                       <td style={mono}>{`${b.delayMs} ms`}</td>
                       <td style={mono}>{route(a.path)}</td>
                       <td style={mono}>{`${a.delayMs} ms`}</td>
+                      {broken ? (
+                        <td
+                          style={mono}
+                          data-testid={`pim-row-${receiver}-copies`}
+                          data-copies={copies[i]!.copies}
+                        >
+                          {t(
+                            `${copies[i]!.copies} (from ${copies[i]!.arrivals.join(', ')})`,
+                            `${copies[i]!.copies}（${copies[i]!.arrivals.join('・')} から）`,
+                          )}
+                        </td>
+                      ) : null}
                     </tr>
                   );
                 })}
@@ -422,8 +471,40 @@ function PimLesson() {
       ) : null}
 
       {revealed ? (
+        <RuleBreak
+          id={ruleBreak.id}
+          rule={ruleBreak.rule}
+          question={ruleBreak.question}
+          options={ruleBreak.options}
+          answer={ruleBreak.answer}
+          broken={broken}
+          onBreak={breakRule}
+          showTestId="pim-trees"
+          withRule={ruleBreak.withRule}
+          withoutRule={ruleBreak.withoutRule}
+          protects={ruleBreak.protects}
+        />
+      ) : null}
+
+      {revealed ? (
         <div style={LESSON_CARD} data-testid="pim-rpf">
           <div style={LESSON_LABEL}>{t('The RPF check', 'RPF チェック')}</div>
+          {broken ? (
+            <p
+              data-testid="pim-rpf-rule-off"
+              style={{
+                margin: '0 0 6px',
+                fontSize: 13,
+                fontWeight: 700,
+                color: 'var(--netlab-accent-red)',
+              }}
+            >
+              {t(
+                'Rule off: the routers skip this check, so every copy below would be accepted. The result shows what the check decides when it is on.',
+                '規則なし：ルータはこのチェックを飛ばすので、下のどのコピーも受け入れられます。結果の表示は、チェックがあるときの判定です。',
+              )}
+            </p>
+          ) : null}
           <p style={{ margin: '0 0 8px', lineHeight: 1.7 }}>
             {t(
               'A multicast packet’s destination is a group, so a router cannot check it against its routes the usual way. Instead it looks back at the source: it accepts the packet only on the interface it would itself use to reach the source (on the shared tree: the RP). That is the reverse path forwarding (RPF) check. Choose a router and where a copy comes from.',
@@ -533,7 +614,10 @@ function PimLesson() {
       ) : null}
 
       {revealed ? (
-        <LessonChallenges lessonId="pim" challenges={pimChallenges({ rp, rpfRouter, rpfFrom })} />
+        <LessonChallenges
+          lessonId="pim"
+          challenges={pimChallenges({ rp: beforeBreak ?? rp, rpfRouter, rpfFrom })}
+        />
       ) : null}
 
       {revealed ? (

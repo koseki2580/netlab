@@ -23,7 +23,20 @@ export function deterministicBackoffSlot(
   return Math.floor(splitmix64(seed)() * Math.max(1, contentionWindow));
 }
 
-export function detectHiddenNodeCollision(input: HiddenNodeCollisionInput): {
+export interface HiddenNodeCollisionOptions {
+  /**
+   * Physical carrier sense (IEEE 802.11-2020 §10.3.2.1, DCF §10.3.4): a
+   * station defers while it hears another station transmitting. On by
+   * default; turned off only by the lesson's rule break (REQ-451), where every
+   * pair of stations reaching the AP collides, heard or not.
+   */
+  readonly carrierSense?: boolean;
+}
+
+export function detectHiddenNodeCollision(
+  input: HiddenNodeCollisionInput,
+  { carrierSense = true }: HiddenNodeCollisionOptions = {},
+): {
   collidedStationIds: string[];
 } {
   void input.apId;
@@ -37,7 +50,7 @@ export function detectHiddenNodeCollision(input: HiddenNodeCollisionInput): {
       const hidden =
         !left.peerReachableStationIds.includes(right.stationId) &&
         !right.peerReachableStationIds.includes(left.stationId);
-      if (hidden) {
+      if (hidden || !carrierSense) {
         collided.add(left.stationId);
         collided.add(right.stationId);
       }

@@ -1,5 +1,6 @@
 import { useState } from 'react';
 import { LessonChallenges } from '../components/LessonChallenges';
+import { RuleBreak } from '../components/RuleBreak';
 import {
   LESSON_CARD,
   LESSON_LABEL,
@@ -22,6 +23,7 @@ import {
   type Session,
 } from './mobileCore';
 import { mobileCoreChallenges } from './mobileCoreChallenges';
+import { RULE_BREAK_TARGET, mobileCoreRuleBreak } from './mobileCoreRuleBreak';
 
 type Size = 'full' | 'udp-only' | 'no-extension' | 'all';
 const SIZES: readonly Size[] = ['full', 'udp-only', 'all', 'no-extension'];
@@ -130,6 +132,21 @@ function MobileCoreLesson() {
   const [container, setContainer] = useState(true);
   const [transportMtu, setTransportMtu] = useState(TRANSPORT_MTU);
   const [serving, setServing] = useState<GnbId>('gnb2');
+  // REQ-451: the gNB the learner had chosen before the path switch was turned off; null while it is on.
+  const [beforeBreak, setBeforeBreak] = useState<GnbId | null>(null);
+  const broken = beforeBreak !== null;
+  const ruleBreak = mobileCoreRuleBreak();
+  // Turning the path switch off shows the move the question asks about;
+  // restoring it returns the learner's own choice.
+  const breakRule = (off: boolean) => {
+    if (off) {
+      setBeforeBreak(serving);
+      setServing(RULE_BREAK_TARGET);
+    } else if (beforeBreak) {
+      setServing(beforeBreak);
+      setBeforeBreak(null);
+    }
+  };
 
   const asked = innerSizes(TRANSPORT_MTU, 'ipv4', true);
   const bare = innerSizes(TRANSPORT_MTU, 'ipv4', false);
@@ -180,7 +197,7 @@ function MobileCoreLesson() {
     const end = session[field];
     return `${end.node} ${end.address} TEID ${end.teid}`;
   };
-  const now = handover(SESSION, serving);
+  const now = handover(SESSION, serving, { pathSwitch: !broken });
   const nowChanged = changed(SESSION, now);
 
   const verdict = (right: boolean) =>
@@ -461,8 +478,24 @@ function MobileCoreLesson() {
       ) : null}
 
       {moveShown ? (
-        <div style={LESSON_CARD} data-testid="mc-session">
+        <div style={LESSON_CARD} data-testid="mc-session" data-broken={String(broken)}>
           <div style={LESSON_LABEL}>{t('The session, before and after', 'セッションの前後')}</div>
+          {broken ? (
+            <p
+              data-testid="mc-rule-off"
+              style={{
+                margin: '0 0 6px',
+                fontSize: 13,
+                fontWeight: 700,
+                color: 'var(--netlab-accent-red)',
+              }}
+            >
+              {t(
+                `Rule off: no path switch. The UE is on ${GNBS[RULE_BREAK_TARGET].node}, but the UPF still sends downlink to ${now.downlink.node} ${now.downlink.address} TEID ${now.downlink.teid}. The gNB tabs are locked until the rule is restored.`,
+                `規則なし：パススイッチがありません。UE は ${GNBS[RULE_BREAK_TARGET].node} にいるのに、UPF は下りを今も ${now.downlink.node} ${now.downlink.address} TEID ${now.downlink.teid} へ送ります。規則を元に戻すまで gNB は切り替えられません。`,
+              )}
+            </p>
+          ) : null}
           <div
             role="tablist"
             aria-label={t('Serving gNB', '接続中の gNB')}
@@ -475,6 +508,7 @@ function MobileCoreLesson() {
                 role="tab"
                 aria-selected={serving === id}
                 data-testid={`mc-serving-${id}`}
+                disabled={broken}
                 onClick={() => setServing(id)}
                 style={lessonChoice(serving === id)}
               >
@@ -497,6 +531,7 @@ function MobileCoreLesson() {
                     key={field}
                     data-testid={`mc-row-${field}`}
                     data-changed={String(nowChanged.includes(field))}
+                    data-now={fieldValue(now, field)}
                   >
                     <td style={cell}>{fieldName(field)}</td>
                     <td style={num}>{fieldValue(SESSION, field)}</td>
@@ -523,6 +558,22 @@ function MobileCoreLesson() {
             )}
           </p>
         </div>
+      ) : null}
+
+      {moveShown ? (
+        <RuleBreak
+          id={ruleBreak.id}
+          rule={ruleBreak.rule}
+          question={ruleBreak.question}
+          options={ruleBreak.options}
+          answer={ruleBreak.answer}
+          broken={broken}
+          onBreak={breakRule}
+          showTestId="mc-session"
+          withRule={ruleBreak.withRule}
+          withoutRule={ruleBreak.withoutRule}
+          protects={ruleBreak.protects}
+        />
       ) : null}
     </div>
   );

@@ -170,8 +170,22 @@ export function spf(network: Network, root: RouterId, db: Db): readonly SpfEntry
   }));
 }
 
+export interface AttachedOptions {
+  /**
+   * L1/L2 routers set the attached (ATT) bit (default true). With false no
+   * router sets it, so no L1-only router gets a default route (REQ-451 rule
+   * break).
+   */
+  readonly attachedBit?: boolean;
+}
+
 /** An L1/L2 router sets ATT in its Level 1 LSP when Level 2 reaches another area. */
-export function setsAttached(network: Network, id: RouterId): boolean {
+export function setsAttached(
+  network: Network,
+  id: RouterId,
+  options: AttachedOptions = {},
+): boolean {
+  if (options.attachedBit === false) return false;
   if (router(network, id).level !== 'L1L2') return false;
   const own = areaOf(network, id);
   return spf(network, id, 'L2').some((e) => areaOf(network, e.to) !== own);
@@ -193,7 +207,11 @@ export const DEFAULT_PREFIX = '0.0.0.0/0';
  * carry into Level 2), Level 1 preferred over Level 2, and — for an L1-only
  * router — a default route to the nearest router setting ATT.
  */
-export function routes(network: Network, id: RouterId): readonly Route[] {
+export function routes(
+  network: Network,
+  id: RouterId,
+  options: AttachedOptions = {},
+): readonly Route[] {
   const self = router(network, id);
   const table = new Map<string, Route>([
     [self.prefix, { prefix: self.prefix, source: 'connected', metric: 0, nextHop: null }],
@@ -227,7 +245,7 @@ export function routes(network: Network, id: RouterId): readonly Route[] {
       });
     }
   }
-  const exit = nearestAttached(network, id);
+  const exit = nearestAttached(network, id, options);
   if (exit) {
     table.set(DEFAULT_PREFIX, {
       prefix: DEFAULT_PREFIX,
@@ -240,11 +258,15 @@ export function routes(network: Network, id: RouterId): readonly Route[] {
 }
 
 /** The nearest router setting ATT, as an L1-only router sees it, or null. */
-export function nearestAttached(network: Network, id: RouterId): SpfEntry | null {
+export function nearestAttached(
+  network: Network,
+  id: RouterId,
+  options: AttachedOptions = {},
+): SpfEntry | null {
   if (router(network, id).level !== 'L1') return null;
   return (
     spf(network, id, 'L1')
-      .filter((e) => e.to !== id && setsAttached(network, e.to))
+      .filter((e) => e.to !== id && setsAttached(network, e.to, options))
       .sort((x, y) => x.metric - y.metric)[0] ?? null
   );
 }
@@ -270,12 +292,17 @@ export function pathMetric(network: Network, hops: readonly RouterId[]): number 
  * Follows a packet hop by hop from `from` to `to`'s LAN: each router looks up
  * the destination prefix in its own table, falling back to its default route.
  */
-export function trace(network: Network, from: RouterId, to: RouterId): Trace {
+export function trace(
+  network: Network,
+  from: RouterId,
+  to: RouterId,
+  options: AttachedOptions = {},
+): Trace {
   const prefix = router(network, to).prefix;
   const hops: RouterId[] = [from];
   let at = from;
   while (at !== to && hops.length <= ROUTER_IDS.length) {
-    const table = routes(network, at);
+    const table = routes(network, at, options);
     const route =
       table.find((r) => r.prefix === prefix) ?? table.find((r) => r.prefix === DEFAULT_PREFIX);
     if (!route || route.nextHop === null)

@@ -49,3 +49,36 @@ test('TC-2963: after the reveal, L2 on both R1 and R5 reaches the direct-link ch
   await expect(page.getByTestId('challenge-direct-link-why')).toBeVisible();
   await expect(page.getByTestId('challenges-count')).toHaveAttribute('data-reached', '1');
 });
+
+test('TC-2995: without the attached bit R1 has no default route and its packet stops at R1; restoring brings back the learner’s levels', async ({
+  page,
+  demoPage,
+}) => {
+  await demoPage.goto('/networking/isis');
+  await page.getByTestId('isis-guess-direct').click();
+  await page.getByTestId('isis-reveal-button').click();
+  // The learner's own levels, which come back after the rule is restored.
+  await page.getByTestId('isis-level-R1-L1L2').click();
+  const id = 'rulebreak-isis-attached-bit';
+  await expect(page.getByTestId(`${id}-toggle`)).toBeDisabled();
+  await page.getByTestId(`${id}-guess-direct`).click();
+  await page.getByTestId(`${id}-toggle`).click();
+  await expect(page.getByTestId(`${id}-result`)).toHaveAttribute('data-right', 'false');
+  await expect(page.getByTestId(`${id}-with`)).toContainText('メトリック 30');
+  await expect(page.getByTestId(`${id}-without`)).toContainText('経路 3 本');
+  await expect(page.getByTestId(`${id}-protects`)).toContainText('2 つ増えます');
+  // The view the rule changes: R1 and R5 back at Level 1, no default route, labelled.
+  await expect(page.getByTestId('isis-levels')).toHaveAttribute('data-broken', 'true');
+  await expect(page.getByTestId('isis-rule-off')).toContainText('規則なし');
+  const trace = page.getByTestId('isis-trace');
+  await expect(trace).toHaveAttribute('data-reached', 'false');
+  await expect(trace).toHaveAttribute('data-hops', 'R1');
+  await expect(page.getByTestId('isis-route-default')).toHaveCount(0);
+  await expect(page.getByTestId('isis-level-R1-L1')).toHaveAttribute('aria-selected', 'true');
+  await expect(page.getByTestId('isis-level-R1-L1L2')).toBeDisabled();
+  await expect(page.getByTestId('isis-level-R5-L2')).toBeDisabled();
+  await page.getByTestId(`${id}-toggle`).click();
+  await expect(page.getByTestId('isis-rule-off')).toHaveCount(0);
+  await expect(page.getByTestId('isis-level-R1-L1L2')).toHaveAttribute('aria-selected', 'true');
+  await expect(trace).toHaveAttribute('data-reached', 'true');
+});

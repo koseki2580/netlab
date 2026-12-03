@@ -8,6 +8,7 @@ import {
   predictionMark,
 } from '../components/lessonStyles';
 import { LessonChallenges } from '../components/LessonChallenges';
+import { RuleBreak } from '../components/RuleBreak';
 import DemoShell from '../DemoShell';
 import { useT } from '../localeContext';
 import {
@@ -21,6 +22,7 @@ import {
   type ScenarioId,
 } from './dhcpRelay';
 import { dhcpRelayChallenges } from './dhcpRelayChallenges';
+import { dhcpRelayRuleBreak } from './dhcpRelayRuleBreak';
 
 type Answer = 'first-pool' | 'giaddr' | 'mac' | 'none';
 /** Display order: deliberate, so the right answers do not sit in one position across lessons. */
@@ -98,13 +100,26 @@ function DhcpRelayLesson() {
   const [revealed, setRevealed] = useState(false);
   const [shown, setShown] = useState<ScenarioId>('working');
   const [port, setPort] = useState<(typeof PORTS)[number]>(PORTS[0]);
+  // REQ-451: the configuration shown before giaddr was turned off; null while it is on.
+  const [beforeBreak, setBeforeBreak] = useState<ScenarioId | null>(null);
+  const broken = beforeBreak !== null;
+  const ruleBreak = dhcpRelayRuleBreak();
+  const breakRule = (off: boolean) => {
+    if (off) {
+      setBeforeBreak(shown);
+      setShown('working');
+    } else if (beforeBreak) {
+      setShown(beforeBreak);
+      setBeforeBreak(null);
+    }
+  };
   const working = scenario('working');
   const asked = relay(working.network, working.clientVlan);
   const truth = answerOf(asked);
   const giaddr = asked.packets[1]!.giaddr;
   const upstream = working.network.upstream;
   const picked = scenario(shown);
-  const shownResult = relay(picked.network, picked.clientVlan);
+  const shownResult = relay(picked.network, picked.clientVlan, { writeGiaddr: !broken });
   const portResult = relay(working.network, working.clientVlan, { circuitId: port });
 
   const answerName = (answer: Answer) =>
@@ -143,6 +158,11 @@ function DhcpRelayLesson() {
       return t(
         `No OFFER. Interface Vlan${vlan} has no helper address, so the broadcast DISCOVER ends at the router: routers do not forward broadcasts.`,
         `OFFER は来ません。インターフェース Vlan${vlan} に helper address がないので、ブロードキャストの DISCOVER はルータで止まります。ルータはブロードキャストを転送しません。`,
+      );
+    if (result.packets[1]!.giaddr === '0.0.0.0')
+      return t(
+        `No OFFER. The DISCOVER reaches the server with giaddr 0.0.0.0, so the server takes it as coming from its own subnet, ${working.network.server.split('.').slice(0, 3).join('.')}.0/24, has no pool there, and does not answer. The client keeps retrying.`,
+        `OFFER は来ません。DISCOVER は giaddr 0.0.0.0 でサーバーに届くので、サーバーはそれを自分のサブネット ${working.network.server.split('.').slice(0, 3).join('.')}.0/24 からの要求とみなし、そこにプールがないので答えません。クライアントは送り直し続けます。`,
       );
     return t(
       `No OFFER. The DISCOVER reaches the server with giaddr ${result.packets[1]!.giaddr}, but the server has no pool for that subnet, so it does not answer. The client keeps retrying and may fall back to a 169.254.x.x address.`,
@@ -256,8 +276,24 @@ function DhcpRelayLesson() {
       </div>
 
       {revealed ? (
-        <div style={LESSON_CARD} data-testid="relay-trace">
+        <div style={LESSON_CARD} data-testid="relay-trace" data-broken={String(broken)}>
           <div style={LESSON_LABEL}>{t('Hop by hop', '区間ごとに')}</div>
+          {broken ? (
+            <p
+              data-testid="relay-rule-off"
+              style={{
+                margin: '0 0 6px',
+                fontSize: 13,
+                fontWeight: 700,
+                color: 'var(--netlab-accent-red)',
+              }}
+            >
+              {t(
+                `Rule off: the relay leaves giaddr ${shownResult.packets[1]!.giaddr} (see the giaddr column). ${shownResult.packets.length} packets, no OFFER. The configurations are locked until the rule is restored.`,
+                `規則なし：リレーは giaddr を ${shownResult.packets[1]!.giaddr} のままにします（giaddr の列）。パケットは ${shownResult.packets.length} つで、OFFER はありません。規則を元に戻すまで設定は切り替えられません。`,
+              )}
+            </p>
+          ) : null}
           <div
             role="tablist"
             aria-label={t('Configuration', '設定')}
@@ -270,6 +306,7 @@ function DhcpRelayLesson() {
                 role="tab"
                 aria-selected={shown === id}
                 data-testid={`relay-scenario-${id}`}
+                disabled={broken}
                 onClick={() => setShown(id)}
                 style={{ ...lessonChoice(shown === id), minHeight: 44 }}
               >
@@ -295,6 +332,22 @@ function DhcpRelayLesson() {
             )}
           </p>
         </div>
+      ) : null}
+
+      {revealed ? (
+        <RuleBreak
+          id={ruleBreak.id}
+          rule={ruleBreak.rule}
+          question={ruleBreak.question}
+          options={ruleBreak.options}
+          answer={ruleBreak.answer}
+          broken={broken}
+          onBreak={breakRule}
+          showTestId="relay-trace"
+          withRule={ruleBreak.withRule}
+          withoutRule={ruleBreak.withoutRule}
+          protects={ruleBreak.protects}
+        />
       ) : null}
 
       {revealed ? (
@@ -378,7 +431,10 @@ function DhcpRelayLesson() {
       ) : null}
 
       {revealed ? (
-        <LessonChallenges lessonId="dhcp-relay" challenges={dhcpRelayChallenges({ shown, port })} />
+        <LessonChallenges
+          lessonId="dhcp-relay"
+          challenges={dhcpRelayChallenges({ shown: beforeBreak ?? shown, port })}
+        />
       ) : null}
 
       {revealed ? (

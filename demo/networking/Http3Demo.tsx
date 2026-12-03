@@ -2,8 +2,10 @@ import { useState } from 'react';
 import DemoShell from '../DemoShell';
 import { useT } from '../localeContext';
 import { LessonChallenges } from '../components/LessonChallenges';
+import { RuleBreak } from '../components/RuleBreak';
 import { LESSON_BUTTON, LESSON_PANEL, lessonChoice } from '../components/lessonStyles';
-import { HTTP3_DEFAULT_LOST, http3Challenges, http3Run } from './http3Challenges';
+import { HTTP3_DEFAULT_LOST, http3Challenges } from './http3Challenges';
+import { RULE_BREAK_LOST, http3RuleBreak, http3RunWith } from './http3RuleBreak';
 
 export default function Http3Demo() {
   return (
@@ -20,8 +22,23 @@ function Http3DemoInner() {
   const t = useT();
   /** The stream that loses a packet, or null for no loss. */
   const [lost, setLost] = useState<bigint | null>(null);
+  // REQ-451: the loss the learner had chosen before the rule was turned off; undefined while it is on.
+  const [beforeBreak, setBeforeBreak] = useState<bigint | null | undefined>(undefined);
+  const broken = beforeBreak !== undefined;
+  const ruleBreak = http3RuleBreak();
   const loss = lost !== null;
-  const run = http3Run(lost);
+  const run = http3RunWith(lost, !broken);
+  // Turning the rule off shows the loss the question asks about; restoring it
+  // returns the learner's own choice.
+  const breakRule = (off: boolean) => {
+    if (off) {
+      setBeforeBreak(lost);
+      setLost(RULE_BREAK_LOST);
+    } else {
+      setLost(beforeBreak ?? null);
+      setBeforeBreak(undefined);
+    }
+  };
 
   return (
     <main
@@ -60,6 +77,7 @@ function Http3DemoInner() {
           type="button"
           data-testid="h3-quic-loss-toggle"
           style={LESSON_BUTTON}
+          disabled={broken}
           onClick={() => setLost((value) => (value === null ? HTTP3_DEFAULT_LOST : null))}
         >
           {loss
@@ -80,6 +98,7 @@ function Http3DemoInner() {
               type="button"
               data-testid={`h3-lose-stream-${stream.id}`}
               aria-pressed={lost === stream.id}
+              disabled={broken}
               onClick={() => setLost(stream.id)}
               style={{ ...lessonChoice(lost === stream.id), width: 'auto' }}
             >
@@ -87,17 +106,59 @@ function Http3DemoInner() {
             </button>
           ))}
         </div>
-        <div style={{ display: 'grid', gap: 8, marginTop: 12 }}>
+        <div
+          data-testid="h3-streams"
+          data-broken={String(broken)}
+          style={{ display: 'grid', gap: 8, marginTop: 12 }}
+        >
+          {broken ? (
+            <p
+              data-testid="h3-rule-off"
+              style={{
+                margin: 0,
+                fontSize: 13,
+                fontWeight: 700,
+                color: 'var(--netlab-accent-red)',
+              }}
+            >
+              {t(
+                `Rule off: data is handed on in one order for the whole connection, as over TCP. Stream ${String(RULE_BREAK_LOST)} lost a packet, and every stream sent after it waits too. The loss controls are locked until the rule is restored.`,
+                `規則なし：TCP と同じように、接続全体で 1 つの順番でデータを渡します。ストリーム ${String(RULE_BREAK_LOST)} がパケットを失い、そのあとに送られたストリームもすべて待ちます。規則を元に戻すまでロスの設定は変えられません。`,
+              )}
+            </p>
+          ) : null}
           {run.streams.map((stream) => (
-            <div key={String(stream.id)} data-testid={`h3-stream-${stream.id}`}>
+            <div
+              key={String(stream.id)}
+              data-testid={`h3-stream-${stream.id}`}
+              data-status={stream.status}
+            >
               {t('Stream', 'ストリーム')} {String(stream.id)} {stream.path}:{' '}
               {stream.status === 'stalled' ? t('stalled', '停止中') : t('complete', '完了')}
             </div>
           ))}
         </div>
+        <div style={{ marginTop: 12 }}>
+          <RuleBreak
+            id={ruleBreak.id}
+            rule={ruleBreak.rule}
+            question={ruleBreak.question}
+            options={ruleBreak.options}
+            answer={ruleBreak.answer}
+            broken={broken}
+            onBreak={breakRule}
+            showTestId="h3-streams"
+            withRule={ruleBreak.withRule}
+            withoutRule={ruleBreak.withoutRule}
+            protects={ruleBreak.protects}
+          />
+        </div>
         {/* Shown from the start: the estimates must come before the loss is seen (REQ-450). */}
         <div style={{ marginTop: 12 }}>
-          <LessonChallenges lessonId="http3" challenges={http3Challenges(lost)} />
+          <LessonChallenges
+            lessonId="http3"
+            challenges={http3Challenges(broken ? (beforeBreak ?? null) : lost)}
+          />
         </div>
       </section>
       <aside

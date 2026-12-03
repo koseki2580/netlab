@@ -46,3 +46,34 @@ test('TC-2981: an estimate first, then 176 m reaches the farthest 0% loss and 17
   );
   await expect(page.getByTestId('challenges-count')).toHaveAttribute('data-reached', '1');
 });
+
+test('TC-3011: with carrier sense off, stations that hear each other collide too, the CSMA/CA panel says the rule is off, and restoring it clears the collision', async ({
+  page,
+  demoPage,
+}) => {
+  await demoPage.goto('/networking/wireless');
+  const id = 'rulebreak-wireless-carrier-sense';
+  const panel = page.getByTestId('wireless-csma');
+  await expect(page.getByTestId(SEL.demo.hiddenNode)).toContainText('No collision');
+  await expect(page.getByTestId(`${id}-toggle`)).toBeDisabled();
+  await page.getByTestId(`${id}-guess-hidden-fixed`).click();
+  await page.getByTestId(`${id}-toggle`).click();
+  await expect(page.getByTestId(`${id}-result`)).toHaveAttribute('data-right', 'false');
+  await expect(panel).toHaveAttribute('data-broken', 'true');
+  await expect(page.getByTestId('wireless-rule-off')).toContainText('Rule off');
+  await expect(page.getByTestId(SEL.demo.hiddenNode)).toContainText(
+    'Collision: Station A, Station B',
+  );
+  // The hidden-node toggle stays available: both layouts collide without the rule.
+  await page.getByTestId(SEL.demo.hiddenNodeToggle).click();
+  await expect(page.getByTestId(SEL.demo.hiddenNode)).toContainText(
+    'Collision: Station A, Station B',
+  );
+  await page.getByTestId(SEL.demo.hiddenNodeToggle).click();
+  await page.getByTestId(`${id}-show`).click();
+  await expect(panel).toBeInViewport();
+  await page.getByTestId(`${id}-toggle`).click();
+  await expect(page.getByTestId('wireless-rule-off')).toHaveCount(0);
+  await expect(panel).toHaveAttribute('data-broken', 'false');
+  await expect(page.getByTestId(SEL.demo.hiddenNode)).toContainText('No collision');
+});

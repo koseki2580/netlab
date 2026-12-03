@@ -75,3 +75,36 @@ test('TC-2987: after the reveal, a G.722-only callee reaches the refused call an
   await expect(page.getByTestId('challenge-refused-488-why')).toBeVisible();
   await expect(page.getByTestId('challenges-count')).toHaveAttribute('data-reached', '1');
 });
+
+test('TC-3017: with the answer rule off, the G.722-only callee answers 200 OK with G.722, the ladder says no voice gets through, and restoring it returns the learner’s callee', async ({
+  page,
+  demoPage,
+}) => {
+  await demoPage.goto('/networking/voip');
+  await page.getByTestId('voip-guess-pcmu').click();
+  await page.getByTestId('voip-reveal-button').click();
+  // The learner's own callee before the rule is broken.
+  await page.getByTestId('voip-callee-both').click();
+  const chosen = page.getByTestId('voip-chosen');
+  await expect(chosen).toHaveAttribute('data-codec', 'opus');
+  const id = 'rulebreak-voip-answer-from-offer';
+  await expect(page.getByTestId(`${id}-toggle`)).toBeDisabled();
+  await page.getByTestId(`${id}-guess-refused`).click();
+  await page.getByTestId(`${id}-toggle`).click();
+  await expect(page.getByTestId(`${id}-result`)).toHaveAttribute('data-right', 'false');
+  const ladder = page.getByTestId('voip-ladder');
+  await expect(ladder).toHaveAttribute('data-broken', 'true');
+  await expect(page.getByTestId('voip-rule-off')).toContainText('音声は届きません');
+  await expect(chosen).toHaveAttribute('data-status', '200');
+  await expect(chosen).toHaveAttribute('data-codec', 'g722');
+  await expect(chosen).toContainText('G.722');
+  await expect(page.getByTestId('voip-callee-both')).toBeDisabled();
+  await expect(page.getByTestId('voip-callee-g722-only')).toBeDisabled();
+  await page.getByTestId(`${id}-show`).click();
+  await expect(ladder).toBeInViewport();
+  await page.getByTestId(`${id}-toggle`).click();
+  await expect(page.getByTestId('voip-rule-off')).toHaveCount(0);
+  await expect(ladder).toHaveAttribute('data-broken', 'false');
+  await expect(page.getByTestId('voip-callee-both')).toBeEnabled();
+  await expect(chosen).toHaveAttribute('data-codec', 'opus');
+});

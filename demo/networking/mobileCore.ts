@@ -100,9 +100,16 @@ function teidFrom(gnb: GnbId): string {
 /**
  * An Xn handover to `target`: the target gNB gives the SMF its own downlink
  * tunnel end, the SMF tells the UPF to send there. The anchor and the UE's IP
- * do not change; nor, here, does the UPF's uplink end.
+ * do not change; nor, here, does the UPF's uplink end. `pathSwitch: false`
+ * breaks the path switch (REQ-451): the UPF is never told, and keeps sending
+ * downlink packets to the gNB the UE has left.
  */
-export function handover(session: Session, target: GnbId): Session {
+export function handover(
+  session: Session,
+  target: GnbId,
+  { pathSwitch = true }: { readonly pathSwitch?: boolean } = {},
+): Session {
+  if (!pathSwitch) return session;
   return {
     ...session,
     downlink: { ...GNBS[target], teid: teidFrom(target) },

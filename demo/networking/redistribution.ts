@@ -240,16 +240,35 @@ function candidatesAt(state: State, router: RouterId, fix: Fix): Candidate[] {
   return candidates;
 }
 
+export interface SimulateOptions {
+  /**
+   * A border router redistributes only the route it installed in its routing
+   * table (default true). With false it redistributes every usable route it
+   * hears from the other protocol, installed or not (REQ-451 rule break).
+   */
+  readonly installedOnly?: boolean;
+}
+
 /** One router recomputes its table and, if it is a border router, its redistribution. */
-function update(state: State, router: RouterId, fix: Fix, redistribute: boolean, log: Step[]) {
+function update(
+  state: State,
+  router: RouterId,
+  fix: Fix,
+  redistribute: boolean,
+  log: Step[],
+  installedOnly = true,
+) {
   const before = state.rib.get(router) ?? null;
-  const best = bestRoute(candidatesAt(state, router, fix));
+  const candidates = candidatesAt(state, router, fix);
+  const best = bestRoute(candidates);
+  const hears = (protocol: Protocol) =>
+    candidates.some((candidate) => candidate.protocol === protocol && !candidate.filtered);
   if (!sameRoute(before, best)) {
     state.rib.set(router, best);
     log.push(best ? { kind: 'install', router, route: best } : { kind: 'remove', router });
   }
   if (!redistribute || !BORDER.includes(router)) return;
-  const wantsLsa = best?.protocol === 'rip';
+  const wantsLsa = best?.protocol === 'rip' || (!installedOnly && hears('rip'));
   if (wantsLsa && !state.lsas.has(router)) {
     const tag = fix === 'tag' ? RIP_TAG : undefined;
     state.lsas.set(router, tag);
@@ -260,7 +279,7 @@ function update(state: State, router: RouterId, fix: Fix, redistribute: boolean,
   }
   const fromOspf = best?.protocol === 'ospf';
   const denied = fromOspf && fix === 'tag' && best.tag === RIP_TAG;
-  const wantsRip = fromOspf && !denied;
+  const wantsRip = (fromOspf && !denied) || (!installedOnly && !fromOspf && hears('ospf'));
   if (wantsRip && !state.injected.has(router)) {
     state.injected.add(router);
     log.push({ kind: 'to-rip', router });
@@ -306,13 +325,14 @@ const UPDATE_ORDER: readonly RouterId[] = ['R1', 'R2', 'O1', 'O2', 'RA'];
  * RIP converges first; then R1 and R2 start redistributing both ways, R1
  * first. Routers update one at a time until a whole round changes nothing.
  */
-export function simulate(fix: Fix): Outcome {
+export function simulate(fix: Fix, options: SimulateOptions = {}): Outcome {
+  const installedOnly = options.installedOnly ?? true;
   const state: State = { rib: new Map(), lsas: new Map(), injected: new Set() };
   const steps: Step[] = [];
   for (const router of ['RA', 'R1', 'R2'] as const) update(state, router, fix, false, steps);
   for (let round = 0; round < 10; round += 1) {
     const before = steps.length;
-    for (const router of UPDATE_ORDER) update(state, router, fix, true, steps);
+    for (const router of UPDATE_ORDER) update(state, router, fix, true, steps, installedOnly);
     if (steps.length === before) break;
   }
   const tables = {} as Record<RouterId, RouterTable>;

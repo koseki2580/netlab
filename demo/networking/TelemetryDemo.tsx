@@ -1,5 +1,6 @@
 import { useMemo, useState } from 'react';
 import { LessonChallenges } from '../components/LessonChallenges';
+import { RuleBreak } from '../components/RuleBreak';
 import {
   LESSON_CARD,
   LESSON_LABEL,
@@ -23,6 +24,7 @@ import {
   type Reading,
 } from './telemetry';
 import { SAMPLE_CHOICES, telemetryChallenges } from './telemetryChallenges';
+import { telemetryRuleBreak } from './telemetryRuleBreak';
 
 type Answer = 'full' | 'fifth' | 'flat';
 const ANSWERS: readonly Answer[] = ['full', 'fifth', 'flat'];
@@ -105,10 +107,28 @@ function TelemetryLesson() {
   const t = useT();
   const [guess, setGuess] = useState<Answer | null>(null);
   const [revealed, setRevealed] = useState(false);
-  const poll = useMemo(() => readings(POLL_S), []);
-  const stream = useMemo(() => readings(SAMPLE_S), []);
   const [sampleS, setSampleS] = useState<number>(SAMPLE_S);
-  const sampled = useMemo(() => readings(sampleS), [sampleS]);
+  // REQ-451: the SAMPLE interval the learner had before the 64-bit counter rule was turned off; null while it is on.
+  const [beforeBreak, setBeforeBreak] = useState<number | null>(null);
+  const broken = beforeBreak !== null;
+  const bits = broken ? 32 : 64;
+  const ruleBreak = telemetryRuleBreak();
+  const poll = useMemo(() => readings(POLL_S, bits), [bits]);
+  // The reveal speaks of the lesson as it is, with the rule on.
+  const pollTruth = useMemo(() => readings(POLL_S), []);
+  const stream = useMemo(() => readings(SAMPLE_S), []);
+  const sampled = useMemo(() => readings(sampleS, bits), [sampleS, bits]);
+  // Turning the rule off shows the 10-second stream the question asks about;
+  // restoring it returns the learner's own interval.
+  const breakRule = (off: boolean) => {
+    if (off) {
+      setBeforeBreak(sampleS);
+      setSampleS(SAMPLE_S);
+    } else if (beforeBreak !== null) {
+      setSampleS(beforeBreak);
+      setBeforeBreak(null);
+    }
+  };
   const truth: Answer = 'fifth';
   const clock = (at: number) => `${Math.floor(at / 60)}:${String(at % 60).padStart(2, '0')}`;
   const answerName = (answer: Answer) =>
@@ -199,8 +219,8 @@ function TelemetryLesson() {
                 : t('Not what you predicted. ', '予想とちがいました。')}
             </strong>
             {t(
-              `${peak(poll)} %: twenty seconds of 100 % spread over three hundred look like a slightly busy five minutes. The ten-second stream shows the burst at ${peak(stream)} %.`,
-              `${peak(poll)} % です。20 秒間の 100 % も、300 秒で均すと「少し混んだ 5 分間」にしか見えません。10 秒ごとのストリームには、${peak(stream)} % の山がそのまま出ます。`,
+              `${peak(pollTruth)} %: twenty seconds of 100 % spread over three hundred look like a slightly busy five minutes. The ten-second stream shows the burst at ${peak(stream)} %.`,
+              `${peak(pollTruth)} % です。20 秒間の 100 % も、300 秒で均すと「少し混んだ 5 分間」にしか見えません。10 秒ごとのストリームには、${peak(stream)} % の山がそのまま出ます。`,
             )}
           </p>
         ) : (
@@ -219,7 +239,23 @@ function TelemetryLesson() {
       </div>
 
       {revealed ? (
-        <div style={CARD} data-testid="telemetry-graphs">
+        <div style={CARD} data-testid="telemetry-graphs" data-broken={String(broken)}>
+          {broken ? (
+            <p
+              data-testid="telemetry-rule-off"
+              style={{
+                margin: '0 0 6px',
+                fontSize: 13,
+                fontWeight: 700,
+                color: 'var(--netlab-accent-red)',
+              }}
+            >
+              {t(
+                `Rule off: the octet counter is 32 bits and goes back to 0 after 4,294,967,295 bytes. The five-minute poll now reads ${poll.map((r) => `${r.utilPct} %`).join(', ')}. The SAMPLE interval is locked at ${SAMPLE_S} s until the rule is restored.`,
+                `規則なし：オクテットカウンタが 32 ビットで、4,294,967,295 バイトの次は 0 に戻ります。5 分ごとの値は ${poll.map((r) => `${r.utilPct} %`).join('、')} になりました。規則を元に戻すまで SAMPLE の間隔は ${SAMPLE_S} 秒のままです。`,
+              )}
+            </p>
+          ) : null}
           <div style={LESSON_LABEL}>
             {t(`SNMP, every ${POLL_S / 60} minutes`, `SNMP（${POLL_S / 60} 分ごと）`)}
           </div>
@@ -246,6 +282,7 @@ function TelemetryLesson() {
                 role="radio"
                 aria-checked={sampleS === choice}
                 data-testid={`telemetry-interval-${choice}`}
+                disabled={broken}
                 onClick={() => setSampleS(choice)}
                 style={{ ...lessonChoice(sampleS === choice), minHeight: 44 }}
               >
@@ -265,7 +302,26 @@ function TelemetryLesson() {
       ) : null}
 
       {revealed ? (
-        <LessonChallenges lessonId="telemetry" challenges={telemetryChallenges(sampleS)} />
+        <RuleBreak
+          id={ruleBreak.id}
+          rule={ruleBreak.rule}
+          question={ruleBreak.question}
+          options={ruleBreak.options}
+          answer={ruleBreak.answer}
+          broken={broken}
+          onBreak={breakRule}
+          showTestId="telemetry-graphs"
+          withRule={ruleBreak.withRule}
+          withoutRule={ruleBreak.withoutRule}
+          protects={ruleBreak.protects}
+        />
+      ) : null}
+
+      {revealed ? (
+        <LessonChallenges
+          lessonId="telemetry"
+          challenges={telemetryChallenges(beforeBreak ?? sampleS)}
+        />
       ) : null}
 
       {revealed ? (

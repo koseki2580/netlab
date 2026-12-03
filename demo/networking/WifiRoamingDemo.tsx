@@ -8,6 +8,7 @@ import {
   predictionMark,
 } from '../components/lessonStyles';
 import { LessonChallenges } from '../components/LessonChallenges';
+import { RuleBreak } from '../components/RuleBreak';
 import DemoShell from '../DemoShell';
 import { useT } from '../localeContext';
 import {
@@ -31,6 +32,7 @@ import {
   type Switching,
 } from './wifiRoaming';
 import { wifiRoamingChallenges } from './wifiRoamingChallenges';
+import { FADING_DB, wifiRoamingRuleBreak } from './wifiRoamingRuleBreak';
 
 type Answer = 'both' | 'only-ft' | 'only-full' | 'neither';
 const ANSWERS: readonly Answer[] = ['both', 'only-ft', 'only-full', 'neither'];
@@ -43,6 +45,13 @@ const cell: React.CSSProperties = {
 const mono: React.CSSProperties = { ...cell, fontFamily: 'monospace', whiteSpace: 'nowrap' };
 
 const dbm = (value: number) => `${value.toFixed(1)} dBm`;
+
+/** The corridor walk; with the margin rule off the signals also fade by ±FADING_DB (REQ-451). */
+const walkCorridor = (thresholdDbm: number, broken: boolean) =>
+  walk(
+    { ...DEFAULT_POLICY, thresholdDbm, ...(broken ? { marginDb: 0 } : {}) },
+    broken ? FADING_DB : 0,
+  );
 
 /** Which answer two call verdicts match. */
 function answerOf(full: boolean, ft: boolean): Answer {
@@ -66,9 +75,9 @@ const yOf = (value: number) =>
   ((TOP_DBM - Math.max(BOTTOM_DBM, value)) / (TOP_DBM - BOTTOM_DBM)) * CHART_H;
 
 /** The signal of each AP along the corridor, the threshold, and where the client roams. */
-function CorridorChart({ thresholdDbm }: { thresholdDbm: number }) {
+function CorridorChart({ thresholdDbm, broken }: { thresholdDbm: number; broken: boolean }) {
   const t = useT();
-  const result = useMemo(() => walk({ ...DEFAULT_POLICY, thresholdDbm }), [thresholdDbm]);
+  const result = useMemo(() => walkCorridor(thresholdDbm, broken), [thresholdDbm, broken]);
   // Labels are 10 user units in a 424-wide viewBox; below 390 px they would shrink under 9 px,
   // so the chart keeps that width and scrolls sideways inside its card instead.
   return (
@@ -181,13 +190,28 @@ function WifiRoamingLesson() {
   const [thresholdDbm, setThresholdDbm] = useState(DEFAULT_POLICY.thresholdDbm);
   const [mode, setMode] = useState<Switching>('central');
   const [dstAp, setDstAp] = useState<ApId>('AP3');
+  // REQ-451: the threshold the learner had before the margin was turned off; null while it is on.
+  const [beforeBreak, setBeforeBreak] = useState<number | null>(null);
+  const broken = beforeBreak !== null;
+  const ruleBreak = wifiRoamingRuleBreak();
 
   const asked = {
     full: callVerdict(roamTime('full-8021x').totalMs),
     ft: callVerdict(roamTime('ft').totalMs),
   };
   const truth = answerOf(asked.full.survives, asked.ft.survives);
-  const walked = walk({ ...DEFAULT_POLICY, thresholdDbm });
+  const walked = walkCorridor(thresholdDbm, broken);
+  // Turning the margin off walks at the default threshold the rule break is asked
+  // about; restoring it returns the threshold the learner had.
+  const breakRule = (off: boolean) => {
+    if (off) {
+      setBeforeBreak(thresholdDbm);
+      setThresholdDbm(DEFAULT_POLICY.thresholdDbm);
+    } else if (beforeBreak !== null) {
+      setThresholdDbm(beforeBreak);
+      setBeforeBreak(null);
+    }
+  };
   const path = packetPath(mode, dstAp);
 
   const answerName = (answer: Answer) =>
@@ -378,9 +402,41 @@ function WifiRoamingLesson() {
       ) : null}
 
       {revealed ? (
-        <div style={LESSON_CARD} data-testid="roam-corridor">
+        <RuleBreak
+          id={ruleBreak.id}
+          rule={ruleBreak.rule}
+          question={ruleBreak.question}
+          options={ruleBreak.options}
+          answer={ruleBreak.answer}
+          broken={broken}
+          onBreak={breakRule}
+          showTestId="roam-corridor"
+          withRule={ruleBreak.withRule}
+          withoutRule={ruleBreak.withoutRule}
+          protects={ruleBreak.protects}
+        />
+      ) : null}
+
+      {revealed ? (
+        <div style={LESSON_CARD} data-testid="roam-corridor" data-broken={String(broken)}>
           <div style={LESSON_LABEL}>{t('Where the phone roams', '電話がローミングする場所')}</div>
-          <CorridorChart thresholdDbm={thresholdDbm} />
+          {broken ? (
+            <p
+              data-testid="roam-rule-off"
+              style={{
+                margin: '0 0 6px',
+                fontSize: 13,
+                fontWeight: 700,
+                color: 'var(--netlab-accent-red)',
+              }}
+            >
+              {t(
+                `Rule off: no roam margin. Once its AP is below ${DEFAULT_POLICY.thresholdDbm} dBm, the phone moves to whichever AP is stronger. Each AP's signal here swings ${FADING_DB} dB above and below its curve from metre to metre (±${FADING_DB} dB fading; the curves show the average). The threshold is locked until the rule is restored.`,
+                `規則なし：ローミングのマージンがありません。今の AP が ${DEFAULT_POLICY.thresholdDbm} dBm より弱くなると、電話はその時点で強いほうの AP へ移ります。ここでは各 AP の電波が 1 m ごとに曲線の上下へ ${FADING_DB} dB ずつ揺れます（±${FADING_DB} dB のフェージング。曲線は平均を表します）。規則を元に戻すまで、しきい値は変えられません。`,
+              )}
+            </p>
+          ) : null}
+          <CorridorChart thresholdDbm={thresholdDbm} broken={broken} />
           <label style={{ display: 'flex', gap: 6, alignItems: 'center', flexWrap: 'wrap' }}>
             {t('Roam threshold', 'ローミングのしきい値')}
             <input
@@ -390,6 +446,7 @@ function WifiRoamingLesson() {
               step={5}
               value={thresholdDbm}
               data-testid="roam-threshold"
+              disabled={broken}
               onChange={(event) => setThresholdDbm(Number(event.target.value))}
               style={{ minHeight: 44 }}
             />
@@ -517,7 +574,12 @@ function WifiRoamingLesson() {
       {revealed ? (
         <LessonChallenges
           lessonId="wifi-roaming"
-          challenges={wifiRoamingChallenges({ radiusRttMs, thresholdDbm, mode, dstAp })}
+          challenges={wifiRoamingChallenges({
+            radiusRttMs,
+            thresholdDbm: beforeBreak ?? thresholdDbm,
+            mode,
+            dstAp,
+          })}
         />
       ) : null}
     </div>

@@ -72,3 +72,39 @@ test('TC-2979: after the reveal, an RP on R4 reaches the first challenge: R5 and
   await expect(page.getByTestId('challenge-rp-on-the-way-why')).toBeVisible();
   await expect(page.getByTestId('challenges-count')).toHaveAttribute('data-reached', '1');
 });
+
+test('TC-3004: with the RPF check off, R5 and R7 take every packet twice at the switch, and restoring brings the learner’s RP back', async ({
+  page,
+  demoPage,
+}) => {
+  await demoPage.goto('/networking/pim');
+  await page.getByTestId('pim-guess-r6').click();
+  await page.getByTestId('pim-reveal-button').click();
+  // The learner's own setting, which comes back after the rule is restored.
+  await page.getByTestId('pim-rp-R4').click();
+  const id = 'rulebreak-pim-rpf-check';
+  await expect(page.getByTestId(`${id}-toggle`)).toBeDisabled();
+  await page.getByTestId(`${id}-guess-nothing`).click();
+  await page.getByTestId(`${id}-toggle`).click();
+  await expect(page.getByTestId(`${id}-result`)).toHaveAttribute('data-right', 'false');
+  await expect(page.getByTestId(`${id}-with`)).toContainText('3 回');
+  await expect(page.getByTestId(`${id}-without`)).toContainText('5 回届きます。R5 と R7');
+  await expect(page.getByTestId(`${id}-protects`)).toContainText('2 つ取り除く');
+  // The view the rule changes: the trees, labelled, with the copies each receiver takes.
+  await expect(page.getByTestId('pim-trees')).toHaveAttribute('data-broken', 'true');
+  await expect(page.getByTestId('pim-rule-off')).toContainText('規則なし');
+  await expect(page.getByTestId('pim-rule-off')).toContainText('5 回');
+  await expect(page.getByTestId('pim-row-R5-copies')).toHaveAttribute('data-copies', '2');
+  await expect(page.getByTestId('pim-row-R6-copies')).toHaveAttribute('data-copies', '1');
+  await expect(page.getByTestId('pim-row-R7-copies')).toHaveAttribute('data-copies', '2');
+  await expect(page.getByTestId('pim-rp-R3')).toHaveAttribute('aria-selected', 'true');
+  await expect(page.getByTestId('pim-rp-R4')).toBeDisabled();
+  await expect(page.getByTestId('pim-rp-R6')).toBeDisabled();
+  await page.getByTestId(`${id}-show`).click();
+  await expect(page.getByTestId('pim-trees')).toBeInViewport();
+  await page.getByTestId(`${id}-toggle`).click();
+  await expect(page.getByTestId('pim-rule-off')).toHaveCount(0);
+  await expect(page.getByTestId('pim-row-R5-copies')).toHaveCount(0);
+  await expect(page.getByTestId('pim-rp-R4')).toHaveAttribute('aria-selected', 'true');
+  await expect(page.getByTestId('pim-row-R5')).toHaveAttribute('data-before', '5');
+});

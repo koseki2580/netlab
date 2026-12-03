@@ -76,3 +76,39 @@ test('TC-2983: after the reveal, an estimate first, then a 15 ms RADIUS round tr
   );
   await expect(page.getByTestId('challenges-count')).toHaveAttribute('data-reached', '1');
 });
+
+test('TC-3013: with the roam margin off, the fading corridor walk roams 14 times, the threshold is locked, and restoring the margin returns the learner’s threshold', async ({
+  page,
+  demoPage,
+}) => {
+  await demoPage.goto('/networking/wifi-roaming');
+  await page.getByTestId('roam-guess-only-ft').click();
+  await page.getByTestId('roam-reveal-button').click();
+  // The learner's own threshold before the rule is broken.
+  await page.getByTestId('roam-threshold').fill('-85');
+  const points = page.getByTestId('roam-points');
+  await expect(points).toHaveAttribute('data-points', '42,77');
+  const id = 'rulebreak-wifi-roaming-margin';
+  await expect(page.getByTestId(`${id}-toggle`)).toBeDisabled();
+  await page.getByTestId(`${id}-guess-better`).click();
+  await page.getByTestId(`${id}-toggle`).click();
+  await expect(page.getByTestId(`${id}-result`)).toHaveAttribute('data-right', 'false');
+  await expect(page.getByTestId(`${id}-without`)).toContainText('14 回ローミング');
+  const corridor = page.getByTestId('roam-corridor');
+  await expect(corridor).toHaveAttribute('data-broken', 'true');
+  await expect(page.getByTestId('roam-rule-off')).toContainText('規則なし');
+  await expect(page.getByTestId('roam-rule-off')).toContainText('±3 dB');
+  await expect
+    .poll(async () => ((await points.getAttribute('data-points')) ?? '').split(',').length)
+    .toBe(14);
+  await expect(page.getByTestId('roam-threshold')).toBeDisabled();
+  await expect(page.getByTestId('roam-threshold')).toHaveValue('-70');
+  await page.getByTestId(`${id}-show`).click();
+  await expect(corridor).toBeInViewport();
+  await page.getByTestId(`${id}-toggle`).click();
+  await expect(page.getByTestId('roam-rule-off')).toHaveCount(0);
+  await expect(corridor).toHaveAttribute('data-broken', 'false');
+  await expect(page.getByTestId('roam-threshold')).toBeEnabled();
+  await expect(page.getByTestId('roam-threshold')).toHaveValue('-85');
+  await expect(points).toHaveAttribute('data-points', '42,77');
+});

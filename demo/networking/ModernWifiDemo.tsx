@@ -8,6 +8,7 @@ import {
   predictionMark,
 } from '../components/lessonStyles';
 import { LessonChallenges } from '../components/LessonChallenges';
+import { RuleBreak } from '../components/RuleBreak';
 import DemoShell from '../DemoShell';
 import { useT } from '../localeContext';
 import {
@@ -28,6 +29,7 @@ import {
   type Region,
 } from './modernWifi';
 import { modernWifiChallenges } from './modernWifiChallenges';
+import { RULE_BREAK_BYTES, RULE_BREAK_CLIENTS, modernWifiRuleBreak } from './modernWifiRuleBreak';
 
 type Answer = 'faster' | 'ofdma' | 'same';
 const ANSWERS: readonly Answer[] = ['faster', 'ofdma', 'same'];
@@ -60,6 +62,11 @@ function ModernWifiLesson() {
   const [bytes, setBytes] = useState(BYTES);
   const [region, setRegion] = useState<Region>('us');
   const [words, setWords] = useState(WORDLISTS[0]!);
+  // REQ-451: the phones and packet size the learner had before the per-transmission
+  // cost was turned off; null while it is on.
+  const [beforeBreak, setBeforeBreak] = useState<{ clients: number; bytes: number } | null>(null);
+  const broken = beforeBreak !== null;
+  const ruleBreak = modernWifiRuleBreak();
   const truth = answerOf(CLIENTS, BYTES);
   const asked = {
     single: airtime('single', CLIENTS, BYTES),
@@ -67,10 +74,23 @@ function ModernWifiLesson() {
     ofdma: airtime('ofdma', CLIENTS, BYTES),
   };
   const results = Object.fromEntries(
-    AIRTIME_MODES.map((mode) => [mode, airtime(mode, clients, bytes)]),
+    AIRTIME_MODES.map((mode) => [mode, airtime(mode, clients, bytes, broken ? 0 : OVERHEAD_US)]),
   ) as Record<AirtimeMode, ReturnType<typeof airtime>>;
   const longest = Math.max(...AIRTIME_MODES.map((mode) => results[mode].totalUs));
   const crack = crackTime(words);
+  // Turning the cost off shows the classroom the rule break is asked about;
+  // restoring it returns the phones and packet size the learner had.
+  const breakRule = (off: boolean) => {
+    if (off) {
+      setBeforeBreak({ clients, bytes });
+      setClients(RULE_BREAK_CLIENTS);
+      setBytes(RULE_BREAK_BYTES);
+    } else if (beforeBreak) {
+      setClients(beforeBreak.clients);
+      setBytes(beforeBreak.bytes);
+      setBeforeBreak(null);
+    }
+  };
 
   const answerName = (answer: Answer) =>
     ({
@@ -181,8 +201,24 @@ function ModernWifiLesson() {
       </div>
 
       {revealed ? (
-        <div style={LESSON_CARD} data-testid="wifi-airtime">
+        <div style={LESSON_CARD} data-testid="wifi-airtime" data-broken={String(broken)}>
           <div style={LESSON_LABEL}>{t('Airtime', '電波の使用時間')}</div>
+          {broken ? (
+            <p
+              data-testid="wifi-rule-off"
+              style={{
+                margin: '0 0 6px',
+                fontSize: 13,
+                fontWeight: 700,
+                color: 'var(--netlab-accent-red)',
+              }}
+            >
+              {t(
+                `Rule off: a transmission costs nothing beyond its data, with no waiting for the channel, no backoff, no preamble and no acknowledgement (0 µs instead of ${OVERHEAD_US} µs). The bars show only the data. The phones and packet size are locked until the rule is restored.`,
+                `規則なし：送信にデータ以外の代償がかかりません。チャネルが空くのを待つ時間もバックオフもプリアンブルも ACK もありません（${OVERHEAD_US} µs ではなく 0 µs）。バーはデータの部分だけです。規則を元に戻すまで、台数とパケットの大きさは変えられません。`,
+              )}
+            </p>
+          ) : null}
           <div style={{ display: 'flex', gap: 16, flexWrap: 'wrap', alignItems: 'center' }}>
             <label style={{ display: 'flex', gap: 6, alignItems: 'center' }}>
               {t('Phones', '台数')}
@@ -192,6 +228,7 @@ function ModernWifiLesson() {
                 max={60}
                 value={clients}
                 data-testid="wifi-clients"
+                disabled={broken}
                 onChange={(event) => setClients(Number(event.target.value))}
                 style={{ minHeight: 44 }}
               />
@@ -206,6 +243,7 @@ function ModernWifiLesson() {
                 step={100}
                 value={bytes}
                 data-testid="wifi-bytes"
+                disabled={broken}
                 onChange={(event) => setBytes(Number(event.target.value))}
                 style={{ minHeight: 44 }}
               />
@@ -260,6 +298,22 @@ function ModernWifiLesson() {
             )}
           </p>
         </div>
+      ) : null}
+
+      {revealed ? (
+        <RuleBreak
+          id={ruleBreak.id}
+          rule={ruleBreak.rule}
+          question={ruleBreak.question}
+          options={ruleBreak.options}
+          answer={ruleBreak.answer}
+          broken={broken}
+          onBreak={breakRule}
+          showTestId="wifi-airtime"
+          withRule={ruleBreak.withRule}
+          withoutRule={ruleBreak.withoutRule}
+          protects={ruleBreak.protects}
+        />
       ) : null}
 
       {revealed ? (
@@ -417,7 +471,7 @@ function ModernWifiLesson() {
       {revealed ? (
         <LessonChallenges
           lessonId="modern-wifi"
-          challenges={modernWifiChallenges({ clients, bytes, region })}
+          challenges={modernWifiChallenges({ ...(beforeBreak ?? { clients, bytes }), region })}
         />
       ) : null}
     </div>

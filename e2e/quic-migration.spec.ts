@@ -66,3 +66,35 @@ test('TC-2948: after an estimate, the smallest RTT where 0-RTT QUIC saves 300 ms
   await expect(page.getByTestId('challenge-zero-rtt-saving-estimate-result')).toBeVisible();
   await expect(page.getByTestId('challenges-count')).toHaveAttribute('data-reached', '1');
 });
+
+test('TC-3024: with the fresh-connection-ID rule off, the phone keeps 5f1c9a02d4e7b318 on mobile data and is still found; restoring brings back the spare ID and the learner’s RTT', async ({
+  page,
+  demoPage,
+}) => {
+  await demoPage.goto('/networking/quic-migration');
+  await page.getByTestId('qm-guess-tcp-breaks').click();
+  await page.getByTestId('qm-reveal-button').click();
+  // The learner's own setting, which must survive the rule break.
+  await page.getByTestId('qm-rtt').fill('100');
+  const id = 'rulebreak-quic-fresh-cid';
+  await expect(page.getByTestId(`${id}-toggle`)).toBeDisabled();
+  await page.getByTestId(`${id}-guess-server-loses`).click();
+  await page.getByTestId(`${id}-toggle`).click();
+  await expect(page.getByTestId(`${id}-result`)).toHaveAttribute('data-right', 'false');
+  await expect(page.getByTestId(`${id}-without`)).toContainText('5f1c9a02d4e7b318');
+  await expect(page.getByTestId(`${id}-protects`)).toContainText('60 ms と 60 ms');
+  await expect(page.getByTestId('qm-rule-off')).toContainText('規則なし');
+  await expect(page.getByTestId('qm-rule-off')).toContainText('5f1c9a02d4e7b318');
+  const quic = page.getByTestId('qm-lookup-quic');
+  await expect(quic).toHaveAttribute('data-key', '5f1c9a02d4e7b318');
+  await expect(quic).toHaveAttribute('data-matched', 'true');
+  // The prediction is locked while the rule is off.
+  await expect(page.getByTestId(`${id}-guess-linkable`)).toBeDisabled();
+  await page.getByTestId(`${id}-show`).click();
+  await expect(page.getByTestId('qm-lookup')).toBeInViewport();
+  await page.getByTestId(`${id}-toggle`).click();
+  await expect(page.getByTestId('qm-rule-off')).toHaveCount(0);
+  await expect(quic).toHaveAttribute('data-key', 'b7e04d3c91a2f650');
+  await expect(page.getByTestId('qm-rtt')).toHaveValue('100');
+  await expect(page.getByTestId('qm-ttfb-tcp-tls')).toHaveAttribute('data-ms', '300');
+});

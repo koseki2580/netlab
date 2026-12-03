@@ -51,14 +51,21 @@ const dataUs = (bytes: number, rateMbps: number) => (bytes * 8) / rateMbps;
  * Airtime to send one packet of `bytes` to each of `clients` phones.
  * single: one phone per transmission (Wi-Fi 5); faster: the same at twice the
  * rate; ofdma: up to 9 phones per transmission, each on its own RU.
+ * `overheadUs` (default OVERHEAD_US) is the cost paid per transmission; the
+ * rule break (REQ-451) sets it to 0.
  */
-export function airtime(mode: AirtimeMode, clients: number, bytes: number): Airtime {
+export function airtime(
+  mode: AirtimeMode,
+  clients: number,
+  bytes: number,
+  overheadUs: number = OVERHEAD_US,
+): Airtime {
   if (mode !== 'ofdma') {
     const rate = mode === 'faster' ? CHANNEL_RATE_MBPS * 2 : CHANNEL_RATE_MBPS;
     return {
       transmissions: clients,
-      totalUs: Math.round(clients * (OVERHEAD_US + dataUs(bytes, rate))),
-      overheadUs: clients * OVERHEAD_US,
+      totalUs: Math.round(clients * (overheadUs + dataUs(bytes, rate))),
+      overheadUs: clients * overheadUs,
     };
   }
   let left = clients;
@@ -67,14 +74,14 @@ export function airtime(mode: AirtimeMode, clients: number, bytes: number): Airt
   while (left > 0) {
     const group = Math.min(left, MAX_RUS);
     const split = RU_SPLITS.find((entry) => entry.rus >= group)!;
-    total += OVERHEAD_US + dataUs(bytes, (CHANNEL_RATE_MBPS * split.dataTones) / FULL_TONES);
+    total += overheadUs + dataUs(bytes, (CHANNEL_RATE_MBPS * split.dataTones) / FULL_TONES);
     transmissions += 1;
     left -= group;
   }
   return {
     transmissions,
     totalUs: Math.round(total),
-    overheadUs: transmissions * OVERHEAD_US,
+    overheadUs: transmissions * overheadUs,
   };
 }
 

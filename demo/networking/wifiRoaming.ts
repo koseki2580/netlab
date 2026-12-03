@@ -74,11 +74,17 @@ export interface Walk {
   readonly connected: readonly ApId[];
 }
 
-/** Walk the corridor from 0 m to the end, checking once per metre. */
-export function walk(policy: RoamPolicy): Walk {
+/**
+ * Walk the corridor from 0 m to the end, checking once per metre.
+ * `fadingDb` (default 0, no fading) adds a simple stand-in for fading, used
+ * only by the rule break (REQ-451): each AP's signal is `fadingDb` above its
+ * curve on one metre and below it on the next, neighbouring APs out of step.
+ */
+export function walk(policy: RoamPolicy, fadingDb = 0): Walk {
   const roams: Roam[] = [];
   const connected: ApId[] = [];
-  const signals = (x: number) => APS.map((ap) => rssiDbm(ap.x, x));
+  const signals = (x: number) =>
+    APS.map((ap, index) => rssiDbm(ap.x, x) + ((x + index) % 2 === 0 ? fadingDb : -fadingDb));
   const strongest = (values: readonly number[]) =>
     values.reduce((best, value, index) => (value > values[best]! ? index : best), 0);
   let current = strongest(signals(0));

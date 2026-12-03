@@ -8,6 +8,7 @@ import {
   predictionMark,
 } from '../components/lessonStyles';
 import { LessonChallenges } from '../components/LessonChallenges';
+import { RuleBreak } from '../components/RuleBreak';
 import DemoShell from '../DemoShell';
 import { useT } from '../localeContext';
 import {
@@ -34,6 +35,7 @@ import {
   type SipMessage,
 } from './voip';
 import { CODEC_NAMES, voipChallenges } from './voipChallenges';
+import { RULE_BREAK_CALLEE, voipRuleBreak } from './voipRuleBreak';
 
 type Answer = 'opus' | 'pcmu' | 'refused' | 'each-own';
 const ANSWERS: readonly Answer[] = ['opus', 'pcmu', 'refused', 'each-own'];
@@ -135,11 +137,26 @@ function VoipLesson() {
   const [bufferGuess, setBufferGuess] = useState<number | null>(null);
   const [bufferRevealed, setBufferRevealed] = useState(false);
   const [bufferMs, setBufferMs] = useState(40);
+  // REQ-451: the callee the learner had before the answer rule was turned off; null while it is on.
+  const [beforeBreak, setBeforeBreak] = useState<CalleeId | null>(null);
+  const broken = beforeBreak !== null;
+  const ruleBreak = voipRuleBreak();
 
   const asked = callSetup('pcmu-only');
   const truth: Answer =
     asked.chosen === 'opus' || asked.chosen === 'pcmu' ? asked.chosen : 'refused';
-  const shown = callSetup(callee);
+  const shown = callSetup(callee, !broken);
+  // Turning the rule off calls the callee the rule break is asked about;
+  // restoring it returns the callee the learner had.
+  const breakRule = (off: boolean) => {
+    if (off) {
+      setBeforeBreak(callee);
+      setCallee(RULE_BREAK_CALLEE);
+    } else if (beforeBreak) {
+      setCallee(beforeBreak);
+      setBeforeBreak(null);
+    }
+  };
   const best = bestBuffer(BUFFER_CHOICES_MS);
   const bestPlayout = best === null ? null : jitterBuffer(best);
   const custom = jitterBuffer(bufferMs);
@@ -249,8 +266,24 @@ function VoipLesson() {
       </div>
 
       {revealed ? (
-        <div style={LESSON_CARD} data-testid="voip-ladder">
+        <div style={LESSON_CARD} data-testid="voip-ladder" data-broken={String(broken)}>
           <div style={LESSON_LABEL}>{t('The SIP ladder', 'SIP のやりとり')}</div>
+          {broken ? (
+            <p
+              data-testid="voip-rule-off"
+              style={{
+                margin: '0 0 6px',
+                fontSize: 13,
+                fontWeight: 700,
+                color: 'var(--netlab-accent-red)',
+              }}
+            >
+              {t(
+                `Rule off: the callee answers with a codec it supports even if the caller did not offer it. The call is answered with ${CODEC_NAMES.g722}, but the caller offered only ${OFFERED.map((c) => CODEC_NAMES[c]).join(' and ')} and cannot use ${CODEC_NAMES.g722}, so no voice gets through. The callee is locked until the rule is restored.`,
+                `規則なし：着信側は、発信側がオファーしていなくても自分が対応するコーデックでアンサーします。呼は ${CODEC_NAMES.g722} で応答されますが、発信側がオファーしたのは ${OFFERED.map((c) => CODEC_NAMES[c]).join(' と ')} だけで ${CODEC_NAMES.g722} は使えないので、音声は届きません。規則を元に戻すまで、着信側は切り替えられません。`,
+              )}
+            </p>
+          ) : null}
           <div
             role="tablist"
             aria-label={t('What the callee supports', '着信側の対応コーデック')}
@@ -263,6 +296,7 @@ function VoipLesson() {
                 role="tab"
                 aria-selected={callee === id}
                 data-testid={`voip-callee-${id}`}
+                disabled={broken}
                 onClick={() => setCallee(id)}
                 style={lessonChoice(callee === id)}
               >
@@ -363,6 +397,22 @@ function VoipLesson() {
             )}
           </p>
         </div>
+      ) : null}
+
+      {revealed ? (
+        <RuleBreak
+          id={ruleBreak.id}
+          rule={ruleBreak.rule}
+          question={ruleBreak.question}
+          options={ruleBreak.options}
+          answer={ruleBreak.answer}
+          broken={broken}
+          onBreak={breakRule}
+          showTestId="voip-ladder"
+          withRule={ruleBreak.withRule}
+          withoutRule={ruleBreak.withoutRule}
+          protects={ruleBreak.protects}
+        />
       ) : null}
 
       {revealed ? (
@@ -583,7 +633,7 @@ function VoipLesson() {
       {revealed ? (
         <LessonChallenges
           lessonId="voip"
-          challenges={voipChallenges({ callee, packetMs, bufferMs })}
+          challenges={voipChallenges({ callee: beforeBreak ?? callee, packetMs, bufferMs })}
         />
       ) : null}
     </div>

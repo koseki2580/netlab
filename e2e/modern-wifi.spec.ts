@@ -67,3 +67,36 @@ test('TC-2985: after the reveal, an estimate first, then 28 phones reach the few
   );
   await expect(page.getByTestId('challenges-count')).toHaveAttribute('data-reached', '1');
 });
+
+test('TC-3015: with no per-transmission cost, the classroom takes 480, 240 and 546 µs, the sliders are locked, and restoring the cost returns the learner’s phones and packet size', async ({
+  page,
+  demoPage,
+}) => {
+  await demoPage.goto('/networking/modern-wifi');
+  await page.getByTestId('wifi-guess-ofdma').click();
+  await page.getByTestId('wifi-reveal-button').click();
+  // The learner's own setting before the rule is broken.
+  await page.getByTestId('wifi-clients').fill('10');
+  await page.getByTestId('wifi-bytes').fill('1000');
+  const id = 'rulebreak-modern-wifi-per-transmission-cost';
+  await expect(page.getByTestId(`${id}-toggle`)).toBeDisabled();
+  await page.getByTestId(`${id}-guess-ofdma`).click();
+  await page.getByTestId(`${id}-toggle`).click();
+  await expect(page.getByTestId(`${id}-result`)).toHaveAttribute('data-right', 'false');
+  const view = page.getByTestId('wifi-airtime');
+  await expect(view).toHaveAttribute('data-broken', 'true');
+  await expect(page.getByTestId('wifi-rule-off')).toContainText('規則なし');
+  await expect(page.getByTestId('wifi-airtime-single')).toHaveAttribute('data-us', '480');
+  await expect(page.getByTestId('wifi-airtime-faster')).toHaveAttribute('data-us', '240');
+  await expect(page.getByTestId('wifi-airtime-ofdma')).toHaveAttribute('data-us', '546');
+  await expect(page.getByTestId('wifi-clients')).toBeDisabled();
+  await expect(page.getByTestId('wifi-bytes')).toBeDisabled();
+  await page.getByTestId(`${id}-show`).click();
+  await expect(view).toBeInViewport();
+  await page.getByTestId(`${id}-toggle`).click();
+  await expect(page.getByTestId('wifi-rule-off')).toHaveCount(0);
+  await expect(view).toHaveAttribute('data-broken', 'false');
+  await expect(page.getByTestId('wifi-clients')).toBeEnabled();
+  await expect(page.getByTestId('wifi-clients')).toHaveValue('10');
+  await expect(page.getByTestId('wifi-bytes')).toHaveValue('1000');
+});

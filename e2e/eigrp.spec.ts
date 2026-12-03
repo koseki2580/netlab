@@ -62,3 +62,39 @@ test('TC-2961: after the reveal, C cost 29 reaches the first challenge and 30 do
   await expect(page.getByTestId('challenge-highest-backup-estimate-result')).toBeVisible();
   await expect(page.getByTestId('challenges-count')).toHaveAttribute('data-reached', '1');
 });
+
+test('TC-2994: without the feasibility condition R1 switches to X at once and traffic loops; restoring brings back the learner’s tab', async ({
+  page,
+  demoPage,
+}) => {
+  await demoPage.goto('/networking/eigrp');
+  await page.getByTestId('eigrp-guess-bd').click();
+  await page.getByTestId('eigrp-reveal-button').click();
+  // The learner's own tab, which comes back after the rule is restored.
+  await page.getByTestId('eigrp-tab-with-fs').click();
+  const id = 'rulebreak-eigrp-feasibility';
+  await expect(page.getByTestId(`${id}-toggle`)).toBeDisabled();
+  await page.getByTestId(`${id}-guess-faster`).click();
+  await page.getByTestId(`${id}-toggle`).click();
+  await expect(page.getByTestId(`${id}-result`)).toHaveAttribute('data-right', 'false');
+  await expect(page.getByTestId(`${id}-with`)).toContainText('3 台のネイバー（C、X、Y）');
+  await expect(page.getByTestId(`${id}-without`)).toContainText('R1 → X → Y → R1');
+  await expect(page.getByTestId(`${id}-protects`)).toContainText('3 回のクエリ');
+  // The view the rule changes: the network without a feasible successor, labelled.
+  await expect(page.getByTestId('eigrp-fail')).toHaveAttribute('data-broken', 'true');
+  await expect(page.getByTestId('eigrp-rule-off')).toContainText('規則なし');
+  const failover = page.getByTestId('eigrp-failover');
+  await expect(failover).toHaveAttribute('data-state', 'passive');
+  await expect(failover).toHaveAttribute('data-queried', '');
+  await expect(failover).toHaveAttribute('data-new-successor', 'X');
+  await expect(failover).toHaveAttribute('data-new-distance', '35');
+  await expect(failover).toHaveAttribute('data-path', 'R1>X>Y>R1');
+  await expect(page.getByTestId('eigrp-tab-no-fs')).toHaveAttribute('aria-selected', 'true');
+  await expect(page.getByTestId('eigrp-tab-with-fs')).toBeDisabled();
+  await expect(page.getByTestId('eigrp-tab-no-fs')).toBeDisabled();
+  await page.getByTestId(`${id}-toggle`).click();
+  await expect(page.getByTestId('eigrp-rule-off')).toHaveCount(0);
+  await expect(page.getByTestId('eigrp-tab-with-fs')).toHaveAttribute('aria-selected', 'true');
+  await expect(failover).toHaveAttribute('data-new-successor', 'B');
+  await expect(failover).toHaveAttribute('data-new-distance', '33');
+});

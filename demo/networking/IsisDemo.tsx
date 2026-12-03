@@ -1,5 +1,6 @@
 import { useState } from 'react';
 import { LessonChallenges } from '../components/LessonChallenges';
+import { RuleBreak } from '../components/RuleBreak';
 import {
   LESSON_CARD,
   LESSON_LABEL,
@@ -31,6 +32,7 @@ import {
   type RouterId,
 } from './isis';
 import { isisChallenges } from './isisChallenges';
+import { isisRuleBreak } from './isisRuleBreak';
 
 type Answer = 'direct' | 'via-r2' | 'via-r3' | 'none';
 const ANSWERS: readonly Answer[] = ['direct', 'via-r2', 'via-r3', 'none'];
@@ -210,14 +212,23 @@ function IsisLesson() {
   const [r1Level, setR1Level] = useState<Level>('L1');
   const [r5Level, setR5Level] = useState<Level>('L1');
   const [root, setRoot] = useState<RouterId>('R1');
+  // REQ-451: with the attached bit off, the levels view shows the question's
+  // case (R1 and R5 Level 1); the learner's levels are kept and come back when
+  // the rule is restored.
+  const [ruleOff, setRuleOff] = useState(false);
+  const ruleBreak = isisRuleBreak();
+  const att = { attachedBit: !ruleOff };
+  const shownLevels: Record<'R1' | 'R5', Level> = ruleOff
+    ? { R1: 'L1', R5: 'L1' }
+    : { R1: r1Level, R5: r5Level };
 
   const base = BASE_NETWORK;
   const truth = answerOf(base);
   const baseTrace = trace(base, 'R1', 'R5');
   const exit = nearestAttached(base, 'R1');
   const viaR3 = spf(base, 'R1', 'L1').find((e) => e.to === 'R3');
-  const network = withLevels(base, { R1: r1Level, R5: r5Level });
-  const live = trace(network, 'R1', 'R5');
+  const network = withLevels(base, shownLevels);
+  const live = trace(network, 'R1', 'R5', att);
   const parts = parseNet(netText);
 
   const answerName = (answer: Answer) =>
@@ -444,12 +455,28 @@ function IsisLesson() {
       ) : null}
 
       {revealed ? (
-        <div style={LESSON_CARD} data-testid="isis-levels">
+        <div style={LESSON_CARD} data-testid="isis-levels" data-broken={String(ruleOff)}>
           <div style={LESSON_LABEL}>
             {t('Change the levels of R1 and R5', 'R1 と R5 のレベルを変える')}
           </div>
+          {ruleOff ? (
+            <p
+              data-testid="isis-rule-off"
+              style={{
+                margin: '0 0 6px',
+                fontSize: 13,
+                fontWeight: 700,
+                color: 'var(--netlab-accent-red)',
+              }}
+            >
+              {t(
+                'Rule off: no L1/L2 router sets the attached (ATT) bit, so no Level 1 router gets a default route. R1 and R5 are shown as Level 1, as in the question; the levels are locked until the rule is restored.',
+                '規則なし：どの L1/L2 ルータも attached（ATT）ビットを立てないので、レベル 1 のルータはデフォルトルートを持ちません。問題と同じく R1 と R5 はレベル 1 で表示し、規則を元に戻すまでレベルは切り替えられません。',
+              )}
+            </p>
+          ) : null}
           {(['R1', 'R5'] as const).map((id) => {
-            const value = id === 'R1' ? r1Level : r5Level;
+            const value = shownLevels[id];
             const set = id === 'R1' ? setR1Level : setR5Level;
             return (
               <div
@@ -472,6 +499,7 @@ function IsisLesson() {
                     role="tab"
                     aria-selected={value === level}
                     data-testid={`isis-level-${id}-${level}`}
+                    disabled={ruleOff}
                     onClick={() => set(level)}
                     style={{ ...lessonChoice(value === level), minHeight: 44 }}
                   >
@@ -518,7 +546,7 @@ function IsisLesson() {
                 </tr>
               </thead>
               <tbody>
-                {routes(network, 'R1').map((route) => (
+                {routes(network, 'R1', att).map((route) => (
                   <tr
                     key={route.prefix}
                     data-testid={route.prefix === DEFAULT_PREFIX ? 'isis-route-default' : undefined}
@@ -536,11 +564,27 @@ function IsisLesson() {
           </div>
           <p style={{ margin: '8px 0 0', fontSize: 13, color: 'var(--netlab-text-secondary)' }}>
             {t(
-              `Routers setting ATT now: ${ROUTER_IDS.filter((id) => setsAttached(network, id)).join(', ') || 'none'}. An L1/L2 router carries its area’s prefixes into Level 2, but by default does not carry Level 2 prefixes down into Level 1: an L1 router only gets the default route. An L1/L2 router ignores ATT and uses its own Level 2 routes.`,
-              `いま ATT を立てているルータ：${ROUTER_IDS.filter((id) => setsAttached(network, id)).join('、') || 'なし'}。L1/L2 ルータは自分のエリアのプレフィックスをレベル 2 へ運びますが、初期設定ではレベル 2 のプレフィックスをレベル 1 へは降ろしません。L1 ルータが受け取るのはデフォルトルートだけです。L1/L2 ルータは ATT を見ず、自分のレベル 2 の経路を使います。`,
+              `Routers setting ATT now: ${ROUTER_IDS.filter((id) => setsAttached(network, id, att)).join(', ') || 'none'}. An L1/L2 router carries its area’s prefixes into Level 2, but by default does not carry Level 2 prefixes down into Level 1: an L1 router only gets the default route. An L1/L2 router ignores ATT and uses its own Level 2 routes.`,
+              `いま ATT を立てているルータ：${ROUTER_IDS.filter((id) => setsAttached(network, id, att)).join('、') || 'なし'}。L1/L2 ルータは自分のエリアのプレフィックスをレベル 2 へ運びますが、初期設定ではレベル 2 のプレフィックスをレベル 1 へは降ろしません。L1 ルータが受け取るのはデフォルトルートだけです。L1/L2 ルータは ATT を見ず、自分のレベル 2 の経路を使います。`,
             )}
           </p>
         </div>
+      ) : null}
+
+      {revealed ? (
+        <RuleBreak
+          id={ruleBreak.id}
+          rule={ruleBreak.rule}
+          question={ruleBreak.question}
+          options={ruleBreak.options}
+          answer={ruleBreak.answer}
+          broken={ruleOff}
+          onBreak={setRuleOff}
+          showTestId="isis-levels"
+          withRule={ruleBreak.withRule}
+          withoutRule={ruleBreak.withoutRule}
+          protects={ruleBreak.protects}
+        />
       ) : null}
 
       {revealed ? (

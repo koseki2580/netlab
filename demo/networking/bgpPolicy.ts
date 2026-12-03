@@ -244,11 +244,21 @@ function peersOf(id: RouterId): RouterId[] {
   return SESSIONS.flatMap(([a, b]) => (a === id ? [b] : b === id ? [a] : []));
 }
 
+export interface PropagateOptions {
+  /**
+   * Receivers honour NO_EXPORT (default true). With false a router that
+   * receives a NO_EXPORT route sends it over eBGP like any other route
+   * (REQ-451 rule break).
+   */
+  readonly honourNoExport?: boolean;
+}
+
 /**
  * The customer (AS65000) originates 198.51.100.0/24 tagged with `community`
  * and sends it to AS65001. Who ends up with it, and who sends it on?
  */
-export function propagate(community: CommunityId): RouterState[] {
+export function propagate(community: CommunityId, options: PropagateOptions = {}): RouterState[] {
+  const honourNoExport = options.honourNoExport ?? true;
   const learnedFrom = new Map<RouterId, RouterId | null>([['cust', null]]);
   const localPref = new Map<RouterId, number | null>([['cust', null]]);
   const advertisesTo = new Map<RouterId, RouterId[]>();
@@ -263,7 +273,7 @@ export function propagate(community: CommunityId): RouterState[] {
       // The originator attaches the community on its way out; the rules bind receivers.
       if (router !== 'cust') {
         if (community === 'no-advertise') return false;
-        if (community === 'no-export' && ebgp) return false;
+        if (community === 'no-export' && ebgp && honourNoExport) return false;
       }
       // A route learned over iBGP is not passed to another iBGP peer.
       if (viaIbgp && !ebgp) return false;

@@ -69,3 +69,38 @@ test('TC-2975: after the reveal and an estimate, stepping to the deletion at 48 
   await expect(page.getByTestId('challenge-when-given-up-estimate-result')).toBeVisible();
   await expect(page.getByTestId('challenges-count')).toHaveAttribute('data-reached', '1');
 });
+
+test('TC-3005: with NUD off, the entry for vanished B stays STALE with no probe, and restoring brings the learner’s story back', async ({
+  page,
+  demoPage,
+}) => {
+  await demoPage.goto('/networking/ipv6-nd');
+  await page.getByTestId('nd-guess-probe-later').click();
+  await page.getByTestId('nd-reveal-button').click();
+  // The learner's own setting, which comes back after the rule is restored.
+  await page.getByTestId('nd-scenario-stays').click();
+  await expect(page.getByTestId('nd-final')).toHaveAttribute('data-at', '75000');
+  const id = 'rulebreak-ipv6-nd-nud';
+  await expect(page.getByTestId(`${id}-toggle`)).toBeDisabled();
+  await page.getByTestId(`${id}-guess-deleted`).click();
+  await page.getByTestId(`${id}-toggle`).click();
+  await expect(page.getByTestId(`${id}-result`)).toHaveAttribute('data-right', 'false');
+  await expect(page.getByTestId(`${id}-with`)).toContainText('48 秒');
+  await expect(page.getByTestId(`${id}-without`)).toContainText('80 秒');
+  await expect(page.getByTestId(`${id}-protects`)).toContainText('Solicitation 3 回');
+  // The view the rule changes: the timeline, labelled, ending STALE with no probe.
+  await expect(page.getByTestId('nd-timeline')).toHaveAttribute('data-broken', 'true');
+  await expect(page.getByTestId('nd-rule-off')).toContainText('規則なし');
+  await expect(page.getByTestId('nd-rule-off')).toContainText('確認は 0 回');
+  await expect(page.getByTestId('nd-final')).toHaveAttribute('data-state', 'STALE');
+  await expect(page.getByTestId('nd-final')).toHaveAttribute('data-at', '40000');
+  await expect(page.getByTestId('nd-final')).toContainText('80 秒でも STALE');
+  await expect(page.getByTestId('nd-scenario-gone')).toHaveAttribute('aria-selected', 'true');
+  await expect(page.getByTestId('nd-scenario-stays')).toBeDisabled();
+  await page.getByTestId(`${id}-show`).click();
+  await expect(page.getByTestId('nd-timeline')).toBeInViewport();
+  await page.getByTestId(`${id}-toggle`).click();
+  await expect(page.getByTestId('nd-rule-off')).toHaveCount(0);
+  await expect(page.getByTestId('nd-scenario-stays')).toHaveAttribute('aria-selected', 'true');
+  await expect(page.getByTestId('nd-final')).toHaveAttribute('data-at', '75000');
+});

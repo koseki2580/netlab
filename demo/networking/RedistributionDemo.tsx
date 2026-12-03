@@ -1,5 +1,6 @@
 import { useState } from 'react';
 import { LessonChallenges } from '../components/LessonChallenges';
+import { RuleBreak } from '../components/RuleBreak';
 import {
   LESSON_CARD,
   LESSON_LABEL,
@@ -31,6 +32,7 @@ import {
   type Step,
 } from './redistribution';
 import { redistributionChallenges } from './redistributionChallenges';
+import { redistributionRuleBreak } from './redistributionRuleBreak';
 
 type AdAnswer = SourceId | 'share';
 /** Display order: deliberate, so the right answers do not sit in one position across lessons. */
@@ -174,12 +176,18 @@ function RedistributionLesson() {
   const [guess, setGuess] = useState<Answer | null>(null);
   const [revealed, setRevealed] = useState(false);
   const [fix, setFix] = useState<Fix>('none');
+  // REQ-451: with the rule off (border routers redistribute every route they
+  // hear, not only the installed one), the tables show the question's case
+  // (no fix); the learner's fix is kept and comes back when the rule is restored.
+  const [ruleOff, setRuleOff] = useState(false);
+  const ruleBreak = redistributionRuleBreak();
+  const shownFix: Fix = ruleOff ? 'none' : fix;
 
   const adTruth = chooseSource(SOURCES.map((s) => s.id))!;
   const chosen = chooseSource(present);
   const broken = simulate('none');
   const truth = answerOf(broken.pathFromR2);
-  const shown = simulate(fix);
+  const shown = simulate(shownFix, { installedOnly: !ruleOff });
 
   const protocolName = (protocol: Protocol) =>
     ({
@@ -511,20 +519,37 @@ function RedistributionLesson() {
       </div>
 
       {revealed ? (
-        <div style={LESSON_CARD} data-testid="redist-tables">
+        <div style={LESSON_CARD} data-testid="redist-tables" data-broken={String(ruleOff)}>
           <div style={LESSON_LABEL}>{t('Try a fix', '対策を試す')}</div>
+          {ruleOff ? (
+            <p
+              data-testid="redist-rule-off"
+              style={{
+                margin: '0 0 6px',
+                fontSize: 13,
+                fontWeight: 700,
+                color: 'var(--netlab-accent-red)',
+              }}
+            >
+              {t(
+                'Rule off: R1 and R2 redistribute every route they hear, installed or not. No fix is applied, as in the question; the fixes are locked until the rule is restored.',
+                '規則なし：R1 と R2 は、経路表に入れたかどうかに関係なく、聞こえる経路をすべて再配布します。問題と同じく対策はなしで、規則を元に戻すまで対策は切り替えられません。',
+              )}
+            </p>
+          ) : null}
           <div role="tablist" style={{ display: 'flex', gap: 6, flexWrap: 'wrap' }}>
             {FIXES.map((value) => (
               <button
                 key={value}
                 type="button"
                 role="tab"
-                aria-selected={fix === value}
+                aria-selected={shownFix === value}
                 data-testid={`redist-fix-${value}`}
+                disabled={ruleOff}
                 onClick={() => setFix(value)}
-                style={{ ...lessonChoice(fix === value), minHeight: 44 }}
+                style={{ ...lessonChoice(shownFix === value), minHeight: 44 }}
               >
-                {fix === value ? '✓ ' : ''}
+                {shownFix === value ? '✓ ' : ''}
                 {fixName(value)}
               </button>
             ))}
@@ -544,20 +569,31 @@ function RedistributionLesson() {
                   `R1 and R2 give OSPF external routes AD ${RAISED_OSPF_EXTERNAL_AD}, above RIP’s ${DEFAULT_AD.rip}, so their own RIP route wins. OSPF’s internal routes keep ${DEFAULT_AD.ospf}.`,
                   `R1 と R2 は OSPF の外部経路の AD を ${RAISED_OSPF_EXTERNAL_AD} にして、RIP の ${DEFAULT_AD.rip} より大きくします。これで自分の RIP 経路が勝ちます。OSPF の内部経路は ${DEFAULT_AD.ospf} のままです。`,
                 ),
-              }[fix]
+              }[shownFix]
             }
           </p>
           <p
             data-testid="redist-path"
-            data-fix={fix}
+            data-fix={shownFix}
             data-hops={shown.pathFromR2.hops}
             data-path={shown.pathFromR2.routers.join('-')}
+            data-loop={String(shown.pathFromR2.loop)}
             style={{ margin: '0 0 8px', fontWeight: 700 }}
           >
-            {t(
-              `R2 → ${PREFIX}: ${shown.pathFromR2.routers.join(' → ')} (${shown.pathFromR2.hops} hop${shown.pathFromR2.hops === 1 ? '' : 's'})`,
-              `R2 → ${PREFIX}：${shown.pathFromR2.routers.join(' → ')}（${shown.pathFromR2.hops} ホップ）`,
-            )}
+            {shown.pathFromR2.loop
+              ? t(
+                  `R2 → ${PREFIX}: ${shown.pathFromR2.routers.join(' → ')}, a loop: the packet never reaches RA.`,
+                  `R2 → ${PREFIX}：${shown.pathFromR2.routers.join(' → ')}。ループになり、パケットは RA に届きません。`,
+                )
+              : shown.pathFromR2.reached
+                ? t(
+                    `R2 → ${PREFIX}: ${shown.pathFromR2.routers.join(' → ')} (${shown.pathFromR2.hops} hop${shown.pathFromR2.hops === 1 ? '' : 's'})`,
+                    `R2 → ${PREFIX}：${shown.pathFromR2.routers.join(' → ')}（${shown.pathFromR2.hops} ホップ）`,
+                  )
+                : t(
+                    `R2 → ${PREFIX}: ${shown.pathFromR2.routers.join(' → ')}, then no route: the packet is dropped.`,
+                    `R2 → ${PREFIX}：${shown.pathFromR2.routers.join(' → ')} の先は経路がなく、パケットは捨てられます。`,
+                  )}
           </p>
           <div style={{ overflowX: 'auto' }}>
             <table style={{ width: '100%', borderCollapse: 'collapse' }}>
@@ -624,6 +660,22 @@ function RedistributionLesson() {
             )}
           </p>
         </div>
+      ) : null}
+
+      {revealed ? (
+        <RuleBreak
+          id={ruleBreak.id}
+          rule={ruleBreak.rule}
+          question={ruleBreak.question}
+          options={ruleBreak.options}
+          answer={ruleBreak.answer}
+          broken={ruleOff}
+          onBreak={setRuleOff}
+          showTestId="redist-tables"
+          withRule={ruleBreak.withRule}
+          withoutRule={ruleBreak.withoutRule}
+          protects={ruleBreak.protects}
+        />
       ) : null}
 
       {adRevealed && revealed ? (

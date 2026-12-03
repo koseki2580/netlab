@@ -8,6 +8,7 @@ import {
   predictionMark,
 } from '../components/lessonStyles';
 import { LessonChallenges } from '../components/LessonChallenges';
+import { RuleBreak } from '../components/RuleBreak';
 import DemoShell from '../DemoShell';
 import { useT } from '../localeContext';
 import {
@@ -26,6 +27,7 @@ import {
   type NdState,
 } from './ipv6Nd';
 import { ND_MACS as MACS, ND_PREFIX as PREFIX, ipv6NdChallenges } from './ipv6NdChallenges';
+import { ipv6NdRuleBreak, nudOutcome } from './ipv6NdRuleBreak';
 
 type Answer = 'drop-now' | 'resolve-again' | 'probe-later' | 'keeps-forever';
 const ANSWERS: readonly Answer[] = ['drop-now', 'resolve-again', 'probe-later', 'keeps-forever'];
@@ -130,13 +132,29 @@ function Ipv6NdLesson() {
   const [step, setStep] = useState(0);
   const [mac, setMac] = useState<(typeof MACS)[number]>(MACS[0]);
   const [inUse, setInUse] = useState(false);
+  // REQ-451: the story and step shown before NUD was turned off; null while it is on.
+  const [beforeBreak, setBeforeBreak] = useState<{ bGone: boolean; step: number } | null>(null);
+  const broken = beforeBreak !== null;
+  const ruleBreak = ipv6NdRuleBreak();
+  const brokenOutcome = nudOutcome(false);
+  const breakRule = (off: boolean) => {
+    if (off) {
+      setBeforeBreak({ bGone, step });
+      setBGone(true);
+      setStep(0);
+    } else if (beforeBreak) {
+      setBGone(beforeBreak.bGone);
+      setStep(beforeBreak.step);
+      setBeforeBreak(null);
+    }
+  };
 
   const asked = nudTimeline(lessonScenario(true));
   const truth = answerOf(asked);
   const askedProbes = asked.filter((event) => event.kind === 'ns-unicast');
   const askedDeleted = asked.find((event) => event.kind === 'deleted')!;
 
-  const events = nudTimeline(lessonScenario(bGone));
+  const events = nudTimeline({ ...lessonScenario(bGone), nud: !broken });
   const current = events[Math.min(step, events.length - 1)]!;
   const final = events[events.length - 1]!;
 
@@ -287,10 +305,26 @@ function Ipv6NdLesson() {
       </div>
 
       {revealed ? (
-        <div style={LESSON_CARD} data-testid="nd-timeline">
+        <div style={LESSON_CARD} data-testid="nd-timeline" data-broken={String(broken)}>
           <div style={LESSON_LABEL}>
             {t('1. Neighbour unreachability detection', '1. 近隣到達不能検知（NUD）')}
           </div>
+          {broken ? (
+            <p
+              data-testid="nd-rule-off"
+              style={{
+                margin: '0 0 6px',
+                fontSize: 13,
+                fontWeight: 700,
+                color: 'var(--netlab-accent-red)',
+              }}
+            >
+              {t(
+                `Rule off: A never checks a STALE entry, so there is no DELAY and no probe (${brokenOutcome.probes} sent). The story stays on “B unplugged at 35 s” until the rule is restored.`,
+                `規則なし：A は STALE のエントリを確かめないので、DELAY も確認もありません（確認は ${brokenOutcome.probes} 回）。規則を元に戻すまで「B は 35 秒に抜かれる」のままです。`,
+              )}
+            </p>
+          ) : null}
           <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap', marginBottom: 8 }}>
             {[true, false].map((gone) => (
               <button
@@ -299,6 +333,7 @@ function Ipv6NdLesson() {
                 role="tab"
                 aria-selected={bGone === gone}
                 data-testid={`nd-scenario-${gone ? 'gone' : 'stays'}`}
+                disabled={broken}
                 onClick={() => {
                   setBGone(gone);
                   setStep(0);
@@ -390,15 +425,20 @@ function Ipv6NdLesson() {
             data-at={final.atMs}
             style={{ margin: '8px 0 0', lineHeight: 1.7 }}
           >
-            {final.state === 'NONE'
+            {broken
               ? t(
-                  `After ${MAX_UNICAST_SOLICIT} unanswered probes the entry is gone at ${seconds(final.atMs)}. A’s next packet to B starts again from INCOMPLETE with a multicast Neighbor Solicitation, and if that goes unanswered too, address resolution fails and the packet is dropped: A’s application gets an error. (A router forwarding the packet would send ICMPv6 “address unreachable” back to the source.)`,
-                  `${MAX_UNICAST_SOLICIT} 回の確認に応答がなく、${seconds(final.atMs)} にエントリが消えます。A が次に B へ送るときは INCOMPLETE からやり直してマルチキャストで NS を送り、それにも応答がなければアドレス解決は失敗し、パケットは捨てられて A のアプリケーションにエラーが返ります（転送中のルータなら、送信元へ ICMPv6 の「アドレス到達不能」を返します）。`,
+                  `Still ${final.state} at ${seconds(final.atMs)}, the last event shown, and still ${brokenOutcome.finalState} at ${brokenOutcome.untilS} s: A keeps B’s old MAC and sends every packet for B to it. Nobody answers, and nothing tells A that B is gone.`,
+                  `表示した最後のイベント ${seconds(final.atMs)} でも ${final.state} のままで、${brokenOutcome.untilS} 秒でも ${brokenOutcome.finalState} です。A は B の古い MAC を持ち続け、B 宛てのパケットをすべてそこへ送ります。誰も応答せず、B がいないことを A に知らせるものもありません。`,
                 )
-              : t(
-                  `B answered the first probe, so the entry is REACHABLE again and turns STALE at ${seconds(final.atMs)}. A STALE entry costs nothing: nothing is checked until A has something to send.`,
-                  `B が最初の確認に答えたので、エントリは REACHABLE に戻り、${seconds(final.atMs)} にまた STALE になります。STALE のエントリには費用がかかりません。A が送るものを持つまで何も確かめないからです。`,
-                )}
+              : final.state === 'NONE'
+                ? t(
+                    `After ${MAX_UNICAST_SOLICIT} unanswered probes the entry is gone at ${seconds(final.atMs)}. A’s next packet to B starts again from INCOMPLETE with a multicast Neighbor Solicitation, and if that goes unanswered too, address resolution fails and the packet is dropped: A’s application gets an error. (A router forwarding the packet would send ICMPv6 “address unreachable” back to the source.)`,
+                    `${MAX_UNICAST_SOLICIT} 回の確認に応答がなく、${seconds(final.atMs)} にエントリが消えます。A が次に B へ送るときは INCOMPLETE からやり直してマルチキャストで NS を送り、それにも応答がなければアドレス解決は失敗し、パケットは捨てられて A のアプリケーションにエラーが返ります（転送中のルータなら、送信元へ ICMPv6 の「アドレス到達不能」を返します）。`,
+                  )
+                : t(
+                    `B answered the first probe, so the entry is REACHABLE again and turns STALE at ${seconds(final.atMs)}. A STALE entry costs nothing: nothing is checked until A has something to send.`,
+                    `B が最初の確認に答えたので、エントリは REACHABLE に戻り、${seconds(final.atMs)} にまた STALE になります。STALE のエントリには費用がかかりません。A が送るものを持つまで何も確かめないからです。`,
+                  )}
           </p>
           <p style={{ margin: '8px 0 0', fontSize: 13, color: 'var(--netlab-text-secondary)' }}>
             {t(
@@ -407,6 +447,22 @@ function Ipv6NdLesson() {
             )}
           </p>
         </div>
+      ) : null}
+
+      {revealed ? (
+        <RuleBreak
+          id={ruleBreak.id}
+          rule={ruleBreak.rule}
+          question={ruleBreak.question}
+          options={ruleBreak.options}
+          answer={ruleBreak.answer}
+          broken={broken}
+          onBreak={breakRule}
+          showTestId="nd-timeline"
+          withRule={ruleBreak.withRule}
+          withoutRule={ruleBreak.withoutRule}
+          protects={ruleBreak.protects}
+        />
       ) : null}
 
       {revealed ? (
@@ -567,7 +623,7 @@ function Ipv6NdLesson() {
       {revealed ? (
         <LessonChallenges
           lessonId="ipv6-nd"
-          challenges={ipv6NdChallenges({ bGone, step, mac, inUse })}
+          challenges={ipv6NdChallenges({ ...(beforeBreak ?? { bGone, step }), mac, inUse })}
         />
       ) : null}
     </div>
