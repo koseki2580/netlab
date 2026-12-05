@@ -19,7 +19,14 @@ import type { NetworkTopology } from '../../src/types/topology';
 import DemoShell from '../DemoShell';
 import { atLastHop, dhcpClientNow, shownStep } from '../components/stateAtStep';
 import { LessonChallenges } from '../components/LessonChallenges';
-import { dhcpDnsChallenges, dhcpDnsLessonActions, dhcpDnsObservation } from './dhcpDnsChallenges';
+import {
+  WEB_ADDRESS,
+  WEB_NAME,
+  dhcpDnsChallenges,
+  dhcpDnsLessonActions,
+  dhcpDnsObservation,
+  type FetchBy,
+} from './dhcpDnsChallenges';
 
 const TOPOLOGY: NetworkTopology = {
   nodes: [
@@ -183,6 +190,9 @@ function DhcpDnsDemoInner() {
   // be only in a device's details, which a learner had to know to open.
   const [lease, setLease] = useState<DhcpLeaseState | null>(null);
   const [resolved, setResolved] = useState<{ name: string; address: string } | null>(null);
+  // What ② asks for: the server's name (the usual way) or its address.
+  const [fetchBy, setFetchBy] = useState<FetchBy>('name');
+  const [fetchedBy, setFetchedBy] = useState<FetchBy>('name');
   const hasAddress = Boolean(lease?.assignedIp);
   const shown = shownStep(state);
   const shownLabel = shown.trace?.label;
@@ -202,7 +212,10 @@ function DhcpDnsDemoInner() {
     setLease(await actions.getAddress());
   };
 
-  const handleResolveAndFetch = () => actions.resolveAndFetch(setResolved);
+  const handleResolveAndFetch = () => {
+    setFetchedBy(fetchBy);
+    return actions.resolveAndFetch(setResolved, fetchBy);
+  };
 
   const leaseExtras = [
     lease?.defaultGateway
@@ -414,12 +427,32 @@ function DhcpDnsDemoInner() {
                 onClick={() => void handleResolveAndFetch()}
                 style={stepButtonStyle(hasAddress, !hasAddress)}
               >
-                {t(
-                  '▶ ② Look up the name, then fetch the page',
-                  '▶ ② 名前で調べて、ページを取りに行く',
-                )}
+                {t('▶ ② Fetch the page', '▶ ② ページを取りに行く')}
               </button>
             </LessonPinned>
+            <label
+              style={{
+                display: 'flex',
+                alignItems: 'center',
+                gap: 8,
+                fontSize: 13,
+                marginBottom: 6,
+              }}
+            >
+              {t('Ask for the page by', 'ページの頼み方')}
+              <select
+                data-testid="fetch-by"
+                value={fetchBy}
+                onChange={(event) =>
+                  setFetchBy(event.target.value === 'address' ? 'address' : 'name')
+                }
+              >
+                <option value="name">{t(`name: ${WEB_NAME}`, `名前：${WEB_NAME}`)}</option>
+                <option value="address">
+                  {t(`address: ${WEB_ADDRESS}`, `住所：${WEB_ADDRESS}`)}
+                </option>
+              </select>
+            </label>
             {!hasAddress ? (
               <div data-testid="dns-wait-hint" style={{ color: 'var(--netlab-text-secondary)' }}>
                 {t(
@@ -444,10 +477,15 @@ function DhcpDnsDemoInner() {
                       `DNS answered: the address of ${resolved.name} is ${resolved.address}.`,
                       `DNS が「${resolved.name} の住所は ${resolved.address}」と答えました。`,
                     )
-                  : t(
-                      `The client still remembers that ${resolved.name} is ${resolved.address}, so this time it did not ask DNS.`,
-                      `${resolved.name} の住所 ${resolved.address} は、さっき調べて覚えています。だから今回は DNS に聞きませんでした。`,
-                    )}
+                  : fetchedBy === 'address'
+                    ? t(
+                        `The page was asked for by its address, ${resolved.address}: there was no name to look up.`,
+                        `ページを住所 ${resolved.address} で頼んだので、調べる名前がありませんでした。`,
+                      )
+                    : t(
+                        `The client still remembers that ${resolved.name} is ${resolved.address}, so this time it did not ask DNS.`,
+                        `${resolved.name} の住所 ${resolved.address} は、さっき調べて覚えています。だから今回は DNS に聞きませんでした。`,
+                      )}
               </div>
             ) : null}
             {/* What the press ran, in the order it ran: the name, the
@@ -464,10 +502,15 @@ function DhcpDnsDemoInner() {
                         'Look up the name (DNS): the question (DNS QUERY) and its answer (DNS RESPONSE).',
                         '名前を調べる（DNS）：質問（DNS QUERY）と、その答え（DNS RESPONSE）。',
                       )
-                    : t(
-                        'Look up the name (DNS): not needed this time. The answer is remembered.',
-                        '名前を調べる（DNS）：今回は不要です。答えを覚えています。',
-                      )}
+                    : fetchedBy === 'address'
+                      ? t(
+                          'Look up the name (DNS): not needed. No name was used.',
+                          '名前を調べる（DNS）：不要です。名前を使っていません。',
+                        )
+                      : t(
+                          'Look up the name (DNS): not needed this time. The answer is remembered.',
+                          '名前を調べる（DNS）：今回は不要です。答えを覚えています。',
+                        )}
                 </li>
                 <li>
                   <details data-testid="fetch-handshake">
@@ -530,14 +573,13 @@ function DhcpDnsDemoInner() {
           borderLeft: '1px solid var(--netlab-bg-surface)',
         }}
       >
-        {hasAddress && (
-          <LessonChallenges
-            lessonId="dhcp-dns"
-            challenges={dhcpDnsChallenges(
-              dhcpDnsObservation(state, engine.getDnsCache('dhcp-client')),
-            )}
-          />
-        )}
+        {/* From the start: the goals and hints; reached only by a finished press of ②. */}
+        <LessonChallenges
+          lessonId="dhcp-dns"
+          challenges={dhcpDnsChallenges(
+            dhcpDnsObservation(state, engine.getDnsCache('dhcp-client')),
+          )}
+        />
         <StepControls continueAcrossTraces />
       </LessonPanel>
     </LessonSplit>

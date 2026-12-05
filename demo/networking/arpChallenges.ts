@@ -71,7 +71,10 @@ function askedForTarget(trace: PacketTrace | null): trace is PacketTrace {
 }
 
 /** What each device that sent the frame on already knew, in the order the trace met them. */
-function knownOnTheWay(observation: ArpObservation, trace: PacketTrace): string[] {
+function knownOnTheWay(
+  observation: ArpObservation,
+  trace: PacketTrace,
+): { name: string; entries: string[] }[] {
   const senders = trace.hops
     .filter((hop) => hop.event === 'create' || hop.event === 'forward')
     .map((hop) => hop.nodeId);
@@ -80,7 +83,10 @@ function knownOnTheWay(observation: ArpObservation, trace: PacketTrace): string[
     return entries.length === 0
       ? []
       : [
-          `${observation.labelOf(nodeId)}: ${entries.map(([ip, mac]) => `${ip} → ${mac}`).join(', ')}`,
+          {
+            name: observation.labelOf(nodeId),
+            entries: entries.map(([ip, mac]) => `${ip} → ${mac}`),
+          },
         ];
   });
 }
@@ -105,11 +111,13 @@ export function arpChallenges(observation: ArpObservation): Challenge[] {
       },
       facts: askedNothing(trace) ? trace : null,
       why: (sent) => {
-        const known = knownOnTheWay(observation, sent).join('; ');
+        const devices = knownOnTheWay(observation, sent);
+        const known = devices.map((d) => `${d.name}: ${d.entries.join(', ')}`).join('; ');
+        const knownJa = devices.map((d) => `${d.name}：${d.entries.join('、')}`).join('／');
         const steps = sent.hops.length;
         return {
           en: `Every device that sent the frame on already had the number it needed in its ARP table — ${known} — so the engine sent it in ${steps} steps with no ARP-REQ among them. A real device keeps these answers for a few minutes for exactly this reason.`,
-          ja: `フレームを送り出した機器は、どれも必要な番号を ARP テーブルにもう持っていました（${known}）。そのため ${steps} ステップのうちに ARP-REQ は 1 つもありません。本物の機器が答えを数分のあいだ覚えておくのは、このためです。`,
+          ja: `フレームを送り出した機器は、どれも必要な番号を ARP テーブルにもう持っていました（${knownJa}）。そのため ${steps} ステップのうちに ARP-REQ は 1 つもありません。本物の機器が答えを数分のあいだ覚えておくのは、このためです。`,
         };
       },
     }),

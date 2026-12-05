@@ -50,3 +50,36 @@ test('TC-1987: an expired signature is Bogus on day 40 and Secure again when the
     'not-yet-valid',
   );
 });
+
+test('TC-3111: after the reveal, estimating then moving the clock to day 30 reaches the last-Secure-day challenge, day 31 does not', async ({
+  page,
+  demoPage,
+}) => {
+  await demoPage.goto('/networking/dnssec');
+  await expect(page.getByTestId('challenges')).toHaveCount(0);
+  await page.getByTestId('dnssec-scenario-expired').click();
+  await page.getByTestId('dnssec-guess-bogus').click();
+  await page.getByTestId('dnssec-reveal-button').click();
+  const first = page.getByTestId('challenge-last-secure-day');
+  await expect(first).toHaveAttribute('data-reached', 'false');
+  await expect(page.getByTestId('challenge-last-secure-day-hint')).toHaveCount(0);
+  await page.getByTestId('challenge-last-secure-day-hint-button').click();
+  await expect(page.getByTestId('challenge-last-secure-day-hint')).toBeVisible();
+  await page.getByTestId('challenge-last-secure-day-estimate-input').fill('29');
+  await page.getByTestId('challenge-last-secure-day-estimate-set').click();
+  await page.getByTestId('dnssec-clock').fill('31');
+  await expect(page.getByTestId('dnssec-clock-verdict')).toHaveAttribute('data-verdict', 'bogus');
+  await expect(first).toHaveAttribute('data-reached', 'false');
+  await page.getByTestId('dnssec-clock').fill('30');
+  await expect(page.getByTestId('dnssec-clock-verdict')).toHaveAttribute('data-verdict', 'secure');
+  await expect(first).toHaveAttribute('data-reached', 'true');
+  await expect(page.getByTestId('challenge-last-secure-day-why')).toContainText('1〜30 日目');
+  await expect(page.getByTestId('challenge-last-secure-day-estimate-result')).toHaveAttribute(
+    'data-close',
+    'false',
+  );
+  await expect(page.getByTestId('challenge-last-secure-day-estimate-result')).toContainText(
+    '期限の日そのものはまだ有効',
+  );
+  await expect(page.getByTestId('challenges-count')).toHaveAttribute('data-reached', '1');
+});

@@ -85,3 +85,27 @@ test('a connected route’s next hop is translated in every protocol view', asyn
     await expect(connected).not.toContainText('direct');
   }
 });
+
+test('TC-3129: in the BGP view, LOCAL_PREF 201 on the R3 session reaches the first challenge after an estimate', async ({
+  page,
+  demoPage,
+}) => {
+  await demoPage.goto('/routing/dynamic');
+  await expect(page.getByTestId('challenges')).toHaveCount(0);
+  await page.getByTestId(DYNAMIC.protocol('bgp')).click();
+  const first = page.getByTestId('challenge-via-r3');
+  await expect(first).toHaveAttribute('data-reached', 'false');
+  await expect(page.getByTestId('challenge-via-r3-hint')).toHaveCount(0);
+  await page.getByTestId('challenge-via-r3-hint-button').click();
+  await expect(page.getByTestId('challenge-via-r3-hint')).toBeVisible();
+  await page.getByTestId('challenge-via-r3-estimate-input').fill('200');
+  await page.getByTestId('challenge-via-r3-estimate-set').click();
+  await page.getByTestId('dynamic-r3-local-pref').fill('201');
+  await expect(page.getByTestId(DYNAMIC.route('r1', '10.4.0.0/24'))).toContainText(
+    'next-hop: 10.0.13.2',
+  );
+  await expect(first).toHaveAttribute('data-reached', 'true');
+  await expect(page.getByTestId('challenge-via-r3-why')).toBeVisible();
+  await expect(page.getByTestId('challenge-via-r3-estimate-result')).toBeVisible();
+  await expect(page.getByTestId('challenges-count')).toHaveAttribute('data-reached', '1');
+});

@@ -32,3 +32,32 @@ test('TC-1935: a wrong prediction is marked, NTP restores the true order, and a 
   await page.getByTestId('ops-flap').fill('120');
   await expect(page.getByTestId('ops-poll')).toHaveAttribute('data-learns', '60');
 });
+
+test('TC-3125: after the reveal, a 70-second outage reaches the first challenge after an estimate', async ({
+  page,
+  demoPage,
+}) => {
+  await demoPage.goto('/networking/net-ops');
+  await expect(page.getByTestId('challenges')).toHaveCount(0);
+  await page.getByTestId('ops-guess-switch').click();
+  await page.getByTestId('ops-reveal-button').click();
+  const first = page.getByTestId('challenge-poll-sees-flap');
+  await expect(first).toHaveAttribute('data-reached', 'false');
+  await expect(page.getByTestId('challenge-poll-sees-flap-hint')).toHaveCount(0);
+  await page.getByTestId('challenge-poll-sees-flap-hint-button').click();
+  await expect(page.getByTestId('challenge-poll-sees-flap-hint')).toBeVisible();
+  await page.getByTestId('challenge-poll-sees-flap-estimate-input').fill('300');
+  await page.getByTestId('challenge-poll-sees-flap-estimate-set').click();
+  await page.getByTestId('ops-flap').fill('70');
+  await expect(page.getByTestId('ops-poll')).toHaveAttribute('data-learns', '60');
+  await expect(first).toHaveAttribute('data-reached', 'true');
+  await expect(page.getByTestId('challenge-poll-sees-flap-why')).toBeVisible();
+  await expect(page.getByTestId('challenge-poll-sees-flap-estimate-result')).toBeVisible();
+  await expect(page.getByTestId('challenges-count')).toHaveAttribute('data-reached', '1');
+  // The NTP toggles act per device: the switch, router and firewall give the true order.
+  for (const device of ['switch', 'router', 'firewall']) {
+    await page.getByTestId(`ops-ntp-${device}`).click();
+  }
+  await expect(page.getByTestId('ops-row-0')).toHaveAttribute('data-device', 'switch');
+  await expect(page.getByTestId('ops-row-3')).toHaveAttribute('data-device', 'server');
+});

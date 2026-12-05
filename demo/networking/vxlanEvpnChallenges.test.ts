@@ -9,9 +9,9 @@ import { vxlanEvpnChallenges, vxlanLessonActions, vxlanObservation } from './vxl
 import { vxlanTopology } from './VxlanEvpnDemo';
 import { simHarness } from './simHarness';
 
-/** The lesson with Leaf2's VNI set, as the page builds it. */
-function lesson(leaf2Vni: number) {
-  const harness = simHarness(vxlanTopology(leaf2Vni));
+/** The lesson with the leaves' VNIs chosen, as the page builds it. */
+function lesson(leaf2Vni: number, leaf1Vni = 10000) {
+  const harness = simHarness(vxlanTopology(leaf2Vni, leaf1Vni));
   const challenges = () => vxlanEvpnChallenges(vxlanObservation(harness.state(), harness.topology));
   const byId = (id: string) => challenges().find((c) => c.id === id)!;
   return { challenges, byId, ...vxlanLessonActions(harness.engine) };
@@ -23,7 +23,10 @@ describe('TC-2898: the VXLAN challenge is reached only by the far VTEP dropping 
       lesson(20000)
         .challenges()
         .map((c) => [c.id, c.reached]),
-    ).toEqual([['vni-drop', false]]);
+    ).toEqual([
+      ['vni-drop', false],
+      ['vni-renumbered', false],
+    ]);
   });
 
   it('near miss: with matching VNIs the ping crosses the fabric and is delivered', async () => {
@@ -43,7 +46,34 @@ describe('TC-2898: the VXLAN challenge is reached only by the far VTEP dropping 
     );
     expect(reached.why.en).toContain('Spine forwarded it');
     expect(reached.why.en).toContain('its own VNI is 20000, not 10000');
-    expect(reached.why.en).toContain('vxlan-vni-mismatch');
+    expect(reached.why.en).toContain('(VNI mismatch: vxlan-vni-mismatch)');
     expect(reached.why.ja).toContain('自分の VNI は 20000');
+  });
+});
+
+describe('TC-3071: the second VXLAN challenge is reached only by a ping delivered with both leaves on another, matching VNI', () => {
+  it('near miss: the lesson as it opens delivers the ping in VNI 10000', async () => {
+    const scene = lesson(10000);
+    expect((await scene.send())?.status).toBe('delivered');
+    expect(scene.byId('vni-renumbered').reached).toBe(false);
+  });
+
+  it('near miss: only Leaf1 moved to 30000 — Leaf2 drops the ping, so neither renumbered nor delivered', async () => {
+    const scene = lesson(10000, 30000);
+    expect((await scene.send())?.status).toBe('dropped');
+    expect(scene.byId('vni-renumbered').reached).toBe(false);
+    expect(scene.byId('vni-drop').reached).toBe(true);
+  });
+
+  it('both leaves on 30000: delivered, and the why names the VNI both VTEPs used', async () => {
+    const scene = lesson(30000, 30000);
+    expect((await scene.send())?.status).toBe('delivered');
+    const reached = scene.byId('vni-renumbered');
+    expect(reached.reached).toBe(true);
+    expect(reached.why.en).toContain('Leaf1 VTEP wrapped the ping with VNI 30000');
+    expect(reached.why.en).toContain('from 192.0.2.1 to 192.0.2.5');
+    expect(reached.why.en).toContain('Leaf2 VTEP also uses VNI 30000');
+    expect(reached.why.ja).toContain('Leaf2 VTEP も VNI 30000 を使っている');
+    expect(scene.byId('vni-drop').reached).toBe(false);
   });
 });

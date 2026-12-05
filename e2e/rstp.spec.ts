@@ -29,14 +29,15 @@ test('TC-1783: predict, cut A–C, see C’s alternate take over; each MST insta
 });
 
 /** REQ-449 — the first challenge is reached by what the engine did: A → C delivered with A–C cut. */
-test('TC-2877: after the first ping, a ping with the A–C link cut goes through Switch B and reaches the first challenge', async ({
+test('TC-2877: the goals show from the start; a ping with the A–C link cut goes through Switch B and reaches the first challenge', async ({
   page,
   demoPage,
 }) => {
   await demoPage.goto('/networking/rstp');
-  await expect(page.getByTestId('challenges')).toHaveCount(0);
-  await page.getByTestId('rstp-ping-ac').click();
+  // The card is there before any ping (X5), and nothing is reached yet.
   const first = page.getByTestId('challenge-take-over');
+  await expect(first).toHaveAttribute('data-reached', 'false');
+  await page.getByTestId('rstp-ping-ac').click();
   await expect(first).toHaveAttribute('data-reached', 'false');
   await expect(page.getByTestId('challenge-take-over-hint')).toHaveCount(0);
   await page.getByTestId('challenge-take-over-hint-button').click();
@@ -49,4 +50,38 @@ test('TC-2877: after the first ping, a ping with the A–C link cut goes through
     'Host A → Switch A → Switch B → Switch C → Host C',
   );
   await expect(page.getByTestId('challenges-count')).toHaveAttribute('data-reached', '1');
+});
+
+/** REQ-449 — in an MST instance the roles table is that instance's, and the detour is explained by it. */
+test('TC-3045: instance 2 shows its own roles and root, and its A → C detour names instance 2 (VLAN 20)', async ({
+  page,
+  demoPage,
+}) => {
+  await demoPage.goto('/networking/rstp');
+  const tree = page.getByTestId('rstp-roles-tree');
+  const roles = page.getByTestId('rstp-roles');
+  await expect(tree).toContainText('CIST');
+  await expect(roles.locator('[data-port="switch-c:cb"]')).toHaveAttribute(
+    'data-role',
+    'alternate',
+  );
+
+  await page.getByTestId('rstp-mst-2').click();
+  await expect(tree).toContainText('MST インスタンス 2（VLAN 20）');
+  await expect(tree).toContainText('ルート：Switch B');
+  await expect(roles.locator('[data-port="switch-c:ca"]')).toHaveAttribute(
+    'data-role',
+    'alternate',
+  );
+  await expect(roles.locator('[data-port="switch-c:cb"]')).toHaveAttribute('data-role', 'root');
+
+  await page.getByTestId('rstp-ping-ac').click();
+  const detour = page.getByTestId('challenge-mst-detour');
+  await expect(detour).toHaveAttribute('data-reached', 'true');
+  await expect(page.getByTestId('challenge-mst-detour-why')).toContainText(
+    'MST インスタンス 2（VLAN 20）',
+  );
+  await expect(page.getByTestId('challenge-mst-detour-why')).toContainText(
+    'Switch C fa0/1（→ Switch A）が遮断されます',
+  );
 });

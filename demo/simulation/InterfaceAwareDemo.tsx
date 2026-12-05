@@ -1,5 +1,5 @@
 import { useT } from '../localeContext';
-import { useEffect, useRef, type CSSProperties } from 'react';
+import { useEffect, useRef, useState, type CSSProperties } from 'react';
 import { NetlabProvider } from '../components/PhoneNetlabProvider';
 import { NetlabCanvas } from '../../src/components/NetlabCanvas';
 import { LessonCanvas, LessonPanel, LessonSplit } from '../components/LessonPanel';
@@ -13,6 +13,7 @@ import type { NetworkTopology } from '../../src/types/topology';
 import DemoShell from '../DemoShell';
 import { LessonChallenges } from '../components/LessonChallenges';
 import {
+  INTERFACE_AWARE_DESTINATIONS,
   interfaceAwareChallenges,
   interfaceAwareLessonActions,
   interfaceAwareObservation,
@@ -119,7 +120,9 @@ function findFirstRouterHopIndex(
   const trace = traces.find((item) => item.packetId === traceId);
   if (!trace) return -1;
 
+  // The router's own hop on the packet (forward or deliver), not an ARP exchange beside it.
   return trace.hops.findIndex((hop) => {
+    if (hop.event !== 'forward' && hop.event !== 'deliver') return false;
     const node = topology.nodes.find((candidate) => candidate.id === hop.nodeId);
     return node?.data.role === 'router';
   });
@@ -130,6 +133,8 @@ function InterfaceAwareDemoControls() {
   const { topology } = useNetlabContext();
   const { engine, state, sendPacket } = useSimulation();
   const didAutoSend = useRef(false);
+  const [sender, setSender] = useState<'client-a' | 'client-b'>('client-b');
+  const [dstIp, setDstIp] = useState<string>(INTERFACE_AWARE_DESTINATIONS[0].ip);
 
   const selectRouterHop = () => {
     const nextState = engine.getState();
@@ -144,19 +149,20 @@ function InterfaceAwareDemoControls() {
   };
 
   // Each send keeps the earlier traces; the same send the challenge tests call.
-  const sendBetween = async (srcNodeId: string, dstNodeId: string) => {
-    await interfaceAwareLessonActions(engine, topology, sendPacket).sendBetween(
-      srcNodeId,
-      dstNodeId,
-    );
+  const sendTo = async (srcNodeId: string, address: string) => {
+    await interfaceAwareLessonActions(engine, topology, sendPacket).sendTo(srcNodeId, address);
     selectRouterHop();
   };
 
   useEffect(() => {
     if (didAutoSend.current || state.status !== 'idle') return;
     didAutoSend.current = true;
-    void sendBetween('client-a', 'client-b');
+    void sendTo('client-a', '10.0.0.10');
   }, [state.status]);
+
+  const senderIp = topology.nodes.find((node) => node.id === sender)?.data.ip;
+  const sendDisabled = senderIp === dstIp;
+  const SELECT: CSSProperties = { fontFamily: 'monospace', fontSize: 12, minHeight: 32 };
 
   const resetDisabled = state.status === 'idle';
 
@@ -173,21 +179,41 @@ function InterfaceAwareDemoControls() {
         flexWrap: 'wrap',
       }}
     >
+      <label style={{ display: 'flex', gap: 4, alignItems: 'center', fontSize: 12 }}>
+        {t('From', '送信元')}
+        <select
+          data-testid="interface-sender"
+          value={sender}
+          onChange={(event) => setSender(event.target.value as 'client-a' | 'client-b')}
+          style={SELECT}
+        >
+          <option value="client-a">Client A</option>
+          <option value="client-b">Client B</option>
+        </select>
+      </label>
+      <label style={{ display: 'flex', gap: 4, alignItems: 'center', fontSize: 12 }}>
+        {t('To', '宛先')}
+        <select
+          data-testid="interface-destination"
+          value={dstIp}
+          onChange={(event) => setDstIp(event.target.value)}
+          style={SELECT}
+        >
+          {INTERFACE_AWARE_DESTINATIONS.map((entry) => (
+            <option key={entry.ip} value={entry.ip}>
+              {`${entry.ip} (${entry.label})`}
+            </option>
+          ))}
+        </select>
+      </label>
       <button
         type="button"
-        data-testid="interface-send-ab"
-        onClick={() => void sendBetween('client-a', 'client-b')}
-        style={BTN_PRIMARY}
+        data-testid="interface-send"
+        disabled={sendDisabled}
+        onClick={() => void sendTo(sender, dstIp)}
+        style={sendDisabled ? BTN_DISABLED : BTN_PRIMARY}
       >
-        {t('Send A to B', 'A から B へ送る')}
-      </button>
-      <button
-        type="button"
-        data-testid="interface-send-ba"
-        onClick={() => void sendBetween('client-b', 'client-a')}
-        style={BTN_SECONDARY}
-      >
-        {t('Send B to A', 'B から A へ送る')}
+        {t('Send', '送る')}
       </button>
       <button
         type="button"
@@ -227,11 +253,10 @@ function InterfaceAwareDemoControls() {
   );
 }
 
-/** After the first send: goals reached by what the engine did with the last one. */
+/** Goals reached by what the engine did with the last send; shown from the start. */
 function InterfaceAwareChallenges() {
   const { topology } = useNetlabContext();
   const { state } = useSimulation();
-  if (state.traces.length === 0) return null;
   return (
     <LessonChallenges
       lessonId="interface-aware"

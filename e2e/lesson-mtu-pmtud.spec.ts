@@ -3,7 +3,8 @@ import { expect, test } from './fixtures/harness';
 /**
  * TC-980 — the MTU lesson shows path MTU discovery (RFC 1191) as the simulator
  * runs it: a DF ping too big for the tunnel is refused by R1 with the tunnel's
- * MTU, Host A remembers that MTU for Host B, and a packet that size arrives.
+ * MTU, Host A remembers that MTU for Host B, and a DF ping the learner sizes to
+ * it (data = MTU − 28) arrives whole.
  */
 test.describe('English', () => {
   test.use({ appLocale: 'en', viewportPreset: 'desktop' });
@@ -17,7 +18,6 @@ test.describe('English', () => {
     await expect(card.getByTestId('mtu-pmtud-path-mtu')).toHaveText(
       "Host A's path MTU to Host B: not learned yet",
     );
-    await expect(card.getByTestId('mtu-pmtud-resend')).toBeDisabled();
 
     await page.getByTestId('mtu-df-toggle').check();
     await page.getByTestId('demo-primary-action').click();
@@ -29,12 +29,13 @@ test.describe('English', () => {
       "Host A's path MTU to Host B: 604 bytes",
     );
 
-    const resend = card.getByTestId('mtu-pmtud-resend');
-    await expect(resend).toHaveText('send again at 604 bytes, DF set');
-    await resend.click();
-    await expect(card.getByTestId('mtu-pmtud-result')).toHaveText(
-      'It arrived whole at Host B: no fragments, no ICMP.',
-    );
+    await page.getByTestId('mtu-ping-bytes').fill('576');
+    const ping = page.getByTestId('demo-primary-action');
+    await expect(ping).toHaveText('ping A → B (576-byte payload)');
+    await ping.click();
+    const notes = page.getByTestId('mtu-trace-notes');
+    await expect(notes).toContainText('Fragments: 0');
+    await expect(notes).toContainText('Frag-Needed ICMP: no');
   });
 });
 
@@ -54,24 +55,26 @@ test.describe('Japanese', () => {
     await expect(card.getByTestId('mtu-pmtud-path-mtu')).toHaveText(
       'Host A が覚えた Host B への Path MTU: 508 バイト',
     );
-    await card.getByTestId('mtu-pmtud-resend').click();
-    await expect(card.getByTestId('mtu-pmtud-result')).toHaveText(
-      'Host B に分割されずに届きました。ICMP も返りません。',
-    );
+    await page.getByTestId('mtu-ping-bytes').fill('480');
+    await page.getByTestId('demo-primary-action').click();
+    const notes = page.getByTestId('mtu-trace-notes');
+    await expect(notes).toContainText('断片の数: 0');
+    await expect(notes).toContainText('Frag-Needed の ICMP: なし');
   });
 });
 
 test.describe('challenges', () => {
   test.use({ appLocale: 'en', viewportPreset: 'desktop' });
 
-  test('TC-2881: after the first ping, a tunnel MTU of 1228 gets the ping through whole', async ({
+  test('TC-2881, TC-3035: the challenges show before the first ping; a tunnel MTU of 1228 gets the ping through whole', async ({
     page,
     demoPage,
   }) => {
     await demoPage.goto('/networking/mtu-fragmentation');
-    await expect(page.getByTestId('challenges')).toHaveCount(0);
-    await page.getByTestId('demo-primary-action').click();
+    // TC-3035: the goals are there from the start, none reached before a send.
     const first = page.getByTestId('challenge-ping-whole');
+    await expect(first).toHaveAttribute('data-reached', 'false');
+    await page.getByTestId('demo-primary-action').click();
     await expect(first).toHaveAttribute('data-reached', 'false');
     await expect(page.getByTestId('challenge-ping-whole-hint')).toHaveCount(0);
     await page.getByTestId('challenge-ping-whole-hint-button').click();
@@ -84,5 +87,42 @@ test.describe('challenges', () => {
       'The tunnel MTU is 1228',
     );
     await expect(page.getByTestId('challenges-count')).toHaveAttribute('data-reached', '1');
+  });
+});
+
+test.describe('challenges, sized pings', () => {
+  test.use({ appLocale: 'en', viewportPreset: 'desktop' });
+
+  test('TC-3036: a DF ping of 577 bytes of data, one byte too big, reaches the refused challenge; 576 then reaches fit-path-mtu', async ({
+    page,
+    demoPage,
+  }) => {
+    await demoPage.goto('/networking/mtu-fragmentation');
+    await page.getByTestId('mtu-df-toggle').check();
+    const bytes = page.getByTestId('mtu-ping-bytes');
+    const ping = page.getByTestId('demo-primary-action');
+    const refused = page.getByTestId('challenge-refused');
+    const fit = page.getByTestId('challenge-fit-path-mtu');
+
+    // The 1200-byte DF ping is refused, but by far more than one byte.
+    await ping.click();
+    await expect(page.getByTestId('mtu-pmtud-path-mtu')).toHaveText(
+      "Host A's path MTU to Host B: 604 bytes",
+    );
+    await expect(refused).toHaveAttribute('data-reached', 'false');
+
+    await bytes.fill('577');
+    await ping.click();
+    await expect(refused).toHaveAttribute('data-reached', 'true');
+    await expect(page.getByTestId('challenge-refused-why')).toContainText('605 bytes');
+
+    await expect(fit).toHaveAttribute('data-reached', 'false');
+    await bytes.fill('576');
+    await ping.click();
+    await expect(fit).toHaveAttribute('data-reached', 'true');
+    await expect(page.getByTestId('challenge-fit-path-mtu-why')).toContainText(
+      'sent 604 bytes (576 of data + 28 of headers)',
+    );
+    await expect(page.getByTestId('challenges-count')).toHaveAttribute('data-reached', '2');
   });
 });

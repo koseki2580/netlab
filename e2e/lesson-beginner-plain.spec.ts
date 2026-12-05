@@ -308,9 +308,7 @@ test('TC-363: the NAT lesson is short, with the real-device detail folded away, 
   await expect(more).toContainText('Linux の MASQUERADE');
 
   await expect(page.getByTestId('nat-send-client-a')).toHaveText('▶ Client A から外へ送る');
-  await expect(page.getByTestId('nat-send-inbound')).toHaveText(
-    '▶ 外から Client A へ送る（ポート 8080）',
-  );
+  await expect(page.getByTestId('nat-send-inbound')).toHaveText('▶ 外から 203.0.113.1:80 へ送る');
 
   await page.getByTestId('nat-send-client-a').click();
   await expect(page.getByTestId(T.bubble)).toContainText('家のみんなで 1 つの住所を共有');
@@ -331,6 +329,8 @@ test('TC-364: on a phone no NAT address breaks mid-number, and B, inbound, A, A,
   await atSize(page, 390, 844);
   await demoPage.goto('/simulation/nat');
   const globals = page.getByTestId('nat-inside-global');
+  // The forwarded port: inbound on 8080 adds the DNAT row.
+  await page.getByTestId('nat-inbound-port').selectOption('8080');
   const order = [
     ['nat-send-client-b', 1],
     ['nat-send-inbound', 2],

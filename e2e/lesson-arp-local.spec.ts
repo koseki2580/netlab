@@ -8,7 +8,7 @@ test.describe('English', () => {
     await demoPage.goto('/networking/arp?scene=local');
     await expect(page.getByTestId('arp-scene-local')).toHaveAttribute('aria-pressed', 'true');
     await expect(page.getByTestId('arp-local-note')).toContainText(
-      'the Client asks for the Printer itself, not for the Router',
+      'Which of the two does the Client ask for?',
     );
     await page.getByTestId('demo-primary-action').click();
     const timeline = page.getByTestId('lesson-trace-timeline');
@@ -32,7 +32,7 @@ test.describe('Japanese', () => {
   test('reads in Japanese on a phone', async ({ page, demoPage }) => {
     await demoPage.goto('/networking/arp?fromExam=6&scene=local');
     await expect(page.getByTestId('arp-local-note')).toContainText(
-      'Client は Router ではなく Printer そのものを聞きます',
+      'Client はどちらを聞くでしょうか？',
     );
   });
 });
@@ -46,9 +46,8 @@ test.describe('challenges', () => {
     demoPage,
   }) => {
     await demoPage.goto('/networking/arp');
-    await expect(page.getByTestId('challenges')).toHaveCount(0);
-    await page.getByTestId('demo-primary-action').click();
     const first = page.getByTestId('challenge-no-question');
+    await page.getByTestId('demo-primary-action').click();
     await expect(first).toHaveAttribute('data-reached', 'false');
     await expect(page.getByTestId('challenge-no-question-hint')).toHaveCount(0);
     await page.getByTestId('challenge-no-question-hint-button').click();
@@ -62,5 +61,34 @@ test.describe('challenges', () => {
       '10.0.0.1 → 00:00:00:01:00:00',
     );
     await expect(page.getByTestId('challenges-count')).toHaveAttribute('data-reached', '1');
+  });
+});
+
+/** REQ-449 — the goals are on screen before anything is sent, and the page does not spell out their answers. */
+test.describe('challenges before the first send', () => {
+  test.use({ appLocale: 'ja', viewportPreset: 'desktop' });
+
+  test('TC-3057: the ARP challenge card shows its goals at once, none reached, and the notes describe the buttons only', async ({
+    page,
+    demoPage,
+  }) => {
+    await demoPage.goto('/networking/arp');
+    await expect(page.getByTestId('challenges')).toBeVisible();
+    await expect(page.getByTestId('challenge-no-question')).toHaveAttribute(
+      'data-reached',
+      'false',
+    );
+    await expect(page.getByTestId('challenge-ask-target')).toHaveAttribute('data-reached', 'false');
+    await expect(page.getByTestId('challenges-count')).toHaveAttribute('data-reached', '0');
+
+    await page.getByTestId('demo-primary-action').click();
+    const note = page.getByTestId('arp-remember-note');
+    await expect(note).toContainText('送る前にすべての機器の ARP テーブルを空にする');
+    await expect(note).not.toContainText('聞き直しません');
+
+    await page.getByTestId('arp-scene-local').click();
+    await expect(page.getByTestId('arp-local-note')).not.toContainText(
+      'Printer そのものを聞きます',
+    );
   });
 });

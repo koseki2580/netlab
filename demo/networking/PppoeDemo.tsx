@@ -1,4 +1,5 @@
 import { useState } from 'react';
+import { LessonChallenges } from '../components/LessonChallenges';
 import {
   LESSON_CARD,
   LESSON_LABEL,
@@ -28,6 +29,7 @@ import {
   type Transfer,
   type WirePacket,
 } from './pppoe';
+import { PAGE_BYTES_RANGE, pppoeChallenges } from './pppoeChallenges';
 
 type Answer = 'loads' | 'slower' | 'stalls' | 'error';
 const ANSWERS: readonly Answer[] = ['loads', 'slower', 'error', 'stalls'];
@@ -365,9 +367,9 @@ function PppoeLesson() {
               {t('Page size', 'ページの大きさ')}
               <input
                 type="range"
-                min={500}
-                max={20_000}
-                step={500}
+                min={PAGE_BYTES_RANGE.min}
+                max={PAGE_BYTES_RANGE.max}
+                step={PAGE_BYTES_RANGE.step}
                 value={responseBytes}
                 data-testid="pppoe-size"
                 onChange={(event) => setResponseBytes(Number(event.target.value))}
@@ -447,6 +449,13 @@ function PppoeLesson() {
             )}
           </p>
         </div>
+      ) : null}
+
+      {revealed ? (
+        <LessonChallenges
+          lessonId="pppoe"
+          challenges={pppoeChallenges({ clamp, icmpFiltered, responseBytes })}
+        />
       ) : null}
 
       {revealed ? (

@@ -1,4 +1,4 @@
-import { Fragment, useMemo, type CSSProperties, type ReactNode } from 'react';
+import { Fragment, useMemo, useState, type CSSProperties, type ReactNode } from 'react';
 import { useGalleryLocale, useT } from '../localeContext';
 import DemoShell from '../DemoShell';
 import { NetlabProvider } from '../../src/components/NetlabProvider';
@@ -27,10 +27,12 @@ import { useNetlabContext } from '../../src/components/NetlabContext';
 import { LessonChallenges } from '../components/LessonChallenges';
 import {
   NAT_HOME_NODE,
+  NAT_INBOUND_PORTS,
   natChallenges,
-  natLastOut,
+  natConnectionsSeen,
   natLessonActions,
   natObservation,
+  type NatInboundPort,
 } from '../networking/natChallenges';
 
 export { NAT_DEMO_TOPOLOGY };
@@ -299,12 +301,17 @@ function NatDemoInner() {
   const t = useT();
   const { sendPacket, state } = useSimulation();
   const { topology } = useNetlabContext();
-  // The same sends the challenge tests make. The reply answers the send made
-  // last, to the address and port the server saw (natLastOut).
+  // The same sends the challenge tests make. A reply answers one connection
+  // the server saw, to the address and port it saw (natConnectionsSeen); the
+  // learner picks which, by port, as the server knows nothing else.
   const actions = natLessonActions(sendPacket);
-  const lastOut = natLastOut(state);
-  const replyTo = lastOut ? NAT_HOME_NODE[lastOut.from] : undefined;
-  const hasTrace = state.traces.length > 0;
+  const connections = natConnectionsSeen(state);
+  const [inboundPort, setInboundPort] = useState<NatInboundPort>(NAT_INBOUND_PORTS[0]);
+  const outside = topology.nodes
+    .find((node) => node.id === 'nat-router')
+    ?.data.interfaces?.find((iface) => iface.nat === 'outside')?.ipAddress;
+  const forwarding =
+    topology.nodes.find((node) => node.id === 'nat-router')?.data.portForwardingRules ?? [];
 
   return (
     <LessonSplit pinned>
@@ -357,8 +364,8 @@ function NatDemoInner() {
             </div>
             <div>
               {t(
-                'Machines at home use addresses that only work inside (private addresses, such as 192.168.1.10). On the way out, the router at the exit rewrites the sender to its own address (the global address, 203.0.113.1). When the reply comes back, it puts the private address back. After a send, "Send the reply from Internet Host" shows that.',
-                '家の中の機器は、中だけで通じる住所（プライベートアドレス。例：192.168.1.10）を使います。外へ出るとき、出口のルータが送り主を自分の住所（グローバルアドレス 203.0.113.1）に書き換えます。返事が戻ったら、元の住所に戻します。送ったあとに「Internet Host から返事を送る」を押すと、それが見られます。',
+                'Machines at home use addresses that only work inside (private addresses, such as 192.168.1.10). On the way out, the router at the exit rewrites the sender to its own address (the global address, 203.0.113.1). When the reply comes back, it puts the private address back. After a send, the Internet Host can reply to the address and port it saw.',
+                '家の中の機器は、中だけで通じる住所（プライベートアドレス。例：192.168.1.10）を使います。外へ出るとき、出口のルータが送り主を自分の住所（グローバルアドレス 203.0.113.1）に書き換えます。返事が戻ったら、元の住所に戻します。送ったあとは、Internet Host から、自分に見えた住所とポートへ返事を送れます。',
               )}
             </div>
             <div style={{ marginTop: 6 }}>
@@ -407,51 +414,81 @@ function NatDemoInner() {
                 label={t('▶ Send out from Client B', '▶ Client B から外へ送る')}
                 onClick={() => void actions.sendFromB()}
               />
-              <ActionButton
-                testId="nat-send-reply"
-                disabled={!lastOut || !replyTo}
-                label={
-                  replyTo
-                    ? t(
-                        `▶ Send the reply from Internet Host (to ${replyTo.label})`,
-                        `▶ Internet Host から返事を送る（${replyTo.label} あて）`,
-                      )
-                    : t('▶ Send the reply from Internet Host', '▶ Internet Host から返事を送る')
-                }
-                // Addressed to what the server saw: the shared address and
-                // the port the router chose, never the address at home.
-                onClick={() => void actions.sendReply(lastOut)}
-              />
+              {connections.length === 0 ? (
+                <ActionButton
+                  testId="nat-send-reply"
+                  disabled
+                  label={t('▶ Send the reply from Internet Host', '▶ Internet Host から返事を送る')}
+                  onClick={() => undefined}
+                />
+              ) : (
+                // One reply per connection the server saw, named only by what
+                // it saw: which machine it reaches is the router's to decide.
+                <div style={{ display: 'grid', gap: 8 }}>
+                  {connections.map((connection) => {
+                    const to = `${connection.seen.ip}:${connection.seen.port}`;
+                    return (
+                      <ActionButton
+                        key={to}
+                        testId={`nat-send-reply-${connection.seen.port}`}
+                        label={t(
+                          `▶ Reply from Internet Host to ${to}`,
+                          `▶ Internet Host から ${to} へ返事を送る`,
+                        )}
+                        onClick={() => void actions.sendReply(connection)}
+                      />
+                    );
+                  })}
+                </div>
+              )}
               <ActionButton
                 testId="nat-send-inbound"
                 label={t(
-                  '▶ Send in from outside to Client A (port 8080)',
-                  '▶ 外から Client A へ送る（ポート 8080）',
+                  `▶ Send in from outside to ${outside}:${inboundPort}`,
+                  `▶ 外から ${outside}:${inboundPort} へ送る`,
                 )}
-                onClick={() => void actions.sendInbound()}
+                onClick={() => void actions.sendInbound(inboundPort)}
               />
             </div>
           </LessonPinned>
-          {/* A packet from outside reaching an address that "only works
-              inside" needs its reason said. */}
+          {/* The router's setting, as it is configured: which port it opens,
+              and to where. What that does is for the learner to find out. */}
           <div
             data-testid="nat-inbound-note"
             style={{ fontSize: 12, lineHeight: 1.6, color: 'var(--netlab-text-secondary)' }}
           >
-            {t(
-              '"From outside to Client A" arrives because this router was told in advance: "what comes to port 8080 goes to port 80 of Client A". Without that rule it would be thrown away.',
-              '「外から Client A へ送る」が届くのは、このルータに前もって「ポート 8080 に来たものは Client A のポート 80 へ渡す」と決めてあるからです。この決まりがなければ捨てられます。',
-            )}
+            <label style={{ display: 'flex', alignItems: 'center', gap: 8, flexWrap: 'wrap' }}>
+              {t('Port to send in to from outside:', '外から送るときの宛先ポート：')}
+              <select
+                data-testid="nat-inbound-port"
+                value={inboundPort}
+                onChange={(event) => setInboundPort(Number(event.target.value) as NatInboundPort)}
+                style={{ minHeight: 32, fontSize: 13 }}
+              >
+                {NAT_INBOUND_PORTS.map((port) => (
+                  <option key={port} value={port}>
+                    {port}
+                  </option>
+                ))}
+              </select>
+            </label>
+            <div data-testid="nat-forwarding-rules" style={{ marginTop: 4 }}>
+              {t('R-Edge’s port-forwarding settings:', 'R-Edge のポートフォワード設定：')}{' '}
+              {forwarding.map((rule) => (
+                <span key={`${rule.proto}-${rule.externalPort}`} style={ADDRESS}>
+                  {`${rule.proto.toUpperCase()} ${rule.externalPort} → ${rule.internalIp}:${rule.internalPort}`}
+                </span>
+              ))}
+            </div>
           </div>
 
           <NatResult />
           <NatReplyResult />
-          {hasTrace && (
-            <LessonChallenges
-              lessonId="nat"
-              challenges={natChallenges(natObservation(state, topology))}
-            />
-          )}
+          {/* Shown from the start: the goals are there to plan the sends by. */}
+          <LessonChallenges
+            lessonId="nat"
+            challenges={natChallenges(natObservation(state, topology))}
+          />
 
           <NatSharingTable />
 

@@ -200,17 +200,31 @@ function getCaption(joined: Set<string>, t: (en: string, ja: string) => string):
           'まだ誰もグループに参加していません。スイッチにスヌーピングの記録がないので、マルチキャストは同じ VLAN の全ポートに流れます。',
         );
   }
-  if (joinedInVlan.length === 1) {
-    const who = joinedInVlan[0] === 'receiver-a' ? 'A' : 'B';
-    return t(
-      `Only Receiver-${who} has joined. IGMP snooping restricts delivery to ${who}'s port — the other VLAN 10 port no longer receives the traffic.`,
-      `Receiver-${who} だけが参加しています。IGMP スヌーピングにより、${who} のポートにだけ配られ、VLAN 10 のもう一方のポートには流れなくなります。`,
-    );
-  }
+  // What SW1 has learned, not what it will do with the next send: working
+  // that out is the challenge.
+  const who = joinedInVlan.map((r) => (r === 'receiver-a' ? 'A' : 'B')).join(', ');
   return t(
-    'Both A and B have joined. The switch forwards multicast to both ports in VLAN 10.',
-    'A と B の両方が参加しています。スイッチは VLAN 10 の両方のポートへマルチキャストを転送します。',
+    `SW1 has a snooping entry for ${MULTICAST_GROUP} in VLAN 10 from: Receiver ${who}. Send, and see which ports the group frame goes out of.`,
+    `SW1 のスヌーピング表には、VLAN 10 の ${MULTICAST_GROUP} について Receiver ${who} の参加記録があります。送って、グループのフレームがどのポートから出るか確かめてください。`,
   );
+}
+
+/** The engine's drop reasons on this page, in words (the code stays in parentheses). */
+function dropGloss(reason: string | undefined): { en: string; ja: string } {
+  switch (reason) {
+    case 'not-group-member':
+      return {
+        en: 'the host has not joined the group, so it threw the copy away',
+        ja: 'その機器はグループに参加していないので、コピーを自分で捨てました',
+      };
+    case 'no-egress-in-vlan':
+      return {
+        en: 'SW1 had no port in the VLAN to send the frame out of',
+        ja: 'SW1 には、その VLAN でフレームを出すポートがありませんでした',
+      };
+    default:
+      return { en: 'see the timeline', ja: 'タイムラインを見てください' };
+  }
 }
 
 /* ── Inner demo ─────────────────────────────────── */
@@ -470,7 +484,10 @@ function MulticastDemoInner() {
               }}
             >
               {lastHop?.event === 'drop'
-                ? t(`Drop reason: ${lastHop.reason}`, `破棄の理由: ${lastHop.reason}`)
+                ? t(
+                    `Dropped: ${dropGloss(lastHop.reason).en} (${lastHop.reason ?? ''})`,
+                    `捨てられました：${dropGloss(lastHop.reason).ja}（${lastHop.reason ?? ''}）`,
+                  )
                 : t(
                     'Use Join/Leave to control IGMP snooping entries, then send multicast to see the effect.',
                     '参加・離脱で IGMP スヌーピングの記録を変えてから、マルチキャストを送って違いを見てください。',
@@ -488,13 +505,11 @@ function MulticastDemoInner() {
               padding: 12,
             }}
           >
-            {/* After the first send: goals reached by what the engine did with the last one. */}
-            {state.traces.length > 0 && (
-              <LessonChallenges
-                lessonId="multicast"
-                challenges={multicastChallenges(multicastObservation(state, topology))}
-              />
-            )}
+            {/* From the start: goals reached by what the engine did with the last send. */}
+            <LessonChallenges
+              lessonId="multicast"
+              challenges={multicastChallenges(multicastObservation(state, topology))}
+            />
             <TraceSummary />
             <div
               style={{

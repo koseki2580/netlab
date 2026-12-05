@@ -44,32 +44,39 @@ test('TC-1762: the router that cannot go on is the one that answers', async ({
   }
 });
 
-test('TC-2883: after the first send, the no-route situation reaches the farther-router challenge', async ({
+test('TC-2883: the challenges show from the start; only the learner’s own send reaches farther-router', async ({
   page,
   demoPage,
 }) => {
   await demoPage.goto('/networking/icmp');
-  await expect(page.getByTestId('challenges')).toHaveCount(0);
-  const sendCase = async (expected: string) => {
-    await page.getByTestId(`icmp-guess-${expected}`).click();
-    await page.getByTestId('icmp-send').click();
-    await expect(page.getByTestId('icmp-result')).toHaveAttribute('data-kind', expected);
-  };
-  await sendCase(ICMP_CASES[0]!.expected);
   const first = page.getByTestId('challenge-farther-router');
   await expect(first).toHaveAttribute('data-reached', 'false');
   await expect(page.getByTestId('challenge-farther-router-hint')).toHaveCount(0);
   await page.getByTestId('challenge-farther-router-hint-button').click();
   await expect(page.getByTestId('challenge-farther-router-hint')).toBeVisible();
 
-  // TTL 1 draws an answer from R1, the first router: not yet.
-  await page.getByTestId('icmp-next').click();
-  await sendCase(ICMP_CASES[1]!.expected);
+  // The no-route situation, sent by the page's steps, does not count.
+  for (const situation of ICMP_CASES.slice(0, 3)) {
+    await page.getByTestId(`icmp-guess-${situation.expected}`).click();
+    await page.getByTestId('icmp-send').click();
+    await expect(page.getByTestId('icmp-result')).toHaveAttribute('data-kind', situation.expected);
+    await page.getByTestId('icmp-next').click();
+  }
   await expect(first).toHaveAttribute('data-reached', 'false');
-  // No route at R2: the farther router answers.
-  await page.getByTestId('icmp-next').click();
-  await sendCase(ICMP_CASES[2]!.expected);
+
+  // Own send to the other network with TTL 2: R2 answers, but with Time Exceeded.
+  await page.getByTestId('icmp-own-dst-198.51.100.7').click();
+  await page.getByTestId('icmp-own-ttl-2').click();
+  await page.getByTestId('icmp-own-send').click();
+  await expect(page.getByTestId('icmp-own-result')).toHaveAttribute('data-kind', 'time-exceeded');
+  await expect(first).toHaveAttribute('data-reached', 'false');
+  // With TTL 64 the packet gets to R2 with TTL left, and R2 has no route.
+  await page.getByTestId('icmp-own-ttl-64').click();
+  await page.getByTestId('icmp-own-send').click();
+  await expect(page.getByTestId('icmp-own-result')).toHaveAttribute('data-kind', 'net-unreachable');
   await expect(first).toHaveAttribute('data-reached', 'true');
   await expect(page.getByTestId('challenge-farther-router-why')).toContainText('10.0.1.2');
-  await expect(page.getByTestId('challenges-count')).toHaveAttribute('data-reached', '1');
+  // The TTL 2 send had reached second-router (Time Exceeded from R2) on the way.
+  await expect(page.getByTestId('challenge-second-router')).toHaveAttribute('data-reached', 'true');
+  await expect(page.getByTestId('challenges-count')).toHaveAttribute('data-reached', '2');
 });

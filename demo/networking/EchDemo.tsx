@@ -7,6 +7,7 @@ import {
   lessonChoice,
   predictionMark,
 } from '../components/lessonStyles';
+import { LessonChallenges } from '../components/LessonChallenges';
 import DemoShell from '../DemoShell';
 import { useT } from '../localeContext';
 import {
@@ -15,9 +16,11 @@ import {
   SITE,
   firstFlight,
   hexLines,
+  openSealed,
   readable,
   type FirstFlight,
 } from './ech';
+import { echChallenges } from './echChallenges';
 
 type Mode = 'plain' | 'ech';
 
@@ -31,6 +34,8 @@ function EchLesson() {
   const [revealed, setRevealed] = useState(false);
   const [shown, setShown] = useState<Mode>('plain');
   const [unavailable, setUnavailable] = useState(false);
+  /** What the provider reads once it opens the sealed hello with its key. */
+  const [providerReads, setProviderReads] = useState<string[] | null>(null);
 
   useEffect(() => {
     let live = true;
@@ -204,7 +209,40 @@ function EchLesson() {
                   `${flights.plain.onTheWire.length} バイト。シミュレータの ClientHello エンコーダで作っています。`,
                 )}
           </p>
+          {shown === 'ech' ? (
+            <div style={{ marginTop: 8 }}>
+              <button
+                type="button"
+                data-testid="ech-open"
+                onClick={() => {
+                  openSealed(flights.ech).then(
+                    (inner) => setProviderReads(readable(inner)),
+                    () => setProviderReads([]),
+                  );
+                }}
+                style={{ ...lessonChoice(providerReads !== null), minHeight: 44, width: 'auto' }}
+              >
+                {t(
+                  'Open the sealed hello, as the provider (with its private key)',
+                  '事業者として、封をした ClientHello を開ける（事業者の秘密鍵で）',
+                )}
+              </button>
+              {providerReads !== null ? (
+                <p data-testid="ech-provider-reads" style={{ margin: '6px 0 0', fontWeight: 700 }}>
+                  {t('The provider reads: ', '事業者が読めるもの：')}
+                  {providerReads.join(', ')}
+                </p>
+              ) : null}
+            </div>
+          ) : null}
         </div>
+      ) : null}
+
+      {revealed && flights ? (
+        <LessonChallenges
+          lessonId="ech"
+          challenges={echChallenges({ shown, flights, providerReads })}
+        />
       ) : null}
 
       {revealed ? (

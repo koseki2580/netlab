@@ -27,8 +27,9 @@ export const CLIENT_HELLO_REST = 480;
 /** A TCP segment's payload on a 1500-byte Ethernet path. */
 export const MSS = 1460;
 
-export function clientHelloBytes(group: Group): number {
-  return CLIENT_HELLO_REST + SHARE[group].client;
+/** The ClientHello's size: `rest` (everything but the key share) plus the client's share. */
+export function clientHelloBytes(group: Group, rest: number = CLIENT_HELLO_REST): number {
+  return rest + SHARE[group].client;
 }
 
 export const segmentsFor = (bytes: number) => Math.ceil(bytes / MSS);

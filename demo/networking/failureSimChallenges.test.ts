@@ -164,3 +164,37 @@ describe('TC-2878: the failure challenges are reached only by what the engine di
     expect(scene.byId('router-no-route').reached).toBe(false);
   });
 });
+
+describe('TC-3038: the failure whys name only routers in the loop and say why a default route is chosen', () => {
+  it('loop: the why names the two routers, not the Client', async () => {
+    const scene = lesson();
+    await scene.send();
+    await scene.cut('e4');
+    const why = scene.byId('loop').why;
+    expect(why.en).toContain('went R-1 ⇄ R-2 and back');
+    expect(why.en).not.toContain('Client ⇄');
+    expect(why.ja).toContain('リクエストは R-1 ⇄ R-2 を行き来し');
+  });
+
+  it('reroute: the default route is chosen as the longest match left, not as a route kept for failures', async () => {
+    const scene = lesson();
+    await scene.send();
+    await scene.cut('e2');
+    const why = scene.byId('reroute').why;
+    expect(why.ja).toContain(
+      '残った中でいちばん長く一致する 0.0.0.0/0 via 172.17.0.2 が選ばれます',
+    );
+    expect(why.ja).not.toContain('範囲の狭い経路が使えないときだけ使われます');
+    expect(why.en).toContain('the longest matching prefix it can still use');
+  });
+
+  it('router-no-route: the Japanese why lists the routes with 、', async () => {
+    const scene = lesson();
+    await scene.send();
+    await scene.cut('e2');
+    await scene.cut('e3');
+    expect(scene.byId('router-no-route').why.ja).toContain(
+      '（203.0.113.0/24 via 172.16.0.2、0.0.0.0/0 via 172.17.0.2）',
+    );
+  });
+});

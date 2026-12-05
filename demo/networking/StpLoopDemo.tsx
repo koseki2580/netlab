@@ -1,9 +1,16 @@
 import { useT } from '../localeContext';
 import { useMemo, useState, type CSSProperties } from 'react';
-import { NetlabProvider } from '../components/PhoneNetlabProvider';
+import { NetlabProvider } from '../../src/components/NetlabProvider';
 import { useNetlabContext } from '../../src/components/NetlabContext';
 import { NetlabCanvas } from '../../src/components/NetlabCanvas';
-import { LessonCanvas, LessonNote, LessonPanel, LessonSplit } from '../components/LessonPanel';
+import {
+  LessonCanvas,
+  LessonNote,
+  LessonPanel,
+  LessonSplit,
+  usePhoneTopology,
+  type PhonePositions,
+} from '../components/LessonPanel';
 import {
   compareBridgeId,
   DEFAULT_BRIDGE_PRIORITY,
@@ -131,7 +138,13 @@ function roleColor(role: 'ROOT' | 'DESIGNATED' | 'BLOCKED' | 'DISABLED'): string
   }
 }
 
-/** The three-switch triangle with these bridge priorities and disabled ports (also the RSTP lesson's). */
+/**
+ * The three-switch triangle with these bridge priorities and disabled ports
+ * (also the RSTP lesson's). Switch A stands at the top and B and C below it at
+ * either side: the canvas routes links at right angles, and placed this way
+ * each of the three links takes its own route, so each blocked link carries
+ * its own mark.
+ */
 export function buildTopology(
   priorities: Record<SwitchId, number>,
   disabledPortIds: Record<SwitchId, string[]>,
@@ -141,7 +154,7 @@ export function buildTopology(
       {
         id: 'host-a',
         type: 'client',
-        position: { x: 70, y: 70 },
+        position: { x: 300, y: 0 },
         data: {
           label: HOST_META['host-a'].label,
           role: 'client',
@@ -153,7 +166,7 @@ export function buildTopology(
       {
         id: 'host-b',
         type: 'client',
-        position: { x: 650, y: 70 },
+        position: { x: 80, y: 450 },
         data: {
           label: HOST_META['host-b'].label,
           role: 'client',
@@ -165,7 +178,7 @@ export function buildTopology(
       {
         id: 'host-c',
         type: 'client',
-        position: { x: 360, y: 430 },
+        position: { x: 520, y: 450 },
         data: {
           label: HOST_META['host-c'].label,
           role: 'client',
@@ -177,7 +190,7 @@ export function buildTopology(
       {
         id: 'switch-a',
         type: 'switch',
-        position: { x: 190, y: 180 },
+        position: { x: 300, y: 130 },
         data: {
           label: 'Switch A',
           role: 'switch',
@@ -192,7 +205,7 @@ export function buildTopology(
       {
         id: 'switch-b',
         type: 'switch',
-        position: { x: 530, y: 180 },
+        position: { x: 80, y: 300 },
         data: {
           label: 'Switch B',
           role: 'switch',
@@ -207,7 +220,7 @@ export function buildTopology(
       {
         id: 'switch-c',
         type: 'switch',
-        position: { x: 360, y: 330 },
+        position: { x: 520, y: 300 },
         data: {
           label: 'Switch C',
           role: 'switch',
@@ -282,6 +295,23 @@ export function markSpanningTreeLinks(topology: NetworkTopology): NetworkTopolog
     }),
   };
 }
+
+/** The triangle is four rows deep on a phone, and the key, zoom strip and overview stand over the canvas bottom: a taller canvas keeps it full size. */
+export const STP_NARROW_CANVAS_HEIGHT = 640;
+
+/**
+ * Where the devices stand on a phone, by id: the same triangle, three columns
+ * wide. Placed by hand rather than three to a row, which put Host C on the
+ * B–C link.
+ */
+export const STP_PHONE_POSITIONS: PhonePositions = {
+  'host-a': { x: 125, y: 0 },
+  'switch-a': { x: 125, y: 120 },
+  'switch-b': { x: 0, y: 240 },
+  'switch-c': { x: 250, y: 240 },
+  'host-b': { x: 0, y: 360 },
+  'host-c': { x: 250, y: 360 },
+};
 
 export function buildStpDemoTopology(): NetworkTopology {
   return markSpanningTreeLinks(buildTopology(DEFAULT_PRIORITIES, DEFAULT_DISABLED_PORTS));
@@ -621,7 +651,11 @@ function StpLoopDemoInner({
 
   return (
     <LessonSplit>
-      <LessonCanvas style={{ flex: 1, position: 'relative' }} canvas={<NetlabCanvas />}>
+      <LessonCanvas
+        style={{ flex: 1, position: 'relative' }}
+        narrowHeight={STP_NARROW_CANVAS_HEIGHT}
+        canvas={<NetlabCanvas />}
+      >
         <LessonNote
           style={{
             position: 'absolute',
@@ -639,8 +673,8 @@ function StpLoopDemoInner({
           }}
         >
           {t(
-            'Default root is Switch A, and spanning tree blocks the Switch B – Switch C link. Press B → C: the blocked segment is not used; traffic detours through Switch A. Lower Switch B or C priority to re-elect the root.',
-            '最初のルートは Switch A で、スパニングツリーは Switch B – Switch C のリンクを遮断しています。B → C を押すと、遮断された区間は使われず、Switch A を経由して迂回します。Switch B か C の優先度を下げると、ルートを選び直します。',
+            'Default root is Switch A, and spanning tree blocks the Switch B – Switch C link. Press B → C: the blocked segment is not used; traffic detours through Switch A. Change a priority and the switches elect the root again.',
+            '最初のルートは Switch A で、スパニングツリーは Switch B – Switch C のリンクを遮断しています。B → C を押すと、遮断された区間は使われず、Switch A を経由して迂回します。優先度を変えると、スイッチはルートを選び直します。',
           )}
         </LessonNote>
       </LessonCanvas>
@@ -690,13 +724,11 @@ function StpLoopDemoInner({
 
           <TracePanel lastScenario={lastScenario} />
 
-          {/* After the first ping; a change to the switches clears the trace but not these. */}
-          {lastScenario !== null && (
-            <LessonChallenges
-              lessonId="stp"
-              challenges={stpChallenges(stpObservation(state, topology))}
-            />
-          )}
+          {/* From the start: a goal is reached only by a ping the engine forwarded. */}
+          <LessonChallenges
+            lessonId="stp"
+            challenges={stpChallenges(stpObservation(state, topology))}
+          />
 
           <div style={CARD_STYLE}>
             <div style={SECTION_TITLE_STYLE}>{t('Priorities', '優先度')}</div>
@@ -821,13 +853,14 @@ export default function StpLoopDemo() {
     () => markSpanningTreeLinks(buildTopology(priorities, disabledPorts)),
     [priorities, disabledPorts],
   );
+  const phone = usePhoneTopology(topology, STP_PHONE_POSITIONS);
 
   return (
     <DemoShell
       title="Spanning Tree"
       desc="Triangle of switches with live root election, blocked ports, and packet traces"
     >
-      <NetlabProvider topology={topology}>
+      <NetlabProvider key={phone.layout} topology={phone.topology}>
         <SimulationProvider>
           <StpLoopDemoInner
             priorities={priorities}

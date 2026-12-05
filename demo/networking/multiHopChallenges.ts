@@ -15,20 +15,41 @@ export const MULTI_HOP_SERVER_IP = '203.0.113.10';
 
 export type MultiHopSend = 'ping' | 'traceroute';
 
+/** The learner's last send: which button, and the trace it produced (the last probe's, for traceroute). */
+export interface MultiHopSent {
+  readonly kind: MultiHopSend;
+  readonly traceId: string;
+}
+
 /**
  * The lesson's two buttons, called by the page and by the tests alike: a ping
  * from the Client to the Server with the TTL the learner picked, and the
- * traceroute (one probe per TTL, the last left on screen).
+ * traceroute (one probe per TTL, the last left on screen). Each reports what it
+ * sent to `onSent` once its trace exists, so a challenge reads that trace and
+ * never the previous send's, still on screen while the new one is on its way.
  */
-export function multiHopLessonActions(engine: Pick<SimulationEngine, 'ping' | 'traceroute'>) {
+export function multiHopLessonActions(
+  engine: Pick<SimulationEngine, 'ping' | 'traceroute'>,
+  onSent: (sent: MultiHopSent) => void = () => {},
+) {
   return {
-    ping: (ttl: number) => engine.ping(MULTI_HOP_CLIENT, MULTI_HOP_SERVER_IP, { ttl }),
-    traceroute: () => engine.traceroute(MULTI_HOP_CLIENT, MULTI_HOP_SERVER_IP),
+    ping: async (ttl: number) => {
+      const trace = await engine.ping(MULTI_HOP_CLIENT, MULTI_HOP_SERVER_IP, { ttl });
+      onSent({ kind: 'ping', traceId: trace.packetId });
+      return trace;
+    },
+    traceroute: async () => {
+      const traces = await engine.traceroute(MULTI_HOP_CLIENT, MULTI_HOP_SERVER_IP);
+      const last = traces[traces.length - 1];
+      if (last) onSent({ kind: 'traceroute', traceId: last.packetId });
+      return traces;
+    },
   };
 }
 
 /** What the engine did with the learner's last send, and which button sent it. */
 export interface MultiHopObservation {
+  /** The trace on screen, only when it is the one the last send produced. */
   readonly trace: PacketTrace | null;
   readonly lastSend: MultiHopSend | null;
   readonly topology: NetworkTopology;
@@ -38,9 +59,11 @@ export interface MultiHopObservation {
 export function multiHopObservation(
   state: SimulationState,
   topology: NetworkTopology,
-  lastSend: MultiHopSend | null,
+  lastSent: MultiHopSent | null,
 ): MultiHopObservation {
-  return { trace: currentTrace(state), lastSend, topology };
+  const trace = currentTrace(state);
+  const own = trace && lastSent && trace.packetId === lastSent.traceId ? trace : null;
+  return { trace: own, lastSend: lastSent?.kind ?? null, topology };
 }
 
 const isRouter = (topology: NetworkTopology, nodeId: string) =>

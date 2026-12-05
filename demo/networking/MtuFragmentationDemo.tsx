@@ -15,6 +15,7 @@ import { LESSON_CARD, LESSON_LABEL, LESSON_TEAL_BUTTON } from '../components/les
 import { pathMtuOf, readFragNeeded } from './pmtud';
 import { LessonChallenges } from '../components/LessonChallenges';
 import {
+  MTU_PING_MAX_DATA_BYTES,
   MTU_PING_PAYLOAD_BYTES,
   mtuFragmentationChallenges,
   mtuLessonActions,
@@ -119,19 +120,22 @@ function FragmentationDemoInner({
   const fragNeededHop =
     activeTrace?.hops.find((hop) => hop.reason === 'fragmentation-needed') ?? null;
   const [dfEnabled, setDfEnabled] = useState(false);
+  const [dataBytes, setDataBytes] = useState(PING_PAYLOAD_BYTES);
+  const observation = mtuObservation(state, topology, engine);
   // The MTU is the one R1 fragmented to, read off the trace rather than the
-  // slider: the slider can move after the ping was sent.
+  // slider: the slider can move after the ping was sent. The data size is the
+  // one the ping on screen carried.
   const working = fragmentWorking(
-    PING_PAYLOAD_BYTES,
+    observation.sent?.dataBytes ?? PING_PAYLOAD_BYTES,
     fragmentHops[0]?.nextHopMtu,
     fragmentHops.length,
     t,
   );
 
-  // Both buttons send again keeping what the devices learned. The same actions
+  // The button sends again keeping what the devices learned. The same action
   // the challenge tests call.
   const actions = mtuLessonActions(engine, topology, sendPacket);
-  const sendPing = () => actions.ping(dfEnabled);
+  const sendPing = () => actions.ping(dfEnabled, dataBytes);
 
   // Path MTU discovery: the newest "fragmentation needed" answer the simulator
   // recorded, and the path MTU Host A has learned from it.
@@ -142,18 +146,6 @@ function FragmentationDemoInner({
       .map(readFragNeeded)
       .find((answer) => answer !== null) ?? null;
   const pathMtu = typeof hostBIp === 'string' ? pathMtuOf(engine, hostBIp) : null;
-  const [resendId, setResendId] = useState<string | null>(null);
-  const resendTrace = resendId
-    ? (state.traces.find((trace) => trace.packetId === resendId) ?? null)
-    : null;
-  const resendLast = resendTrace?.hops[resendTrace.hops.length - 1];
-  const resendArrived =
-    resendTrace !== null &&
-    resendLast?.nodeId === 'host-b' &&
-    resendLast.event === 'deliver' &&
-    !resendTrace.hops.some((hop) => hop.action === 'fragment');
-
-  const resendAtPathMtu = () => actions.resendAtPathMtu((packet) => setResendId(packet.id));
 
   return (
     // Side by side on a wide screen. On a narrow one the panel alone is wider
@@ -249,6 +241,33 @@ function FragmentationDemoInner({
               />
               {t('Set DF bit on ICMP echo from A', 'A からの ICMP エコーに DF ビットを立てる')}
             </label>
+            <label
+              style={{
+                display: 'flex',
+                alignItems: 'center',
+                gap: 8,
+                color: 'var(--netlab-text-primary)',
+                fontFamily: 'monospace',
+                fontSize: 12,
+                marginBottom: 10,
+              }}
+            >
+              {t('ICMP data (bytes):', 'ICMP のデータ部 (バイト):')}
+              <input
+                type="number"
+                data-testid="mtu-ping-bytes"
+                min={0}
+                max={MTU_PING_MAX_DATA_BYTES}
+                step={1}
+                value={dataBytes}
+                style={{ width: 80, fontFamily: 'monospace' }}
+                onChange={(event) => {
+                  const value = Number.parseInt(event.target.value, 10);
+                  if (Number.isNaN(value)) return;
+                  setDataBytes(Math.min(MTU_PING_MAX_DATA_BYTES, Math.max(0, value)));
+                }}
+              />
+            </label>
             <button
               type="button"
               data-testid="demo-primary-action"
@@ -256,7 +275,10 @@ function FragmentationDemoInner({
               disabled={isRecomputing}
               onClick={() => void sendPing()}
             >
-              {t('ping A → B (1200-byte payload)', 'A から B へ ping (ペイロード 1200 バイト)')}
+              {t(
+                `ping A → B (${dataBytes}-byte payload)`,
+                `A から B へ ping (ペイロード ${dataBytes} バイト)`,
+              )}
             </button>
           </div>
           <div style={LESSON_CARD}>
@@ -321,8 +343,8 @@ function FragmentationDemoInner({
             >
               <div style={{ color: 'var(--netlab-text-secondary)' }}>
                 {t(
-                  'A sender that sets DF never has its packets split. When one does not fit, the router before the narrow cable throws it away and answers with ICMP "fragmentation needed" (type 3, code 4) carrying that cable\'s MTU. The sender remembers it as its path MTU to that destination and sends smaller packets from then on. Tick DF and ping to see it.',
-                  'DF を立てた送信元のパケットは分割されません。収まらないパケットは、細いケーブルの手前のルータが破棄し、そのケーブルの MTU を載せた ICMP「fragmentation needed」(type 3, code 4) を返します。送信元はそれをその宛先への Path MTU として覚え、以後はそれ以下の大きさで送ります。DF にチェックを入れて ping すると確かめられます。',
+                  'A sender that sets DF never has its packets split. When one does not fit, the router before the narrow cable throws it away and answers with ICMP "fragmentation needed" (type 3, code 4) carrying that cable\'s MTU. The sender remembers it as its path MTU to that destination and sends packets no bigger from then on.',
+                  'DF を立てた送信元のパケットは分割されません。収まらないパケットは、細いケーブルの手前のルータが破棄し、そのケーブルの MTU を載せた ICMP「fragmentation needed」(type 3, code 4) を返します。送信元はそれをその宛先への Path MTU として覚え、以後はそれ以下の大きさで送ります。',
                 )}
               </div>
               <div data-testid="mtu-pmtud-answer">
@@ -347,41 +369,13 @@ function FragmentationDemoInner({
                       'Host A が覚えた Host B への Path MTU: まだありません',
                     )}
               </div>
-              <button
-                type="button"
-                data-testid="mtu-pmtud-resend"
-                style={LESSON_TEAL_BUTTON}
-                disabled={isRecomputing || pathMtu === null}
-                onClick={() => void resendAtPathMtu()}
-              >
-                {pathMtu !== null
-                  ? t(
-                      `send again at ${pathMtu} bytes, DF set`,
-                      `${pathMtu} バイトで DF を立てて送り直す`,
-                    )
-                  : t('send again at the path MTU', 'Path MTU の大きさで送り直す')}
-              </button>
-              {resendTrace ? (
-                <div data-testid="mtu-pmtud-result">
-                  {resendArrived
-                    ? t(
-                        'It arrived whole at Host B: no fragments, no ICMP.',
-                        'Host B に分割されずに届きました。ICMP も返りません。',
-                      )
-                    : t(
-                        'It did not arrive whole at Host B.',
-                        'Host B に分割されずには届きませんでした。',
-                      )}
-                </div>
-              ) : null}
             </div>
           </div>
-          {activeTrace && (
-            <LessonChallenges
-              lessonId="mtu-fragmentation"
-              challenges={mtuFragmentationChallenges(mtuObservation(state, topology, engine))}
-            />
-          )}
+          {/* Goals from the start; each is reached only by the trace of the last ping. */}
+          <LessonChallenges
+            lessonId="mtu-fragmentation"
+            challenges={mtuFragmentationChallenges(observation)}
+          />
           <div style={LESSON_CARD}>
             <div style={LESSON_LABEL}>
               {t('Why You See Multiple Packets', 'パケットが複数に見える理由')}

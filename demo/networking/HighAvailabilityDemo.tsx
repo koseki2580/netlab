@@ -2,43 +2,32 @@ import { useMemo, useState } from 'react';
 import { NetlabCanvas } from '../../src/components/NetlabCanvas';
 import { NetlabProvider } from '../components/PhoneNetlabProvider';
 import { PortChannel } from '../../src/layers/l2-datalink/PortChannel';
-import { VrrpOrchestrator } from '../../src/layers/l3-network/VrrpOrchestrator';
 import { virtualRouterMac } from '../../src/layers/l3-network/VrrpStateMachine';
-import type { VrrpMember } from '../../src/types/vrrp';
 import type { NetworkTopology } from '../../src/types/topology';
 import DemoShell from '../DemoShell';
 import { useT } from '../localeContext';
+import { LessonChallenges } from '../components/LessonChallenges';
 import { LESSON_BUTTON, LESSON_PANEL } from '../components/lessonStyles';
+import {
+  R2_DEFAULT_PRIORITY,
+  R2_PRIORITY_RANGE,
+  haChallenges,
+  haMaster,
+  haMembers,
+} from './haChallenges';
 
-const MEMBERS: readonly VrrpMember[] = [
-  {
-    nodeId: 'r1',
-    interfaceId: 'r1-lan',
-    realIp: '10.10.0.2',
-    config: {
-      vrid: 10,
-      virtualIp: '10.10.0.1',
-      priority: 150,
-      advertIntervalMs: 1000,
-    },
-  },
-  {
-    nodeId: 'r2',
-    interfaceId: 'r2-lan',
-    realIp: '10.10.0.3',
-    config: {
-      vrid: 10,
-      virtualIp: '10.10.0.1',
-      priority: 110,
-      advertIntervalMs: 1000,
-    },
-  },
-];
+const MEMBERS = haMembers();
 
 const VRRP_GROUP = MEMBERS[0]!.config.vrid;
 const VRRP_GROUP_HEX = VRRP_GROUP.toString(16).padStart(2, '0');
 
-function topology(masterDown: boolean, memberDown: boolean): NetworkTopology {
+function topology(
+  masterDown: boolean,
+  memberDown: boolean,
+  r2Priority: number,
+  masterId: string | undefined,
+): NetworkTopology {
+  const members = haMembers(r2Priority);
   return {
     nodes: [
       {
@@ -46,7 +35,7 @@ function topology(masterDown: boolean, memberDown: boolean): NetworkTopology {
         type: 'router',
         position: { x: 120, y: 170 },
         data: {
-          label: masterDown ? 'R1 down' : 'R1 master',
+          label: masterDown ? 'R1 down' : masterId === 'r1' ? 'R1 master' : 'R1 backup',
           role: 'router',
           layerId: 'l3',
           interfaces: [
@@ -56,7 +45,7 @@ function topology(masterDown: boolean, memberDown: boolean): NetworkTopology {
               ipAddress: '10.10.0.2',
               prefixLength: 24,
               macAddress: '02:00:00:00:01:01',
-              vrrp: MEMBERS[0]!.config,
+              vrrp: members[0]!.config,
             },
           ],
         },
@@ -66,7 +55,7 @@ function topology(masterDown: boolean, memberDown: boolean): NetworkTopology {
         type: 'router',
         position: { x: 120, y: 330 },
         data: {
-          label: masterDown ? 'R2 master' : 'R2 backup',
+          label: masterId === 'r2' ? 'R2 master' : 'R2 backup',
           role: 'router',
           layerId: 'l3',
           interfaces: [
@@ -76,7 +65,7 @@ function topology(masterDown: boolean, memberDown: boolean): NetworkTopology {
               ipAddress: '10.10.0.3',
               prefixLength: 24,
               macAddress: '02:00:00:00:02:01',
-              vrrp: MEMBERS[1]!.config,
+              vrrp: members[1]!.config,
             },
           ],
         },
@@ -151,6 +140,8 @@ function HaControls({
   masterNodeId,
   activeMemberCount,
   selectedMemberPortId,
+  r2Priority,
+  onR2Priority,
 }: {
   readonly masterDown: boolean;
   readonly memberDown: boolean;
@@ -159,6 +150,8 @@ function HaControls({
   readonly masterNodeId: string | undefined;
   readonly activeMemberCount: number;
   readonly selectedMemberPortId: string;
+  readonly r2Priority: number;
+  readonly onR2Priority: (priority: number) => void;
 }) {
   const t = useT();
 
@@ -170,8 +163,8 @@ function HaControls({
         </strong>
         <div>
           {t(
-            'VRRP: R1 (10.10.0.2, priority 150) and R2 (10.10.0.3, priority 110) form VRRP group 10 and share one virtual gateway, 10.10.0.1, with the virtual MAC below. Hosts only ever use 10.10.0.1. The higher priority is master and answers for it; when R1 fails, R2 stops hearing its advertisements and takes over the same IP and MAC, so no host has to change anything. When R1 returns, its higher priority takes the gateway back (preemption, on by default).',
-            'VRRP：R1（10.10.0.2、優先度 150）と R2（10.10.0.3、優先度 110）は VRRP グループ 10 を組み、1 つの仮想ゲートウェイ 10.10.0.1 と下の仮想 MAC を共有します。ホストが使うのは常に 10.10.0.1 だけです。優先度の高い方がマスタとして応答し、R1 が落ちると R2 は R1 からの広告が届かなくなったことで気づき、同じ IP と MAC を引き継ぎます。ホスト側は何も変えずに済みます。R1 が戻ると、優先度の高い R1 がゲートウェイを取り戻します（プリエンプション。既定で有効）。',
+            `VRRP: R1 (10.10.0.2, priority ${MEMBERS[0]!.config.priority}) and R2 (10.10.0.3, priority ${r2Priority}) form VRRP group 10 and share one virtual gateway, 10.10.0.1, with the virtual MAC below. Hosts only ever use 10.10.0.1. The higher priority is master and answers for it; when R1 fails, R2 stops hearing its advertisements and takes over the same IP and MAC, so no host has to change anything. When R1 returns, its higher priority takes the gateway back (preemption, on by default).`,
+            `VRRP：R1（10.10.0.2、優先度 ${MEMBERS[0]!.config.priority}）と R2（10.10.0.3、優先度 ${r2Priority}）は VRRP グループ 10 を組み、1 つの仮想ゲートウェイ 10.10.0.1 と下の仮想 MAC を共有します。ホストが使うのは常に 10.10.0.1 だけです。優先度の高い方がマスタとして応答し、R1 が落ちると R2 は R1 からの広告が届かなくなったことで気づき、同じ IP と MAC を引き継ぎます。ホスト側は何も変えずに済みます。R1 が戻ると、優先度の高い R1 がゲートウェイを取り戻します（プリエンプション。既定で有効）。`,
           )}
         </div>
         <div>
@@ -201,6 +194,19 @@ function HaControls({
           ? t('Restore LACP Member', 'LACP のメンバを戻す')
           : t('Fail LACP Member', 'LACP のメンバを落とす')}
       </button>
+      <label style={{ display: 'flex', gap: 6, alignItems: 'center', flexWrap: 'wrap' }}>
+        {t('R2 priority', 'R2 の優先度')}
+        <input
+          type="range"
+          min={R2_PRIORITY_RANGE.min}
+          max={R2_PRIORITY_RANGE.max}
+          value={r2Priority}
+          data-testid="ha-r2-priority"
+          onChange={(event) => onR2Priority(Number(event.target.value))}
+          style={{ minHeight: 44 }}
+        />
+        <span style={{ fontFamily: 'monospace' }}>{r2Priority}</span>
+      </label>
       <div style={LESSON_PANEL}>
         <h3 style={{ marginTop: 0 }}>
           {t('VRRP first-hop gateway', 'VRRP によるゲートウェイの冗長化')}
@@ -240,13 +246,12 @@ function HaControls({
 export default function HighAvailabilityDemo() {
   const [masterDown, setMasterDown] = useState(false);
   const [memberDown, setMemberDown] = useState(false);
-  const currentTopology = useMemo(() => topology(masterDown, memberDown), [masterDown, memberDown]);
-  const orchestrator = useMemo(() => {
-    const next = new VrrpOrchestrator(MEMBERS);
-    if (masterDown) next.markNodeDown('r1');
-    return next;
-  }, [masterDown]);
-  const master = orchestrator.currentMaster('10.10.0.1');
+  const [r2Priority, setR2Priority] = useState(R2_DEFAULT_PRIORITY);
+  const master = haMaster(r2Priority, masterDown);
+  const currentTopology = useMemo(
+    () => topology(masterDown, memberDown, r2Priority, master?.nodeId),
+    [masterDown, memberDown, r2Priority, master?.nodeId],
+  );
   const activeMembers = memberDown ? ['fa0/2'] : ['fa0/1', 'fa0/2'];
   const channel = new PortChannel({ id: 'po1', activeMemberPortIds: activeMembers });
   const selectedMember = channel.selectMember({
@@ -264,7 +269,10 @@ export default function HighAvailabilityDemo() {
     >
       {/* The provider reads its topology once; keyed by the failure state, the
           canvas is drawn again so its labels and link states follow a failover. */}
-      <NetlabProvider key={`${masterDown}-${memberDown}`} topology={currentTopology}>
+      <NetlabProvider
+        key={`${masterDown}-${memberDown}-${master?.nodeId}`}
+        topology={currentTopology}
+      >
         <div
           data-lesson-grid=""
           style={{
@@ -285,9 +293,16 @@ export default function HighAvailabilityDemo() {
             masterNodeId={master?.nodeId}
             activeMemberCount={activeMembers.length}
             selectedMemberPortId={selectedMember.memberPortId}
+            r2Priority={r2Priority}
+            onR2Priority={setR2Priority}
           />
         </div>
       </NetlabProvider>
+      {/* Outside the provider, which is drawn again when the master changes. */}
+      <LessonChallenges
+        lessonId="ha"
+        challenges={haChallenges({ r2Priority, r1Down: masterDown })}
+      />
     </DemoShell>
   );
 }

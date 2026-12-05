@@ -51,3 +51,28 @@ test('TC-2109: changing the NATs changes the pair ICE selects', async ({ page, d
   await page.getByTestId('nt-nat-B-symmetric').click();
   await expect(page.getByTestId('nt-selected')).toHaveAttribute('data-pair', 'host>prflx');
 });
+
+test('TC-3107: with A still symmetric, choosing a restricted cone for B makes the call direct and reaches the challenge', async ({
+  page,
+  demoPage,
+}) => {
+  await demoPage.goto('/networking/nat-traversal');
+  await expect(page.getByTestId('challenges')).toHaveCount(0);
+  await page.getByTestId('nt-guess-relay').click();
+  await page.getByTestId('nt-reveal-button').click();
+
+  const first = page.getByTestId('challenge-direct-change-b');
+  await expect(first).toHaveAttribute('data-reached', 'false');
+  await expect(page.getByTestId('challenge-direct-change-b-hint')).toHaveCount(0);
+  await page.getByTestId('challenge-direct-change-b-hint-button').click();
+  await expect(page.getByTestId('challenge-direct-change-b-hint')).toBeVisible();
+
+  // Near miss: a symmetric B still needs the relay.
+  await page.getByTestId('nt-nat-B-symmetric').click();
+  await expect(first).toHaveAttribute('data-reached', 'false');
+  await page.getByTestId('nt-nat-B-restricted-cone').click();
+  await expect(page.getByTestId('nt-cost-result')).toHaveAttribute('data-turn', '0');
+  await expect(first).toHaveAttribute('data-reached', 'true');
+  await expect(page.getByTestId('challenge-direct-change-b-why')).toBeVisible();
+  await expect(page.getByTestId('challenges-count')).toHaveAttribute('data-reached', '1');
+});

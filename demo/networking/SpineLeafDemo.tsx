@@ -9,6 +9,7 @@ import {
   lessonChoice,
   predictionMark,
 } from '../components/lessonStyles';
+import { LessonChallenges } from '../components/LessonChallenges';
 import DemoShell from '../DemoShell';
 import { useT } from '../localeContext';
 import {
@@ -23,6 +24,7 @@ import {
   uplinkGbps,
   type Fabric,
 } from './spineLeaf';
+import { spineLeafChallenges } from './spineLeafChallenges';
 
 type Answer = '100' | '75' | '50' | '0';
 const ANSWERS: readonly Answer[] = ['100', '75', '50', '0'];
@@ -355,6 +357,10 @@ function SpineLeafLesson() {
           </p>
         </div>
       ) : null}
+
+      {revealed && (
+        <LessonChallenges lessonId="spine-leaf" challenges={spineLeafChallenges(fabric)} />
+      )}
     </div>
   );
 }

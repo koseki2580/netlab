@@ -19,7 +19,10 @@ import { sendFresh, simChallenge } from '../networking/simChallengeKit';
 
 const CLIENT = 'dhcp-client';
 export const WEB_NAME = 'web.example.com';
-const WEB_ADDRESS = '192.168.1.10';
+export const WEB_ADDRESS = '192.168.1.10';
+
+/** What ② types into the address bar: the server's name, or its address. */
+export type FetchBy = 'name' | 'address';
 
 interface HttpStep {
   readonly from: 'dhcp-client' | 'web-server';
@@ -29,13 +32,15 @@ interface HttpStep {
   readonly seq: number;
   readonly ack: number;
   readonly message: HttpMessage;
+  readonly by: FetchBy;
 }
 
 /** One HTTP message on the connection the handshake opened: the GET, or the answer to it. */
 function buildHttpPacket(step: HttpStep): InFlightPacket {
   const outward = step.from === 'dhcp-client';
   return {
-    id: `http-web-${outward ? 'fetch' : 'answer'}-${Date.now()}`,
+    // The id records how the page was asked for, so the trace says it too.
+    id: `http-web-${outward ? 'fetch' : 'answer'}-by-${step.by}-${Date.now()}`,
     srcNodeId: step.from,
     dstNodeId: outward ? 'web-server' : 'dhcp-client',
     frame: {
@@ -97,7 +102,8 @@ type DhcpDnsEngine = Pick<
 /**
  * The lesson's two buttons, called by the page and by the tests alike.
  * ① starts over (so the lease and the DNS cache are gone) and runs DHCP;
- * ② keeps them, looks the name up, opens a TCP connection and fetches the page.
+ * ② keeps them, looks the name up (unless it is given the address), opens a TCP
+ * connection and fetches the page.
  * `nextPort` is the client's next source port: a fresh one per connection.
  */
 export function dhcpDnsLessonActions(
@@ -125,13 +131,21 @@ export function dhcpDnsLessonActions(
     // connection (TCP's three messages), and only then ask for the page.
     resolveAndFetch: async (
       onResolved: (resolved: { name: string; address: string } | null) => void,
+      by: FetchBy = 'name',
     ) => {
       engine.clearTraces();
       const clientIp = engine.getRuntimeNodeIp(CLIENT);
       if (!clientIp) return;
-      const address = await sim.simulateDns(CLIENT, WEB_NAME);
-      const entry = engine.getDnsCache(CLIENT)?.[WEB_NAME];
-      onResolved(entry ? { name: WEB_NAME, address: entry.address } : null);
+      // An address needs no lookup: DNS is only for names.
+      let address: string | null = WEB_ADDRESS;
+      if (by === 'name') {
+        address = await sim.simulateDns(CLIENT, WEB_NAME);
+        const entry = engine.getDnsCache(CLIENT)?.[WEB_NAME];
+        onResolved(entry ? { name: WEB_NAME, address: entry.address } : null);
+      } else {
+        onResolved({ name: WEB_ADDRESS, address: WEB_ADDRESS });
+      }
+      const host = by === 'name' ? WEB_NAME : WEB_ADDRESS;
       if (address) {
         const clientPort = nextPort.current;
         nextPort.current += 1;
@@ -168,12 +182,13 @@ export function dhcpDnsLessonActions(
             clientPort,
             seq: clientIsn + 1,
             ack: serverIsn + 1,
+            by,
             message: {
               layer: 'L7',
               httpVersion: 'HTTP/1.1',
               method: 'GET',
-              url: `http://${WEB_NAME}/api`,
-              headers: { host: WEB_NAME },
+              url: `http://${host}/api`,
+              headers: { host },
             },
           }),
         );
@@ -184,6 +199,7 @@ export function dhcpDnsLessonActions(
             clientPort,
             seq: serverIsn + 1,
             ack: clientIsn + 1,
+            by,
             message: {
               layer: 'L7',
               httpVersion: 'HTTP/1.1',
@@ -214,6 +230,36 @@ export function dhcpDnsObservation(
   return { state, dnsCache };
 }
 
+/** One whole press of ②: the page was asked for and its answer came back. */
+interface Fetched {
+  readonly by: FetchBy;
+  readonly getTo: string;
+  readonly messages: readonly string[];
+  readonly asked: boolean;
+}
+
+/**
+ * The last press of ②, once it has finished (the HTTP 200 is back): how the GET
+ * named the server, where it went, and whether any DNS message was sent. A
+ * render in the middle of the press (GET sent, 200 not yet) is not a press.
+ */
+function lastFetch(o: DhcpDnsObservation): Fetched | null {
+  const { traces } = o.state;
+  const get = traces.find((trace) => trace.label === 'HTTP GET' && trace.status === 'delivered');
+  const answered = traces.some((t) => t.label === 'HTTP 200' && t.status === 'delivered');
+  const by = /^http-web-fetch-by-(name|address)-/.exec(get?.packetId ?? '')?.[1] as
+    | FetchBy
+    | undefined;
+  const getTo = get?.hops[0]?.dstIp;
+  if (!get || !answered || !by || !getTo) return null;
+  return {
+    by,
+    getTo,
+    messages: traces.map((trace) => trace.label ?? trace.packetId),
+    asked: traces.some((trace) => trace.label?.startsWith('DNS')),
+  };
+}
+
 interface CachedFacts {
   readonly name: string;
   readonly address: string;
@@ -224,19 +270,29 @@ interface CachedFacts {
 
 /** The last press fetched the page by name with no DNS message, the answer coming from the cache. */
 function fetchedFromCache(o: DhcpDnsObservation): CachedFacts | null {
-  const { traces } = o.state;
-  const get = traces.find((trace) => trace.label === 'HTTP GET' && trace.status === 'delivered');
-  const asked = traces.some((trace) => trace.label?.startsWith('DNS'));
+  const fetched = lastFetch(o);
   const entry = o.dnsCache?.[WEB_NAME];
-  const getTo = get?.hops[0]?.dstIp;
-  if (!get || asked || !entry || getTo !== entry.address) return null;
+  if (!fetched || fetched.by !== 'name' || fetched.asked || !entry) return null;
+  if (fetched.getTo !== entry.address) return null;
   return {
     name: WEB_NAME,
     address: entry.address,
     ttl: entry.ttl,
-    messages: traces.map((trace) => trace.label ?? trace.packetId),
-    getTo,
+    messages: fetched.messages,
+    getTo: fetched.getTo,
   };
+}
+
+interface NeverLookedUpFacts {
+  readonly getTo: string;
+  readonly messages: readonly string[];
+}
+
+/** The last press fetched the page with no DNS message while the client had never resolved the name. */
+function fetchedWithoutAName(o: DhcpDnsObservation): NeverLookedUpFacts | null {
+  const fetched = lastFetch(o);
+  if (!fetched || fetched.asked || o.dnsCache?.[WEB_NAME]) return null;
+  return { getTo: fetched.getTo, messages: fetched.messages };
 }
 
 export function dhcpDnsChallenges(observation: DhcpDnsObservation): Challenge[] {
@@ -259,6 +315,26 @@ export function dhcpDnsChallenges(observation: DhcpDnsObservation): Challenge[] 
       why: (f) => ({
         en: `The client’s DNS cache already held ${f.name} → ${f.address} (TTL ${f.ttl} s), so this press sent no DNS QUERY: its ${f.messages.length} messages were ${f.messages.join(', ')}, and the HTTP GET went straight to ${f.getTo}. Pressing ① starts the client over, and the cache goes with it.`,
         ja: `Client の DNS キャッシュには ${f.name} → ${f.address}（TTL ${f.ttl} 秒）がもう入っていたので、今回は DNS QUERY を送っていません。${f.messages.length} 通のメッセージは ${f.messages.join('、')} で、HTTP GET はそのまま ${f.getTo} へ向かいました。① を押すと Client は最初からやり直すので、キャッシュも消えます。`,
+      }),
+    }),
+    simChallenge({
+      id: 'no-lookup-at-all',
+      goal: {
+        en: 'On a client that has just got its address (DNS cache empty), fetch the page without a single DNS message.',
+        ja: '住所をもらったばかりで DNS キャッシュが空の Client から、DNS のメッセージを 1 通も出さずにページを取ってきてください。',
+      },
+      hint: {
+        en: 'What question does DNS answer? Is there a way to ask for the page that leaves that question with nothing to do?',
+        ja: 'DNS が答えるのはどんな質問でしょうか？ その質問をしなくて済むページの頼み方はないでしょうか？',
+      },
+      placeholder: {
+        en: 'DNS only turns a name into an address. A client given the address itself has nothing to look up.',
+        ja: 'DNS は名前を住所に変えるだけです。住所そのものを渡された Client には、調べることがありません。',
+      },
+      facts: fetchedWithoutAName(observation),
+      why: (f) => ({
+        en: `The client’s DNS cache had no entry for ${WEB_NAME}, and still this press sent no DNS message: the page was asked for by its address, so the HTTP GET went straight to ${f.getTo}. Its ${f.messages.length} messages were ${f.messages.join(', ')}. DNS is needed only when people use a name.`,
+        ja: `Client の DNS キャッシュには ${WEB_NAME} がありませんでしたが、今回は DNS のメッセージを 1 通も送っていません。ページを住所で頼んだので、HTTP GET はそのまま ${f.getTo} へ向かいました。${f.messages.length} 通のメッセージは ${f.messages.join('、')} です。DNS が要るのは、名前を使うときだけです。`,
       }),
     }),
   ];

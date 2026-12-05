@@ -7,6 +7,7 @@ import {
   lessonChoice,
   predictionMark,
 } from '../components/lessonStyles';
+import { LessonChallenges } from '../components/LessonChallenges';
 import DemoShell from '../DemoShell';
 import { useT } from '../localeContext';
 import {
@@ -18,6 +19,7 @@ import {
   type Method,
   type WhatTheNetworkCan,
 } from './encryptedDns';
+import { encryptedDnsChallenges } from './encryptedDnsChallenges';
 
 const NAME: Record<Method, string> = {
   do53: 'DNS (Do53)',
@@ -39,6 +41,8 @@ function EncryptedDnsLesson() {
   const t = useT();
   const [guess, setGuess] = useState<Method | null>(null);
   const [revealed, setRevealed] = useState(false);
+  /** The method the device uses for its lookups, chosen for the challenges. */
+  const [used, setUsed] = useState<Method>('do53');
   const unblockable = METHODS.filter((method) => !networkCan(method).blockByPortAlone);
   const right = guess !== null && unblockable.includes(guess);
   const abilities: readonly (readonly [keyof WhatTheNetworkCan, string, string])[] = [
@@ -180,6 +184,48 @@ function EncryptedDnsLesson() {
             </table>
           </div>
         </div>
+      ) : null}
+
+      {revealed ? (
+        <div style={LESSON_CARD} data-testid="edns-device">
+          <div style={LESSON_LABEL}>
+            {t('Your device looks names up with…', 'この端末の名前の引き方')}
+          </div>
+          <div
+            role="radiogroup"
+            aria-label={t('Lookup method', '問い合わせの方式')}
+            style={{ display: 'flex', gap: 6, flexWrap: 'wrap' }}
+          >
+            {METHODS.map((method) => (
+              <button
+                key={method}
+                type="button"
+                role="radio"
+                aria-checked={used === method}
+                data-testid={`edns-use-${method}`}
+                onClick={() => setUsed(method)}
+                style={{ ...lessonChoice(used === method), minHeight: 44, width: 'auto' }}
+              >
+                {used === method ? '✓ ' : ''}
+                {NAME[method]}
+              </button>
+            ))}
+          </div>
+          <p
+            data-testid="edns-use-result"
+            data-method={used}
+            style={{ margin: '8px 0 0', fontWeight: 700, lineHeight: 1.7 }}
+          >
+            {t(
+              `${NAME[used]} on ${TRANSPORT[used].proto.toUpperCase()} ${TRANSPORT[used].port}: the café ${networkCan(used).readName ? 'can' : 'cannot'} read the name, and ${networkCan(used).blockByPortAlone ? 'can' : 'cannot'} stop it by port alone.`,
+              `${TRANSPORT[used].proto.toUpperCase()} ${TRANSPORT[used].port} の ${NAME[used]}：カフェは名前を読め${networkCan(used).readName ? 'ます' : 'ません'}。ポート番号だけで止めることも${networkCan(used).blockByPortAlone ? 'できます' : 'できません'}。`,
+            )}
+          </p>
+        </div>
+      ) : null}
+
+      {revealed ? (
+        <LessonChallenges lessonId="encrypted-dns" challenges={encryptedDnsChallenges({ used })} />
       ) : null}
 
       {revealed ? (

@@ -37,9 +37,10 @@ test.describe('challenges', () => {
     demoPage,
   }) => {
     await demoPage.goto('/services/dhcp-dns');
-    await expect(page.getByTestId('challenges')).toHaveCount(0);
-    await page.getByTestId('dhcp-run').click();
+    // The goals show from the start, none reached before a press.
     const first = page.getByTestId('challenge-from-cache');
+    await expect(first).toHaveAttribute('data-reached', 'false');
+    await page.getByTestId('dhcp-run').click();
     await expect(first).toHaveAttribute('data-reached', 'false');
     await expect(page.getByTestId('challenge-from-cache-hint')).toHaveCount(0);
     await page.getByTestId('challenge-from-cache-hint-button').click();
@@ -54,5 +55,24 @@ test.describe('challenges', () => {
       'web.example.com → 192.168.1.10',
     );
     await expect(page.getByTestId('challenges-count')).toHaveAttribute('data-reached', '1');
+  });
+
+  test('TC-3078: right after ①, asking for the page by its address sends no DNS and reaches no-lookup-at-all', async ({
+    page,
+    demoPage,
+  }) => {
+    await demoPage.goto('/services/dhcp-dns');
+    const goal = page.getByTestId('challenge-no-lookup-at-all');
+    await expect(goal).toHaveAttribute('data-reached', 'false');
+    await page.getByTestId('challenge-no-lookup-at-all-hint-button').click();
+    await expect(page.getByTestId('challenge-no-lookup-at-all-hint')).toBeVisible();
+    await page.getByTestId('dhcp-run').click();
+    await page.getByTestId('fetch-by').selectOption('address');
+    await page.getByTestId('dns-run').click();
+    await expect(page.getByTestId('fetch-story-lookup')).toContainText('No name was used');
+    await expect(goal).toHaveAttribute('data-reached', 'true');
+    await expect(page.getByTestId('challenge-no-lookup-at-all-why')).toContainText(
+      'straight to 192.168.1.10',
+    );
   });
 });

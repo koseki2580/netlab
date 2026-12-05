@@ -131,6 +131,40 @@ describe('lesson challenges (REQ-449)', () => {
     expect(q('challenge-three-why')!.textContent).toBe('It is 3 now.');
   });
 
+  it('TC-3081: the intro does not say where the lesson’s controls are', () => {
+    mount();
+    const intro = container!.querySelector('section p')!.textContent ?? '';
+    expect(intro).toBe(
+      'Use this lesson’s controls to reach each goal. The lesson checks the settings you choose.',
+    );
+    expect(intro).not.toMatch(/above|below/);
+  });
+
+  it('TC-3082: only the most recently reached explanation is open; an earlier one folds behind a toggle', () => {
+    mount(2);
+    click('plus');
+    // Just reached: its explanation is open, with a toggle to fold it.
+    expect(q('challenge-three-why')!.textContent).toBe('It is 3 now.');
+    expect(q('challenge-three-why-toggle')!.getAttribute('aria-expanded')).toBe('true');
+    for (let i = 0; i < 7; i += 1) click('plus');
+    // Reaching the next goal folds the earlier explanation and opens the new one.
+    expect(q('challenge-ten-why')!.textContent).toBe('Ten.');
+    expect(q('challenge-three-why')).toBeNull();
+    expect(q('challenge-three-why-toggle')!.getAttribute('aria-expanded')).toBe('false');
+    expect(q('challenge-three')!.dataset.reached).toBe('true');
+    // The learner can open it again, and fold the new one.
+    click('challenge-three-why-toggle');
+    expect(q('challenge-three-why')!.textContent).toBe('It is 3 now.');
+    click('challenge-ten-why-toggle');
+    expect(q('challenge-ten-why')).toBeNull();
+    // After a reload the most recently reached one is the open one.
+    act(() => root!.unmount());
+    container!.remove();
+    mount(0);
+    expect(q('challenge-ten-why')!.textContent).toBe('Ten.');
+    expect(q('challenge-three-why')).toBeNull();
+  });
+
   it('TC-2623: starting again forgets what was reached', () => {
     mount(3);
     click('minus');

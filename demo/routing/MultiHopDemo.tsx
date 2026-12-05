@@ -18,9 +18,8 @@ import {
   multiHopChallenges,
   multiHopLessonActions,
   multiHopObservation,
-  type MultiHopSend,
+  type MultiHopSent,
 } from '../networking/multiHopChallenges';
-import { currentTrace } from '../networking/simChallengeKit';
 import { useNetlabContext } from '../../src/components/NetlabContext';
 import DemoShell from '../DemoShell';
 import { useT } from '../localeContext';
@@ -181,29 +180,18 @@ function useAnswerText() {
 function MultiHopTools() {
   const { engine, state } = useSimulation();
   const { topology } = useNetlabContext();
-  const [lastSend, setLastSend] = useState<MultiHopSend | null>(null);
-  // The same actions the challenge tests call.
-  const actions = multiHopLessonActions(engine);
+  const [lastSent, setLastSent] = useState<MultiHopSent | null>(null);
+  // The same actions the challenge tests call; each reports the trace it produced.
+  const actions = multiHopLessonActions(engine, setLastSent);
   return (
     <div style={{ display: 'grid', gap: 12 }}>
-      <TraceroutePanel
-        run={async () => {
-          setLastSend('traceroute');
-          return actions.traceroute();
-        }}
+      <TraceroutePanel run={actions.traceroute} />
+      <TtlPingPanel ping={actions.ping} />
+      {/* Goals from the start; each is reached only by the trace the last send produced. */}
+      <LessonChallenges
+        lessonId="multi-hop"
+        challenges={multiHopChallenges(multiHopObservation(state, topology, lastSent))}
       />
-      <TtlPingPanel
-        ping={async (ttl) => {
-          setLastSend('ping');
-          return actions.ping(ttl);
-        }}
-      />
-      {currentTrace(state) && (
-        <LessonChallenges
-          lessonId="multi-hop"
-          challenges={multiHopChallenges(multiHopObservation(state, topology, lastSend))}
-        />
-      )}
     </div>
   );
 }

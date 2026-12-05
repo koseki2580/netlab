@@ -51,11 +51,14 @@ test('TC-2689: after the reveal, deploying and moving the last visit to 60 min r
   await page.getByTestId('cache-time-last').click();
   await expect(page.getByTestId('cache-row-style')).toHaveAttribute('data-version', '2');
   await expect(first).toHaveAttribute('data-reached', 'true');
-  await expect(page.getByTestId('challenge-new-style-why')).toBeVisible();
   // A copy an hour old is also revalidated by the browser and answered by the CDN,
   // so the same load reaches cdn-304 too: the count counts both.
   await expect(page.getByTestId('challenge-cdn-304')).toHaveAttribute('data-reached', 'true');
   await expect(page.getByTestId('challenges-count')).toHaveAttribute('data-reached', '2');
+  // If cdn-304 was reached after new-style, new-style's explanation folds and its toggle opens it.
+  const why = page.getByTestId('challenge-new-style-why');
+  if ((await why.count()) === 0) await page.getByTestId('challenge-new-style-why-toggle').click();
+  await expect(why).toBeVisible();
 });
 
 test('TC-2795: without validators the check of an unchanged page downloads it whole, and restoring them brings the 304 back', async ({

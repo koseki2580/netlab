@@ -119,15 +119,16 @@ function rerouted(observation: FailureObservation) {
 function looped(observation: FailureObservation) {
   const { trace, topology } = observation;
   if (!trace || !packetEndsWith(trace, 'drop', 'ttl-exceeded')) return null;
-  const path = packetPath(trace, topology);
-  const routers = [...new Set(path)].filter(
-    (label) => path.filter((seen) => seen === label).length > 1,
+  // The routers the request passed more than once: the Client is not one of them.
+  const visits = trace.hops
+    .filter((hop) => hop.event === 'forward' && isRouter(topology, hop.nodeId))
+    .map((hop) => hop.nodeLabel);
+  const routers = [...new Set(visits)].filter(
+    (label) => visits.filter((seen) => seen === label).length > 1,
   );
   if (routers.length < 2) return null;
   const drop = trace.hops.find((hop) => hop.event === 'drop');
-  const forwards = trace.hops.filter(
-    (hop) => hop.event === 'forward' && isRouter(topology, hop.nodeId),
-  ).length;
+  const forwards = visits.length;
   const hop = failoverHop(trace);
   return {
     routers,
@@ -182,8 +183,8 @@ export function failureSimChallenges(observation: FailureObservation): Challenge
       },
       facts: rerouted(observation),
       why: (facts) => ({
-        en: `${facts.router}’s best route, ${facts.primary}, could not be used, so it fell back on ${facts.fallback}. The request went ${facts.path.join(' → ')} and was delivered. A router keeps a less specific route for exactly this: it is used only when the more specific one is unavailable.`,
-        ja: `${facts.router} の一番よい経路 ${facts.primary} が使えなかったので、${facts.router} は ${facts.fallback} に切り替えました。リクエストは ${facts.path.join(' → ')} と進み、届いています。範囲の広い経路は、このためにあります。範囲の狭い経路が使えないときだけ使われます。`,
+        en: `${facts.router}’s best route, ${facts.primary}, could not be used, so it fell back on ${facts.fallback}. The request went ${facts.path.join(' → ')} and was delivered. A router uses the route with the longest matching prefix it can still use; with the /24 gone, the one left is ${facts.fallback}, which matches every address.`,
+        ja: `${facts.router} の一番よい経路 ${facts.primary} が使えなかったので、${facts.router} は ${facts.fallback} に切り替えました。リクエストは ${facts.path.join(' → ')} と進み、届いています。ルータは、使える経路のうち宛先といちばん長く一致するものを選びます。範囲の狭い経路が使えなくなると、残った中でいちばん長く一致する ${facts.fallback} が選ばれます。`,
       }),
     }),
     simChallenge({
@@ -210,8 +211,8 @@ export function failureSimChallenges(observation: FailureObservation): Challenge
           ? `${facts.fallbackAt} は Server への道をなくして ${facts.fallback} に切り替えましたが、この経路は来た方向へ戻ります。もう一方のルータは、変わらず前へ送りました。`
           : '';
         return {
-          en: `The request went ${pair} and back, forwarded ${facts.forwards} times.${fallbackEn} Each router took one off the TTL, which started at ${facts.startTtl}, until ${facts.dropper} took it to 0 and dropped it (ttl-exceeded). Without the TTL a loop would go on for ever.`,
-          ja: `リクエストは ${pair} を行き来し、${facts.forwards} 回転送されました。${fallbackJa}ルータは転送のたびに TTL を 1 ずつ減らし、${facts.startTtl} から始まった TTL を ${facts.dropper} が 0 にして捨てました（ttl-exceeded）。TTL がなければ、ループはいつまでも続きます。`,
+          en: `The request went ${pair} and back, forwarded ${facts.forwards} times.${fallbackEn} Each router took one off the TTL, which started at ${facts.startTtl}, until ${facts.dropper} took it to 0 and dropped it as expired (ttl-exceeded). Without the TTL a loop would go on for ever.`,
+          ja: `リクエストは ${pair} を行き来し、${facts.forwards} 回転送されました。${fallbackJa}ルータは転送のたびに TTL を 1 ずつ減らし、${facts.startTtl} から始まった TTL を ${facts.dropper} が 0 にし、期限切れとして捨てました（ttl-exceeded）。TTL がなければ、ループはいつまでも続きます。`,
         };
       },
     }),
@@ -232,9 +233,10 @@ export function failureSimChallenges(observation: FailureObservation): Challenge
       facts: routerHadNoRoute(observation),
       why: (facts) => {
         const routes = facts.unusable.join(', ');
+        const routesJa = facts.unusable.join('、');
         return {
-          en: `${facts.router} had ${facts.unusable.length} routes that match ${facts.dstIp} — ${routes} — and none of them could be used, so it dropped the request (no-route).${facts.answerFrom ? ` It told the ${facts.sender} with an ICMP message from ${facts.answerFrom}.` : ''} One route down is not enough: the router falls back on the next one that matches.`,
-          ja: `${facts.router} には ${facts.dstIp} に合う経路が ${facts.unusable.length} つ（${routes}）ありましたが、どれも使えなかったので、リクエストを捨てました（no-route）。${facts.answerFrom ? `${facts.answerFrom} から ICMP で ${facts.sender} に知らせています。` : ''}経路が 1 つ使えなくなっただけでは、こうはなりません。ルータは宛先に合う次の経路に切り替えます。`,
+          en: `${facts.router} had ${facts.unusable.length} routes that match ${facts.dstIp} — ${routes} — and none of them could be used, so it dropped the request for want of a route (no-route).${facts.answerFrom ? ` It told the ${facts.sender} with an ICMP message from ${facts.answerFrom}.` : ''} One route down is not enough: the router falls back on the next one that matches.`,
+          ja: `${facts.router} には ${facts.dstIp} に合う経路が ${facts.unusable.length} つ（${routesJa}）ありましたが、どれも使えなかったので、行き先のないリクエストとして捨てました（no-route）。${facts.answerFrom ? `${facts.answerFrom} から ICMP で ${facts.sender} に知らせています。` : ''}経路が 1 つ使えなくなっただけでは、こうはなりません。ルータは宛先に合う次の経路に切り替えます。`,
         };
       },
     }),

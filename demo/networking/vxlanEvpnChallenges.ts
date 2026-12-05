@@ -1,6 +1,6 @@
 /**
  * Challenges for the VXLAN EVPN lesson (REQ-449): goals reached with the
- * lesson's send and VNI buttons, each checked against what the simulation
+ * lesson's send and the two leaves' VNI choices, each checked against what the simulation
  * engine did with the ping — where it wrapped it, the VNI it carried, which
  * devices forwarded the UDP/4789 packet, and where and why it was dropped.
  *
@@ -15,6 +15,10 @@ import { currentTrace, labelOf, packetEndsWith, sendFresh, simChallenge } from '
 
 /** Host B, the host the lesson pings from Host A. */
 export const VXLAN_TARGET = '10.20.0.10';
+/** The VNI both leaves start with. */
+export const VXLAN_START_VNI = 10000;
+/** The VNIs a leaf can be given in the lesson. */
+export const VXLAN_VNI_CHOICES = [10000, 20000, 30000] as const;
 const VXLAN_PORT = 4789;
 
 /** The lesson's send, called by the page and by the tests alike: start over, then ping Host B. */
@@ -83,6 +87,37 @@ function droppedForVni(o: VxlanObservation): VniDropFacts | null {
   };
 }
 
+interface RenumberedFacts {
+  readonly wrappedBy: string;
+  readonly unwrappedBy: string;
+  readonly vni: number;
+  readonly outerSrc: string;
+  readonly outerDst: string;
+}
+
+/**
+ * A ping delivered across the fabric in a VNI other than the one the lesson
+ * starts with: both VTEPs wrapped and unwrapped it under the same new number.
+ */
+function deliveredInAnotherVni(o: VxlanObservation): RenumberedFacts | null {
+  const { trace, topology } = o;
+  if (!trace || trace.status !== 'delivered') return null;
+  const wrap = trace.hops.find((hop) => hop.tunnel?.stage === 'encap');
+  const unwrap = trace.hops.find((hop) => hop.tunnel?.stage === 'decap');
+  const vni = wrap?.tunnel?.key;
+  if (!wrap?.tunnel || !unwrap || vni === undefined || vni === VXLAN_START_VNI) return null;
+  if (topology.nodes.find((node) => node.id === unwrap.nodeId)?.data.vtep?.vni !== vni) {
+    return null;
+  }
+  return {
+    wrappedBy: labelOf(topology, wrap.nodeId),
+    unwrappedBy: labelOf(topology, unwrap.nodeId),
+    vni,
+    outerSrc: wrap.tunnel.outerSrc,
+    outerDst: wrap.tunnel.outerDst,
+  };
+}
+
 export function vxlanEvpnChallenges(observation: VxlanObservation): Challenge[] {
   return [
     simChallenge({
@@ -104,10 +139,30 @@ export function vxlanEvpnChallenges(observation: VxlanObservation): Challenge[] 
         const own = f.ownVni === undefined ? '' : String(f.ownVni);
         const via = f.underlay.join(', ');
         return {
-          en: `${f.wrappedBy} wrapped the ping in UDP/${VXLAN_PORT} from ${f.outerSrc} to ${f.outerDst} with VNI ${f.carried}.${via ? ` ${via} forwarded it by those outer addresses, never looking inside.` : ''} ${f.droppedBy} received it, but its own VNI is ${own}, not ${f.carried}, so it had no network to put the frame into and dropped it (${f.reason}).`,
-          ja: `${f.wrappedBy} は ping を UDP/${VXLAN_PORT} で包み、${f.outerSrc} から ${f.outerDst} へ、VNI ${f.carried} を付けて送りました。${via ? `${via} は外側のアドレスだけを見て転送し、中は見ていません。` : ''}${f.droppedBy} は受け取りましたが、自分の VNI は ${own} で ${f.carried} ではありません。フレームを出すネットワークがないので捨てました（${f.reason}）。`,
+          en: `${f.wrappedBy} wrapped the ping in UDP/${VXLAN_PORT} from ${f.outerSrc} to ${f.outerDst} with VNI ${f.carried}.${via ? ` ${via} forwarded it by those outer addresses, never looking inside.` : ''} ${f.droppedBy} received it, but its own VNI is ${own}, not ${f.carried}, so it had no network to put the frame into and dropped it (VNI mismatch: ${f.reason}).`,
+          ja: `${f.wrappedBy} は ping を UDP/${VXLAN_PORT} で包み、${f.outerSrc} から ${f.outerDst} へ、VNI ${f.carried} を付けて送りました。${via ? `${via} は外側のアドレスだけを見て転送し、中は見ていません。` : ''}${f.droppedBy} は受け取りましたが、自分の VNI は ${own} で ${f.carried} ではありません。フレームを出すネットワークがないので捨てました（VNI の不一致: ${f.reason}）。`,
         };
       },
+    }),
+    simChallenge({
+      id: 'vni-renumbered',
+      goal: {
+        en: `Get the ping to Host B with neither leaf using VNI ${VXLAN_START_VNI}.`,
+        ja: `どちらのリーフも VNI ${VXLAN_START_VNI} を使わない状態で、ping を Host B まで届けてください。`,
+      },
+      hint: {
+        en: 'Does the VNI have to be one particular number, or does something else about it decide whether Leaf2 accepts the frame?',
+        ja: 'VNI は決まった番号でなければいけないのでしょうか？ それとも、Leaf2 が受け取るかどうかを決めるのは別のことでしょうか？',
+      },
+      placeholder: {
+        en: 'A VNI is only a name both ends agree on for one network: any number works as long as the sending and the receiving VTEP use the same one.',
+        ja: 'VNI は、両端の VTEP が 1 つのネットワークに付ける共通の名前にすぎません。送る側と受け取る側が同じ番号を使っていれば、どの番号でもかまいません。',
+      },
+      facts: deliveredInAnotherVni(observation),
+      why: (f) => ({
+        en: `${f.wrappedBy} wrapped the ping with VNI ${f.vni} and sent it from ${f.outerSrc} to ${f.outerDst}. ${f.unwrappedBy} also uses VNI ${f.vni}, so it had a network to put the frame into, unwrapped it and routed it to Host B. The number itself means nothing to the underlay; what matters is that both VTEPs agree on it.`,
+        ja: `${f.wrappedBy} は ping に VNI ${f.vni} を付けて、${f.outerSrc} から ${f.outerDst} へ送りました。${f.unwrappedBy} も VNI ${f.vni} を使っているので、フレームを出すネットワークがあり、包みを外して Host B へルーティングしました。番号そのものにはアンダーレイにとって意味がありません。大事なのは、両端の VTEP が同じ番号を使っていることです。`,
+      }),
     }),
   ];
 }

@@ -135,6 +135,16 @@ export function sortedByTimestamp(mode: ClockMode): IncidentEvent[] {
   return [...EVENTS].sort((a, b) => deviceTimeMs(a, mode) - deviceTimeMs(b, mode));
 }
 
+/**
+ * The collected log sorted by timestamp when only some devices run NTP: each
+ * listed device's clock is synced, every other keeps its unsynced error.
+ */
+export function sortedWithNtpOn(synced: readonly DeviceId[]): IncidentEvent[] {
+  const time = (event: IncidentEvent) =>
+    deviceTimeMs(event, synced.includes(event.device) ? 'ntp' : 'no-ntp');
+  return [...EVENTS].sort((a, b) => time(a) - time(b));
+}
+
 /** What really happened, in order. */
 export function trueOrder(): IncidentEvent[] {
   return [...EVENTS].sort((a, b) => a.trueSec - b.trueSec);

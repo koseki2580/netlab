@@ -13,7 +13,12 @@ import type { NetworkTopology } from '../../src/types/topology';
 import { useViewport } from '../../src/utils/useViewport';
 import { useNetlabContext } from '../../src/components/NetlabContext';
 import { LessonChallenges } from '../components/LessonChallenges';
-import { aclChallenges, aclLessonActions, aclObservation } from '../networking/aclChallenges';
+import {
+  ACL_CONNECTIONS,
+  aclChallenges,
+  aclLessonActions,
+  aclObservation,
+} from '../networking/aclChallenges';
 
 export const ACL_DEMO_TOPOLOGY: NetworkTopology = {
   nodes: [
@@ -238,34 +243,51 @@ function AclDemoInner() {
               </li>
               <li>
                 {t(
-                  'Internet side (eth1) in: everything — deny, except replies',
-                  'インターネット側（eth1）の入口：すべて — 拒否。ただし戻りの通信は除く',
+                  'Internet side (eth1) in: everything — deny',
+                  'インターネット側（eth1）の入口：すべて — 拒否',
                 )}
               </li>
             </ol>
             <div>
               {t(
-                'The firewall is stateful: it remembers a connection the client opened, and lets that connection’s replies back in although eth1 refuses everything. Use the buttons below — each sends at once.',
-                'このファイアウォールは状態を追跡します。クライアントが始めた接続を覚えていて、eth1 がすべてを拒否していても、その接続の返事は通します。下のボタンで送ってください（押すとすぐ送られます）。',
+                'The firewall is stateful: besides its rules, it keeps a table of the connections that pass through it (the connection table). Use the buttons below — each sends at once.',
+                'このファイアウォールは状態を追跡します。ルールのほかに、通った接続を記録する表（接続表）を持っています。下のボタンで送ってください（押すとすぐ送られます）。',
               )}
             </div>
           </div>
-          <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr 1fr', gap: 8 }}>
+          {/* Each button names what it sends, not what the firewall will do
+              with it: that is for the learner to predict and see. */}
+          <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 8 }}>
             <ActionButton
               testId="acl-send-http"
-              label={t('HTTP (permitted)', 'HTTP (許可)')}
+              label={t(
+                `Client:${ACL_CONNECTIONS.http.clientPort} → Server: HTTP (port ${ACL_CONNECTIONS.http.serverPort})`,
+                `Client:${ACL_CONNECTIONS.http.clientPort} → Server：HTTP（ポート ${ACL_CONNECTIONS.http.serverPort}）`,
+              )}
               onClick={() => void actions.sendHttp()}
             />
             <ActionButton
               testId="acl-send-ssh"
-              label={t('SSH (blocked)', 'SSH (拒否)')}
+              label={t(
+                `Client:${ACL_CONNECTIONS.ssh.clientPort} → Server: SSH (port ${ACL_CONNECTIONS.ssh.serverPort})`,
+                `Client:${ACL_CONNECTIONS.ssh.clientPort} → Server：SSH（ポート ${ACL_CONNECTIONS.ssh.serverPort}）`,
+              )}
               onClick={() => void actions.sendSsh()}
             />
-            <ActionButton
-              testId="acl-send-return"
-              label={t('Return Traffic', '戻りの通信')}
-              onClick={() => void actions.sendReturn()}
-            />
+            {(['http', 'ssh'] as const).map((connection) => {
+              const { clientPort, serverPort } = ACL_CONNECTIONS[connection];
+              return (
+                <ActionButton
+                  key={connection}
+                  testId={`acl-send-return-${clientPort}`}
+                  label={t(
+                    `Server:${serverPort} → Client:${clientPort}: SYN-ACK`,
+                    `Server:${serverPort} → Client:${clientPort}：SYN-ACK`,
+                  )}
+                  onClick={() => void actions.sendReturn(connection)}
+                />
+              );
+            })}
           </div>
 
           <div
@@ -281,12 +303,11 @@ function AclDemoInner() {
             <PacketTimeline />
           </div>
 
-          {state.traces.length > 0 && (
-            <LessonChallenges
-              lessonId="acl"
-              challenges={aclChallenges(aclObservation(state, topology))}
-            />
-          )}
+          {/* Shown from the start: the goals are there to plan the sends by. */}
+          <LessonChallenges
+            lessonId="acl"
+            challenges={aclChallenges(aclObservation(state, topology))}
+          />
 
           <div style={{ flex: 2, minHeight: 0 }}>
             <HopInspector />

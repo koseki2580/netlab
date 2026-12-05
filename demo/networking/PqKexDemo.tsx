@@ -1,4 +1,5 @@
 import { useState } from 'react';
+import { LessonChallenges } from '../components/LessonChallenges';
 import {
   LESSON_CARD,
   LESSON_LABEL,
@@ -11,6 +12,7 @@ import DemoShell from '../DemoShell';
 import { useT } from '../localeContext';
 import {
   ATTACKERS,
+  CLIENT_HELLO_REST,
   CODEPOINT,
   GROUPS,
   MSS,
@@ -21,6 +23,7 @@ import {
   type Attacker,
   type Group,
 } from './pqKex';
+import { REST_RANGE, pqKexChallenges } from './pqKexChallenges';
 
 const NAME: Record<Group, string> = {
   x25519: 'X25519',
@@ -42,6 +45,7 @@ function PqKexLesson() {
   const t = useT();
   const [guess, setGuess] = useState<Group | null>(null);
   const [revealed, setRevealed] = useState(false);
+  const [rest, setRest] = useState(CLIENT_HELLO_REST);
   const always = GROUPS.filter((group) => ATTACKERS.every((a) => staysSecret(group, a)));
   const right = guess !== null && always.includes(guess);
   const attackerName = (attacker: Attacker) =>
@@ -181,6 +185,24 @@ function PqKexLesson() {
       {revealed ? (
         <div style={LESSON_CARD} data-testid="pq-sizes">
           <div style={LESSON_LABEL}>{t('The price: size', '代わりに増えるもの：大きさ')}</div>
+          <label style={{ display: 'grid', gap: 4, fontSize: 13, marginBottom: 8 }}>
+            <span>
+              {t(
+                `Everything else in the ClientHello (SNI, ALPN, other extensions): ${rest} B`,
+                `ClientHello の鍵の材料以外の部分（SNI、ALPN、ほかの拡張）：${rest} B`,
+              )}
+            </span>
+            <input
+              type="range"
+              min={REST_RANGE.min}
+              max={REST_RANGE.max}
+              step={REST_RANGE.step}
+              value={rest}
+              data-testid="pq-rest"
+              onChange={(event) => setRest(Number(event.target.value))}
+              style={{ minHeight: 44, width: '100%' }}
+            />
+          </label>
           <div style={{ overflowX: 'auto' }}>
             <table style={{ width: '100%', borderCollapse: 'collapse' }}>
               <thead>
@@ -193,9 +215,13 @@ function PqKexLesson() {
               </thead>
               <tbody>
                 {GROUPS.map((group) => {
-                  const bytes = clientHelloBytes(group);
+                  const bytes = clientHelloBytes(group, rest);
                   return (
-                    <tr key={group} data-testid={`pq-size-${group}`}>
+                    <tr
+                      key={group}
+                      data-testid={`pq-size-${group}`}
+                      data-segments={segmentsFor(bytes)}
+                    >
                       <td style={valueCell}>
                         {NAME[group]}{' '}
                         <span style={{ fontFamily: 'monospace' }}>
@@ -234,6 +260,8 @@ function PqKexLesson() {
           </p>
         </div>
       ) : null}
+
+      {revealed && <LessonChallenges lessonId="post-quantum" challenges={pqKexChallenges(rest)} />}
     </div>
   );
 }

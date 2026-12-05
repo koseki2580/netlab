@@ -1,4 +1,5 @@
 import { useState } from 'react';
+import { LessonChallenges } from '../components/LessonChallenges';
 import {
   LESSON_CARD,
   LESSON_LABEL,
@@ -14,23 +15,27 @@ import {
   MTU_MAX,
   MTU_MIN,
   cliPush,
-  confirmedCommit,
   editConfigXml,
   netconfPush,
   pushAll,
   startingDevices,
   uplinkChange,
-  type Change,
   type Config,
   type DeviceOutcome,
   type ErrorCode,
   type Method,
 } from './netconf';
+import {
+  CONFIRM_AFTER_S,
+  TIMEOUT_RANGE,
+  confirmedFor,
+  netconfChallenges,
+  type Trial,
+} from './netconfChallenges';
 
 type Answer = 'accepted' | 'clamped' | 'before-error' | 'nothing';
 const ANSWERS: readonly Answer[] = ['accepted', 'clamped', 'nothing', 'before-error'];
 const METHODS: readonly Method[] = ['netconf', 'netconf-all-or-none', 'cli'];
-type Trial = 'mtu' | 'shut-mgmt';
 const TRIALS: readonly Trial[] = ['mtu', 'shut-mgmt'];
 
 const DEVICES = startingDevices();
@@ -109,16 +114,7 @@ function NetconfLesson() {
   const r2Cli = cliPush(r2.running, r2Changes);
   const r2Netconf = netconfPush(r2.running, r2Changes);
 
-  const CONFIRM_AFTER_S = 30;
-  const trialChanges: Change[] =
-    trial === 'mtu'
-      ? uplinkChange(ASKED_DESCRIPTION, askedAddress('R2'), '9000')
-      : [{ iface: 'eth0', leaf: 'enabled', value: 'false' }];
-  const confirmed = confirmedCommit(r2.running, trialChanges, {
-    timeoutS,
-    confirmAfterS: CONFIRM_AFTER_S,
-    sessionIface: 'eth0',
-  });
+  const confirmed = confirmedFor(trial, timeoutS);
 
   const answerName = (answer: Answer) =>
     ({
@@ -484,9 +480,9 @@ function NetconfLesson() {
             confirm-timeout
             <input
               type="range"
-              min={10}
-              max={600}
-              step={10}
+              min={TIMEOUT_RANGE.min}
+              max={TIMEOUT_RANGE.max}
+              step={TIMEOUT_RANGE.step}
               value={timeoutS}
               data-testid="nc-timeout"
               onChange={(event) => setTimeoutS(Number(event.target.value))}
@@ -514,6 +510,20 @@ function NetconfLesson() {
           </p>
         </div>
       ) : null}
+
+      {revealed && (
+        <LessonChallenges
+          lessonId="netconf"
+          challenges={netconfChallenges({
+            method,
+            description,
+            addresses,
+            mtus,
+            trial,
+            timeoutS,
+          })}
+        />
+      )}
 
       {revealed ? (
         <div style={LESSON_CARD}>

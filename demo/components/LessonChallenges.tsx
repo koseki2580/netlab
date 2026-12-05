@@ -127,6 +127,16 @@ export function LessonChallenges({
 }) {
   const t = useT();
   const [remembered, setRemembered] = useState<Reached>(() => readReached(lessonId));
+  /**
+   * The challenges reached most recently: their explanations start open, and
+   * every earlier one folds behind a toggle, so a long explanation does not
+   * push the next goal out of sight. After a reload, the last one saved.
+   */
+  const [latest, setLatest] = useState<ReadonlySet<string>>(
+    () => new Set(Object.keys(remembered).slice(-1)),
+  );
+  /** Explanations the learner opened or folded by hand. */
+  const [folded, setFolded] = useState<Readonly<Record<string, boolean>>>({});
   const [hints, setHints] = useState<ReadonlySet<string>>(new Set());
   const [estimates, setEstimates] = useState<Estimates>(() => readEstimates(lessonId));
   const [drafts, setDrafts] = useState<Readonly<Record<string, string>>>({});
@@ -143,9 +153,19 @@ export function LessonChallenges({
   useEffect(() => {
     if (newlyReached.length === 0) return;
     const next: Record<string, Bilingual | null> = { ...remembered };
-    for (const challenge of newlyReached) next[challenge.id] = challenge.why;
+    for (const challenge of newlyReached) {
+      // Re-insert so the save keeps the order the goals were reached in.
+      delete next[challenge.id];
+      next[challenge.id] = challenge.why;
+    }
     setRemembered(next);
     writeReached(lessonId, next);
+    setLatest(new Set(newlyReached.map((challenge) => challenge.id)));
+    setFolded((current) => {
+      const rest = { ...current };
+      for (const challenge of newlyReached) delete rest[challenge.id];
+      return rest;
+    });
     // eslint-disable-next-line react-hooks/exhaustive-deps -- newlyKey stands for newlyReached
   }, [lessonId, newlyKey]);
 
@@ -155,6 +175,8 @@ export function LessonChallenges({
   const whyOf = (challenge: Challenge): Bilingual | null =>
     remembered[challenge.id] ?? (counts(challenge) ? challenge.why : null);
   const count = challenges.filter((challenge) => isReached(challenge.id)).length;
+  const whyOpen = (id: string) =>
+    folded[id] ?? (latest.has(id) || newlyReached.some((challenge) => challenge.id === id));
 
   return (
     <section data-testid="challenges" style={LESSON_CARD} aria-label={t('Challenges', '挑戦')}>
@@ -166,8 +188,8 @@ export function LessonChallenges({
       </div>
       <p style={{ margin: '4px 0 10px', lineHeight: 1.7 }}>
         {t(
-          'Use the controls above to reach each goal. The lesson checks the settings you choose.',
-          '上の操作で、それぞれの目標を実現してください。選んだ設定をレッスンが確かめます。',
+          'Use this lesson’s controls to reach each goal. The lesson checks the settings you choose.',
+          'このレッスンの操作で、それぞれの目標を実現してください。選んだ設定をレッスンが確かめます。',
         )}
       </p>
       <ol style={{ margin: 0, paddingLeft: 20, display: 'grid', gap: 10 }}>
@@ -190,20 +212,36 @@ export function LessonChallenges({
                   const why = whyOf(challenge);
                   const guess = estimates[challenge.id];
                   const est = challenge.estimate;
+                  const open = whyOpen(challenge.id);
                   return (
                     <>
-                      <p
-                        data-testid={`challenge-${challenge.id}-why`}
-                        style={{ margin: '4px 0 0' }}
+                      <button
+                        type="button"
+                        data-testid={`challenge-${challenge.id}-why-toggle`}
+                        aria-expanded={open}
+                        onClick={() =>
+                          setFolded((current) => ({ ...current, [challenge.id]: !open }))
+                        }
+                        style={{ ...lessonChoice(open), marginTop: 6, width: 'auto' }}
                       >
-                        {why
-                          ? t(why.en, why.ja)
-                          : t(
-                              'Reached earlier. Reach it again to see why that setting works.',
-                              '以前に達成済みです。もう一度達成すると、その設定でうまくいく理由が出ます。',
-                            )}
-                      </p>
-                      {est && guess !== undefined && (
+                        {open
+                          ? t('Fold the explanation', '説明をたたむ')
+                          : t('Show why it works', 'うまくいく理由を見る')}
+                      </button>
+                      {open && (
+                        <p
+                          data-testid={`challenge-${challenge.id}-why`}
+                          style={{ margin: '4px 0 0' }}
+                        >
+                          {why
+                            ? t(why.en, why.ja)
+                            : t(
+                                'Reached earlier. Reach it again to see why that setting works.',
+                                '以前に達成済みです。もう一度達成すると、その設定でうまくいく理由が出ます。',
+                              )}
+                        </p>
+                      )}
+                      {open && est && guess !== undefined && (
                         <p
                           data-testid={`challenge-${challenge.id}-estimate-result`}
                           data-close={String(Math.abs(guess - est.value) <= est.tolerance)}
@@ -343,6 +381,8 @@ export function LessonChallenges({
           onClick={() => {
             setRemembered({});
             writeReached(lessonId, {});
+            setLatest(new Set());
+            setFolded({});
             setEstimates({});
             writeEstimates(lessonId, {});
             setDrafts({});

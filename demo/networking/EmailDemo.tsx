@@ -7,6 +7,7 @@ import {
   lessonChoice,
   predictionMark,
 } from '../components/lessonStyles';
+import { LessonChallenges } from '../components/LessonChallenges';
 import DemoShell from '../DemoShell';
 import { useT } from '../localeContext';
 import {
@@ -23,6 +24,7 @@ import {
   type CaseId,
   type DmarcPolicy,
 } from './email';
+import { emailChallenges } from './emailChallenges';
 
 type Answer = 'pass' | 'fail' | 'none';
 const ANSWERS: readonly Answer[] = ['pass', 'fail', 'none'];
@@ -368,6 +370,10 @@ function EmailLesson() {
             )}
           </p>
         </div>
+      ) : null}
+
+      {revealed ? (
+        <LessonChallenges lessonId="email" challenges={emailChallenges({ down, policy })} />
       ) : null}
     </div>
   );

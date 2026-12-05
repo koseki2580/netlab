@@ -82,3 +82,28 @@ describe('TC-2799: the VLAN challenges are reached only by what the engine did w
     expect(reached.why.ja).toContain('10.0.10.1');
   });
 });
+
+describe('TC-3030: stays-local is not credited from a routed trace sent before the trunk was cut (X2)', () => {
+  it('A1 → B1 with the trunk up, then cutting the trunk, never reaches stays-local', async () => {
+    const scene = lesson();
+    await scene.send('host-a1', 'host-b1');
+    // The page renders the cut before its re-send finishes: the routed trace is still on screen.
+    const recompute = scene.toggleTrunk();
+    expect(scene.byId('stays-local').reached).toBe(false);
+    await recompute;
+    expect(scene.byId('stays-local').reached).toBe(false);
+  });
+});
+
+describe('TC-3039: the cross-vlan goal asks for two trunk crossings, and its why names the tag each way', () => {
+  it('A1 → B1 crosses the trunk twice; the why names the VLAN tag towards R1 and from R1', async () => {
+    const scene = lesson();
+    expect(scene.byId('cross-vlan').goal.en).toBe(
+      'Get a packet delivered that crosses the trunk twice on its way.',
+    );
+    await scene.send('host-a1', 'host-b1');
+    const why = scene.byId('cross-vlan').why;
+    expect(why.ja).toContain('R1 へ向かうときは VLAN 10 の札、R1 から出るときは VLAN 20 の札');
+    expect(why.en).toContain('up to R1 tagged VLAN 10, back down from R1 tagged VLAN 20');
+  });
+});

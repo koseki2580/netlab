@@ -7,6 +7,7 @@ import {
   lessonChoice,
   predictionMark,
 } from '../components/lessonStyles';
+import { LessonChallenges } from '../components/LessonChallenges';
 import DemoShell from '../DemoShell';
 import { useT } from '../localeContext';
 import {
@@ -23,6 +24,7 @@ import {
   type Validation,
   type Verdict,
 } from './dnssec';
+import { dnssecChallenges } from './dnssecChallenges';
 
 const VERDICTS: readonly Verdict[] = ['secure', 'insecure', 'bogus'];
 
@@ -377,6 +379,13 @@ function DnssecLesson() {
             )}
           </p>
         </div>
+      ) : null}
+
+      {Object.values(revealed).some(Boolean) ? (
+        <LessonChallenges
+          lessonId="dnssec"
+          challenges={dnssecChallenges({ scenario, revealed, nowDay })}
+        />
       ) : null}
 
       {Object.values(revealed).some(Boolean) ? (

@@ -284,8 +284,8 @@ function ArpDemoInner({ scene, onScene }: { scene: ArpScene; onScene: (next: Arp
           {local ? (
             <div data-testid="arp-local-note" style={{ ...DETAIL_STYLE, marginTop: 6 }}>
               {t(
-                'The Printer, 10.0.0.20, is on the Client’s own network (10.0.0). So the Client asks for the Printer itself, not for the Router, and the frame goes straight to the Printer’s MAC address. The Router plays no part.',
-                'Printer（10.0.0.20）は、Client と同じネットワーク（10.0.0）にいます。だから Client は Router ではなく Printer そのものを聞きます。フレームは Printer の MAC アドレスへ直接届きます。Router は関わりません。',
+                'The Printer, 10.0.0.20, is on the Client’s own network (10.0.0), on the same switch as the Router. Which of the two does the Client ask for? Send, and read the ARP-REQ row.',
+                'Printer（10.0.0.20）は、Client と同じネットワーク（10.0.0）にいて、Router と同じスイッチにつながっています。Client はどちらを聞くでしょうか？ 送って、ARP-REQ の行を読んでみましょう。',
               )}
             </div>
           ) : (
@@ -424,17 +424,17 @@ function ArpDemoInner({ scene, onScene }: { scene: ArpScene; onScene: (next: Arp
                 {t('▶ Send again, keeping the tables', '▶ 覚えたまま、もう一度送る')}
               </button>
             ) : null}
-            {/* Sending again shows the same question and answer, beside a
-                sentence saying an answer is remembered. Said once, under the
-                button that is pressed again. */}
+            {/* What the two buttons do to the tables, said once under the
+                button that is pressed again. What a device then does with a
+                kept answer is for the learner to see (the challenge's why). */}
             {hasTrace ? (
               <div
                 data-testid="arp-remember-note"
                 style={{ ...DETAIL_STYLE, marginTop: 6, color: 'var(--netlab-text-primary)' }}
               >
                 {t(
-                  'A real device remembers an ARP answer for a few minutes and does not ask again in that time. The first button asks again on every send, so the question can be watched each time; "Send again, keeping the tables" keeps what was learned, as a real device does. What was learned is in "ARP tables" below.',
-                  '本物の機器は、ARP の答えを数分のあいだ覚えていて、そのあいだは聞き直しません。最初のボタンは、質問を毎回見られるように、送るたびに聞き直します。「覚えたまま、もう一度送る」は、本物の機器と同じく、覚えた内容を残したまま送ります。覚えた内容は、下の「ARP テーブル」に出ています。',
+                  'The first button empties every device’s ARP table before it sends, so each send starts from nothing. "Send again, keeping the tables" sends without emptying them. What each device has learned is in "ARP tables" below.',
+                  '最初のボタンは、送る前にすべての機器の ARP テーブルを空にするので、毎回まっさらな状態から送ります。「覚えたまま、もう一度送る」は、テーブルを空にせずに送ります。各機器が覚えた内容は、下の「ARP テーブル」に出ています。',
                 )}
               </div>
             ) : null}
@@ -452,13 +452,12 @@ function ArpDemoInner({ scene, onScene }: { scene: ArpScene; onScene: (next: Arp
               <PacketTimeline />
             </div>
           )}
-          {/* After the timeline: the timeline stays at the top of the panel once a packet has run. */}
-          {hasTrace && (
-            <LessonChallenges
-              lessonId="arp"
-              challenges={arpChallenges(arpObservation(state, topology))}
-            />
-          )}
+          {/* After the timeline: the timeline stays at the top of the panel once a packet has run.
+              Shown from the start: the goals are there to plan the sends by. */}
+          <LessonChallenges
+            lessonId="arp"
+            challenges={arpChallenges(arpObservation(state, topology))}
+          />
           {hasTrace && (
             <div style={CARD_STYLE}>
               {/* Ping starts the exchange; stepping replays it. */}

@@ -23,3 +23,29 @@ test('TC-1853: with two relays nobody links you to the site; with one proxy the 
   await page.getByTestId('masque-setup-direct').click();
   await expect(page.getByTestId('masque-wifi-site')).toHaveAttribute('data-known', 'true');
 });
+
+test('TC-3109: switching to one proxy hides the site from the Wi-Fi while the proxy links you, and the challenge is reached', async ({
+  page,
+  demoPage,
+}) => {
+  await demoPage.goto('/networking/masque');
+  await expect(page.getByTestId('challenges')).toHaveCount(0);
+  await page.getByTestId('masque-guess-nobody').click();
+  await page.getByTestId('masque-reveal-button').click();
+
+  const first = page.getByTestId('challenge-wifi-blind-one-company');
+  await expect(first).toHaveAttribute('data-reached', 'false');
+  await expect(page.getByTestId('challenge-wifi-blind-one-company-hint')).toHaveCount(0);
+  await page.getByTestId('challenge-wifi-blind-one-company-hint-button').click();
+  await expect(page.getByTestId('challenge-wifi-blind-one-company-hint')).toBeVisible();
+
+  // Near miss: direct lets the Wi-Fi see the site itself.
+  await page.getByTestId('masque-setup-direct').click();
+  await expect(page.getByTestId('masque-wifi-site')).toHaveAttribute('data-known', 'true');
+  await expect(first).toHaveAttribute('data-reached', 'false');
+  await page.getByTestId('masque-setup-one-proxy').click();
+  await expect(page.getByTestId('masque-wifi-site')).toHaveAttribute('data-known', 'false');
+  await expect(first).toHaveAttribute('data-reached', 'true');
+  await expect(page.getByTestId('challenge-wifi-blind-one-company-why')).toBeVisible();
+  await expect(page.getByTestId('challenges-count')).toHaveAttribute('data-reached', '1');
+});

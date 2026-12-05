@@ -36,3 +36,30 @@ test('tcp congestion demo renders deterministic phase transitions', async ({ pag
     .analyze();
   expect(results.violations).toEqual([]);
 });
+
+/**
+ * TC-3139 — after the scripted trace, the "try it" panel runs the same sender
+ * with the learner's ssthresh and lost round; a low ssthresh keeps the round-3
+ * window at three segments, so the loss is found by a timeout.
+ */
+test('TC-3139: a low ssthresh makes a round-3 loss time out, reaching the first challenge', async ({
+  page,
+  demoPage,
+}) => {
+  await demoPage.goto('/simulation/tcp-congestion');
+  await expect(page.getByTestId('challenges')).toHaveCount(0);
+  await page.getByTestId(SEL.demo.tcpCongestionRun).click();
+
+  const first = page.getByTestId('challenge-late-timeout');
+  await expect(first).toHaveAttribute('data-reached', 'false');
+  await expect(page.getByTestId('challenge-late-timeout-hint')).toHaveCount(0);
+  await page.getByTestId('challenge-late-timeout-hint-button').click();
+  await expect(page.getByTestId('challenge-late-timeout-hint')).toBeVisible();
+
+  await page.getByTestId('tcp-try-ssthresh').selectOption('2000');
+  await page.getByTestId('tcp-try-loss-round').selectOption('3');
+  await expect(page.getByTestId('tcp-try-round-3')).toHaveAttribute('data-outcome', 'timeout');
+  await expect(first).toHaveAttribute('data-reached', 'true');
+  await expect(page.getByTestId('challenge-late-timeout-why')).toBeVisible();
+  await expect(page.getByTestId('challenges-count')).toHaveAttribute('data-reached', '1');
+});

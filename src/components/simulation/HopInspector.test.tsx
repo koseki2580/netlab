@@ -189,6 +189,42 @@ describe('HopInspector: ARP and NDP (TC-1479)', () => {
     expect(html).not.toContain('>EtherType<');
   });
 
+  // TC-3065 (T4): an ARP reply's sender is the device that answered, its target the one that asked.
+  it('TC-3065: names an ARP reply’s sender and target by the roles they play in a reply', async () => {
+    await preloadLazyDropWords();
+    const reply = lookup({
+      nodeId: 'router-1',
+      nodeLabel: 'R1',
+      event: 'arp-reply',
+      arpFrame: {
+        layer: 'L2',
+        srcMac: '00:00:00:01:00:00',
+        dstMac: '00:00:00:00:00:10',
+        etherType: 0x0806,
+        payload: {
+          layer: 'ARP',
+          hardwareType: 1,
+          protocolType: 0x0800,
+          operation: 'reply',
+          senderMac: '00:00:00:01:00:00',
+          senderIp: '10.0.0.1',
+          targetMac: '00:00:00:00:00:10',
+          targetIp: '10.0.0.10',
+        },
+      },
+    });
+    const ja = renderHopInspector(reply, 'ja');
+    expect(ja).toContain('答えた機器の MAC');
+    expect(ja).toContain('答えた機器の IP');
+    expect(ja).toContain('問い合わせた機器の MAC');
+    expect(ja).toContain('問い合わせた機器の IP');
+    expect(ja).not.toContain('探している');
+    // The field names themselves stay the protocol's in English.
+    const en = renderHopInspector(reply);
+    expect(en).toContain('Sender MAC');
+    expect(en).toContain('Target IP');
+  });
+
   it('NDP: the IPv6 hop limit, 255, and no TTL rows', () => {
     const html = renderHopInspector(
       lookup({

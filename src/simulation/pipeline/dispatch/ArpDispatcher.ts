@@ -1,6 +1,7 @@
 import type { FailureState } from '../../../types/failure';
 import type { InFlightPacket } from '../../../types/packets';
 import type { PacketHop } from '../../../types/simulation';
+import { isMulticastIp } from '../../../types/multicast';
 import { isInSubnet } from '../../../utils/cidr';
 import { deriveDeterministicMac } from '../../../utils/network';
 import { canonicalizeIpv6 } from '../../../utils/ipv6';
@@ -78,7 +79,11 @@ export class ArpDispatcher {
       };
     }
 
-    if (currentNode.data.role !== 'client' && currentNode.data.role !== 'server') {
+    // A host sends a group datagram to the group's own MAC (RFC 1112 §6.4): nobody is asked.
+    if (
+      isMulticastIp(packet.frame.payload.dstIp) ||
+      (currentNode.data.role !== 'client' && currentNode.data.role !== 'server')
+    ) {
       return null;
     }
 

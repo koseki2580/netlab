@@ -24,7 +24,7 @@ test(
     ).toHaveCount(0);
 
     await page.getByTestId('acl-send-http').click();
-    await page.getByTestId('acl-send-return').click();
+    await page.getByTestId('acl-send-return-40000').click();
     const hops = page.getByTestId(SEL.traceFilter.hop);
     await expect(hops.last(), 'the return is delivered').toHaveAttribute('data-event', 'deliver');
   },
@@ -39,20 +39,55 @@ test.describe('challenges', () => {
     demoPage,
   }) => {
     await demoPage.goto('/simulation/acl');
-    await expect(page.getByTestId('challenges')).toHaveCount(0);
     // Sent first, the return has no connection and is denied.
-    await page.getByTestId('acl-send-return').click();
+    await page.getByTestId('acl-send-return-40000').click();
     const first = page.getByTestId('challenge-return-through');
     await expect(first).toHaveAttribute('data-reached', 'false');
     await expect(page.getByTestId('challenge-return-through-hint')).toHaveCount(0);
     await page.getByTestId('challenge-return-through-hint-button').click();
     await expect(page.getByTestId('challenge-return-through-hint')).toBeVisible();
     await page.getByTestId('acl-send-http').click();
-    await page.getByTestId('acl-send-return').click();
+    await page.getByTestId('acl-send-return-40000').click();
     await expect(first).toHaveAttribute('data-reached', 'true');
     await expect(page.getByTestId('challenge-return-through-why')).toContainText(
       '10.0.1.10:40000 → 203.0.113.50:80',
     );
     await expect(page.getByTestId('challenges-count')).toHaveAttribute('data-reached', '1');
+  });
+});
+
+/** REQ-449 — goals before any send; buttons name what they send; a reply gets in only on a connection let out. */
+test.describe('challenges need the connection table', () => {
+  test.use({ appLocale: 'ja', viewportPreset: 'desktop' });
+
+  test('TC-3059: SSH and its SYN-ACK are both refused; HTTP and its SYN-ACK get through', async ({
+    page,
+    demoPage,
+  }) => {
+    await demoPage.goto('/simulation/acl');
+    const through = page.getByTestId('challenge-return-through');
+    await expect(through).toHaveAttribute('data-reached', 'false');
+    await expect(page.getByTestId('challenge-default-deny')).toContainText(
+      'このパケットを名指しで拒否するルールはないのに',
+    );
+    await expect(page.getByTestId('acl-send-ssh')).toHaveText(
+      'Client:41000 → Server：SSH（ポート 22）',
+    );
+    await expect(page.getByTestId('acl-send-ssh')).not.toContainText('拒否');
+    await expect(page.getByTestId('acl-rules')).not.toContainText('戻りの通信');
+
+    const hops = page.getByTestId(SEL.traceFilter.hop);
+    await page.getByTestId('acl-send-ssh').click();
+    await page.getByTestId('acl-send-return-41000').click();
+    await expect(hops.last()).toHaveAttribute('data-event', 'drop');
+    await expect(through).toHaveAttribute('data-reached', 'false');
+
+    await page.getByTestId('acl-send-http').click();
+    await page.getByTestId('acl-send-return-40000').click();
+    await expect(page.getByTestId('demo-trace-log')).toContainText('TCP SYN-ACK');
+    await expect(through).toHaveAttribute('data-reached', 'true');
+    await expect(page.getByTestId('challenge-return-through-why')).toContainText(
+      'conntrack の ESTABLISHED 状態',
+    );
   });
 });

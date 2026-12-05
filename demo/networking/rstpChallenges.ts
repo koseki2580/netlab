@@ -7,11 +7,35 @@
 import type { Challenge } from '../components/LessonChallenges';
 import type { SimulationEngine } from '../../src/simulation/SimulationEngine';
 import type { InFlightPacket } from '../../src/types/packets';
+import type { SimulationState } from '../../src/types/simulation';
 import type { NetworkTopology } from '../../src/types/topology';
-import { packetPath, portLabel, simChallenge } from './simChallengeKit';
-import { stpLessonActions, treePathFacts, treeWhy, type StpObservation } from './stpChallenges';
+import { packetPath, simChallenge } from './simChallengeKit';
+import {
+  portNames,
+  stpLessonActions,
+  stpObservation,
+  treePathFacts,
+  treeWhy,
+  type StpObservation,
+} from './stpChallenges';
 
-export { stpObservation as rstpObservation } from './stpChallenges';
+/** The MST instance the page shows, if any: its tree is the one the engine forwards by. */
+export interface MstInstanceShown {
+  readonly id: number;
+  readonly vlans: string;
+}
+
+export interface RstpObservation extends StpObservation {
+  readonly instance: MstInstanceShown | null;
+}
+
+export function rstpObservation(
+  state: SimulationState,
+  topology: NetworkTopology,
+  instance: MstInstanceShown | null,
+): RstpObservation {
+  return { ...stpObservation(state, topology), instance };
+}
 
 /** The lesson's ping button, called by the page and by the tests alike. */
 export function rstpLessonActions(
@@ -27,7 +51,7 @@ export function rstpLessonActions(
  * A ping from Host A delivered to Host C while Switch C's port toward Switch A
  * is down, and the port Switch C now reaches the root by.
  */
-function takeOverFacts(observation: StpObservation) {
+function takeOverFacts(observation: RstpObservation) {
   const { trace, topology } = observation;
   if (
     trace?.status !== 'delivered' ||
@@ -44,12 +68,19 @@ function takeOverFacts(observation: StpObservation) {
   if (!cut || !root) return null;
   return {
     path: packetPath(trace, topology),
-    cut: portLabel(topology, cut.switchNodeId, cut.portId),
-    root: portLabel(topology, root.switchNodeId, root.portId),
+    cut: portNames(topology, cut.switchNodeId, cut.portId),
+    root: portNames(topology, root.switchNodeId, root.portId),
   };
 }
 
-export function rstpChallenges(observation: StpObservation): Challenge[] {
+/** A → C through Switch B in an MST instance's tree, with every link up, and that instance. */
+function detourFacts(observation: RstpObservation) {
+  const { instance } = observation;
+  const facts = treePathFacts(observation, 'host-a', 'host-c', { label: 'Switch B', passes: true });
+  return facts && instance ? { ...facts, instance } : null;
+}
+
+export function rstpChallenges(observation: RstpObservation): Challenge[] {
   return [
     simChallenge({
       id: 'take-over',
@@ -67,8 +98,8 @@ export function rstpChallenges(observation: StpObservation): Challenge[] {
       },
       facts: takeOverFacts(observation),
       why: ({ path, cut, root }) => ({
-        en: `${cut} is down, so Switch C’s way to the root is now ${root} — the alternate port it kept ready — and the ping went ${path.join(' → ')}. RSTP moves an alternate port to forwarding at once; classic 802.1D waits 30 to 50 seconds.`,
-        ja: `${cut} が切れたので、Switch C のルートへの道は ${root} になりました（予備にしていた代替ポートです）。ping は ${path.join(' → ')} と進みました。RSTP は代替ポートをすぐ転送に切り替えます。昔の 802.1D では 30〜50 秒待ちます。`,
+        en: `${cut.en} is down, so Switch C’s way to the root is now ${root.en} — the alternate port it kept ready — and the ping went ${path.join(' → ')}. RSTP moves an alternate port to forwarding at once; classic 802.1D waits 30 to 50 seconds.`,
+        ja: `${cut.ja} が切れたので、Switch C のルートへの道は ${root.ja} になりました（予備にしていた代替ポートです）。ping は ${path.join(' → ')} と進みました。RSTP は代替ポートをすぐ転送に切り替えます。昔の 802.1D では 30〜50 秒待ちます。`,
       }),
     }),
     simChallenge({
@@ -85,8 +116,14 @@ export function rstpChallenges(observation: StpObservation): Challenge[] {
         en: 'Each MST instance has its own root, so each rests a different link and its VLANs take a different path.',
         ja: 'MST のインスタンスごとにルートがちがうので、休む回線も、その VLAN の通る道もちがいます。',
       },
-      facts: treePathFacts(observation, 'host-a', 'host-c', { label: 'Switch B', passes: true }),
-      why: treeWhy,
+      facts: detourFacts(observation),
+      why: ({ instance, ...facts }) => {
+        const tree = treeWhy(facts);
+        return {
+          en: `The ping was in MST instance ${instance.id} (VLAN ${instance.vlans}), which has a tree of its own. ${tree.en}`,
+          ja: `この ping は MST インスタンス ${instance.id}（VLAN ${instance.vlans}）のもので、このインスタンスには専用のツリーがあります。${tree.ja}`,
+        };
+      },
     }),
   ];
 }

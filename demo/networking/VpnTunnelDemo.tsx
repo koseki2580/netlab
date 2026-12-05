@@ -1,4 +1,5 @@
 import { useState } from 'react';
+import { LessonChallenges } from '../components/LessonChallenges';
 import {
   LESSON_CARD,
   LESSON_LABEL,
@@ -30,10 +31,10 @@ import {
   type SegmentId,
   type WireguardAction,
 } from './vpnTunnel';
+import { INNER_RANGE, PATH_MTUS, type PathMtu, vpnTunnelChallenges } from './vpnTunnelChallenges';
 
 type Answer = 'everything' | 'inner-addresses' | 'outer-only' | 'nothing';
 const ANSWERS: readonly Answer[] = ['everything', 'inner-addresses', 'outer-only', 'nothing'];
-const PATH_MTUS = [1500, 1492] as const;
 
 const cell: React.CSSProperties = {
   padding: 4,
@@ -60,7 +61,7 @@ function VpnTunnelLesson() {
   const [guess, setGuess] = useState<Answer | null>(null);
   const [revealed, setRevealed] = useState(false);
   const [inner, setInner] = useState(1500);
-  const [pathMtu, setPathMtu] = useState<(typeof PATH_MTUS)[number]>(1500);
+  const [pathMtu, setPathMtu] = useState<PathMtu>(1500);
   const [shown, setShown] = useState<Method>('ipsec');
   const [dest, setDest] = useState<(typeof DESTINATIONS)[number]>(DESTINATIONS[0]);
   const asked = observerView('ipsec');
@@ -321,8 +322,8 @@ function VpnTunnelLesson() {
               {t('Inner packet', '内側のパケット')}
               <input
                 type="range"
-                min={40}
-                max={1500}
+                min={INNER_RANGE.min}
+                max={INNER_RANGE.max}
                 value={inner}
                 data-testid="vpn-inner"
                 onChange={(event) => setInner(Number(event.target.value))}
@@ -491,6 +492,13 @@ function VpnTunnelLesson() {
             )}
           </p>
         </div>
+      ) : null}
+
+      {revealed ? (
+        <LessonChallenges
+          lessonId="vpn-tunnel"
+          challenges={vpnTunnelChallenges({ dest, inner, pathMtu })}
+        />
       ) : null}
 
       {revealed ? (

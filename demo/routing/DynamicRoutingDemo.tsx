@@ -1,5 +1,6 @@
 import { useT } from '../localeContext';
-import { useState } from 'react';
+import { useState, type ReactNode } from 'react';
+import { LessonChallenges } from '../components/LessonChallenges';
 import { useLocation } from 'react-router-dom';
 import { NetlabCanvas } from '../../src/components/NetlabCanvas';
 import { useNetlabContext } from '../../src/components/NetlabContext';
@@ -10,6 +11,11 @@ import DemoShell from '../DemoShell';
 import { useViewport } from '../../src/utils/useViewport';
 import { LinkCostsPanel } from './OspfLinkCosts';
 import { routeNextHops } from './routeDisplay';
+import {
+  LOCAL_PREF_RANGE,
+  START_R3_LOCAL_PREF,
+  dynamicRoutingChallenges,
+} from './dynamicRoutingChallenges';
 
 type DynamicProtocol = 'rip' | 'ospf' | 'bgp';
 
@@ -77,7 +83,7 @@ function makeArea(networks: string[], cost?: number): OspfAreaConfig {
   };
 }
 
-function buildRouters(protocol: DynamicProtocol): NetlabNode[] {
+function buildRouters(protocol: DynamicProtocol, r3LocalPref: number): NetlabNode[] {
   const baseRouters: NetlabNode[] = [
     {
       id: 'r1',
@@ -188,7 +194,7 @@ function buildRouters(protocol: DynamicProtocol): NetlabNode[] {
               routerId: '1.1.1.1',
               neighbors: [
                 makeNeighbor('10.0.12.2', 65002, { localPref: 200 }),
-                makeNeighbor('10.0.13.2', 65003, { localPref: 100 }),
+                makeNeighbor('10.0.13.2', 65003, { localPref: r3LocalPref }),
               ],
               networks: ['10.1.0.0/24'],
             }
@@ -216,7 +222,10 @@ function buildRouters(protocol: DynamicProtocol): NetlabNode[] {
   }));
 }
 
-function buildTopology(protocol: DynamicProtocol): NetworkTopology {
+function buildTopology(
+  protocol: DynamicProtocol,
+  r3LocalPref = START_R3_LOCAL_PREF,
+): NetworkTopology {
   return {
     nodes: [
       {
@@ -230,7 +239,7 @@ function buildTopology(protocol: DynamicProtocol): NetworkTopology {
           ip: '10.1.0.10',
         },
       },
-      ...buildRouters(protocol),
+      ...buildRouters(protocol, r3LocalPref),
       {
         id: 'c2',
         type: 'client',
@@ -284,8 +293,60 @@ function buildTopology(protocol: DynamicProtocol): NetworkTopology {
   };
 }
 
-export function buildDynamicRoutingTopology(protocol: DynamicProtocol): NetworkTopology {
-  return buildTopology(protocol);
+/** The lesson's network; `r3LocalPref` is the LOCAL_PREF R1 gives routes from R3 (BGP only). */
+export function buildDynamicRoutingTopology(
+  protocol: DynamicProtocol,
+  r3LocalPref = START_R3_LOCAL_PREF,
+): NetworkTopology {
+  return buildTopology(protocol, r3LocalPref);
+}
+
+/** The BGP topology for a LOCAL_PREF on R1's session to R3, for the challenges. */
+const bgpTopologyFor = (r3LocalPref: number) => buildTopology('bgp', r3LocalPref);
+
+/** The LOCAL_PREF R1 gives routes from R3, and the challenges it reaches (REQ-449). */
+function BgpLocalPrefControl({
+  value,
+  onChange,
+}: {
+  value: number;
+  onChange: (value: number) => void;
+}) {
+  const t = useT();
+  return (
+    <div style={{ marginBottom: 16, fontFamily: 'inherit' }}>
+      <label style={{ display: 'grid', gap: 4, fontSize: 12 }}>
+        {t(
+          `LOCAL_PREF R1 gives routes from R3 (AS65003); routes from R2 get 200. The summary above is for the starting ${START_R3_LOCAL_PREF}.`,
+          `R1 が R3（AS65003）からの経路に付ける LOCAL_PREF（R2 からの経路は 200）。上の説明は最初の値 ${START_R3_LOCAL_PREF} のときのものです。`,
+        )}
+        <input
+          type="number"
+          min={LOCAL_PREF_RANGE.min}
+          max={LOCAL_PREF_RANGE.max}
+          step={LOCAL_PREF_RANGE.step}
+          value={value}
+          data-testid="dynamic-r3-local-pref"
+          onChange={(event) => {
+            const next = Number(event.target.value);
+            if (
+              Number.isInteger(next) &&
+              next >= LOCAL_PREF_RANGE.min &&
+              next <= LOCAL_PREF_RANGE.max
+            )
+              onChange(next);
+          }}
+          style={{ minHeight: 44, fontFamily: 'monospace', fontSize: 14, boxSizing: 'border-box' }}
+        />
+      </label>
+      <div style={{ marginTop: 8 }}>
+        <LessonChallenges
+          lessonId="dynamic"
+          challenges={dynamicRoutingChallenges(value, bgpTopologyFor)}
+        />
+      </div>
+    </div>
+  );
 }
 
 /**
@@ -369,7 +430,14 @@ function BgpDecisionNote() {
   );
 }
 
-export function DynamicRouteTable({ protocol }: { protocol: DynamicProtocol }) {
+export function DynamicRouteTable({
+  protocol,
+  bgpControls,
+}: {
+  protocol: DynamicProtocol;
+  /** Shown in the BGP view under the decision list. */
+  bgpControls?: ReactNode;
+}) {
   const t = useT();
   const { topology, routeTable } = useNetlabContext();
   const routers = topology.nodes.filter((node) => node.data.role === 'router');
@@ -412,6 +480,7 @@ export function DynamicRouteTable({ protocol }: { protocol: DynamicProtocol }) {
       )}
       {protocol === 'bgp' && <BgpOriginatedNote routers={routers} />}
       {protocol === 'bgp' && <BgpDecisionNote />}
+      {protocol === 'bgp' && bgpControls}
       {routers.map((router) => {
         const routes = [...(routeTable.get(router.id) ?? [])].sort((left, right) =>
           left.destination.localeCompare(right.destination),
@@ -480,7 +549,8 @@ export function protocolFromSearch(search: string): DynamicProtocol {
 export default function DynamicRoutingDemo() {
   const search = useLocation().search;
   const [protocol, setProtocol] = useState<DynamicProtocol>(() => protocolFromSearch(search));
-  const topology = buildTopology(protocol);
+  const [r3LocalPref, setR3LocalPref] = useState(START_R3_LOCAL_PREF);
+  const topology = buildTopology(protocol, r3LocalPref);
   // Beside the route table a phone left the canvas 30px wide: there the two
   // stack, and the column scrolls.
   const { isNarrow } = useViewport();
@@ -547,7 +617,12 @@ export default function DynamicRoutingDemo() {
                 <div style={isNarrow ? { height: 300, flexShrink: 0 } : { flex: 1, minWidth: 0 }}>
                   <NetlabCanvas />
                 </div>
-                <DynamicRouteTable protocol={protocol} />
+                <DynamicRouteTable
+                  protocol={protocol}
+                  bgpControls={
+                    <BgpLocalPrefControl value={r3LocalPref} onChange={setR3LocalPref} />
+                  }
+                />
               </div>
             </NetlabProvider>
           </div>

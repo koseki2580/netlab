@@ -278,20 +278,32 @@ function HopFields({
   );
 }
 
+/**
+ * In a reply the sender is the device that answered and the target the one
+ * that asked, so the Japanese names follow the operation; the English names
+ * are the protocol's own and stay as they are.
+ */
+const ARP_REPLY_FIELDS_JA: Readonly<Record<string, string>> = {
+  'Sender MAC': '答えた機器の MAC',
+  'Sender IP': '答えた機器の IP',
+  'Target MAC': '問い合わせた機器の MAC',
+  'Target IP': '問い合わせた機器の IP',
+};
+
 function ArpHopDetails({ hop }: { hop: PacketHop }) {
-  const { t } = useI18n();
+  const { t, locale } = useI18n();
   const frame = hop.arpFrame;
   if (!frame) return null;
+  const isRequest = frame.payload.operation === 'request';
+  const field = (label: string) =>
+    !isRequest && locale === 'ja' ? (ARP_REPLY_FIELDS_JA[label] ?? label) : label;
 
   const rows: [string, string][] = [
-    [
-      t('simulation.hop.field.operation'),
-      frame.payload.operation === 'request' ? 'REQUEST (1)' : 'REPLY (2)',
-    ],
-    ['Sender MAC', frame.payload.senderMac],
-    ['Sender IP', frame.payload.senderIp],
-    ['Target MAC', frame.payload.operation === 'request' ? '(unknown)' : frame.payload.targetMac],
-    ['Target IP', frame.payload.targetIp],
+    [t('simulation.hop.field.operation'), isRequest ? 'REQUEST (1)' : 'REPLY (2)'],
+    [field('Sender MAC'), frame.payload.senderMac],
+    [field('Sender IP'), frame.payload.senderIp],
+    [field('Target MAC'), isRequest ? '(unknown)' : frame.payload.targetMac],
+    [field('Target IP'), frame.payload.targetIp],
     ['Eth Dst', frame.dstMac],
     ['Eth Src', frame.srcMac],
     ['EtherType', '0x0806 (ARP)'],

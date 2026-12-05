@@ -16,9 +16,10 @@ export interface MaxGraphControlsProps {
    * Which corner the controls sit in, and how far up. The canvases put
    * different things in different corners — an areas legend bottom-left on the
    * simulator, nothing there on the editor — and controls hidden behind a panel
-   * are controls the learner does not have.
+   * are controls the learner does not have. `in-flow` leaves the placing to a
+   * parent that stacks other overlays with the controls.
    */
-  placement?: 'bottom-left' | 'bottom-right';
+  placement?: 'bottom-left' | 'bottom-right' | 'in-flow';
   bottomOffset?: number;
 }
 
@@ -62,13 +63,17 @@ export function MaxGraphControls({
       data-testid="maxgraph-controls"
       data-canvas-overlay=""
       style={{
-        position: 'absolute',
-        ...(placement === 'bottom-right' ? { right: 8 } : { left: 8 }),
-        bottom: bottomOffset,
+        ...(placement === 'in-flow'
+          ? { pointerEvents: 'auto' }
+          : {
+              position: 'absolute',
+              ...(placement === 'bottom-right' ? { right: 8 } : { left: 8 }),
+              bottom: bottomOffset,
+              zIndex: 2,
+            }),
         display: 'flex',
         gap: 4,
         fontFamily: 'monospace',
-        zIndex: 2,
       }}
     >
       <button

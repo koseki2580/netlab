@@ -38,3 +38,28 @@ test('TC-1959: ESP hides the inner packet, costs 56 bytes, and only selected tra
   await expect(decision).toHaveAttribute('data-ipsec', 'bypass');
   await expect(decision).toHaveAttribute('data-wg', 'no-peer');
 });
+
+test('TC-3095: after the reveal, 10.4.0.9 (IPsec in the clear, WireGuard drops) reaches the first challenge and 192.0.2.80 does not', async ({
+  page,
+  demoPage,
+}) => {
+  await demoPage.goto('/networking/vpn-tunnel');
+  await expect(page.getByTestId('challenges')).toHaveCount(0);
+  await page.getByTestId('vpn-guess-outer-only').click();
+  await page.getByTestId('vpn-reveal-button').click();
+  const first = page.getByTestId('challenge-fail-open');
+  await expect(first).toHaveAttribute('data-reached', 'false');
+  await expect(page.getByTestId('challenge-fail-open-hint')).toHaveCount(0);
+  await page.getByTestId('challenge-fail-open-hint-button').click();
+  await expect(page.getByTestId('challenge-fail-open-hint')).toBeVisible();
+  await page.getByTestId('vpn-dest-192.0.2.80').click();
+  await expect(page.getByTestId('vpn-decision')).toHaveAttribute('data-wg', 'not-tunnelled');
+  await expect(first).toHaveAttribute('data-reached', 'false');
+  await page.getByTestId('vpn-dest-10.4.0.9').click();
+  await expect(page.getByTestId('vpn-decision')).toHaveAttribute('data-ipsec', 'bypass');
+  await expect(page.getByTestId('vpn-decision')).toHaveAttribute('data-wg', 'no-peer');
+  await expect(first).toHaveAttribute('data-reached', 'true');
+  await expect(page.getByTestId('challenge-fail-open-why')).toBeVisible();
+  await expect(page.getByTestId('challenge-fail-open-why')).toContainText('10.4.0.9');
+  await expect(page.getByTestId('challenges-count')).toHaveAttribute('data-reached', '1');
+});

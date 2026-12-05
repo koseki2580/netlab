@@ -137,3 +137,49 @@ test('TC-2879: in the failure lesson, cutting R-1 ↔ R-2 reaches the reroute ch
   await expect(page.getByTestId('challenge-reroute-why')).toContainText('0.0.0.0/0 via 172.17.0.2');
   await expect(page.getByTestId('challenges-count')).toHaveAttribute('data-reached', '1');
 });
+
+test('TC-3037: the failure lesson shows its goals and the routers’ route tables the hints ask about', async ({
+  page,
+  demoPage,
+}) => {
+  await demoPage.goto('/simulation/failure');
+  await demoPage.dismissBrief();
+  await expect(page.getByTestId('challenge-loop')).toHaveAttribute('data-reached', 'false');
+  const tables = page.getByTestId('route-table-body');
+  await expect(tables).toContainText('R-1');
+  await expect(tables).toContainText('203.0.113.0/24');
+  await expect(tables).toContainText('0.0.0.0/0');
+  await expect(tables).toContainText('R-2');
+});
+
+test.describe('on a phone', () => {
+  test.use({ viewportPreset: 'phone' });
+
+  test('TC-3083: the link-state key sits clear of the touch-sized zoom buttons, on the canvas', async ({
+    page,
+    demoPage,
+  }) => {
+    await demoPage.goto('/networking/stp');
+    await demoPage.dismissBrief();
+    const key = page.getByTestId(T.linkStateKey);
+    await expect(key.locator('[data-link-state="blocked"]')).toBeVisible();
+    await expect(page.getByTestId(T.controls)).toBeVisible();
+
+    const keyBox = (await key.boundingBox())!;
+    const controls = (await page.getByTestId(T.controls).boundingBox())!;
+    const canvas = (await page.getByTestId(T.canvas).boundingBox())!;
+    // The buttons grow to a thumb's 44px on a touch screen; the key used to
+    // stay where it sat over the 24px mouse-sized strip, half under them.
+    expect(controls.height, 'the zoom buttons are touch-sized').toBeGreaterThanOrEqual(44);
+    const overlaps =
+      keyBox.x < controls.x + controls.width &&
+      keyBox.x + keyBox.width > controls.x &&
+      keyBox.y < controls.y + controls.height &&
+      keyBox.y + keyBox.height > controls.y;
+    expect(overlaps, 'the key is under the zoom buttons').toBe(false);
+    expect(keyBox.x).toBeGreaterThanOrEqual(canvas.x - 1);
+    expect(keyBox.y).toBeGreaterThanOrEqual(canvas.y - 1);
+    expect(keyBox.x + keyBox.width).toBeLessThanOrEqual(canvas.x + canvas.width + 1);
+    expect(keyBox.y + keyBox.height).toBeLessThanOrEqual(canvas.y + canvas.height + 1);
+  });
+});

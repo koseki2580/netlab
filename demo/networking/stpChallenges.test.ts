@@ -81,3 +81,36 @@ describe('TC-2874: the spanning-tree challenges are reached only by the path the
     expect(scene.byId('ab-via-c').reached).toBe(false);
   });
 });
+
+describe('TC-3041: the why says why that end of the link is the one blocked', () => {
+  it('a tie on cost to the root goes to the lower bridge ID, named with both numbers', async () => {
+    const scene = lesson({ 'switch-c': 0 });
+    await scene.ping('host-a', 'host-b');
+    const why = scene.byId('ab-via-c').why;
+    // A and B are both one link (cost 19) from root C; A's bridge ID 4096/… beats B's 32768/….
+    expect(why.en).toContain('On the Switch A – Switch B link both ends are 19 from the root');
+    expect(why.en).toContain('the lower bridge ID, Switch A (4096/02:00:00:0a:00:01)');
+    expect(why.en).toContain('so Switch B fa0/1 (→ Switch A) is blocked');
+    expect(why.ja).toContain(
+      'Switch A – Switch B のリンクでは、両端ともルートまでのコストが同じ 19 なので、ブリッジ ID の小さい Switch A（4096/02:00:00:0a:00:01）側が指定ポートになり、Switch B fa0/1（→ Switch A）が遮断されます',
+    );
+  });
+
+  it('follows the root the learner chose: with Switch B root, Switch C’s end of A–C is blocked', async () => {
+    const scene = lesson({ 'switch-b': 0 });
+    await scene.ping('host-b', 'host-c');
+    const why = scene.byId('direct-bc').why;
+    expect(why.en).toContain('On the Switch A – Switch C link both ends are 19 from the root');
+    expect(why.en).toContain('so Switch C fa0/1 (→ Switch A) is blocked');
+  });
+});
+
+describe('TC-3042: in Japanese a port is written with full-width parentheses, like the rest of the page', () => {
+  it('the Japanese why has no ASCII parentheses', async () => {
+    const scene = lesson({ 'switch-b': 0 });
+    await scene.ping('host-b', 'host-c');
+    const { ja } = scene.byId('direct-bc').why;
+    expect(ja).toContain('Switch C fa0/1（→ Switch A）');
+    expect(ja).not.toMatch(/[()]/);
+  });
+});

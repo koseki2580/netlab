@@ -12,7 +12,13 @@ import { LESSON_BUTTON } from '../components/lessonStyles';
 import { useNetlabContext } from '../../src/components/NetlabContext';
 import { solicitedNodeAddress, solicitedNodeMac } from './ndp';
 import { LessonChallenges } from '../components/LessonChallenges';
-import { ipv6Challenges, ipv6LessonActions, ipv6Observation } from './ipv6Challenges';
+import {
+  IPV6_ECHO_TARGETS,
+  ipv6Challenges,
+  ipv6LessonActions,
+  ipv6Observation,
+  type Ipv6EchoTarget,
+} from './ipv6Challenges';
 
 function route(nodeId: string, destination: string, nextHop: string): RouteEntry {
   return {
@@ -116,7 +122,8 @@ function DemoInner() {
   const t = useT();
   const { engine, state } = useSimulation();
   // The same send the challenge tests call.
-  const { sendEcho } = useMemo(() => ipv6LessonActions(engine), [engine]);
+  const { sendEcho, forget } = useMemo(() => ipv6LessonActions(engine), [engine]);
+  const [echoTarget, setEchoTarget] = useState<Ipv6EchoTarget>(IPV6_ECHO_TARGETS[0]);
   const ipv6Hops = useMemo(
     () => state.traces.flatMap((trace) => trace.hops.filter((hop) => hop.protocol === 'ICMPv6')),
     [state.traces],
@@ -156,25 +163,41 @@ function DemoInner() {
           </div>
           <div style={{ marginTop: 6 }}>
             {t(
-              'An IPv6 address such as 2001:db8:2::20 is written in hexadecimal groups; "::" stands for a run of zeros. The echo below goes to that address and stays IPv6 all the way — R1 forwards it between 2001:db8:1:: and 2001:db8:2:: without turning it into IPv4.',
-              '2001:db8:2::20 のような IPv6 アドレスは 16 進数の区切りで書き、「::」は 0 の続きを省略した印です。下の Echo はこのアドレスへ送られ、最後まで IPv6 のままです。R1 は IPv4 に変えずに、2001:db8:1:: と 2001:db8:2:: の間で転送します。',
+              'An IPv6 address such as 2001:db8:2::20 is written in hexadecimal groups; "::" stands for a run of zeros. An echo to the Server stays IPv6 all the way — R1 forwards it between 2001:db8:1:: and 2001:db8:2:: without turning it into IPv4.',
+              '2001:db8:2::20 のような IPv6 アドレスは 16 進数の区切りで書き、「::」は 0 の続きを省略した印です。Server あての Echo は最後まで IPv6 のままです。R1 は IPv4 に変えずに、2001:db8:1:: と 2001:db8:2:: の間で転送します。',
             )}
           </div>
         </div>
         <NdpStep />
+        <label style={{ display: 'grid', gap: 4, fontSize: 12 }}>
+          {t('Echo from the Client to', 'Client からの Echo の宛先')}
+          <select
+            data-testid="ipv6-echo-target"
+            value={echoTarget}
+            onChange={(event) => setEchoTarget(event.target.value as Ipv6EchoTarget)}
+            style={{ fontFamily: 'monospace', fontSize: 12, minHeight: 44 }}
+          >
+            {IPV6_ECHO_TARGETS.map((address) => (
+              <option key={address} value={address}>
+                {`${address} (${address === '2001:db8:2::20' ? 'Dual-stack Server' : 'R1'})`}
+              </option>
+            ))}
+          </select>
+        </label>
         <button
           type="button"
           data-testid="ipv6-send-echo"
           style={LESSON_BUTTON}
-          onClick={() => void sendEcho()}
+          onClick={() => void sendEcho(echoTarget)}
         >
           {t('Send IPv6 Echo', 'IPv6 の Echo を送る')}
         </button>
+        <button type="button" data-testid="ipv6-forget" style={LESSON_BUTTON} onClick={forget}>
+          {t('Forget the neighbour caches', '近隣キャッシュを消す')}
+        </button>
         <TraceSummary />
-        {/* After the first echo: goals reached by what the engine did with the last one. */}
-        {state.traces.length > 0 && (
-          <LessonChallenges lessonId="ipv6" challenges={ipv6Challenges(ipv6Observation(state))} />
-        )}
+        {/* Goals reached by what the engine did with the last echo; shown from the start. */}
+        <LessonChallenges lessonId="ipv6" challenges={ipv6Challenges(ipv6Observation(state))} />
         <div
           data-testid="demo-trace-log"
           style={{
@@ -189,7 +212,7 @@ function DemoInner() {
             {t('ICMPv6 hops', 'ICMPv6 のホップ')}
           </div>
           <div style={{ color: 'var(--netlab-text-muted)', marginBottom: 8 }}>
-            {t('2001:db8:1::10 to 2001:db8:2::20', '2001:db8:1::10 から 2001:db8:2::20 へ')}
+            {t(`2001:db8:1::10 to ${echoTarget}`, `2001:db8:1::10 から ${echoTarget} へ`)}
           </div>
           {ipv6Hops.length === 0 ? (
             <div style={{ color: 'var(--netlab-text-muted)' }}>
@@ -280,8 +303,8 @@ function NdpStep() {
       </div>
       <div data-testid="ipv6-ndp-note" style={{ color: 'var(--netlab-text-secondary)' }}>
         {t(
-          'Press Send IPv6 Echo: on the first send, the list below shows each Neighbor Solicitation (NS, to the solicited-node address) and the Advertisement (NA) that answers it, first the Client asking for R1, then R1 for the Server. A second send asks nothing: the answers are remembered.',
-          '「IPv6 の Echo を送る」を押すと、最初の送信では、下の一覧に Neighbor Solicitation（NS、solicited-node アドレスあて）と、それに応える Advertisement（NA）が出ます。まず Client が R1 を、次に R1 が Server を尋ねます。2 回目の送信では何も尋ねません。答えを覚えているからです。',
+          'Press Send IPv6 Echo: on the first send, the list below shows each Neighbor Solicitation (NS, to the solicited-node address) and the Advertisement (NA) that answers it. Watch who asks, and for which address, on each send.',
+          '「IPv6 の Echo を送る」を押すと、最初の送信では、下の一覧に Neighbor Solicitation（NS、solicited-node アドレスあて）と、それに応える Advertisement（NA）が出ます。送るたびに、だれがどのアドレスを尋ねるかを見てください。',
         )}
       </div>
       <div data-testid="ipv6-gateway-note" style={{ color: 'var(--netlab-text-secondary)' }}>

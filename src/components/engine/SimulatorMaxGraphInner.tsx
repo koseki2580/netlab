@@ -371,82 +371,94 @@ export default function SimulatorMaxGraphInner({
           }}
         />
       ) : null}
-      {shownLinkStates.length > 0 ? (
-        // What the marks on the links mean, shown only while one is on screen.
-        // Stacked over the zoom strip, so framing keeps the drawing clear of
-        // both at once.
-        <div
-          data-testid="canvas-link-state-key"
-          data-canvas-overlay=""
-          role="group"
-          aria-label={t('simulation.linkState.keyLabel')}
-          style={{
-            position: 'absolute',
-            right: 8,
-            bottom: (showMinimap ? 116 : 8) + (controls ? 34 : 0),
-            display: 'flex',
-            gap: 10,
-            padding: '3px 8px',
-            borderRadius: 4,
-            border: '1px solid var(--netlab-border)',
-            background: 'var(--netlab-bg-surface)',
-            color: 'var(--netlab-text-secondary)',
-            fontSize: 11,
-            zIndex: 2,
-          }}
-        >
-          {shownLinkStates.map((state) => (
-            <span
-              key={state}
-              data-link-state={state}
-              title={t(LINK_STATE_KEYS[state].hint)}
-              style={{ display: 'inline-flex', alignItems: 'center', gap: 4 }}
-            >
-              <svg width={26} height={12} aria-hidden="true">
-                <line
-                  x1={1}
-                  y1={6}
-                  x2={25}
-                  y2={6}
-                  strokeWidth={2}
-                  stroke={
-                    state === 'down' ? 'var(--netlab-accent-red)' : 'var(--netlab-text-muted)'
-                  }
-                  strokeDasharray={state === 'down' ? '6 3' : '1 3'}
-                />
-              </svg>
+      <div
+        // Bottom-right, clear of the areas legend that sits bottom-left on this
+        // canvas, and raised over the overview when one is shown. The link
+        // key is stacked over the zoom strip in one column, so it stays above
+        // the buttons whatever their height: a touch screen makes them 44px.
+        style={{
+          position: 'absolute',
+          right: 8,
+          bottom: showMinimap ? 116 : 8,
+          display: 'flex',
+          flexDirection: 'column',
+          alignItems: 'flex-end',
+          gap: 10,
+          zIndex: 2,
+          // The column's empty corners must not swallow clicks on the drawing.
+          pointerEvents: 'none',
+        }}
+      >
+        {shownLinkStates.length > 0 ? (
+          // What the marks on the links mean, shown only while one is on screen.
+          <div
+            data-testid="canvas-link-state-key"
+            data-canvas-overlay=""
+            role="group"
+            aria-label={t('simulation.linkState.keyLabel')}
+            style={{
+              display: 'flex',
+              gap: 10,
+              padding: '3px 8px',
+              borderRadius: 4,
+              border: '1px solid var(--netlab-border)',
+              background: 'var(--netlab-bg-surface)',
+              color: 'var(--netlab-text-secondary)',
+              fontSize: 11,
+              pointerEvents: 'auto',
+            }}
+          >
+            {shownLinkStates.map((state) => (
               <span
-                aria-hidden="true"
-                style={{
-                  fontWeight: 700,
-                  color: state === 'down' ? 'var(--netlab-accent-red)' : 'var(--netlab-text-muted)',
-                }}
+                key={state}
+                data-link-state={state}
+                title={t(LINK_STATE_KEYS[state].hint)}
+                style={{ display: 'inline-flex', alignItems: 'center', gap: 4 }}
               >
-                {LINK_STATE_GLYPH[state]}
+                <svg width={26} height={12} aria-hidden="true">
+                  <line
+                    x1={1}
+                    y1={6}
+                    x2={25}
+                    y2={6}
+                    strokeWidth={2}
+                    stroke={
+                      state === 'down' ? 'var(--netlab-accent-red)' : 'var(--netlab-text-muted)'
+                    }
+                    strokeDasharray={state === 'down' ? '6 3' : '1 3'}
+                  />
+                </svg>
+                <span
+                  aria-hidden="true"
+                  style={{
+                    fontWeight: 700,
+                    color:
+                      state === 'down' ? 'var(--netlab-accent-red)' : 'var(--netlab-text-muted)',
+                  }}
+                >
+                  {LINK_STATE_GLYPH[state]}
+                </span>
+                {t(LINK_STATE_KEYS[state].label)}
               </span>
-              {t(LINK_STATE_KEYS[state].label)}
-            </span>
-          ))}
-        </div>
-      ) : null}
-      {controls ? (
-        <MaxGraphControls
-          // Bottom-right, clear of the areas legend that sits bottom-left on
-          // this canvas, and raised over the overview when one is shown.
-          placement="bottom-right"
-          bottomOffset={showMinimap ? 116 : 8}
-          onZoomIn={() => withGraph((graph) => graph.zoomIn())}
-          onZoomOut={() => withGraph((graph) => graph.zoomOut())}
-          onZoomActual={() => withGraph((graph) => graph.zoomActual())}
-          onFit={() =>
-            withGraph((graph) => {
-              const host = hostRef.current;
-              if (host) frameDrawing(graph, host, fitViewPadding);
-            })
-          }
-          {...(offersGridSnap(profile) ? { gridEnabled, onToggleGrid: toggleGrid } : {})}
-        />
-      ) : null}
+            ))}
+          </div>
+        ) : null}
+        {controls ? (
+          <MaxGraphControls
+            placement="in-flow"
+            onZoomIn={() => withGraph((graph) => graph.zoomIn())}
+            onZoomOut={() => withGraph((graph) => graph.zoomOut())}
+            onZoomActual={() => withGraph((graph) => graph.zoomActual())}
+            onFit={() =>
+              withGraph((graph) => {
+                const host = hostRef.current;
+                if (host) frameDrawing(graph, host, fitViewPadding);
+              })
+            }
+            {...(offersGridSnap(profile) ? { gridEnabled, onToggleGrid: toggleGrid } : {})}
+          />
+        ) : null}
+      </div>
     </div>
   );
 }

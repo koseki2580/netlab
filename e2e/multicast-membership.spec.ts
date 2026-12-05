@@ -56,3 +56,22 @@ test('TC-2893: after the first send, joining only A and sending reaches the firs
   await expect(page.getByTestId('challenge-only-member-why')).toContainText('no-egress-in-vlan');
   await expect(page.getByTestId('challenges-count')).toHaveAttribute('data-reached', '1');
 });
+
+/** T3 — RFC 1112 §6.4: a datagram to the group goes to 01:00:5e:01:02:03, and nobody is asked by ARP. */
+test('TC-3077: sending to 224.1.2.3 shows no ARP question on the timeline', async ({
+  page,
+  demoPage,
+}) => {
+  await demoPage.goto('/networking/multicast');
+  const hops = page.getByTestId(SEL.traceFilter.hop);
+  // The page sends once by itself when it opens.
+  await expect(hops.filter({ hasText: 'not-group-member' }).first()).toBeVisible();
+  await expect(hops.filter({ hasText: /ARP/ })).toHaveCount(0);
+  // The timeline shows the last datagram, so both VLAN 10 receivers join.
+  for (const label of ['a', 'b']) {
+    await page.getByTestId(SEL.multicast.membership(label)).click();
+  }
+  await page.getByTestId(SEL.multicast.send).click();
+  await expect(hops.filter({ hasText: 'DELIVER' }).first()).toBeVisible();
+  await expect(hops.filter({ hasText: /ARP/ })).toHaveCount(0);
+});

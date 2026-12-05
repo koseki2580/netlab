@@ -77,3 +77,15 @@ describe('TC-2798: the ARP challenges are reached only by what the engine did on
     expect(scene.byId('no-question').reached).toBe(true);
   });
 });
+
+describe('TC-3056: the no-question why lists what each device knew in natural Japanese', () => {
+  it('devices are separated by ／ and entries by 、, never by "; "', async () => {
+    const scene = routed();
+    await scene.send();
+    await scene.sendAgain();
+    const { why } = scene.byId('no-question');
+    expect(why.ja).not.toContain('; ');
+    expect(why.ja).toMatch(/Client：10\.0\.0\.1 → 00:00:00:01:00:00.*／Router：/);
+    expect(why.en).toMatch(/Client: 10\.0\.0\.1 → 00:00:00:01:00:00.*; Router: /);
+  });
+});

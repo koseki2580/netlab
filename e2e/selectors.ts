@@ -172,7 +172,6 @@ export const SEL = {
     vpnv4Route: 'vpnv4-route',
     vxlanOuter: 'vxlan-outer',
     vxlanSend: 'vxlan-send',
-    vxlanVniChange: 'vxlan-vni-change',
     vxlanStatus: 'vxlan-status',
     vxlanHex: 'vxlan-hex',
     evpnType2: 'evpn-type2',

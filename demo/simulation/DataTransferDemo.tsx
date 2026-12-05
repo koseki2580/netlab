@@ -14,8 +14,15 @@ import type { ReassemblyState, TransferChunk, TransferMessage } from '../../src/
 import DemoShell from '../DemoShell';
 import { useT } from '../localeContext';
 import { isNeighborLookupHop, packetEnd } from '../../src/types/simulation';
+import { LessonChallenges } from '../components/LessonChallenges';
+import {
+  CHUNK_SIZE_MAX,
+  CHUNK_SIZE_MIN,
+  DEFAULT_PAYLOAD,
+  dataTransferChallenges,
+  transferMessage,
+} from '../networking/dataTransferChallenges';
 
-const DEFAULT_PAYLOAD = 'Hello, this is a test message from Server A to Server B!';
 const TOPOLOGY = dataTransferDemoTopology();
 
 const SECTION_STYLE: CSSProperties = {
@@ -627,6 +634,8 @@ function DataTransferDemoInner() {
   const selectedTransfer = selectedTransferId
     ? (state.transfers.get(selectedTransferId) ?? null)
     : (transfers[0] ?? null);
+  // The challenges read the learner's newest transfer, whichever one is on screen.
+  const latestTransfer = transfers[0] ?? null;
   const selectedChunks = selectedTransfer ? getChunks(selectedTransfer.messageId) : [];
   const failureCount =
     failureState.downNodeIds.size +
@@ -642,11 +651,7 @@ function DataTransferDemoInner() {
     setIsSending(true);
 
     try {
-      const transfer = await startTransfer('server-a', 'server-b', payload, {
-        chunkSize,
-        chunkDelay: 100,
-        failureState,
-      });
+      const transfer = await transferMessage(startTransfer, payload, chunkSize, failureState);
       selectTransfer(transfer.messageId);
       setActiveView('message');
     } finally {
@@ -713,6 +718,7 @@ function DataTransferDemoInner() {
       >
         <button
           type="button"
+          data-testid="transfer-start"
           onClick={() => void handleStartTransfer()}
           disabled={isSending}
           style={{
@@ -789,6 +795,7 @@ function DataTransferDemoInner() {
           <div style={SECTION_STYLE}>
             <button
               type="button"
+              data-testid="transfer-payload-config"
               onClick={() => setShowPayloadConfig((current) => !current)}
               style={{
                 width: '100%',
@@ -823,6 +830,7 @@ function DataTransferDemoInner() {
                 </label>
                 <textarea
                   id="transfer-payload"
+                  data-testid="transfer-payload"
                   value={payload}
                   onChange={(event) => setPayload(event.target.value)}
                   rows={6}
@@ -844,16 +852,17 @@ function DataTransferDemoInner() {
                 </label>
                 <input
                   id="chunk-size"
+                  data-testid="transfer-chunk-size"
                   type="number"
-                  min={50}
-                  max={5000}
+                  min={CHUNK_SIZE_MIN}
+                  max={CHUNK_SIZE_MAX}
                   value={chunkSize}
                   onChange={(event) => {
                     const nextValue = Number(event.target.value);
                     if (!Number.isFinite(nextValue)) {
                       return;
                     }
-                    setChunkSize(Math.max(50, Math.min(5000, nextValue)));
+                    setChunkSize(Math.max(CHUNK_SIZE_MIN, Math.min(CHUNK_SIZE_MAX, nextValue)));
                   }}
                   style={{
                     width: '100%',
@@ -870,6 +879,16 @@ function DataTransferDemoInner() {
               </div>
             )}
           </div>
+
+          {latestTransfer && (
+            <LessonChallenges
+              lessonId="data-transfer"
+              challenges={dataTransferChallenges({
+                transfer: latestTransfer,
+                chunks: getChunks(latestTransfer.messageId),
+              })}
+            />
+          )}
 
           <div
             style={{

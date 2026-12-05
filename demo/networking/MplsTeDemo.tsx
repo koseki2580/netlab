@@ -1,4 +1,5 @@
 import { useMemo, useState } from 'react';
+import { LessonChallenges } from '../components/LessonChallenges';
 import {
   LESSON_CARD,
   LESSON_LABEL,
@@ -21,10 +22,11 @@ import {
   type Path,
   type RouterId,
 } from './mplsTe';
+import { LSP3_RANGE, START_LSP3_GBPS, mplsTeChallenges } from './mplsTeChallenges';
 
 type Answer = 'A-B-Z' | 'A-C-Z' | 'A-E-Z' | 'refused';
 const ANSWERS: readonly Answer[] = ['A-B-Z', 'A-C-Z', 'A-E-Z', 'refused'];
-const ASKED_GBPS = 4;
+const ASKED_GBPS = START_LSP3_GBPS;
 const FAILED = 'B-Z';
 
 const cell: React.CSSProperties = {
@@ -275,9 +277,9 @@ function MplsTeLesson() {
             {t('LSP 3 asks for', 'LSP 3 の要求帯域')}
             <input
               type="range"
-              min={1}
-              max={8}
-              step={1}
+              min={LSP3_RANGE.min}
+              max={LSP3_RANGE.max}
+              step={LSP3_RANGE.step}
               value={lsp3}
               data-testid="te-lsp3"
               onChange={(event) => setLsp3(Number(event.target.value))}
@@ -369,6 +371,10 @@ function MplsTeLesson() {
             )}
           </p>
         </div>
+      ) : null}
+
+      {revealed ? (
+        <LessonChallenges lessonId="mpls-te" challenges={mplsTeChallenges(lsp3)} />
       ) : null}
 
       {revealed ? (

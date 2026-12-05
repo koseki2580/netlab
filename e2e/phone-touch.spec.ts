@@ -111,6 +111,7 @@ test(
   async ({ page, demoPage }) => {
     for (const path of ['/networking/ha', '/networking/ecmp', '/networking/observability']) {
       await demoPage.goto(path);
+      await expect(page.getByTestId('netlab-canvas')).toBeVisible();
       const canvas = await page.getByTestId('netlab-canvas').boundingBox();
       expect(canvas?.width, path).toBeGreaterThanOrEqual(370);
       expect(canvas?.height, path).toBeGreaterThanOrEqual(240);

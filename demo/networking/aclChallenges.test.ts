@@ -9,12 +9,12 @@ import { ACL_DEMO_TOPOLOGY } from '../simulation/AclDemo';
 import { aclChallenges, aclLessonActions, aclObservation } from './aclChallenges';
 import { simHarness } from './simHarness';
 
-/** The lesson with its three buttons: the page's own actions. */
+/** The lesson with its four buttons: the page's own actions. */
 function lesson() {
   const harness = simHarness(ACL_DEMO_TOPOLOGY);
   const challenges = () => aclChallenges(aclObservation(harness.state(), harness.topology));
   const byId = (id: string) => challenges().find((c) => c.id === id)!;
-  return { challenges, byId, ...aclLessonActions(harness.sendPacket) };
+  return { challenges, byId, harness, ...aclLessonActions(harness.sendPacket) };
 }
 
 describe('TC-2872: the firewall challenges are reached only by what the engine did on the learner’s sends', () => {
@@ -33,24 +33,26 @@ describe('TC-2872: the firewall challenges are reached only by what the engine d
     const scene = lesson();
     await scene.sendHttp();
     expect(scene.byId('return-through').reached).toBe(false);
-    await scene.sendReturn();
+    await scene.sendReturn('http');
     const reached = scene.byId('return-through');
     expect(reached.reached).toBe(true);
     // The engine's connection table and the rule eth1 holds.
-    expect(reached.why.en).toContain('10.0.1.10:40000 → 203.0.113.50:80 (established)');
+    expect(reached.why.en).toContain('10.0.1.10:40000 → 203.0.113.50:80');
+    expect(reached.why.en).toContain('marked established');
     expect(reached.why.en).toContain('deny-all (deny)');
     expect(reached.why.en).toContain('eth1');
-    expect(reached.why.ja).toContain('10.0.1.10:40000 → 203.0.113.50:80（established）');
+    expect(reached.why.ja).toContain('10.0.1.10:40000 → 203.0.113.50:80');
+    expect(reached.why.ja).toContain('いま established（conntrack の ESTABLISHED 状態）');
   });
 
   it('return-through is not reached by a return with no connection, sent first or after SSH', async () => {
     const first = lesson();
-    await first.sendReturn();
+    await first.sendReturn('http');
     expect(first.byId('return-through').reached).toBe(false);
 
     const afterSsh = lesson();
     await afterSsh.sendSsh();
-    await afterSsh.sendReturn();
+    await afterSsh.sendReturn('ssh');
     expect(afterSsh.byId('return-through').reached).toBe(false);
   });
 
@@ -72,7 +74,50 @@ describe('TC-2872: the firewall challenges are reached only by what the engine d
     expect(http.byId('default-deny').reached).toBe(false);
 
     const explicit = lesson();
-    await explicit.sendReturn();
+    await explicit.sendReturn('http');
     expect(explicit.byId('default-deny').reached).toBe(false);
+  });
+});
+
+describe('TC-3053: the Server’s return is a SYN-ACK, and the connection is established only once it has passed', () => {
+  it('the return is sent as a TCP SYN-ACK from the server port to the client port', async () => {
+    const scene = lesson();
+    await scene.sendHttp();
+    expect(scene.harness.state().connTrackTables[0]!.entries[0]!.state).toBe('new');
+    await scene.sendReturn('http');
+    const trace = scene.harness.state().traces.slice(-1)[0]!;
+    expect(trace.label).toBe('TCP SYN-ACK');
+    expect(trace.hops[0]).toMatchObject({ srcPort: 80, dstPort: 40000 });
+    expect(scene.harness.state().connTrackTables[0]!.entries[0]!.state).toBe('established');
+  });
+});
+
+describe('TC-3054: only the reply on a connection that was let out gets in', () => {
+  it('SSH then its SYN-ACK: both refused; HTTP then the SSH SYN-ACK: refused; HTTP then its SYN-ACK: reached', async () => {
+    const ssh = lesson();
+    await ssh.sendSsh();
+    await ssh.sendReturn('ssh');
+    expect(ssh.harness.state().traces.slice(-1)[0]!.status).toBe('dropped');
+    expect(ssh.byId('return-through').reached).toBe(false);
+
+    const crossed = lesson();
+    await crossed.sendHttp();
+    await crossed.sendReturn('ssh');
+    expect(crossed.harness.state().traces.slice(-1)[0]!.status).toBe('dropped');
+    expect(crossed.byId('return-through').reached).toBe(false);
+    await crossed.sendReturn('http');
+    expect(crossed.byId('return-through').reached).toBe(true);
+  });
+});
+
+describe('TC-3055: the firewall goals read naturally in Japanese', () => {
+  it('default-deny says no rule names the packet; the why has no space before しかない', async () => {
+    const scene = lesson();
+    expect(scene.byId('default-deny').goal.ja).toBe(
+      'このパケットを名指しで拒否するルールはないのに、R-FW がそのパケットを拒否するようにしてください。',
+    );
+    await scene.sendHttp();
+    await scene.sendReturn('http');
+    expect(scene.byId('return-through').why.ja).toContain('deny-all（deny）しかないのに');
   });
 });

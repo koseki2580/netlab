@@ -137,10 +137,33 @@ interface Copy {
   readonly port: string | undefined;
 }
 
-/** The latest datagram towards each VLAN-10 receiver: the last send's copies. */
+/** The send number in the lesson's packet id (`mcast-<ms>-<n>`), or null for any other packet. */
+function sendSequence(trace: PacketTrace): number | null {
+  const match = /^mcast-\d+-(\d+)$/.exec(trace.packetId);
+  return match ? Number(match[1]) : null;
+}
+
+/**
+ * The last send's copies: the newest traces must be one datagram per VLAN-10
+ * receiver, in order, sent back to back by one press. A link toggle re-sends
+ * only the last packet (under a new id), so an older copy never combines with
+ * a newer one for credit (X2).
+ */
 function lastCopies(observation: MulticastObservation): Copy[] | null {
-  const copies = VLAN_10_RECEIVERS.map((receiver) => {
-    const trace = [...observation.traces].reverse().find((t) => t.dstNodeId === receiver);
+  const last = observation.traces.slice(-VLAN_10_RECEIVERS.length);
+  if (last.length !== VLAN_10_RECEIVERS.length) return null;
+  const sequences = last.map(sendSequence);
+  const first = sequences[0];
+  if (
+    first === null ||
+    first === undefined ||
+    sequences.some((n, at) => n !== first + at) ||
+    last.some((trace, at) => trace.dstNodeId !== VLAN_10_RECEIVERS[at])
+  ) {
+    return null;
+  }
+  const copies = VLAN_10_RECEIVERS.map((receiver, at) => {
+    const trace = last[at];
     const end = trace && packetEnd(trace);
     if (!trace || !end) return null;
     const port = trace.hops.find(
@@ -205,8 +228,8 @@ export function multicastChallenges(observation: MulticastObservation): Challeng
         const kept = sent.find(stoppedBySwitch)!;
         const keptPort = portNameOf(topology, kept.receiver) ?? '';
         return {
-          en: `Only ${nameOf(got.receiver)} had joined ${MULTICAST_GROUP}, so ${switchName} sent the frame for ${MULTICAST_MAC} out of ${got.port ?? ''} alone. The copy for ${nameOf(kept.receiver)} stopped at ${switchName} itself (${kept.end.reason ?? ''}): it never went out of ${keptPort}. Without a snooping entry, the switch floods the frame to the whole VLAN and a host that did not join has to throw it away.`,
-          ja: `${MULTICAST_GROUP} に参加していたのは ${nameOf(got.receiver)} だけなので、${switchName} は ${MULTICAST_MAC} あてのフレームを ${got.port ?? ''} にだけ出しました。${nameOf(kept.receiver)} あてのコピーは ${switchName} 自身で止まり（${kept.end.reason ?? ''}）、${keptPort} からは出ていません。スヌーピングの記録がなければ、スイッチは VLAN 全体へ流し、参加していない機器が自分で捨てることになります。`,
+          en: `Only ${nameOf(got.receiver)} had joined ${MULTICAST_GROUP}, so ${switchName} sent the frame for ${MULTICAST_MAC} out of ${got.port ?? ''} alone. ${switchName} never sent it out of ${keptPort} to ${nameOf(kept.receiver)} (no joined port in its snooping table: ${kept.end.reason ?? ''}). Without a snooping entry, the switch floods the frame to the whole VLAN and a host that did not join has to throw it away.`,
+          ja: `${MULTICAST_GROUP} に参加していたのは ${nameOf(got.receiver)} だけなので、${switchName} は ${MULTICAST_MAC} あてのフレームを ${got.port ?? ''} にだけ出しました。${switchName} は ${keptPort}（${nameOf(kept.receiver)}）にはフレームを出しませんでした（スヌーピング表にそのポートの参加記録がない: ${kept.end.reason ?? ''}）。スヌーピングの記録がなければ、スイッチは VLAN 全体へ流し、参加していない機器が自分で捨てることになります。`,
         };
       },
     }),

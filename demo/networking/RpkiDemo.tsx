@@ -7,6 +7,7 @@ import {
   lessonChoice,
   predictionMark,
 } from '../components/lessonStyles';
+import { LessonChallenges } from '../components/LessonChallenges';
 import DemoShell from '../DemoShell';
 import { useT } from '../localeContext';
 import {
@@ -21,6 +22,7 @@ import {
   type Reason,
   type ValidationState,
 } from './rpki';
+import { rpkiChallenges } from './rpkiChallenges';
 
 /** Display order: deliberate, so the right answers do not sit in one position across lessons. */
 const STATES: readonly ValidationState[] = ['Valid', 'NotFound', 'Invalid'];
@@ -361,6 +363,13 @@ function RpkiLesson() {
             )}
           </p>
         </div>
+      ) : null}
+
+      {revealed ? (
+        <LessonChallenges
+          lessonId="rpki"
+          challenges={rpkiChallenges({ policy, destination, maxLength })}
+        />
       ) : null}
 
       {revealed ? (

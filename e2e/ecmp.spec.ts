@@ -19,26 +19,35 @@ test('ECMP demo hashes flows across equal-cost next hops', async ({ page, demoPa
   expect(results.violations).toEqual([]);
 });
 
-/** REQ-449 — the challenge is reached by what the engine did: a flow sent again goes the same way. */
+/** REQ-449 — reached by what the engine did with a flow the learner picked and sent alone. */
 test.describe('challenges', () => {
   test.use({ appLocale: 'en', viewportPreset: 'desktop' });
 
-  test('TC-2895: a second press sends each flow again and reaches the challenge', async ({
+  test('TC-2895: the challenges show from the start; a burst flow sent alone via Spine 2 reaches same-flow-same-path', async ({
     page,
     demoPage,
   }) => {
     await demoPage.goto('/networking/ecmp');
-    await expect(page.getByTestId('challenges')).toHaveCount(0);
-    await page.getByTestId(SEL.demo.ecmpSend).click();
     const first = page.getByTestId('challenge-same-flow-same-path');
     await expect(first).toHaveAttribute('data-reached', 'false');
     await expect(page.getByTestId('challenge-same-flow-same-path-hint')).toHaveCount(0);
     await page.getByTestId('challenge-same-flow-same-path-hint-button').click();
     await expect(page.getByTestId('challenge-same-flow-same-path-hint')).toBeVisible();
+
+    // Pressing the eight-flow send twice no longer reaches anything.
     await page.getByTestId(SEL.demo.ecmpSend).click();
+    await demoPage.waitForTraceCount(8);
+    await page.getByTestId(SEL.demo.ecmpSend).click();
+    await demoPage.waitForTraceCount(16);
+    await expect(first).toHaveAttribute('data-reached', 'false');
+
+    // Flow 3 (source port 49154) went via 10.0.13.2 in the burst: send it alone.
+    await page.getByTestId('ecmp-single-port').selectOption('49154');
+    await page.getByTestId('ecmp-send-single').click();
+    await expect(page.getByTestId('ecmp-single-decision-1')).toContainText('via 10.0.13.2');
     await expect(first).toHaveAttribute('data-reached', 'true');
     await expect(page.getByTestId('challenge-same-flow-same-path-why')).toContainText(
-      '10.0.0.10:49152 → 10.0.4.10:443 UDP',
+      '10.0.0.10:49154 → 10.0.4.10:443 UDP',
     );
     await expect(page.getByTestId('challenges-count')).toHaveAttribute('data-reached', '1');
   });

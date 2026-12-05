@@ -26,6 +26,9 @@ export const TraceSummary = memo(function TraceSummary() {
   // lesson's echo to a dual-stack server as an IPv4 packet.
   const dstIp =
     trace.hops[trace.hops.length - 1]?.dstIp ?? dstNode?.data.ip ?? t('simulation.summary.unknown');
+  // A multicast packet (224.0.0.0/4, ff00::/8) is addressed to its group, not to
+  // the receiver its trace happens to end at: show only the group address.
+  const isMulticast = /^(22[4-9]|23\d)\.|^ff/i.test(dstIp);
   const status = STATUS_META[trace.status] ?? STATUS_META['in-flight'];
 
   return (
@@ -78,8 +81,16 @@ export const TraceSummary = memo(function TraceSummary() {
 
       <div style={{ marginTop: 8, fontSize: 12, color: 'var(--netlab-text-secondary)' }}>
         {t('simulation.summary.dst')}{' '}
-        <span style={{ color: 'var(--netlab-text-primary)', fontWeight: 'bold' }}>{dstLabel}</span>{' '}
-        <span style={{ color: 'var(--netlab-text-muted)' }}>({dstIp})</span>
+        {isMulticast ? (
+          <span style={{ color: 'var(--netlab-text-primary)', fontWeight: 'bold' }}>{dstIp}</span>
+        ) : (
+          <>
+            <span style={{ color: 'var(--netlab-text-primary)', fontWeight: 'bold' }}>
+              {dstLabel}
+            </span>{' '}
+            <span style={{ color: 'var(--netlab-text-muted)' }}>({dstIp})</span>
+          </>
+        )}
       </div>
     </div>
   );

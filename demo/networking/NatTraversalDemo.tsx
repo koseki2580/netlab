@@ -7,6 +7,7 @@ import {
   lessonChoice,
   predictionMark,
 } from '../components/lessonStyles';
+import { LessonChallenges } from '../components/LessonChallenges';
 import DemoShell from '../DemoShell';
 import { useT } from '../localeContext';
 import {
@@ -24,6 +25,7 @@ import {
   type Side,
   type Traversal,
 } from './natTraversal';
+import { natTraversalChallenges } from './natTraversalChallenges';
 
 type Answer = 'direct' | 'one-way' | 'relay' | 'nothing';
 const ANSWERS: readonly Answer[] = ['relay', 'direct', 'one-way', 'nothing'];
@@ -427,6 +429,13 @@ function NatTraversalLesson() {
           </p>
         </div>
       ) : null}
+
+      {revealed && (
+        <LessonChallenges
+          lessonId="nat-traversal"
+          challenges={natTraversalChallenges({ natA, natB, bitrate })}
+        />
+      )}
 
       {revealed ? (
         <p style={{ margin: 0, fontSize: 13, color: 'var(--netlab-text-secondary)' }}>

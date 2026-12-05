@@ -62,12 +62,16 @@ test.describe('phone', () => {
 test.describe('challenges', () => {
   test.use({ appLocale: 'en', viewportPreset: 'desktop' });
 
-  test('TC-2885: after a TTL 1 ping, a TTL 2 ping makes R-2 answer and reaches the first challenge', async ({
+  test('TC-2885, TC-3034: the challenges show before any send; after a TTL 1 ping, a TTL 2 ping makes R-2 answer and reaches the first', async ({
     page,
     demoPage,
   }) => {
     await demoPage.goto('/routing/multi-hop');
-    await expect(page.getByTestId('challenges')).toHaveCount(0);
+    // TC-3034: the goals are there from the start, none reached before a send.
+    await expect(page.getByTestId('challenge-second-router')).toHaveAttribute(
+      'data-reached',
+      'false',
+    );
     await page.getByTestId('ttl-ping-send').click();
     await expect(page.getByTestId('ttl-ping-answer')).toHaveText(
       'TTL 1: R-1 (10.0.0.1) — time exceeded',

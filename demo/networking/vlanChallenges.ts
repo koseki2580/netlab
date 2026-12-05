@@ -65,15 +65,26 @@ const trunkPortNames = (topology: NetworkTopology) =>
 
 const senderAsk = (trace: PacketTrace) => arpAsks(trace, { by: trace.srcNodeId })[0];
 
-function crossesVlans(o: VlanObservation): PacketTrace | null {
+/** A delivered packet that went up the trunk to the router and back down it. */
+function crossesTrunkTwice(o: VlanObservation): PacketTrace | null {
   if (!o.trace || o.trace.status !== 'delivered') return null;
   const from = accessVlanOf(o.topology, o.trace.srcNodeId);
   const to = accessVlanOf(o.topology, o.trace.dstNodeId);
-  return from !== undefined && to !== undefined && from !== to ? o.trace : null;
+  if (from === undefined || to === undefined || from === to) return null;
+  return portCrossings(o.trace, trunkPortNames(o.topology)) === 2 ? o.trace : null;
 }
 
+/**
+ * With the trunk cut, a packet delivered on a path that touched neither the
+ * router nor the trunk. The path is checked, not only the trunk's state: right
+ * after the cut, the trace on screen can still be one the router delivered
+ * before it (TC-3030).
+ */
 function staysLocal(o: VlanObservation): PacketTrace | null {
-  return o.trunkDown && o.trace !== null && o.trace.status === 'delivered' ? o.trace : null;
+  const { trace, topology } = o;
+  if (!o.trunkDown || !trace || trace.status !== 'delivered') return null;
+  if (routerHops(trace, topology).length > 0) return null;
+  return portCrossings(trace, trunkPortNames(topology)) === 0 ? trace : null;
 }
 
 function unanswered(o: VlanObservation): PacketTrace | null {
@@ -91,8 +102,8 @@ export function vlanChallenges(observation: VlanObservation): Challenge[] {
     simChallenge({
       id: 'cross-vlan',
       goal: {
-        en: 'Get a packet from VLAN 10 delivered to a host in VLAN 20.',
-        ja: 'VLAN 10 から送ったパケットを、VLAN 20 のホストに届けてください。',
+        en: 'Get a packet delivered that crosses the trunk twice on its way.',
+        ja: '途中でトランクを 2 回通るパケットを、相手に届けてください。',
       },
       hint: {
         en: 'A frame stays inside its VLAN. Which device can move a packet between two networks, and over which cable does it hear both VLANs?',
@@ -102,7 +113,7 @@ export function vlanChallenges(observation: VlanObservation): Challenge[] {
         en: 'A switch keeps each VLAN apart; only a router moves a packet from one to another.',
         ja: 'スイッチは VLAN どうしを分けたままにします。VLAN の間でパケットを運べるのはルータだけです。',
       },
-      facts: crossesVlans(observation),
+      facts: crossesTrunkTwice(observation),
       why: (trace) => {
         const src = nameOf(trace.srcNodeId);
         const dst = nameOf(trace.dstNodeId);
@@ -114,8 +125,8 @@ export function vlanChallenges(observation: VlanObservation): Challenge[] {
         const router = routed ? nameOf(routed.nodeId) : '';
         const crossings = portCrossings(trace, trunks);
         return {
-          en: `${src} (VLAN ${from}) asked by ARP for ${gateway}, its router, not for ${dst}. ${router} took the packet in on ${routed?.ingressInterfaceName} (VLAN ${from}) and sent it out on ${routed?.egressInterfaceName} (VLAN ${to}), so it crossed the trunk ${trunkName} ${crossings} times: up in VLAN ${from}, back down in VLAN ${to}. The switch never moves a frame between VLANs itself.`,
-          ja: `${src}（VLAN ${from}）は ARP で、${dst} ではなく自分のルータ ${gateway} をたずねました。${router} はパケットを ${routed?.ingressInterfaceName}（VLAN ${from}）で受け取り、${routed?.egressInterfaceName}（VLAN ${to}）から送り出しました。そのためパケットはトランク ${trunkName} を ${crossings} 回通っています。行きは VLAN ${from}、帰りは VLAN ${to} です。スイッチ自身が VLAN の間でフレームを運ぶことはありません。`,
+          en: `${src} (VLAN ${from}) asked by ARP for ${gateway}, its router, not for ${dst}. ${router} took the packet in on ${routed?.ingressInterfaceName} (VLAN ${from}) and sent it out on ${routed?.egressInterfaceName} (VLAN ${to}), so it crossed the trunk ${trunkName} ${crossings} times: up to ${router} tagged VLAN ${from}, back down from ${router} tagged VLAN ${to}. The switch never moves a frame between VLANs itself.`,
+          ja: `${src}（VLAN ${from}）は ARP で、${dst} ではなく自分のルータ ${gateway} をたずねました。${router} はパケットを ${routed?.ingressInterfaceName}（VLAN ${from}）で受け取り、${routed?.egressInterfaceName}（VLAN ${to}）から送り出しました。そのためパケットはトランク ${trunkName} を ${crossings} 回通っています。${router} へ向かうときは VLAN ${from} の札、${router} から出るときは VLAN ${to} の札が付いていました。スイッチ自身が VLAN の間でフレームを運ぶことはありません。`,
         };
       },
     }),
@@ -139,7 +150,7 @@ export function vlanChallenges(observation: VlanObservation): Challenge[] {
         const route = packetPath(trace, topology).join(' → ');
         return {
           en: `The packet went ${route}, in by ${at?.ingressInterfaceName} and out by ${at?.egressInterfaceName}, both ports of VLAN ${vlanOf(trace.srcNodeId)}. The router is not on that path, so the cut trunk did not matter.`,
-          ja: `パケットは ${route} と進み、SW1 では ${at?.ingressInterfaceName} から入って ${at?.egressInterfaceName} から出ました。どちらも VLAN ${vlanOf(trace.srcNodeId)} のポートです。ルータはこの経路に入らないので、トランクが切れていても関係ありません。`,
+          ja: `パケットは ${route} と進み、${at?.nodeLabel} では ${at?.ingressInterfaceName} から入って ${at?.egressInterfaceName} から出ました。どちらも VLAN ${vlanOf(trace.srcNodeId)} のポートです。ルータはこの経路に入らないので、トランクが切れていても関係ありません。`,
         };
       },
     }),

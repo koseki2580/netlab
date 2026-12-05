@@ -10,10 +10,17 @@ import type { InFlightPacket } from '../../src/types/packets';
 import type { PacketTrace, SimulationState } from '../../src/types/simulation';
 import type { NetworkTopology } from '../../src/types/topology';
 import {
+  compareBridgeId,
+  DEFAULT_BRIDGE_PRIORITY,
+  formatBridgeId,
+  makeBridgeId,
+} from '../../src/layers/l2-datalink/stp/BridgeId';
+import {
   anyLinkDown,
-  blockedPortsOf,
   currentTrace,
+  labelOf,
   packetPath,
+  portLabel,
   rootBridgeOf,
   sendKeeping,
   simChallenge,
@@ -102,6 +109,60 @@ export function stpObservation(state: SimulationState, topology: NetworkTopology
   return { trace: currentTrace(state), topology };
 }
 
+/** A port in both languages: "Switch C fa0/2 (→ Switch B)", and in Japanese with full-width parentheses. */
+export function portNames(topology: NetworkTopology, switchNodeId: string, portId: string) {
+  const en = portLabel(topology, switchNodeId, portId);
+  return { en, ja: en.replace(' (', '（').replace(/\)$/, '）') };
+}
+
+/**
+ * Each port spanning tree blocks, with why it is that end of its link: the
+ * engine's cost to the root at both ends and, on a tie, both bridge IDs.
+ */
+export function blockedPortReasons(topology: NetworkTopology) {
+  const ports = [...(topology.stpStates?.values() ?? [])];
+  const bridgeIdOf = (switchNodeId: string) => {
+    const node = topology.nodes.find((candidate) => candidate.id === switchNodeId);
+    const switchPorts = node?.data.ports ?? [];
+    return switchPorts.length > 0
+      ? makeBridgeId(node?.data.stpConfig?.priority ?? DEFAULT_BRIDGE_PRIORITY, switchPorts)
+      : null;
+  };
+  return ports
+    .filter((port) => port.role === 'BLOCKED')
+    .flatMap((port) => {
+      const edge = topology.edges.find(
+        (candidate) =>
+          (candidate.source === port.switchNodeId && candidate.sourceHandle === port.portId) ||
+          (candidate.target === port.switchNodeId && candidate.targetHandle === port.portId),
+      );
+      if (!edge) return [];
+      const [farId, farPort] =
+        edge.source === port.switchNodeId
+          ? [edge.target, edge.targetHandle]
+          : [edge.source, edge.sourceHandle];
+      const far = ports.find((p) => p.switchNodeId === farId && p.portId === farPort);
+      const blockedBridge = bridgeIdOf(port.switchNodeId);
+      const winnerBridge = bridgeIdOf(farId);
+      if (!far || !blockedBridge || !winnerBridge) return [];
+      const [first, second] = [labelOf(topology, edge.source), labelOf(topology, edge.target)];
+      return [
+        {
+          link: `${first} – ${second}`,
+          port: portNames(topology, port.switchNodeId, port.portId),
+          blocked: { label: labelOf(topology, port.switchNodeId), cost: port.rootPathCost },
+          winner: {
+            label: labelOf(topology, farId),
+            cost: far.rootPathCost,
+            id: formatBridgeId(winnerBridge),
+          },
+          tie: far.rootPathCost === port.rootPathCost,
+          lowerId: compareBridgeId(winnerBridge, blockedBridge) < 0,
+        },
+      ];
+    });
+}
+
 /**
  * A ping from one host to another, delivered with every link up, whose path
  * passes (or avoids) one switch: the path the spanning tree left open.
@@ -120,16 +181,37 @@ export function treePathFacts(
   const path = packetPath(trace, topology);
   if (path.includes(through.label) !== through.passes) return null;
   const root = rootBridgeOf(topology);
-  return root ? { path, root, blocked: blockedPortsOf(topology) } : null;
+  return root ? { path, root, blocked: blockedPortReasons(topology) } : null;
 }
 
 export type TreeFacts = NonNullable<ReturnType<typeof treePathFacts>>;
 
-/** The why of a path the spanning tree chose: the root, the blocked port, the path, all from the engine. */
-export function treeWhy({ path, root, blocked }: TreeFacts) {
+/** Why each blocked port is the end of its link that blocks, from the engine's costs and bridge IDs. */
+function blockedWhy(blocked: TreeFacts['blocked']) {
   return {
-    en: `The root bridge is ${root.label} (${root.id}). Each switch keeps its best way to the root and spanning tree blocks the rest — now ${blocked.join(', ')} — so the ping went ${path.join(' → ')}.`,
-    ja: `ルートブリッジは ${root.label}（${root.id}）です。各スイッチはルートへのいちばん良い道を残し、それ以外をスパニングツリーが遮断します。いま遮断されているのは ${blocked.join('、')} なので、ping は ${path.join(' → ')} と進みました。`,
+    en: blocked
+      .map(({ link, port, winner, blocked: loser, tie }) =>
+        tie
+          ? `On the ${link} link both ends are ${winner.cost} from the root, so the lower bridge ID, ${winner.label} (${winner.id}), wins it: its end is the designated port and forwards, so ${port.en} is blocked.`
+          : `On the ${link} link ${winner.label} is nearer the root (${winner.cost}, against ${loser.cost} at ${loser.label}): its end is the designated port and forwards, so ${port.en} is blocked.`,
+      )
+      .join(' '),
+    ja: blocked
+      .map(({ link, port, winner, blocked: loser, tie }) =>
+        tie
+          ? `${link} のリンクでは、両端ともルートまでのコストが同じ ${winner.cost} なので、ブリッジ ID の小さい ${winner.label}（${winner.id}）側が指定ポートになり、${port.ja}が遮断されます。`
+          : `${link} のリンクでは、${winner.label} のほうがルートに近い（コスト ${winner.cost}、${loser.label} は ${loser.cost}）ので、${winner.label} 側が指定ポートになり、${port.ja}が遮断されます。`,
+      )
+      .join(''),
+  };
+}
+
+/** The why of a path the spanning tree chose: the root, the blocked port and why, the path, all from the engine. */
+export function treeWhy({ path, root, blocked }: TreeFacts) {
+  const ends = blockedWhy(blocked);
+  return {
+    en: `The root bridge is ${root.label} (${root.id}). Each switch keeps its best way to the root and spanning tree blocks the rest. ${ends.en} So the ping went ${path.join(' → ')}.`,
+    ja: `ルートブリッジは ${root.label}（${root.id}）です。各スイッチはルートへのいちばん良い道を残し、それ以外をスパニングツリーが遮断します。${ends.ja}そのため ping は ${path.join(' → ')} と進みました。`,
   };
 }
 

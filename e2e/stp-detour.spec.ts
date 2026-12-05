@@ -67,14 +67,15 @@ test('every ping the spanning-tree lesson offers arrives', async ({ page, demoPa
 test.describe('challenges', () => {
   test.use({ appLocale: 'en', viewportPreset: 'desktop' });
 
-  test('TC-2875: after the first ping, making Switch B root sends B → C straight and reaches the first challenge', async ({
+  test('TC-2875: the goals show from the start; making Switch B root sends B → C straight and reaches the first challenge', async ({
     page,
     demoPage,
   }) => {
     await demoPage.goto('/networking/stp');
-    await expect(page.getByTestId('challenges')).toHaveCount(0);
-    await page.getByTestId('stp-ping-bc').click();
+    // The card is there before any ping (X5), and nothing is reached yet.
     const first = page.getByTestId('challenge-direct-bc');
+    await expect(first).toHaveAttribute('data-reached', 'false');
+    await page.getByTestId('stp-ping-bc').click();
     await expect(first).toHaveAttribute('data-reached', 'false');
     await expect(page.getByTestId('challenge-direct-bc-hint')).toHaveCount(0);
     await page.getByTestId('challenge-direct-bc-hint-button').click();

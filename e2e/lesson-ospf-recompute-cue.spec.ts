@@ -77,13 +77,13 @@ test.describe(() => {
 });
 
 /** REQ-449 — the first challenge is reached by what the engine did: a probe on the backup path. */
-test('TC-2887: after the first probe, failing the link and probing again reaches the first challenge', async ({
+test('TC-2887: the challenges show from the start; failing the link and probing reaches the first challenge', async ({
   page,
   demoPage,
 }) => {
   await demoPage.goto('/routing/ospf-convergence');
   await demoPage.dismissBrief();
-  await expect(page.getByTestId('challenges')).toHaveCount(0);
+  await expect(page.getByTestId('challenges')).toBeVisible();
   await page.getByTestId('ospf-send-probe').click();
   const first = page.getByTestId('challenge-backup-path');
   await expect(first).toHaveAttribute('data-reached', 'false');
@@ -97,6 +97,28 @@ test('TC-2887: after the first probe, failing the link and probing again reaches
   await expect(first).toHaveAttribute('data-reached', 'true');
   await expect(page.getByTestId('challenge-backup-path-why')).toContainText(
     'C1 → R1 → R3 → R4 → C2',
+  );
+  await expect(page.getByTestId('challenges-count')).toHaveAttribute('data-reached', '1');
+});
+
+/** REQ-449 — with every link up, R3 must win on cost alone: at equal totals R1 keeps both next hops. */
+test('TC-3067: cost 3 toward R2 only ties the paths; cost 5 makes R3 R1’s only next hop', async ({
+  page,
+  demoPage,
+}) => {
+  await demoPage.goto('/routing/ospf-convergence');
+  await demoPage.dismissBrief();
+  const goal = page.getByTestId('challenge-via-r3-links-up');
+  await expect(goal).toHaveAttribute('data-reached', 'false');
+  await page.getByTestId('ospf-r1-cost').selectOption('3');
+  await page.getByTestId('ospf-send-probe').click();
+  await expect(page.getByTestId('ospf-route-current')).toContainText('C1 → R1');
+  await expect(goal).toHaveAttribute('data-reached', 'false');
+  await page.getByTestId('ospf-r1-cost').selectOption('5');
+  await page.getByTestId('ospf-send-probe').click();
+  await expect(goal).toHaveAttribute('data-reached', 'true');
+  await expect(page.getByTestId('challenge-via-r3-links-up-why')).toContainText(
+    'the path through R2 adds up to 7',
   );
   await expect(page.getByTestId('challenges-count')).toHaveAttribute('data-reached', '1');
 });

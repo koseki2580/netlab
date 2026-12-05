@@ -1,4 +1,4 @@
-import { useMemo } from 'react';
+import { useMemo, useState } from 'react';
 import { NetlabCanvas } from '../../src/components/NetlabCanvas';
 import { useNetlabContext } from '../../src/components/NetlabContext';
 import { NetlabProvider } from '../components/PhoneNetlabProvider';
@@ -17,6 +17,8 @@ import {
   ecmpLessonActions,
   ecmpObservation,
   FLOWS_PER_BURST,
+  isSingleFlowTrace,
+  SINGLE_FLOW_PORTS,
 } from './ecmpChallenges';
 
 function route(nodeId: string, destination: string, nextHop: string, metric = 0): RouteEntry {
@@ -330,13 +332,24 @@ function DemoInner() {
   const { sendPacket, state } = useSimulation();
   const { topology } = useNetlabContext();
   const ecmpHops = useMemo(
-    () => state.traces.flatMap((trace) => trace.hops.filter((hop) => hop.ecmpTrace)),
+    () =>
+      state.traces
+        .filter((trace) => !isSingleFlowTrace(trace))
+        .flatMap((trace) => trace.hops.filter((hop) => hop.ecmpTrace)),
     [state.traces],
   );
+  const singleHops = useMemo(
+    () =>
+      state.traces
+        .filter(isSingleFlowTrace)
+        .flatMap((trace) => trace.hops.filter((hop) => hop.ecmpTrace)),
+    [state.traces],
+  );
+  const [port, setPort] = useState(SINGLE_FLOW_PORTS[0]!);
 
-  // Eight flows that differ only in source port; each press adds a run. The
-  // same action the challenge tests call.
-  const { sendFlows } = ecmpLessonActions(sendPacket);
+  // Eight flows that differ only in source port (each press adds a run), or
+  // one flow from the port chosen. The same actions the challenge tests call.
+  const { sendFlows, sendFlow } = ecmpLessonActions(sendPacket);
 
   return (
     <main
@@ -376,8 +389,8 @@ function DemoInner() {
           </div>
           <div>
             {t(
-              'Press send twice: the same flows land on the same spines both times. The split need not be even — with a handful of flows, one spine can carry more.',
-              '2 回送ってみてください。同じフローは 2 回とも同じ Spine を通ります。振り分けは均等とは限らず、フローの数が少なければ片方に偏ることもあります。',
+              'Send the eight flows, or one flow from a source port you choose, and read which way Leaf A sent each. The split need not be even — with a handful of flows, one spine can carry more.',
+              '8 本のフローをまとめて送るか、送信元ポートを選んで 1 本だけ送り、Leaf A がそれぞれをどちらへ送ったかを読んでください。振り分けは均等とは限らず、フローの数が少なければ片方に偏ることもあります。',
             )}
           </div>
         </div>
@@ -385,6 +398,33 @@ function DemoInner() {
         <button type="button" data-testid="ecmp-send" onClick={sendFlows} style={LESSON_BUTTON}>
           {t('Send ECMP flows', 'ECMP のフローを送る')}
         </button>
+        <div
+          style={{ display: 'flex', flexWrap: 'wrap', gap: 8, alignItems: 'end', marginTop: 10 }}
+        >
+          <label style={{ display: 'grid', gap: 4, fontSize: 12 }}>
+            {t('Source port', '送信元ポート')}
+            <select
+              data-testid="ecmp-single-port"
+              value={port}
+              onChange={(event) => setPort(Number(event.target.value))}
+              style={{ fontFamily: 'monospace', fontSize: 12, minHeight: 44 }}
+            >
+              {SINGLE_FLOW_PORTS.map((candidate) => (
+                <option key={candidate} value={candidate}>
+                  {candidate}
+                </option>
+              ))}
+            </select>
+          </label>
+          <button
+            type="button"
+            data-testid="ecmp-send-single"
+            onClick={() => void sendFlow(port)}
+            style={LESSON_BUTTON}
+          >
+            {t('Send one flow', '1 本だけ送る')}
+          </button>
+        </div>
         <section
           aria-label={t('ECMP decisions', 'ECMP の振り分け結果')}
           data-testid="demo-trace-log"
@@ -401,15 +441,29 @@ function DemoInner() {
             {t('ECMP Decisions', 'ECMP の振り分け結果')}
           </h2>
           <EcmpDecisions hops={ecmpHops} />
+          {singleHops.length > 0 && (
+            <ul
+              data-testid="ecmp-single-decisions"
+              style={{ display: 'grid', gap: 6, listStyle: 'none', margin: '10px 0 0', padding: 0 }}
+            >
+              {singleHops.map((hop, index) => (
+                <li key={`${hop.step}-${index}`} data-testid={`ecmp-single-decision-${index + 1}`}>
+                  {t('single flow', '単独のフロー')} {index + 1} ·{' '}
+                  {t('source port', '送信元ポート')} {hop.srcPort ?? '—'} ·{' '}
+                  {t('bucket', 'バケット')} {(hop.ecmpTrace?.bucket ?? 0) + 1}/
+                  {hop.ecmpTrace?.candidateCount} {t('via', '→ 次ホップ')}{' '}
+                  {hop.ecmpTrace?.chosen.nextHop}
+                </li>
+              ))}
+            </ul>
+          )}
         </section>
-        {ecmpHops.length > 0 && (
-          <div style={{ marginTop: 12 }}>
-            <LessonChallenges
-              lessonId="ecmp"
-              challenges={ecmpChallenges(ecmpObservation(state, topology))}
-            />
-          </div>
-        )}
+        <div style={{ marginTop: 12 }}>
+          <LessonChallenges
+            lessonId="ecmp"
+            challenges={ecmpChallenges(ecmpObservation(state, topology))}
+          />
+        </div>
         <div style={{ marginTop: 14 }}>
           <TraceSummary />
           <PacketTimeline />

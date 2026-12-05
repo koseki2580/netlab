@@ -65,7 +65,7 @@ function makePacket(
   };
 }
 
-/** The send the Internet Host's reply answers, as the server saw it. */
+/** A connection the Internet Host saw, and so can answer. */
 export interface NatLastOut {
   readonly from: string;
   readonly seen: { readonly ip: string; readonly port: number };
@@ -73,30 +73,35 @@ export interface NatLastOut {
   readonly serverPort: number;
 }
 
+/** The ports the learner may send to from outside, at the router's outside address. */
+export const NAT_INBOUND_PORTS = [80, 1024, 8080] as const;
+export type NatInboundPort = (typeof NAT_INBOUND_PORTS)[number];
+
 /**
- * The reply answers the send made last, the way a server answers whoever just
- * spoke to it: to the address and port it saw, read from that send's trace by
- * the rule the engine's own TCP uses (RFC 3022 §2.2, REQ-381).
+ * Every connection the Internet Host has seen, one per address and port it
+ * saw (the latest send on each), in port order. A reply answers one of them:
+ * the address and port the server saw, read from that send's trace by the rule
+ * the engine's own TCP uses (RFC 3022 §2.2, REQ-381). The learner picks which,
+ * so getting the reply to the right machine needs the router's table.
  */
-export function natLastOut(state: SimulationState): NatLastOut | undefined {
-  const lastSent = [...state.traces]
-    .reverse()
-    .find((trace) => trace.packetId.startsWith('nat-snat') && trace.status === 'delivered');
-  const seen = lastSent ? peerSeenBy(lastSent, 'server-1') : null;
-  const atServer = lastSent?.hops.find(
-    (hop) => hop.nodeId === 'server-1' && hop.event === 'deliver',
-  );
-  return seen && atServer?.dstPort !== undefined
-    ? {
-        from: lastSent!.hops[0]!.srcIp,
-        seen,
-        serverIp: atServer.dstIp,
-        serverPort: atServer.dstPort,
-      }
-    : undefined;
+export function natConnectionsSeen(state: SimulationState): NatLastOut[] {
+  const byPort = new Map<string, NatLastOut>();
+  for (const sent of state.traces) {
+    if (!sent.packetId.startsWith('nat-snat') || sent.status !== 'delivered') continue;
+    const seen = peerSeenBy(sent, 'server-1');
+    const atServer = sent.hops.find((hop) => hop.nodeId === 'server-1' && hop.event === 'deliver');
+    if (!seen || atServer?.dstPort === undefined) continue;
+    byPort.set(`${seen.ip}:${seen.port}`, {
+      from: sent.hops[0]!.srcIp,
+      seen,
+      serverIp: atServer.dstIp,
+      serverPort: atServer.dstPort,
+    });
+  }
+  return [...byPort.values()].sort((left, right) => left.seen.port - right.seen.port);
 }
 
-/** The lesson's four send buttons, called by the page and by the tests alike. */
+/** The lesson's send buttons, called by the page and by the tests alike. */
 export function natLessonActions(sendPacket: (packet: InFlightPacket) => Promise<unknown>) {
   return {
     sendFromA: () =>
@@ -115,26 +120,27 @@ export function natLessonActions(sendPacket: (packet: InFlightPacket) => Promise
           80,
         ),
       ),
-    /** Addressed to what the server saw: the shared address and the port the router chose. */
-    sendReply: async (lastOut: NatLastOut | undefined) => {
-      const replyTo = lastOut ? NAT_HOME_NODE[lastOut.from] : undefined;
-      if (!lastOut || !replyTo) return;
+    /** The Internet Host answers one connection it saw: to the shared address and the port the router chose. */
+    sendReply: async (connection: NatLastOut) => {
+      const replyTo = NAT_HOME_NODE[connection.from];
+      if (!replyTo) return;
       await sendPacket(
         makePacket(
           'nat-reply',
           'server-1',
           replyTo.id,
-          lastOut.serverIp,
-          lastOut.seen.ip,
-          lastOut.serverPort,
-          lastOut.seen.port,
+          connection.serverIp,
+          connection.seen.ip,
+          connection.serverPort,
+          connection.seen.port,
           true,
         ),
       );
     },
-    sendInbound: () =>
+    /** A new connection from outside, to the router's outside address on the port chosen. */
+    sendInbound: (port: NatInboundPort) =>
       sendPacket(
-        makePacket('nat-dnat', 'server-1', 'client-1', '198.51.100.10', '203.0.113.1', 55000, 8080),
+        makePacket('nat-dnat', 'server-1', 'client-1', '198.51.100.10', '203.0.113.1', 55000, port),
       ),
   };
 }
@@ -146,9 +152,19 @@ export interface NatObservation {
   readonly labelOf: (nodeId: string) => string;
 }
 
+/**
+ * The trace of the learner's last send, and only that one: an older trace
+ * picked in the timeline was made under an older table (a reply to B sent
+ * while B was alone must not count once A has sent too).
+ */
+function lastSendTrace(state: SimulationState): PacketTrace | null {
+  const shown = currentTrace(state);
+  return shown !== null && shown === state.traces[state.traces.length - 1] ? shown : null;
+}
+
 export function natObservation(state: SimulationState, topology: NetworkTopology): NatObservation {
   return {
-    trace: currentTrace(state),
+    trace: lastSendTrace(state),
     entries: state.natTables.flatMap((table) => table.entries),
     labelOf: (nodeId) => labelOf(topology, nodeId),
   };
@@ -204,8 +220,8 @@ export function natChallenges(observation: NatObservation): Challenge[] {
         ja: 'Client A も同じ外側の住所を使っている状態で、Internet Host の返事を Client B に届けてください。',
       },
       hint: {
-        en: 'The reply is addressed to the address both machines share. What else in it can the router use to pick the machine?',
-        ja: '返事のあて先は、2 台が共有している住所です。ルータは、ほかに何を見て機器を選べるでしょうか？',
+        en: 'The Internet Host knows only the address and port it saw, and both machines share the address. Which port belongs to Client B, and where is that written down?',
+        ja: 'Internet Host が知っているのは、自分から見えた住所とポートだけで、住所は 2 台で共有しています。Client B のものはどのポートで、それはどこに書いてあるでしょうか？',
       },
       placeholder: {
         en: 'When several machines share one address, the router picks the machine for a reply by its port number, from the translation table.',
@@ -229,8 +245,8 @@ export function natChallenges(observation: NatObservation): Challenge[] {
         ja: 'Client A が頼んでいないのに、外からのパケットが Client A に届くようにしてください。',
       },
       hint: {
-        en: 'A reply finds its way in by the line its own send left in the table. What else can let a packet in when no send left a line?',
-        ja: '返事は、自分の送信が変換表に残した行をたよりに中へ入ります。どの送信も行を残していないとき、ほかに何があればパケットは中へ入れるでしょうか？',
+        en: 'A reply finds its way in by the line its own send left in the table. With no such line, what else in R-Edge’s settings can let a packet in, and on which port?',
+        ja: '返事は、自分の送信が変換表に残した行をたよりに中へ入ります。その行がないとき、R-Edge の設定のうち何があればパケットは中へ入れるでしょうか？ それはどのポートでしょうか？',
       },
       placeholder: {
         en: 'A packet from outside with no line from a send inside gets in only by a rule set in advance (port forwarding).',

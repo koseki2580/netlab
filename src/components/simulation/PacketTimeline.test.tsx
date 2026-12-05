@@ -596,4 +596,19 @@ describe('PacketTimeline for a beginner', () => {
     expect(chipTexts()[10]?.startsWith('11. Client → Server')).toBe(true);
     expect(host.textContent).toContain('この通信は 4 ステップ');
   });
+
+  it('TC-3080: a flow that never reached its destination is still named by the destination’s label', () => {
+    const dropped: PacketTrace = {
+      ...TRACE,
+      packetId: 'pkt-dropped',
+      status: 'dropped',
+      hops: [{ ...TRACE_CREATE_HOP, event: 'drop', reason: 'no-route' }],
+    };
+    renderIn('en', dropped, [TRACE, dropped]);
+    const chips = Array.from(host.querySelectorAll('[data-testid="trace-selector-chip"]')).map(
+      (chip) => chip.textContent ?? '',
+    );
+    expect(chips[1]).toBe('2. Client → Server');
+    expect(chips.join('')).not.toContain('server-1');
+  });
 });

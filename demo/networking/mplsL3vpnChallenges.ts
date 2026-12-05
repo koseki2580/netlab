@@ -1,6 +1,7 @@
 /**
  * Challenges for the MPLS L3VPN lesson (REQ-449): goals reached with the
- * lesson's PHP and label-table buttons, each checked against what the
+ * lesson's controls (the label PE2 advertises, and which router's label table
+ * to clear), each checked against what the
  * simulation engine did with the ping the lesson sends — the label stack it
  * pushed, swapped and popped at each router, and where it dropped the packet.
  */
@@ -12,6 +13,10 @@ import { currentTrace, labelOf, packetEndsWith, sendFresh, simChallenge } from '
 
 /** CE2, the customer site the lesson pings from CE1. */
 export const MPLS_TARGET = '10.0.2.10';
+
+/** The provider's routers, whose label table the learner may clear. */
+export const MPLS_ROUTERS = ['pe1', 'p1', 'pe2'] as const;
+export type MplsRouter = (typeof MPLS_ROUTERS)[number];
 
 /**
  * The lesson's send, called by the page (on each new topology) and by the
@@ -29,10 +34,12 @@ export function mplsLessonActions(engine: Pick<SimulationEngine, 'clear' | 'rese
   };
 }
 
-/** What the engine did: the trace on screen and the devices' names. */
+/** What the engine did: the trace on screen, the devices' names, and which are provider edges. */
 export interface MplsObservation {
   readonly trace: PacketTrace | null;
   readonly labelOf: (nodeId: string) => string;
+  /** A PE holds customer VRFs; a core (P) router holds none. */
+  readonly isProviderEdge: (nodeId: string) => boolean;
 }
 
 /** The engine's state as the lesson reads it. */
@@ -40,7 +47,12 @@ export function mplsObservation(
   state: SimulationState,
   topology: NetworkTopology,
 ): MplsObservation {
-  return { trace: currentTrace(state), labelOf: (nodeId) => labelOf(topology, nodeId) };
+  return {
+    trace: currentTrace(state),
+    labelOf: (nodeId) => labelOf(topology, nodeId),
+    isProviderEdge: (nodeId) =>
+      (topology.nodes.find((node) => node.id === nodeId)?.data.vrfs?.length ?? 0) > 0,
+  };
 }
 
 type LabelHop = PacketHop & { readonly mpls: NonNullable<PacketHop['mpls']> };
@@ -95,14 +107,49 @@ interface LostFacts {
   readonly reason: string;
 }
 
-/** A ping dropped in the core because a router had no entry for the label on top. */
-function lostInCore(trace: PacketTrace | null): LostFacts | null {
+/**
+ * A ping dropped on its way to CE2 by a core router (no VRF) that had no
+ * entry for the label on top. A PE dropping it is not "inside the core".
+ */
+function lostInCore(o: MplsObservation): LostFacts | null {
+  const { trace } = o;
   if (!trace || !packetEndsWith(trace, 'drop', 'mpls-no-label')) return null;
   const ops = outboundLabelHops(trace);
   const push = ops.find((hop) => hop.mpls.action === 'push');
   const drop = ops.find((hop) => hop.event === 'drop');
-  if (!push || !drop) return null;
+  if (!push || !drop || o.isProviderEdge(drop.nodeId)) return null;
   return {
+    pushedBy: push.nodeId,
+    pushed: push.mpls.after,
+    router: drop.nodeId,
+    received: drop.mpls.before,
+    reason: drop.reason ?? '',
+  };
+}
+
+interface ReplyLostFacts {
+  readonly deliveredTo: string;
+  readonly pushedBy: string;
+  readonly pushed: readonly number[];
+  readonly router: string;
+  readonly received: readonly number[];
+  readonly reason: string;
+}
+
+/** The ping reached CE2, and the reply died at a router with no entry for its label. */
+function replyLost(trace: PacketTrace | null): ReplyLostFacts | null {
+  if (!trace || !packetEndsWith(trace, 'drop', 'mpls-no-label')) return null;
+  const delivered = trace.hops.findIndex((hop) => hop.event === 'deliver');
+  if (delivered === -1) return null;
+  const back = trace.hops
+    .slice(delivered + 1)
+    .filter((hop): hop is LabelHop => hop.mpls !== undefined);
+  const push = back.find((hop) => hop.mpls.action === 'push');
+  const drop = back.find((hop) => hop.event === 'drop');
+  const deliveredTo = trace.hops[delivered]?.nodeId;
+  if (!push || !drop || !deliveredTo) return null;
+  return {
+    deliveredTo,
     pushedBy: push.nodeId,
     pushed: push.mpls.after,
     router: drop.nodeId,
@@ -149,10 +196,30 @@ export function mplsL3vpnChallenges(observation: MplsObservation): Challenge[] {
         en: 'A core router forwards by the top label only, looked up in its label table. With no entry for that label, it can only drop the packet.',
         ja: 'コアのルータは、いちばん上のラベルだけをラベル表で調べて転送します。そのラベルの登録がなければ、パケットを捨てるしかありません。',
       },
-      facts: lostInCore(trace),
+      facts: lostInCore(observation),
       why: (f) => ({
-        en: `${nameOf(f.pushedBy)} pushed ${stackText(f.pushed)} and sent it on. ${nameOf(f.router)} received ${stackText(f.received)}, looked up only the top label, ${f.received[0]}, found no entry in its label table and dropped the packet (${f.reason}). It never read the IP address ${MPLS_TARGET} underneath, so the routes the PEs still hold could not help.`,
-        ja: `${nameOf(f.pushedBy)} は ${stackText(f.pushed)} を付けて送り出しました。${nameOf(f.router)} は ${stackText(f.received)} を受け取り、いちばん上のラベル ${f.received[0]} だけをラベル表で調べましたが、登録がないのでパケットを捨てました（${f.reason}）。下にある IP アドレス ${MPLS_TARGET} は読まないので、PE が持っている経路は役に立ちません。`,
+        en: `${nameOf(f.pushedBy)} pushed ${stackText(f.pushed)} and sent it on. ${nameOf(f.router)} received ${stackText(f.received)}, looked up only the top label, ${f.received[0]}, found no entry in its label table and dropped the packet (no label entry: ${f.reason}). It never read the IP address ${MPLS_TARGET} underneath, so the routes the PEs still hold could not help.`,
+        ja: `${nameOf(f.pushedBy)} は ${stackText(f.pushed)} を付けて送り出しました。${nameOf(f.router)} は ${stackText(f.received)} を受け取り、いちばん上のラベル ${f.received[0]} だけをラベル表で調べましたが、登録がないのでパケットを捨てました（ラベルの登録なし: ${f.reason}）。下にある IP アドレス ${MPLS_TARGET} は読まないので、PE が持っている経路は役に立ちません。`,
+      }),
+    }),
+    simChallenge({
+      id: 'reply-lost',
+      goal: {
+        en: 'Make CE2 receive the ping, yet CE1 never get the answer.',
+        ja: 'ping は CE2 に届くのに、その返事が CE1 に戻ってこないようにしてください。',
+      },
+      hint: {
+        en: 'A label-switched path runs one way. Which routers’ labels does the answer from CE2 travel on?',
+        ja: 'ラベルの通り道（LSP）は一方向です。CE2 からの返事は、どのルータのラベルを使って戻るでしょうか？',
+      },
+      placeholder: {
+        en: 'The way there and the way back are two separate label-switched paths, each with its own label entries; one can fail while the other works.',
+        ja: '行きと帰りは別々の LSP で、それぞれに自分のラベルの登録があります。片方だけが使えなくなることもあります。',
+      },
+      facts: replyLost(trace),
+      why: (f) => ({
+        en: `The ping reached ${nameOf(f.deliveredTo)}, so the way there worked. The answer travels a different LSP: ${nameOf(f.pushedBy)} pushed ${stackText(f.pushed)}, and ${nameOf(f.router)} received ${stackText(f.received)} but had no entry for ${f.received[0]} in its label table, so it dropped the answer (no label entry: ${f.reason}). The labels for the way back are other labels in other entries.`,
+        ja: `ping は ${nameOf(f.deliveredTo)} に届いたので、行きの道は使えています。返事は別の LSP を通ります。${nameOf(f.pushedBy)} が ${stackText(f.pushed)} を付け、${nameOf(f.router)} は ${stackText(f.received)} を受け取りましたが、ラベル表に ${f.received[0]} の登録がないので返事を捨てました（ラベルの登録なし: ${f.reason}）。帰りの道には、行きとは別のラベルと登録が使われます。`,
       }),
     }),
   ];

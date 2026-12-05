@@ -263,8 +263,8 @@ function VlanDemoInner() {
   const lastHop = activeTrace?.hops[activeTrace.hops.length - 1];
   const headline = trunkDown
     ? t(
-        'Trunk is down. Inter-VLAN traffic should drop while same-VLAN traffic still works.',
-        'トランクが切れています。VLAN をまたぐ通信は落ち、同じ VLAN 内の通信はそのまま届くはずです。',
+        'Trunk is down: the cable between SW1 and R1 carries nothing.',
+        'トランクが切れています。SW1 と R1 の間のケーブルは何も運びません。',
       )
     : t(
         'Trunk is up. Router-on-a-stick can move traffic between VLAN 10 and VLAN 20.',
@@ -456,7 +456,7 @@ function VlanDemoInner() {
                 onClick={() => void sendBetween('host-a1', 'host-a2')}
                 style={BTN_PRIMARY}
               >
-                {t('Send a1→a2', 'a1→a2 へ送る（同じ VLAN）')}
+                {t('Send A1 → A2', 'A1 から A2 へ送る')}
               </button>
               <button
                 type="button"
@@ -464,7 +464,7 @@ function VlanDemoInner() {
                 onClick={() => void sendBetween('host-a1', 'host-b1')}
                 style={BTN_PRIMARY}
               >
-                {t('Send a1→b1', 'a1→b1 へ送る（別の VLAN）')}
+                {t('Send A1 → B1', 'A1 から B1 へ送る')}
               </button>
               <button
                 type="button"
@@ -509,13 +509,11 @@ function VlanDemoInner() {
                   '同じ VLAN の中と、VLAN をまたいで送り、転送の経路を比べてみてください。',
                 )}
             </div>
-            {/* After the first send: goals reached by what the engine did with the last one. */}
-            {activeTrace ? (
-              <LessonChallenges
-                lessonId="vlan"
-                challenges={vlanChallenges(vlanObservation(state, topology, trunkDown))}
-              />
-            ) : null}
+            {/* Goals from the start; each is reached only by what the engine did with the last send. */}
+            <LessonChallenges
+              lessonId="vlan"
+              challenges={vlanChallenges(vlanObservation(state, topology, trunkDown))}
+            />
           </div>
 
           <div

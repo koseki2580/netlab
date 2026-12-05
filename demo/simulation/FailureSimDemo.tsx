@@ -3,6 +3,7 @@ import { NetlabCanvas } from '../../src/components/NetlabCanvas';
 import { useNetlabContext } from '../../src/components/NetlabContext';
 import { NetlabProvider } from '../components/PhoneNetlabProvider';
 import { LessonCanvas, LessonPanel, LessonSplit } from '../components/LessonPanel';
+import { RouteTablePanel } from '../../src/components/controls/RouteTable';
 import { FailureTogglePanel } from '../../src/components/simulation/FailureTogglePanel';
 import { StepControls } from '../../src/components/simulation/StepControls';
 import { FailureProvider, useFailure } from '../../src/simulation/FailureContext';
@@ -16,7 +17,6 @@ import {
   failureObservation,
   failureSimChallenges,
 } from '../networking/failureSimChallenges';
-import { currentTrace } from '../networking/simChallengeKit';
 
 // ────────────────────────────────────────────────────────────────────────────
 // Diamond topology with primary and backup paths:
@@ -196,7 +196,6 @@ function FailureSimDemoInner() {
     if (state.status !== 'idle') return;
     void failureLessonActions(topology, sendPacket).send();
   }, []);
-  const trace = currentTrace(state);
 
   const downCount =
     failureState.downNodeIds.size +
@@ -231,7 +230,7 @@ function FailureSimDemoInner() {
       />
 
       <LessonPanel
-        defaultWidth={300}
+        defaultWidth={320}
         style={{
           background: 'var(--netlab-bg-primary)',
           borderLeft: '1px solid var(--netlab-bg-surface)',
@@ -243,22 +242,24 @@ function FailureSimDemoInner() {
           <FailureTogglePanel />
         </div>
 
-        {trace && (
-          <div
-            style={{
-              flexShrink: 0,
-              maxHeight: '45%',
-              overflowY: 'auto',
-              padding: 12,
-              borderTop: '1px solid var(--netlab-bg-surface)',
-            }}
-          >
-            <LessonChallenges
-              lessonId="failure"
-              challenges={failureSimChallenges(failureObservation(state, topology))}
-            />
-          </div>
-        )}
+        {/* Goals from the start, and the routers' tables the hints ask about. */}
+        <div
+          style={{
+            flexShrink: 0,
+            maxHeight: '45%',
+            overflowY: 'auto',
+            padding: 12,
+            borderTop: '1px solid var(--netlab-bg-surface)',
+            display: 'grid',
+            gap: 12,
+          }}
+        >
+          <LessonChallenges
+            lessonId="failure"
+            challenges={failureSimChallenges(failureObservation(state, topology))}
+          />
+          <RouteTablePanel />
+        </div>
 
         <div style={{ height: 1, background: 'var(--netlab-bg-surface)', flexShrink: 0 }} />
 

@@ -46,8 +46,8 @@ test('TC-1302: the engine pushes, swaps and pops, and a missing label stops the 
   await expect(page.getByTestId('mpls-hex')).toContainText('0x8847 (MPLS)');
   await expect(page.getByTestId('mpls-hex')).toContainText('24010');
 
-  await page.getByTestId('mpls-remove-p-labels').click();
-  await expect(status).toContainText('no entry for the label');
+  await page.getByTestId('mpls-clear-labels').selectOption('p1');
+  await expect(status).toContainText('Dropped at P: it has no entry for the label');
 });
 
 /** REQ-449 — the first challenge is reached by what the engine did: PE2 receives two labels. */
@@ -72,5 +72,25 @@ test.describe('challenges', () => {
       'PE2 received 16002 / 24010',
     );
     await expect(page.getByTestId('challenges-count')).toHaveAttribute('data-reached', '1');
+  });
+
+  test('TC-3075: clearing PE1’s label table lets the ping reach CE2 but loses the answer, reaching reply-lost', async ({
+    page,
+    demoPage,
+  }) => {
+    await demoPage.goto('/networking/tunneling/mpls-l3vpn');
+    await expect(page.getByTestId('mpls-status')).toContainText('Delivered');
+    const goal = page.getByTestId('challenge-reply-lost');
+    await expect(goal).toHaveAttribute('data-reached', 'false');
+    // Near miss: P's table cleared stops the ping on the way there.
+    await page.getByTestId('mpls-clear-labels').selectOption('p1');
+    await expect(page.getByTestId('mpls-status')).toContainText('Dropped at P');
+    await expect(goal).toHaveAttribute('data-reached', 'false');
+    await page.getByTestId('mpls-clear-labels').selectOption('pe1');
+    await expect(page.getByTestId('mpls-status')).toContainText('Dropped at PE1');
+    await expect(goal).toHaveAttribute('data-reached', 'true');
+    await expect(page.getByTestId('challenge-reply-lost-why')).toContainText(
+      'PE1 received 24020 but had no entry for 24020',
+    );
   });
 });

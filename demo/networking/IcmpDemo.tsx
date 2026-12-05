@@ -26,8 +26,13 @@ import {
   type IcmpOutcome,
 } from './icmpLesson';
 import { LessonChallenges } from '../components/LessonChallenges';
-import { icmpChallenges, icmpLessonActions, icmpObservation } from './icmpChallenges';
-import { currentTrace } from './simChallengeKit';
+import {
+  ICMP_OWN_DESTINATIONS,
+  ICMP_OWN_TTLS,
+  icmpChallenges,
+  icmpLessonActions,
+  icmpObservation,
+} from './icmpChallenges';
 
 const TOPOLOGY = icmpTopology();
 
@@ -243,15 +248,138 @@ function IcmpSteps() {
   );
 }
 
-/** The challenges, once the engine has a send to check them against. */
-function IcmpChallengesCard() {
+const DESTINATION_WORDS: Record<(typeof ICMP_OWN_DESTINATIONS)[number], readonly [string, string]> =
+  {
+    '203.0.113.10': ['Host B', 'Host B'],
+    '198.51.100.7': ['an address on another network', '別のネットワークのアドレス'],
+    '203.0.113.99': [
+      'another address on Host B’s network',
+      'Host B と同じネットワークの別のアドレス',
+    ],
+  };
+
+/**
+ * The learner's own send (REQ-449): pick a destination, a TTL and a size, send,
+ * and read what comes back. Only these sends count for the challenges.
+ */
+function IcmpOwnSendCard({ onSent }: { onSent: (packetId: string | null) => void }) {
+  const t = useT();
+  const locale = useGalleryLocale();
+  const { engine, isRecomputing } = useSimulation();
+  const { topology } = useNetlabContext();
+  const [dstIp, setDstIp] = useState<string>(ICMP_OWN_DESTINATIONS[0]);
+  const [ttl, setTtl] = useState<number>(64);
+  const [big, setBig] = useState(false);
+  const [outcome, setOutcome] = useState<IcmpOutcome | null>(null);
+  const [sending, setSending] = useState(false);
+  const word = (kind: IcmpKind) => KIND_WORDS[kind][locale === 'ja' ? 1 : 0];
+  const actions = icmpLessonActions(engine, topology);
+
+  const send = async () => {
+    setSending(true);
+    try {
+      const trace = await actions.sendOwn({ dstIp, ttl, big });
+      onSent(trace?.packetId ?? null);
+      setOutcome(trace ? readIcmpOutcome(trace, ICMP_SENDER) : { kind: 'nothing' });
+    } finally {
+      setSending(false);
+    }
+  };
+
+  const ROW: React.CSSProperties = { display: 'flex', flexWrap: 'wrap', gap: 6 };
+  return (
+    <div style={LESSON_CARD} data-testid="icmp-own">
+      <div style={LESSON_LABEL}>{t('Your own send', '自分で送る')}</div>
+      <p style={{ margin: '0 0 8px', lineHeight: 1.7 }}>
+        {t(
+          'Choose where Host A sends, with which TTL and how big, then send. The challenges below count only these sends.',
+          '宛先、TTL、大きさを選んで、Host A から送ってください。下の挑戦で数えるのは、ここからの送信だけです。',
+        )}
+      </p>
+      <div
+        role="radiogroup"
+        aria-label={t('Destination', '宛先')}
+        style={{ display: 'grid', gap: 6 }}
+      >
+        {ICMP_OWN_DESTINATIONS.map((ip) => (
+          <button
+            key={ip}
+            type="button"
+            role="radio"
+            aria-checked={dstIp === ip}
+            data-testid={`icmp-own-dst-${ip}`}
+            onClick={() => setDstIp(ip)}
+            style={{ ...lessonChoice(dstIp === ip), textAlign: 'left' }}
+          >
+            {`${ip} — ${DESTINATION_WORDS[ip][locale === 'ja' ? 1 : 0]}`}
+          </button>
+        ))}
+      </div>
+      <div role="radiogroup" aria-label="TTL" style={{ ...ROW, marginTop: 8 }}>
+        {ICMP_OWN_TTLS.map((value) => (
+          <button
+            key={value}
+            type="button"
+            role="radio"
+            aria-checked={ttl === value}
+            data-testid={`icmp-own-ttl-${value}`}
+            onClick={() => setTtl(value)}
+            style={lessonChoice(ttl === value)}
+          >
+            {`TTL ${value}`}
+          </button>
+        ))}
+      </div>
+      <div role="radiogroup" aria-label={t('Size', '大きさ')} style={{ ...ROW, marginTop: 8 }}>
+        {([false, true] as const).map((value) => (
+          <button
+            key={String(value)}
+            type="button"
+            role="radio"
+            aria-checked={big === value}
+            data-testid={`icmp-own-size-${value ? 'big' : 'small'}`}
+            onClick={() => setBig(value)}
+            style={lessonChoice(big === value)}
+          >
+            {value
+              ? t('1,500 bytes, Don’t Fragment set', '1,500 バイト（断片化禁止 DF 付き）')
+              : t('a small ping', '小さな ping')}
+          </button>
+        ))}
+      </div>
+      <button
+        type="button"
+        data-testid="icmp-own-send"
+        disabled={sending || isRecomputing}
+        style={{ ...LESSON_TEAL_BUTTON, marginTop: 10 }}
+        onClick={() => void send()}
+      >
+        {t('Send', '送る')}
+      </button>
+      {outcome && (
+        <p
+          data-testid="icmp-own-result"
+          data-kind={outcome.kind}
+          role="status"
+          style={{ margin: '8px 0 0', fontFamily: 'monospace' }}
+        >
+          {outcome.kind === 'nothing'
+            ? word('nothing')
+            : `${outcome.fromDevice} (${outcome.from}) → Host A: ${word(outcome.kind)}${codeOf(outcome.kind)}${outcome.mtu ? `, next-hop MTU ${outcome.mtu}` : ''}`}
+        </p>
+      )}
+    </div>
+  );
+}
+
+/** The challenges, shown from the start; only the learner's own send can reach them. */
+function IcmpChallengesCard({ ownSendId }: { ownSendId: string | null }) {
   const { state } = useSimulation();
   const { topology } = useNetlabContext();
-  if (!currentTrace(state)) return null;
   return (
     <LessonChallenges
       lessonId="icmp"
-      challenges={icmpChallenges(icmpObservation(state, topology))}
+      challenges={icmpChallenges(icmpObservation(state, topology, ownSendId))}
     />
   );
 }
@@ -259,6 +387,7 @@ function IcmpChallengesCard() {
 function IcmpLesson() {
   const t = useT();
   const topology = useMemo(() => TOPOLOGY, []);
+  const [ownSendId, setOwnSendId] = useState<string | null>(null);
   return (
     <NetlabProvider topology={topology}>
       {/* The main-thread engine: the DF send reads its trace back at once. */}
@@ -276,7 +405,8 @@ function IcmpLesson() {
               </p>
             </div>
             <IcmpSteps />
-            <IcmpChallengesCard />
+            <IcmpOwnSendCard onSent={setOwnSendId} />
+            <IcmpChallengesCard ownSendId={ownSendId} />
             <PacketTimeline />
           </LessonPanel>
         </LessonSplit>

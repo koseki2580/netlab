@@ -41,3 +41,24 @@ test('TC-2149: discovery broadcasts a PADI and sends the PADR to the chosen acce
   await page.getByTestId('pppoe-ac-1').click();
   await expect(page.getByTestId('pppoe-disc-3')).toHaveAttribute('data-dst', '00:00:5e:00:53:02');
 });
+
+test('TC-3092: after the reveal, MSS clamping with ICMP still dropped reaches the first challenge', async ({
+  page,
+  demoPage,
+}) => {
+  await demoPage.goto('/networking/pppoe');
+  await expect(page.getByTestId('challenges')).toHaveCount(0);
+  await page.getByTestId('pppoe-guess-stalls').click();
+  await page.getByTestId('pppoe-reveal-button').click();
+  const first = page.getByTestId('challenge-clamp-fixes');
+  await expect(first).toHaveAttribute('data-reached', 'false');
+  await expect(page.getByTestId('challenge-clamp-fixes-hint')).toHaveCount(0);
+  await page.getByTestId('challenge-clamp-fixes-hint-button').click();
+  await expect(page.getByTestId('challenge-clamp-fixes-hint')).toBeVisible();
+  await page.getByTestId('pppoe-clamp').click();
+  await expect(page.getByTestId('pppoe-result')).toHaveAttribute('data-mss', '1452');
+  await expect(first).toHaveAttribute('data-reached', 'true');
+  await expect(page.getByTestId('challenge-clamp-fixes-why')).toBeVisible();
+  await expect(page.getByTestId('challenge-clamp-fixes-why')).toContainText('MSS 1452');
+  await expect(page.getByTestId('challenges-count')).toHaveAttribute('data-reached', '1');
+});

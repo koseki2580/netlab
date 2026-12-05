@@ -103,8 +103,8 @@ test('TC-627: the ARP lesson says what a real device remembers and what this scr
 
   await page.getByTestId('demo-primary-action').click();
   const note = page.getByTestId('arp-remember-note');
-  await expect(note).toContainText('数分のあいだ覚えていて');
-  await expect(note).toContainText('送るたびに聞き直します');
+  await expect(note).toContainText('送る前にすべての機器の ARP テーブルを空にする');
+  await expect(note).toContainText('テーブルを空にせずに送ります');
   await expect(page.getByTestId('arp-table-kept')).toContainText('本物の機器が覚えておく内容');
   await expect(page.getByTestId('arp-table-kept')).toContainText('相手の質問から覚えた');
 
@@ -123,16 +123,19 @@ test('TC-628, TC-1542: the NAT lesson shows the reply, says where the inbound ru
   await expect(page.getByTestId('nat-port-gloss')).toContainText(
     'ケーブルの差し込み口ではなく、機器の中の窓口の番号',
   );
-  await expect(page.getByTestId('nat-inbound-note')).toContainText(
-    '前もって「ポート 8080 に来たものは Client A のポート 80 へ渡す」',
+  // The router's setting is shown as configured; what it does is the learner's to find.
+  await expect(page.getByTestId('nat-forwarding-rules')).toContainText(
+    'R-Edge のポートフォワード設定： TCP 8080 → 192.168.1.10:80',
   );
-  const reply = page.getByTestId('nat-send-reply');
-  await expect(reply).toBeDisabled();
+  await expect(page.getByTestId('nat-send-reply')).toBeDisabled();
 
   await page.getByTestId('nat-send-client-a').click();
   await expect(page.getByTestId('nat-inside-global')).toHaveText('203.0.113.1:1024');
+  // One reply per connection the server saw, named by what it saw, not by the machine.
+  const reply = page.getByTestId('nat-send-reply-1024');
   await expect(reply).toBeEnabled();
-  await expect(reply).toContainText('Client A あて');
+  await expect(reply).toContainText('203.0.113.1:1024 へ返事を送る');
+  await expect(reply).not.toContainText('Client A');
   const timeline = page.getByTestId('demo-trace-log');
   await expect(timeline).toContainText('DELIVER');
   await expect(timeline).not.toContainText('ARP-REQ');

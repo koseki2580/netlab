@@ -146,6 +146,42 @@ describe('TraceSummary', () => {
     expect(html).not.toContain('203.0.113.10');
   });
 
+  /**
+   * TC-3084 — a multicast packet's destination is its group, not one receiver.
+   *
+   * The multicast lesson's summary read "Dst: Receiver-B (224.1.2.3)", as if the
+   * packet were addressed to Receiver-B; it is addressed to the group.
+   */
+  it.each([
+    ['IPv4', '10.0.0.10', '224.1.2.3'],
+    ['IPv6', '2001:db8:1::10', 'ff02::1:3'],
+  ])('shows a %s multicast group, not a node, as the destination', (_family, srcIp, group) => {
+    const trace: PacketTrace = {
+      packetId: 'pkt-m',
+      srcNodeId: 'client-1',
+      dstNodeId: 'server-1',
+      hops: [
+        {
+          step: 0,
+          nodeId: 'client-1',
+          nodeLabel: 'Client',
+          event: 'forward',
+          srcIp,
+          dstIp: group,
+          ttl: 64,
+          protocol: 'UDP',
+          timestamp: 0,
+        },
+      ],
+      status: 'delivered',
+    };
+
+    const html = renderTraceSummary(trace);
+
+    expect(html).toContain(group);
+    expect(html).not.toContain('Server');
+  });
+
   it('perf: is wrapped in React.memo', () => {
     expect((TraceSummary as unknown as { $$typeof: symbol }).$$typeof).toBe(
       Symbol.for('react.memo'),

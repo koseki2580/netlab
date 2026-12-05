@@ -9,30 +9,21 @@ import {
   multiHopChallenges,
   multiHopLessonActions,
   multiHopObservation,
-  type MultiHopSend,
+  type MultiHopSent,
 } from './multiHopChallenges';
 import { simHarness } from './simHarness';
 
-/** The lesson with its two buttons; the page remembers which one sent last. */
+/** The lesson with its two buttons; the page remembers the last send and the trace it produced. */
 function lesson() {
   const harness = simHarness(MULTI_HOP_DEMO_TOPOLOGY);
-  const actions = multiHopLessonActions(harness.engine);
-  let lastSend: MultiHopSend | null = null;
+  let lastSent: MultiHopSent | null = null;
+  const actions = multiHopLessonActions(harness.engine, (sent) => {
+    lastSent = sent;
+  });
   const challenges = () =>
-    multiHopChallenges(multiHopObservation(harness.state(), harness.topology, lastSend));
+    multiHopChallenges(multiHopObservation(harness.state(), harness.topology, lastSent));
   const byId = (id: string) => challenges().find((c) => c.id === id)!;
-  return {
-    challenges,
-    byId,
-    ping: async (ttl: number) => {
-      lastSend = 'ping';
-      await actions.ping(ttl);
-    },
-    traceroute: async () => {
-      lastSend = 'traceroute';
-      await actions.traceroute();
-    },
-  };
+  return { challenges, byId, ping: actions.ping, traceroute: actions.traceroute };
 }
 
 describe('TC-2884: the multi-hop challenges are reached only by what the engine did with the learner’s ping', () => {
@@ -71,5 +62,18 @@ describe('TC-2884: the multi-hop challenges are reached only by what the engine 
     expect(reached.why.en).toContain('You sent TTL 3. R-1 and R-2 each took one off');
     expect(reached.why.en).toContain('With TTL 2, R-2 would have');
     expect(reached.why.ja).toContain('TTL 3');
+  });
+});
+
+describe('TC-3031: a ping is credited only from its own trace, not the traceroute still on screen (X2)', () => {
+  it('a traceroute, then a TTL 1 ping, never reaches smallest-ttl', async () => {
+    const scene = lesson();
+    await scene.traceroute();
+    // While the ping is on its way, the traceroute's last probe (delivered with TTL 1 left) is on screen.
+    const ping = scene.ping(1);
+    expect(scene.byId('smallest-ttl').reached).toBe(false);
+    await ping;
+    expect(scene.byId('smallest-ttl').reached).toBe(false);
+    expect(scene.byId('second-router').reached).toBe(false);
   });
 });

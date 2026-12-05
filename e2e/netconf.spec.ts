@@ -60,3 +60,23 @@ test('TC-2048: a confirmed commit that cuts the session rolls back at the timeou
   await expect(result).toHaveAttribute('data-rolled-back-at', '20');
   await expect(result).toHaveAttribute('data-final-mtu', '1500');
 });
+
+test('TC-3122: after the reveal, all or none with R2’s invalid MTU reaches the first challenge', async ({
+  page,
+  demoPage,
+}) => {
+  await demoPage.goto('/networking/netconf');
+  await expect(page.getByTestId('challenges')).toHaveCount(0);
+  await page.getByTestId('nc-guess-nothing').click();
+  await page.getByTestId('nc-reveal-button').click();
+  const first = page.getByTestId('challenge-consistent-none');
+  await expect(first).toHaveAttribute('data-reached', 'false');
+  await expect(page.getByTestId('challenge-consistent-none-hint')).toHaveCount(0);
+  await page.getByTestId('challenge-consistent-none-hint-button').click();
+  await expect(page.getByTestId('challenge-consistent-none-hint')).toBeVisible();
+  await page.getByTestId('nc-method-netconf-all-or-none').click();
+  await expect(page.getByTestId('nc-row-R1')).toHaveAttribute('data-status', 'aborted');
+  await expect(first).toHaveAttribute('data-reached', 'true');
+  await expect(page.getByTestId('challenge-consistent-none-why')).toBeVisible();
+  await expect(page.getByTestId('challenges-count')).toHaveAttribute('data-reached', '1');
+});

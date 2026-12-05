@@ -6,7 +6,12 @@
  */
 import { describe, expect, it } from 'vitest';
 import { NAT_DEMO_TOPOLOGY } from '../simulation/natDemoTopology';
-import { natChallenges, natLastOut, natLessonActions, natObservation } from './natChallenges';
+import {
+  natChallenges,
+  natConnectionsSeen,
+  natLessonActions,
+  natObservation,
+} from './natChallenges';
 import { simHarness } from './simHarness';
 
 /** The lesson with its four buttons: the page's own actions. */
@@ -18,9 +23,14 @@ function lesson() {
   return {
     byId,
     challenges,
+    harness,
     ...actions,
-    /** "Send the reply from Internet Host": to whoever sent last. */
-    reply: () => actions.sendReply(natLastOut(harness.state())),
+    /** The reply button for the connection the Internet Host saw on this outside port. */
+    replyTo: async (port: number) => {
+      const connection = natConnectionsSeen(harness.state()).find((c) => c.seen.port === port);
+      if (!connection) throw new Error(`no reply button for port ${port}`);
+      await actions.sendReply(connection);
+    },
   };
 }
 
@@ -41,7 +51,7 @@ describe('TC-2870: the NAT challenges are reached only by what the engine did on
     await scene.sendFromA();
     await scene.sendFromB();
     expect(scene.byId('reply-shared').reached).toBe(false);
-    await scene.reply();
+    await scene.replyTo(1025);
     const reached = scene.byId('reply-shared');
     expect(reached.reached).toBe(true);
     // The engine's table: A got outside port 1024, B 1025, both on 203.0.113.1.
@@ -54,19 +64,19 @@ describe('TC-2870: the NAT challenges are reached only by what the engine did on
   it('reply-shared is not reached when B sends alone, nor when the reply goes to A', async () => {
     const alone = lesson();
     await alone.sendFromB();
-    await alone.reply();
+    await alone.replyTo(1024);
     expect(alone.byId('reply-shared').reached).toBe(false);
 
     const toA = lesson();
     await toA.sendFromB();
     await toA.sendFromA();
-    await toA.reply();
+    await toA.replyTo(1025);
     expect(toA.byId('reply-shared').reached).toBe(false);
   });
 
   it('forward-in: a packet from outside to port 8080 reaches Client A by the forwarding rule', async () => {
     const scene = lesson();
-    await scene.sendInbound();
+    await scene.sendInbound(8080);
     const reached = scene.byId('forward-in');
     expect(reached.reached).toBe(true);
     expect(reached.why.en).toContain('203.0.113.1:8080');
@@ -78,7 +88,89 @@ describe('TC-2870: the NAT challenges are reached only by what the engine did on
   it('forward-in is not reached by the reply that comes in to Client A', async () => {
     const scene = lesson();
     await scene.sendFromA();
-    await scene.reply();
+    await scene.replyTo(1024);
     expect(scene.byId('forward-in').reached).toBe(false);
+  });
+});
+
+describe('TC-3050: reply-shared counts only the trace of the learner’s last send (regression)', () => {
+  it('a reply sent to B while B was alone, picked in the timeline after A has sent, is not reached', async () => {
+    const scene = lesson();
+    await scene.sendFromB();
+    await scene.replyTo(1024);
+    const replyId = scene.harness.state().currentTraceId!;
+    await scene.sendFromA();
+    scene.harness.engine.selectTrace(replyId);
+    expect(scene.byId('reply-shared').reached).toBe(false);
+  });
+
+  it('a reply to B sent after A has sent is reached, and picking an older trace afterwards shows it no more', async () => {
+    const scene = lesson();
+    await scene.sendFromA();
+    const firstId = scene.harness.state().currentTraceId!;
+    await scene.sendFromB();
+    await scene.replyTo(1025);
+    expect(scene.byId('reply-shared').reached).toBe(true);
+    scene.harness.engine.selectTrace(firstId);
+    expect(scene.byId('reply-shared').reached).toBe(false);
+  });
+});
+
+describe('TC-3051: the reply answers the connection the learner picks, by the port the Internet Host saw', () => {
+  it('there is one reply per connection seen, by outside port, and none before a send', async () => {
+    const scene = lesson();
+    expect(natConnectionsSeen(scene.harness.state())).toEqual([]);
+    await scene.sendFromA();
+    await scene.sendFromB();
+    await scene.sendFromA();
+    const seen = natConnectionsSeen(scene.harness.state());
+    expect(seen.map((c) => `${c.seen.ip}:${c.seen.port}`)).toEqual([
+      '203.0.113.1:1024',
+      '203.0.113.1:1025',
+    ]);
+    expect(seen.map((c) => `${c.serverIp}:${c.serverPort}`)).toEqual([
+      '198.51.100.10:80',
+      '198.51.100.10:80',
+    ]);
+  });
+
+  it('with A on 1024 and B on 1025, the reply to 1024 reaches A (near miss), the reply to 1025 reaches B', async () => {
+    const scene = lesson();
+    await scene.sendFromA();
+    await scene.sendFromB();
+    await scene.replyTo(1024);
+    const toA = scene.harness.state().traces.slice(-1)[0]!;
+    expect(toA.status).toBe('delivered');
+    expect(toA.hops.slice(-1)[0]!.nodeId).toBe('client-1');
+    expect(scene.byId('reply-shared').reached).toBe(false);
+    await scene.replyTo(1025);
+    expect(scene.harness.state().traces.slice(-1)[0]!.hops.slice(-1)[0]!.nodeId).toBe('client-2');
+    expect(scene.byId('reply-shared').reached).toBe(true);
+  });
+
+  it('when B sent first, B holds 1024: the port, not the order, decides', async () => {
+    const scene = lesson();
+    await scene.sendFromB();
+    await scene.sendFromA();
+    await scene.replyTo(1024);
+    const reached = scene.byId('reply-shared');
+    expect(reached.reached).toBe(true);
+    expect(reached.why.en).toContain('203.0.113.1:1024');
+  });
+});
+
+describe('TC-3052: a packet from outside gets in only on the port R-Edge forwards', () => {
+  it('to port 80 or to A’s reply port 1024 it is dropped (no translation) and not reached; to 8080 it is', async () => {
+    const scene = lesson();
+    await scene.sendFromA();
+    for (const port of [80, 1024] as const) {
+      await scene.sendInbound(port);
+      const trace = scene.harness.state().traces.slice(-1)[0]!;
+      expect(trace.status).toBe('dropped');
+      expect(trace.hops.slice(-1)[0]!.reason).toBe('no-nat-entry');
+      expect(scene.byId('forward-in').reached).toBe(false);
+    }
+    await scene.sendInbound(8080);
+    expect(scene.byId('forward-in').reached).toBe(true);
   });
 });

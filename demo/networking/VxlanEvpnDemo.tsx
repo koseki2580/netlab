@@ -17,11 +17,15 @@ import { useT } from '../localeContext';
 import { LESSON_PANEL } from '../components/lessonStyles';
 import { LessonChallenges } from '../components/LessonChallenges';
 import { useNetlabContext } from '../../src/components/NetlabContext';
-import { currentTrace } from './simChallengeKit';
-import { vxlanEvpnChallenges, vxlanLessonActions, vxlanObservation } from './vxlanEvpnChallenges';
+import {
+  VXLAN_START_VNI,
+  VXLAN_VNI_CHOICES,
+  vxlanEvpnChallenges,
+  vxlanLessonActions,
+  vxlanObservation,
+} from './vxlanEvpnChallenges';
 
-const VNI = 10000;
-const OTHER_VNI = 20000;
+const VNI = VXLAN_START_VNI;
 const HOST_B_MAC = '02:00:00:00:00:0b';
 
 const iface = (
@@ -67,7 +71,7 @@ const leaf = (
 });
 
 /** Host A — Leaf1 VTEP — Spine — Leaf2 VTEP — Host B: an EVPN fabric routing between leaves. */
-export function vxlanTopology(leaf2Vni: number): NetworkTopology {
+export function vxlanTopology(leaf2Vni: number, leaf1Vni: number = VNI): NetworkTopology {
   return {
     nodes: [
       {
@@ -83,7 +87,7 @@ export function vxlanTopology(leaf2Vni: number): NetworkTopology {
         ['10.10.0.1', '10.10.0.0/24'],
         '192.0.2.1',
         '02:00:00:00:01',
-        VNI,
+        leaf1Vni,
         '192.0.2.5',
         [
           direct('192.0.2.0/30'),
@@ -152,27 +156,67 @@ export function vxlanTopology(leaf2Vni: number): NetworkTopology {
 }
 
 export default function VxlanEvpnDemo() {
-  const [leaf2Vni, setLeaf2Vni] = useState(VNI);
+  const [leaf1Vni, setLeaf1Vni] = useState<number>(VNI);
+  const [leaf2Vni, setLeaf2Vni] = useState<number>(VNI);
   return (
     <DemoShell
       title="VXLAN EVPN"
       desc="Send a ping across a VXLAN fabric and read its UDP/4789 bytes."
     >
-      <NetlabProvider key={leaf2Vni} topology={vxlanTopology(leaf2Vni)}>
+      <NetlabProvider key={`${leaf1Vni}-${leaf2Vni}`} topology={vxlanTopology(leaf2Vni, leaf1Vni)}>
         <SimulationProvider>
-          <VxlanEvpnDemoInner leaf2Vni={leaf2Vni} onChangeVni={setLeaf2Vni} />
+          <VxlanEvpnDemoInner
+            leaf1Vni={leaf1Vni}
+            leaf2Vni={leaf2Vni}
+            onLeaf1Vni={setLeaf1Vni}
+            onLeaf2Vni={setLeaf2Vni}
+          />
         </SimulationProvider>
       </NetlabProvider>
     </DemoShell>
   );
 }
 
-function VxlanEvpnDemoInner({
-  leaf2Vni,
-  onChangeVni,
+/** A leaf's VNI, chosen from the lesson's numbers. Each choice builds a new fabric. */
+function VniChoice({
+  testId,
+  label,
+  value,
+  onChange,
 }: {
+  testId: string;
+  label: string;
+  value: number;
+  onChange: (vni: number) => void;
+}) {
+  return (
+    <label style={{ display: 'flex', alignItems: 'center', gap: 8, fontSize: 13 }}>
+      {label}
+      <select
+        data-testid={testId}
+        value={value}
+        onChange={(event) => onChange(Number(event.target.value))}
+      >
+        {VXLAN_VNI_CHOICES.map((vni) => (
+          <option key={vni} value={vni}>
+            {vni}
+          </option>
+        ))}
+      </select>
+    </label>
+  );
+}
+
+function VxlanEvpnDemoInner({
+  leaf1Vni,
+  leaf2Vni,
+  onLeaf1Vni,
+  onLeaf2Vni,
+}: {
+  leaf1Vni: number;
   leaf2Vni: number;
-  onChangeVni: (vni: number) => void;
+  onLeaf1Vni: (vni: number) => void;
+  onLeaf2Vni: (vni: number) => void;
 }) {
   const t = useT();
   const { engine, state } = useSimulation();
@@ -232,8 +276,8 @@ function VxlanEvpnDemoInner({
           <strong>{t('What you are looking at', 'この画面の見方')}</strong>
           <div>
             {t(
-              'Host A (10.10.0.0/24) and Host B (10.20.0.0/24) sit behind two leaves of a routed fabric. Each leaf is a VTEP (VXLAN tunnel endpoint). Send a ping: Leaf1 (192.0.2.1) routes it, wraps it in an Ethernet frame from its own MAC to Leaf2’s, and sends that in UDP to port 4789 across the spine to Leaf2 (192.0.2.5), which unwraps it and routes it to Host B. The VNI, 10000, names the network the frame belongs to — like a VLAN number, but 24 bits. This is symmetric IRB: both leaves route.',
-              'Host A（10.10.0.0/24）と Host B（10.20.0.0/24）は、ルーティングされたファブリックの 2 台のリーフの先にいます。各リーフは VTEP（VXLAN トンネルの端点）です。ping を送ると、Leaf1（192.0.2.1）はそれをルーティングし、自分の MAC から Leaf2 の MAC への Ethernet フレームで包み、UDP のポート 4789 あてにしてスパイン越しに Leaf2（192.0.2.5）へ送ります。Leaf2 は包みを外し、Host B へルーティングします。VNI の 10000 は、そのフレームが属するネットワークを示す番号です（VLAN 番号に似ていますが 24 ビット）。両方のリーフがルーティングする、対称 IRB という方式です。',
+              'Host A (10.10.0.0/24) and Host B (10.20.0.0/24) sit behind two leaves of a routed fabric. Each leaf is a VTEP (VXLAN tunnel endpoint). Send a ping: Leaf1 (192.0.2.1) routes it, wraps it in an Ethernet frame from its own MAC to Leaf2’s, and sends that in UDP to port 4789 across the spine to Leaf2 (192.0.2.5), which unwraps it and routes it to Host B. The VNI names the network the frame belongs to — like a VLAN number, but 24 bits; both leaves start with 10000, and you can give each leaf another one below. This is symmetric IRB: both leaves route.',
+              'Host A（10.10.0.0/24）と Host B（10.20.0.0/24）は、ルーティングされたファブリックの 2 台のリーフの先にいます。各リーフは VTEP（VXLAN トンネルの端点）です。ping を送ると、Leaf1（192.0.2.1）はそれをルーティングし、自分の MAC から Leaf2 の MAC への Ethernet フレームで包み、UDP のポート 4789 あてにしてスパイン越しに Leaf2（192.0.2.5）へ送ります。Leaf2 は包みを外し、Host B へルーティングします。VNI は、そのフレームが属するネットワークを示す番号です（VLAN 番号に似ていますが 24 ビット）。どちらのリーフも最初は 10000 で、下でリーフごとに別の番号に変えられます。両方のリーフがルーティングする、対称 IRB という方式です。',
             )}
           </div>
           <div>
@@ -246,15 +290,18 @@ function VxlanEvpnDemoInner({
         <button type="button" data-testid="vxlan-send" onClick={() => void send()}>
           {t('Send a ping across the fabric', 'ファブリック越しに ping を送る')}
         </button>
-        <button
-          type="button"
-          data-testid="vxlan-vni-change"
-          onClick={() => onChangeVni(leaf2Vni === VNI ? OTHER_VNI : VNI)}
-        >
-          {leaf2Vni === VNI
-            ? t('Give Leaf2 another VNI', 'Leaf2 に別の VNI を付ける')
-            : t('Restore Leaf2’s VNI', 'Leaf2 の VNI を元に戻す')}
-        </button>
+        <VniChoice
+          testId="vxlan-leaf1-vni"
+          label={t('Leaf1’s VNI', 'Leaf1 の VNI')}
+          value={leaf1Vni}
+          onChange={onLeaf1Vni}
+        />
+        <VniChoice
+          testId="vxlan-leaf2-vni"
+          label={t('Leaf2’s VNI', 'Leaf2 の VNI')}
+          value={leaf2Vni}
+          onChange={onLeaf2Vni}
+        />
         <div style={LESSON_PANEL}>
           <h3 style={{ marginTop: 0 }}>VXLAN</h3>
           <div data-testid="vxlan-outer">
@@ -278,12 +325,11 @@ function VxlanEvpnDemoInner({
                   )}
           </div>
         </div>
-        {currentTrace(state) && (
-          <LessonChallenges
-            lessonId="vxlan-evpn"
-            challenges={vxlanEvpnChallenges(vxlanObservation(state, topology))}
-          />
-        )}
+        {/* From the start: the goals and hints; reached only by the ping on this fabric. */}
+        <LessonChallenges
+          lessonId="vxlan-evpn"
+          challenges={vxlanEvpnChallenges(vxlanObservation(state, topology))}
+        />
         <div style={LESSON_PANEL}>
           <h3 style={{ marginTop: 0 }}>
             {t('EVPN (worked out, not sent)', 'EVPN（計算のみ、送信はしない）')}

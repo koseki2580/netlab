@@ -54,6 +54,8 @@ import {
   ospfConvergenceLessonActions,
   ospfConvergenceObservation,
   PRIMARY_LINK_ID,
+  R1_COSTS_TOWARD_R2,
+  withR1CostTowardR2,
 } from './ospfConvergenceChallenges';
 
 /**
@@ -407,11 +409,16 @@ export function RouteSummaryPanel({
 function OspfConvergenceInner({
   primaryLinkDown,
   onTogglePrimaryLink,
+  r1Cost,
+  onR1CostChange,
   runs,
   onProbeFinished,
 }: {
   primaryLinkDown: boolean;
   onTogglePrimaryLink: () => void;
+  /** R1's OSPF cost on its link to R2 (the lesson's own is 1). */
+  r1Cost: number;
+  onR1CostChange: (cost: number) => void;
   runs: readonly ProbeRun[];
   onProbeFinished: (run: ProbeRun) => void;
 }) {
@@ -420,8 +427,9 @@ function OspfConvergenceInner({
   const locale = useGalleryLocale();
   // The network before the failure, for the route tables to compare against.
   const beforeFailure = useMemo(
-    () => (primaryLinkDown ? buildOspfConvergenceTopology(false) : undefined),
-    [primaryLinkDown],
+    () =>
+      primaryLinkDown ? withR1CostTowardR2(buildOspfConvergenceTopology(false), r1Cost) : undefined,
+    [primaryLinkDown, r1Cost],
   );
   const { engine, state, exportPcap } = useSimulation();
   const shellChrome = useShellChrome();
@@ -803,8 +811,17 @@ function OspfConvergenceInner({
                 </div>
                 <div style={{ marginTop: 6, color: 'var(--netlab-text-secondary)' }}>
                   {t(
-                    'Toggle the primary link, then resend the probe to confirm the recomputed path now leaves through R3.',
-                    '主経路のリンクを切り替えてからプローブを送り直し、計算し直した経路が R3 経由になったことを確かめてください。',
+                    'Fail or restore the link, or change R1’s cost toward R2, then send a probe and read which way it went.',
+                    'リンクを落とす・戻す、または R1 の R2 向けのコストを変えてから、プローブを送り、どの経路を通ったかを読んでください。',
+                  )}
+                </div>
+                <div
+                  data-testid="ospf-reply-ecmp-note"
+                  style={{ marginTop: 6, color: 'var(--netlab-text-secondary)' }}
+                >
+                  {t(
+                    'On the way back the timeline may show “ecmp bucket” at R4: a cost belongs to the interface a packet leaves by, and R3 charges only 1 toward R1, so R4 sees two equal-cost paths to C1 and hashes the reply onto one of them.',
+                    '帰りの通信では、タイムラインの R4 に「ecmp bucket」が出ることがあります。コストはパケットが出ていくインタフェースごとに決まり、R3 から R1 へはコスト 1 なので、R4 から C1 への経路は 2 本とも同じコストになり、返事はハッシュでどちらか 1 本へ振り分けられます。',
                   )}
                 </div>
               </LessonNote>
@@ -836,15 +853,36 @@ function OspfConvergenceInner({
               <RouteSummaryPanel runs={runs} linkDown={primaryLinkDown} />
               <RouterTablesPanel {...(beforeFailure ? { beforeFailure } : {})} />
               <LinkCostsPanel />
-              {/* After the first probe: goals reached by what the engine did with the last one. */}
-              {runs.length > 0 && (
-                <LessonChallenges
-                  lessonId="ospf-convergence"
-                  challenges={ospfConvergenceChallenges(
-                    ospfConvergenceObservation(state, topology, primaryLinkDown, runs),
-                  )}
-                />
-              )}
+              <label
+                style={{
+                  display: 'flex',
+                  gap: 8,
+                  alignItems: 'center',
+                  fontSize: 12,
+                  color: 'var(--netlab-text-primary)',
+                }}
+              >
+                {t('R1’s OSPF cost toward R2', 'R1 の R2 向けの OSPF コスト')}
+                <select
+                  data-testid="ospf-r1-cost"
+                  value={r1Cost}
+                  onChange={(event) => onR1CostChange(Number(event.target.value))}
+                  style={{ fontFamily: 'monospace', fontSize: 12, minHeight: 44 }}
+                >
+                  {R1_COSTS_TOWARD_R2.map((cost) => (
+                    <option key={cost} value={cost}>
+                      {cost}
+                    </option>
+                  ))}
+                </select>
+              </label>
+              {/* Goals reached by what the engine did with the last probe; shown from the start. */}
+              <LessonChallenges
+                lessonId="ospf-convergence"
+                challenges={ospfConvergenceChallenges(
+                  ospfConvergenceObservation(state, topology, primaryLinkDown),
+                )}
+              />
             </div>
 
             <div style={{ minHeight: 0 }}>
@@ -930,7 +968,11 @@ export default function OspfConvergenceDemo() {
   const [primaryLinkDown, setPrimaryLinkDown] = useState(
     () => new URLSearchParams(window.location.search).get('link') === 'down',
   );
-  const topology = useMemo(() => buildOspfConvergenceTopology(primaryLinkDown), [primaryLinkDown]);
+  const [r1Cost, setR1Cost] = useState(1);
+  const topology = useMemo(
+    () => withR1CostTowardR2(buildOspfConvergenceTopology(primaryLinkDown), r1Cost),
+    [primaryLinkDown, r1Cost],
+  );
   const [runs, setRuns] = useState<readonly ProbeRun[]>([]);
   const recordRun = useCallback(
     (run: ProbeRun) =>
@@ -971,6 +1013,8 @@ export default function OspfConvergenceDemo() {
           <OspfConvergenceInner
             primaryLinkDown={primaryLinkDown}
             onTogglePrimaryLink={() => setPrimaryLinkDown((value) => !value)}
+            r1Cost={r1Cost}
+            onR1CostChange={setR1Cost}
             runs={runs}
             onProbeFinished={recordRun}
           />

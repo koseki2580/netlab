@@ -11,10 +11,21 @@ import { tcpHandshake } from '../../src/scenarios';
 import type { TcpCongestionEvent, TcpCongestionState } from '../../src/types/tcp-congestion';
 import DemoShell from '../DemoShell';
 import { useT } from '../localeContext';
+import { LessonChallenges } from '../components/LessonChallenges';
+import { tcpCongestionChallenges } from '../networking/tcpCongestionChallenges';
+import {
+  CONGESTION_IW_SEGMENTS,
+  CONGESTION_MSS as MSS,
+  runCongestionTry,
+  TRY_DEFAULTS,
+  TRY_ROUNDS,
+  TRY_SSTHRESH_OPTIONS,
+  type CongestionTryRound,
+  type CongestionTrySettings,
+} from './tcpCongestionTry';
 
 const NO_EVENTS: readonly TcpCongestionEvent[] = [];
 const CONN_ID = '10.0.0.10:12345-203.0.113.10:443';
-const MSS = 1000;
 
 export interface CongestionRun {
   readonly events: readonly TcpCongestionEvent[];
@@ -75,8 +86,7 @@ export function runCongestionScenario(): readonly TcpCongestionEvent[] {
   return runCongestionTrace().events;
 }
 
-/** The first cwnd, in segments; the flow-control lesson starts at the same. */
-export const CONGESTION_IW_SEGMENTS = 2;
+export { CONGESTION_IW_SEGMENTS };
 
 /** The rules the trace follows (RFC 5681 §3.1–3.2), shown before any step is chosen. */
 function CongestionRules() {
@@ -244,6 +254,148 @@ function TopologyPanel() {
   );
 }
 
+const TRY_SELECT = {
+  minHeight: 44,
+  padding: '6px 10px',
+  borderRadius: 6,
+  border: '1px solid var(--netlab-border)',
+  background: 'var(--netlab-bg-primary)',
+  color: 'var(--netlab-text-primary)',
+  fontFamily: 'monospace',
+  fontSize: 13,
+} as const;
+
+function tryOutcomeText(row: CongestionTryRound, t: (en: string, ja: string) => string): string {
+  if (row.outcome === 'acked') return t('all acknowledged', 'すべて ACK');
+  if (row.outcome === 'fast-retransmit') {
+    return t(
+      `1st lost · ${row.dupAcks} dup ACKs → fast retransmit`,
+      `1 個目が失われた · 重複 ACK ${row.dupAcks} 個 → 高速再送`,
+    );
+  }
+  return t(
+    `1st lost · ${row.dupAcks} dup ACK${row.dupAcks === 1 ? '' : 's'} → timeout`,
+    `1 個目が失われた · 重複 ACK ${row.dupAcks} 個 → タイムアウト`,
+  );
+}
+
+/**
+ * The same sender as the trace above, run round by round with the learner's
+ * initial ssthresh and one lost segment (REQ-449). The scripted trace is not
+ * touched; this is a separate run of the same rules.
+ */
+function CongestionTryPanel({
+  settings,
+  onChange,
+}: {
+  settings: CongestionTrySettings;
+  onChange: (next: CongestionTrySettings) => void;
+}) {
+  const t = useT();
+  const rows = useMemo(() => runCongestionTry(settings), [settings]);
+  return (
+    <section
+      data-testid="tcp-try"
+      aria-label={t('Try it: your own loss', '試す：自分で選んだ損失')}
+      style={{
+        marginTop: 16,
+        padding: 12,
+        border: '1px solid var(--netlab-border-subtle)',
+        borderRadius: 8,
+        background: 'var(--netlab-bg-surface)',
+        fontSize: 13,
+        lineHeight: 1.6,
+      }}
+    >
+      <div style={{ fontWeight: 700, marginBottom: 4 }}>
+        {t('Try it: your own loss', '試す：自分で選んだ損失')}
+      </div>
+      <p style={{ margin: '0 0 8px', color: 'var(--netlab-text-secondary)' }}>
+        {t(
+          `The same sender, for ${TRY_ROUNDS} round trips: each round it sends as many 1000-byte segments as cwnd allows. Choose where ssthresh starts and in which round the round's first segment is lost.`,
+          `上と同じ送信側を ${TRY_ROUNDS} 往復動かします。各往復で、cwnd が許すだけ 1000 バイトのセグメントを送ります。ssthresh の初期値と、どの往復で最初のセグメントが失われるかを選んでください。`,
+        )}
+      </p>
+      <div style={{ display: 'flex', gap: 16, flexWrap: 'wrap', marginBottom: 8 }}>
+        <label style={{ display: 'flex', alignItems: 'center', gap: 6 }}>
+          {t('Initial ssthresh', 'ssthresh の初期値')}
+          <select
+            data-testid="tcp-try-ssthresh"
+            value={settings.ssthresh}
+            onChange={(event) => onChange({ ...settings, ssthresh: Number(event.target.value) })}
+            style={TRY_SELECT}
+          >
+            {TRY_SSTHRESH_OPTIONS.map((value) => (
+              <option key={value} value={value}>
+                {value} B
+              </option>
+            ))}
+          </select>
+        </label>
+        <label style={{ display: 'flex', alignItems: 'center', gap: 6 }}>
+          {t('Lose a segment in round', 'セグメントを失う往復')}
+          <select
+            data-testid="tcp-try-loss-round"
+            value={settings.lossRound ?? 'none'}
+            onChange={(event) =>
+              onChange({
+                ...settings,
+                lossRound: event.target.value === 'none' ? null : Number(event.target.value),
+              })
+            }
+            style={TRY_SELECT}
+          >
+            <option value="none">{t('none', 'なし')}</option>
+            {Array.from({ length: TRY_ROUNDS }, (_, i) => i + 1).map((round) => (
+              <option key={round} value={round}>
+                {round}
+              </option>
+            ))}
+          </select>
+        </label>
+      </div>
+      <table
+        data-testid="tcp-try-rounds"
+        style={{ borderCollapse: 'collapse', width: '100%', fontFamily: 'monospace', fontSize: 12 }}
+      >
+        <thead>
+          <tr style={{ textAlign: 'left' }}>
+            <th style={{ padding: '2px 6px' }}>{t('round', '往復')}</th>
+            <th style={{ padding: '2px 6px' }}>cwnd</th>
+            <th style={{ padding: '2px 6px' }}>ssthresh</th>
+            <th style={{ padding: '2px 6px' }}>{t('segments', 'セグメント')}</th>
+            <th style={{ padding: '2px 6px' }}>{t('what happened', '起きたこと')}</th>
+          </tr>
+        </thead>
+        <tbody>
+          {rows.map((row) => (
+            <tr
+              key={row.round}
+              data-testid={`tcp-try-round-${row.round}`}
+              data-outcome={row.outcome}
+              style={{ borderTop: '1px solid var(--netlab-border-subtle)' }}
+            >
+              <td style={{ padding: '2px 6px' }}>{row.round}</td>
+              <td style={{ padding: '2px 6px' }}>{row.cwndBefore} B</td>
+              <td style={{ padding: '2px 6px' }}>{row.ssthreshBefore} B</td>
+              <td style={{ padding: '2px 6px' }}>{row.segments}</td>
+              <td style={{ padding: '2px 6px' }}>
+                {tryOutcomeText(row, t)}
+                {row.outcome !== 'acked'
+                  ? t(
+                      ` · ssthresh ${row.ssthreshAfter} B, cwnd ${row.cwndAfter} B`,
+                      ` · ssthresh ${row.ssthreshAfter} B、cwnd ${row.cwndAfter} B`,
+                    )
+                  : ''}
+              </td>
+            </tr>
+          ))}
+        </tbody>
+      </table>
+    </section>
+  );
+}
+
 export default function TcpCongestionDemo() {
   return (
     <DemoShell
@@ -261,6 +413,7 @@ export function TcpCongestionDemoInner() {
   // at mount made the lesson's one button recompute an identical array — press
   // it and nothing on the screen changed.
   const [run, setRun] = useState<CongestionRun | null>(null);
+  const [trySettings, setTrySettings] = useState<CongestionTrySettings>(TRY_DEFAULTS);
   const notesByStep = useMemo(
     () =>
       run?.working.map((working) => ({
@@ -380,6 +533,16 @@ export function TcpCongestionDemoInner() {
             )}
           </p>
         </section>
+
+        {run ? (
+          <>
+            <CongestionTryPanel settings={trySettings} onChange={setTrySettings} />
+            <LessonChallenges
+              lessonId="tcp-congestion"
+              challenges={tcpCongestionChallenges(trySettings)}
+            />
+          </>
+        ) : null}
       </div>
     </main>
   );

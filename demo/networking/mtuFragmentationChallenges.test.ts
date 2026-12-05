@@ -13,7 +13,7 @@ import {
 } from './mtuFragmentationChallenges';
 import { simHarness } from './simHarness';
 
-/** The lesson at one tunnel MTU, with its two send buttons. */
+/** The lesson at one tunnel MTU, with its send button. */
 function lesson(tunnelMtu = 604) {
   const harness = simHarness(buildFragmentedEchoTopology(tunnelMtu));
   const challenges = () =>
@@ -53,26 +53,34 @@ describe('TC-2880: the MTU challenges are reached only by what the engine did wi
     expect(reached.why.ja).toContain('1228 バイト');
   });
 
-  it('refused: with DF set R1 drops the ping and reports the tunnel MTU; with DF clear it splits it', async () => {
+  it('refused: a DF ping one byte bigger than the tunnel MTU (577 bytes of data) is refused; the 1200-byte DF ping is not enough', async () => {
     const scene = lesson();
-    await scene.ping(false);
-    expect(scene.byId('refused').reached).toBe(false);
+    // The closest wrong sends: too big by far, and DF clear at one byte too big.
     await scene.ping(true);
+    expect(scene.byId('refused').reached).toBe(false);
+    await scene.ping(false, 577);
+    expect(scene.byId('refused').reached).toBe(false);
+    await scene.ping(true, 577);
     const reached = scene.byId('refused');
     expect(reached.reached).toBe(true);
-    expect(reached.why.en).toContain('1228 bytes with DF set');
+    expect(reached.why.en).toContain(
+      '605 bytes (577 of data + 8 of ICMP header + 20 of IP header)',
+    );
     expect(reached.why.en).toContain('carrying MTU 604');
-    expect(reached.why.en).toContain('remembers 604 as its path MTU');
-    expect(reached.why.ja).toContain('MTU 604');
+    expect(reached.why.en).toContain('remembered 604 as its path MTU');
+    expect(reached.why.ja).toContain('この時点で');
   });
 
-  it('fit-path-mtu: after the refusal, sending at the learned path MTU arrives whole', async () => {
+  it('fit-path-mtu: after the refusal, a DF ping of exactly the path MTU (576 bytes of data) arrives whole; 568 does not count', async () => {
     const scene = lesson();
     await scene.ping(true);
-    // The closest wrong send: the same 1200-byte ping again, still too big.
-    await scene.ping(true);
+    // Fits, but is not the biggest that fits.
+    await scene.ping(true, 568);
     expect(scene.byId('fit-path-mtu').reached).toBe(false);
-    await scene.resendAtPathMtu();
+    // One byte too big: refused.
+    await scene.ping(true, 577);
+    expect(scene.byId('fit-path-mtu').reached).toBe(false);
+    await scene.ping(true, 576);
     const reached = scene.byId('fit-path-mtu');
     expect(reached.reached).toBe(true);
     expect(reached.why.en).toContain('path MTU of 604');
@@ -80,10 +88,27 @@ describe('TC-2880: the MTU challenges are reached only by what the engine did wi
     expect(reached.why.ja).toContain('Path MTU 604');
   });
 
-  it('fit-path-mtu is not reached by a DF ping that fits only because the tunnel MTU was raised', async () => {
+  it('fit-path-mtu is not reached by a DF ping of the tunnel MTU before Host A learned the path MTU', async () => {
+    const fresh = lesson();
+    await fresh.ping(true, 576);
+    expect(fresh.byId('fit-path-mtu').reached).toBe(false);
+
     const scene = lesson(1228);
     await scene.ping(true);
     expect(scene.byId('fit-path-mtu').reached).toBe(false);
     expect(scene.byId('ping-whole').reached).toBe(true);
+  });
+});
+
+describe('TC-3032: a send is credited only from its own trace, not the previous one still on screen (X2)', () => {
+  it('after a whole 604-byte packet, a 1200-byte ping on its way does not reach ping-whole', async () => {
+    const scene = lesson();
+    await scene.ping(true);
+    await scene.ping(true, 576);
+    // The new 1200-byte ping is the engine's last packet before its trace exists.
+    const ping = scene.ping(false);
+    expect(scene.byId('ping-whole').reached).toBe(false);
+    await ping;
+    expect(scene.byId('ping-whole').reached).toBe(false);
   });
 });

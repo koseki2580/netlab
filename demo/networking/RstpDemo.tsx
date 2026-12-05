@@ -3,7 +3,13 @@ import { NetlabCanvas } from '../../src/components/NetlabCanvas';
 import { useNetlabContext } from '../../src/components/NetlabContext';
 import { SimulationProvider, useSimulation } from '../../src/simulation/SimulationContext';
 import { LessonChallenges } from '../components/LessonChallenges';
-import { LessonCanvas, LessonPanel, LessonSplit } from '../components/LessonPanel';
+import { NetlabProvider } from '../../src/components/NetlabProvider';
+import {
+  LessonCanvas,
+  LessonPanel,
+  LessonSplit,
+  usePhoneTopology,
+} from '../components/LessonPanel';
 import {
   LESSON_BUTTON,
   LESSON_CARD,
@@ -13,7 +19,6 @@ import {
   lessonChoice,
   predictionMark,
 } from '../components/lessonStyles';
-import { NetlabProvider } from '../components/PhoneNetlabProvider';
 import DemoShell from '../DemoShell';
 import { useT } from '../localeContext';
 import {
@@ -26,8 +31,14 @@ import {
   type PortRole,
   type RstpRole,
 } from './rstpLesson';
-import { rstpChallenges, rstpLessonActions, rstpObservation } from './rstpChallenges';
+import {
+  rstpChallenges,
+  rstpLessonActions,
+  rstpObservation,
+  type MstInstanceShown,
+} from './rstpChallenges';
 import { currentTrace, packetPath } from './simChallengeKit';
+import { STP_NARROW_CANVAS_HEIGHT, STP_PHONE_POSITIONS, type SwitchId } from './StpLoopDemo';
 
 type View = { kind: 'normal' } | { kind: 'cut' } | { kind: 'mst'; instance: 1 | 2 };
 
@@ -60,6 +71,14 @@ const SWITCH_NAMES: Record<string, string> = {
 };
 const PORT_FACES: Record<string, string> = { ab: 'B', ac: 'C', ba: 'A', bc: 'C', ca: 'A', cb: 'B' };
 
+/** The root bridge of a tree: the switch with no root port. */
+const rootOf = (roles: readonly PortRole[]) =>
+  SWITCH_NAMES[
+    (['switch-a', 'switch-b', 'switch-c'] as SwitchId[]).find(
+      (id) => !roles.some((port) => port.switchId === id && port.role === 'root'),
+    ) ?? ''
+  ] ?? '?';
+
 function RolesTable({ roles, testId }: { roles: readonly PortRole[]; testId: string }) {
   const t = useT();
   return (
@@ -85,9 +104,9 @@ function RolesTable({ roles, testId }: { roles: readonly PortRole[]; testId: str
 /**
  * A ping from Host A to Host C on the tree shown now (normal, A–C cut, or an
  * MST instance), and the challenges the engine's trace checks. Each view has
- * its own engine; `sent` survives the switch, so the challenges stay.
+ * its own engine, so a goal is reached only by a ping sent in that view.
  */
-function RstpPing({ sent, onSent }: { sent: boolean; onSent: () => void }) {
+function RstpPing({ instance }: { instance: MstInstanceShown | null }) {
   const t = useT();
   const { engine, sendPacket, state } = useSimulation();
   const { topology } = useNetlabContext();
@@ -108,10 +127,7 @@ function RstpPing({ sent, onSent }: { sent: boolean; onSent: () => void }) {
           type="button"
           data-testid="rstp-ping-ac"
           style={LESSON_TEAL_BUTTON}
-          onClick={() => {
-            onSent();
-            void pingAC();
-          }}
+          onClick={() => void pingAC()}
         >
           {t('▶ Ping Host A → Host C', '▶ Host A → Host C に ping')}
         </button>
@@ -127,12 +143,10 @@ function RstpPing({ sent, onSent }: { sent: boolean; onSent: () => void }) {
           </p>
         ) : null}
       </div>
-      {sent && (
-        <LessonChallenges
-          lessonId="rstp"
-          challenges={rstpChallenges(rstpObservation(state, topology))}
-        />
-      )}
+      <LessonChallenges
+        lessonId="rstp"
+        challenges={rstpChallenges(rstpObservation(state, topology, instance))}
+      />
     </>
   );
 }
@@ -142,7 +156,6 @@ function RstpLesson() {
   const t = useT();
   const [view, setView] = useState<View>({ kind: 'normal' });
   const [guess, setGuess] = useState<string | null>(null);
-  const [sent, setSent] = useState(false);
   const normal = useMemo(() => rstpTopology(), []);
   const cut = useMemo(() => withLinkCut('switch-c', 'ca'), []);
   const topology =
@@ -156,12 +169,17 @@ function RstpLesson() {
   const cutRoles = useMemo(() => rstpRoles(cut), [cut]);
   const newRoot = rootPortOf(cutRoles, 'switch-c');
   const key = view.kind === 'mst' ? `mst-${view.instance}` : view.kind;
+  const instance = view.kind === 'mst' ? MST_INSTANCES[view.instance - 1]! : null;
+  // The roles of the tree the ping is forwarded by: an MST instance's own, else
+  // the single tree with every link up (the cut is shown in its own card).
+  const shownRoles = instance ? roles : normalRoles;
+  const phone = usePhoneTopology(topology, STP_PHONE_POSITIONS);
 
   return (
-    <NetlabProvider key={key} topology={topology}>
+    <NetlabProvider key={`${key}-${phone.layout}`} topology={phone.topology}>
       <SimulationProvider>
         <LessonSplit>
-          <LessonCanvas canvas={<NetlabCanvas />} />
+          <LessonCanvas narrowHeight={STP_NARROW_CANVAS_HEIGHT} canvas={<NetlabCanvas />} />
           <LessonPanel defaultWidth={460} maxWidth={720} style={PANEL_STYLE}>
             <div style={LESSON_CARD}>
               <div style={LESSON_LABEL}>{t('RSTP port roles', 'RSTP のポートの役割')}</div>
@@ -171,10 +189,24 @@ function RstpLesson() {
                   'スパニングツリーは、3 台のスイッチのループを、1 つのポートを止めて断ち切ります。RSTP（802.1w）はそのポートを「代替ポート」と呼びます。ルートへの 2 本目の道をすでに知っているので、すぐに代わりを務められます。優先度がいちばん小さい Switch A がルートブリッジです。',
                 )}
               </p>
-              <RolesTable roles={normalRoles} testId="rstp-roles" />
+              <p
+                data-testid="rstp-roles-tree"
+                style={{ margin: '0 0 4px', fontWeight: 700, fontSize: 14 }}
+              >
+                {instance
+                  ? t(
+                      `MST instance ${instance.id} (VLAN ${instance.vlans}) — root: ${rootOf(shownRoles)}`,
+                      `MST インスタンス ${instance.id}（VLAN ${instance.vlans}）— ルート：${rootOf(shownRoles)}`,
+                    )
+                  : t(
+                      `Single tree (instance 0, CIST), every link up — root: ${rootOf(shownRoles)}`,
+                      `1 本のツリー（インスタンス 0、CIST）、すべての回線がつながった状態 — ルート：${rootOf(shownRoles)}`,
+                    )}
+              </p>
+              <RolesTable roles={shownRoles} testId="rstp-roles" />
             </div>
 
-            <RstpPing sent={sent} onSent={() => setSent(true)} />
+            <RstpPing instance={instance} />
 
             <div style={LESSON_CARD} data-testid="rstp-cut">
               <div style={LESSON_LABEL}>
@@ -296,8 +328,8 @@ function RstpLesson() {
               {view.kind === 'mst' ? (
                 <p data-testid="rstp-mst-blocked" style={{ margin: '8px 0 0' }}>
                   {t(
-                    `Root: ${view.instance === 1 ? 'Switch A' : 'Switch B'}. Resting link: ${blockedLinks(roles).join(', ')}.`,
-                    `ルート：${view.instance === 1 ? 'Switch A' : 'Switch B'}。休んでいる回線：${blockedLinks(roles).join('、')}。`,
+                    `Root: ${rootOf(roles)}. Resting link: ${blockedLinks(roles).join(', ')}.`,
+                    `ルート：${rootOf(roles)}。休んでいる回線：${blockedLinks(roles).join('、')}。`,
                   )}
                 </p>
               ) : null}

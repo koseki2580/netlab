@@ -13,8 +13,13 @@ import { useT } from '../localeContext';
 import { LESSON_PANEL } from '../components/lessonStyles';
 import { LessonChallenges } from '../components/LessonChallenges';
 import { useNetlabContext } from '../../src/components/NetlabContext';
-import { currentTrace } from './simChallengeKit';
-import { mplsL3vpnChallenges, mplsLessonActions, mplsObservation } from './mplsL3vpnChallenges';
+import {
+  MPLS_ROUTERS,
+  mplsL3vpnChallenges,
+  mplsLessonActions,
+  mplsObservation,
+  type MplsRouter,
+} from './mplsL3vpnChallenges';
 
 const blue: VrfConfig = {
   name: 'blue',
@@ -67,8 +72,9 @@ const VPN_TO_CE1 = 24020;
  * loopback, and the VPN routes and their labels from BGP,
  * both worked out here (not signalled on the wire); the engine then pushes, swaps
  * and pops them (REQ-334). P has no route to either customer: it forwards by label.
+ * `cleared` is the router whose label table (LFIB) the learner emptied, if any.
  */
-export function mplsTopology(php: boolean, pHasLabels = true): NetworkTopology {
+export function mplsTopology(php: boolean, cleared: MplsRouter | null = null): NetworkTopology {
   const pop = (ldp: typeof toCe2, egress: string, nextHop: string) =>
     php
       ? { inLabel: labelIn(ldp, 'p1'), action: 'pop' as const, nextHop }
@@ -96,6 +102,7 @@ export function mplsTopology(php: boolean, pHasLabels = true): NetworkTopology {
       interfaces,
       staticRoutes,
       mpls,
+      ...(id === cleared ? { mpls: { ...mpls, lfib: [] } } : {}),
       ...(id.startsWith('pe') ? { vrfs: [blue] } : {}),
     },
   });
@@ -137,11 +144,7 @@ export function mplsTopology(php: boolean, pHasLabels = true): NetworkTopology {
           iface('p-2', '10.255.23.1', 30, '02:00:00:00:09:02'),
         ],
         [direct('10.255.12.0/30'), direct('10.255.23.0/30')],
-        {
-          lfib: pHasLabels
-            ? [pop(toCe2, 'pe2', '10.255.23.2'), pop(toCe1, 'pe1', '10.255.12.1')]
-            : [],
-        },
+        { lfib: [pop(toCe2, 'pe2', '10.255.23.2'), pop(toCe1, 'pe1', '10.255.12.1')] },
       ),
       router(
         'pe2',
@@ -184,20 +187,15 @@ export function mplsTopology(php: boolean, pHasLabels = true): NetworkTopology {
 
 export default function MplsL3vpnDemo() {
   const [php, setPhp] = useState(true);
-  const [pHasLabels, setPHasLabels] = useState(true);
+  const [cleared, setCleared] = useState<MplsRouter | null>(null);
   return (
     <DemoShell
       title="MPLS L3VPN"
       desc="Send a packet across an MPLS provider: LDP labels, a VPN label, and PHP, pushed, swapped and popped by the engine."
     >
-      <NetlabProvider key={`${php}-${pHasLabels}`} topology={mplsTopology(php, pHasLabels)}>
+      <NetlabProvider key={`${php}-${cleared}`} topology={mplsTopology(php, cleared)}>
         <SimulationProvider>
-          <MplsL3vpnDemoInner
-            php={php}
-            onPhp={setPhp}
-            pHasLabels={pHasLabels}
-            onPLabels={setPHasLabels}
-          />
+          <MplsL3vpnDemoInner php={php} onPhp={setPhp} cleared={cleared} onClear={setCleared} />
         </SimulationProvider>
       </NetlabProvider>
     </DemoShell>
@@ -207,20 +205,23 @@ export default function MplsL3vpnDemo() {
 function MplsL3vpnDemoInner({
   php,
   onPhp,
-  pHasLabels,
-  onPLabels,
+  cleared,
+  onClear,
 }: {
   php: boolean;
   onPhp: (php: boolean) => void;
-  pHasLabels: boolean;
-  onPLabels: (has: boolean) => void;
+  cleared: MplsRouter | null;
+  onClear: (router: MplsRouter | null) => void;
 }) {
   const t = useT();
   const { engine, state } = useSimulation();
   const { topology } = useNetlabContext();
-  const [run, setRun] = useState<{ intoP: number[]; intoPe2: number[]; delivered: boolean } | null>(
-    null,
-  );
+  const [run, setRun] = useState<{
+    intoP: number[];
+    intoPe2: number[];
+    delivered: boolean;
+    droppedAt: string | null;
+  } | null>(null);
   const ldp = toCe2;
   const imported = installVpnv4Route([blue], {
     rd: blue.rd,
@@ -242,7 +243,15 @@ function MplsL3vpnDemoInner({
     );
     engine.selectTrace(trace.packetId);
     if (onCable) engine.selectHop(onCable.step);
-    setRun({ intoP: after('pe1'), intoPe2: after('p1'), delivered: trace.status === 'delivered' });
+    const drop = trace.hops.find((hop) => hop.event === 'drop');
+    setRun({
+      intoP: after('pe1'),
+      intoPe2: after('p1'),
+      delivered: trace.status === 'delivered',
+      droppedAt: drop
+        ? (topology.nodes.find((n) => n.id === drop.nodeId)?.data.label ?? null)
+        : null,
+    });
   };
   useEffect(() => {
     void send();
@@ -297,9 +306,41 @@ function MplsL3vpnDemoInner({
             )}
           </div>
         </div>
+        {/* The control names what PE2 does, not the outcome: the learner works out
+            that a real label instead of 3 means P swaps rather than pops. */}
         <button type="button" data-testid="mpls-php-disable" onClick={() => onPhp(!php)}>
-          {php ? t('Disable PHP', 'PHP を無効にする') : t('Enable PHP', 'PHP を有効にする')}
+          {php
+            ? t(
+                'PE2: advertise label 16002 for its loopback (instead of 3)',
+                'PE2 がループバックに知らせるラベルを 16002 にする（3 をやめる）',
+              )
+            : t(
+                'PE2: advertise label 3 (implicit null) again',
+                'PE2 が知らせるラベルを 3（implicit null）に戻す',
+              )}
         </button>
+        <label style={{ display: 'flex', alignItems: 'center', gap: 8, fontSize: 13 }}>
+          {t('Clear the label table of', 'ラベル表を消すルータ')}
+          <select
+            data-testid="mpls-clear-labels"
+            value={cleared ?? ''}
+            onChange={(event) =>
+              onClear(MPLS_ROUTERS.find((router) => router === event.target.value) ?? null)
+            }
+          >
+            <option value="">{t('(none)', '（なし）')}</option>
+            {MPLS_ROUTERS.map((router) => (
+              <option key={router} value={router}>
+                {topology.nodes.find((node) => node.id === router)?.data.label ?? router}
+              </option>
+            ))}
+          </select>
+        </label>
+        {/* From the start, near the controls, not under the long packet dump. */}
+        <LessonChallenges
+          lessonId="mpls-l3vpn"
+          challenges={mplsL3vpnChallenges(mplsObservation(state, topology))}
+        />
         <div style={LESSON_PANEL}>
           <h3 style={{ marginTop: 0 }}>
             {t('LDP (worked out, not sent)', 'LDP（計算のみ、送信はしない）')}
@@ -343,19 +384,10 @@ function MplsL3vpnDemoInner({
                     'ラベルでコアを越え、CE2 に届きました',
                   )
                 : t(
-                    'Dropped at P: it has no entry for the label',
-                    'P で捨てられました：そのラベルの登録がありません',
+                    `Dropped at ${run.droppedAt ?? '?'}: it has no entry for the label`,
+                    `${run.droppedAt ?? '?'} で捨てられました：そのラベルの登録がありません`,
                   )}
           </div>
-          <button
-            type="button"
-            data-testid="mpls-remove-p-labels"
-            onClick={() => onPLabels(!pHasLabels)}
-          >
-            {pHasLabels
-              ? t('Remove P’s label table', 'P のラベル表を消す')
-              : t('Restore P’s label table', 'P のラベル表を戻す')}
-          </button>
           <div data-testid="mpls-php">
             {php
               ? t(
@@ -368,12 +400,6 @@ function MplsL3vpnDemoInner({
                 )}
           </div>
         </div>
-        {currentTrace(state) && (
-          <LessonChallenges
-            lessonId="mpls-l3vpn"
-            challenges={mplsL3vpnChallenges(mplsObservation(state, topology))}
-          />
-        )}
       </aside>
     </div>
   );

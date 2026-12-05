@@ -7,6 +7,7 @@ import {
   lessonChoice,
   predictionMark,
 } from '../components/lessonStyles';
+import { LessonChallenges } from '../components/LessonChallenges';
 import DemoShell from '../DemoShell';
 import { useT } from '../localeContext';
 import {
@@ -21,6 +22,7 @@ import {
   type Party,
   type Setup,
 } from './masque';
+import { masqueChallenges } from './masqueChallenges';
 
 const cell: React.CSSProperties = {
   padding: 4,
@@ -254,6 +256,8 @@ function MasqueLesson() {
           ) : null}
         </div>
       ) : null}
+
+      {revealed && <LessonChallenges lessonId="masque" challenges={masqueChallenges(setup)} />}
     </div>
   );
 }

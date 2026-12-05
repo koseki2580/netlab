@@ -1,5 +1,6 @@
 import { useState } from 'react';
 import { Link } from 'react-router-dom';
+import { LessonChallenges } from '../components/LessonChallenges';
 import {
   LESSON_CARD,
   LESSON_LABEL,
@@ -22,6 +23,7 @@ import {
   pollDetection,
   pri,
   sortedByTimestamp,
+  sortedWithNtpOn,
   syslogLine,
   timestamp,
   trapDetection,
@@ -30,6 +32,9 @@ import {
   type DeviceId,
   type IncidentEvent,
 } from './netOps';
+import { FLAP_RANGE, netOpsChallenges } from './netOpsChallenges';
+
+const ALL_DEVICES: readonly DeviceId[] = EVENTS.map((event) => event.device);
 
 const DEVICE_NAMES: Record<DeviceId, readonly [string, string]> = {
   switch: ['Core switch', 'コアスイッチ'],
@@ -85,7 +90,14 @@ function NetOpsLesson() {
   const t = useT();
   const [guess, setGuess] = useState<DeviceId | null>(null);
   const [revealed, setRevealed] = useState(false);
-  const [mode, setMode] = useState<ClockMode>('no-ntp');
+  // The devices whose clock NTP syncs; the tabs turn it on or off for all four.
+  const [synced, setSynced] = useState<readonly DeviceId[]>([]);
+  const mode: ClockMode | null =
+    synced.length === 0 ? 'no-ntp' : synced.length === ALL_DEVICES.length ? 'ntp' : null;
+  const modeOf = (event: IncidentEvent): ClockMode =>
+    synced.includes(event.device) ? 'ntp' : 'no-ntp';
+  const toggleSynced = (device: DeviceId) =>
+    setSynced(synced.includes(device) ? synced.filter((d) => d !== device) : [...synced, device]);
   const [flapSec, setFlapSec] = useState(FLAP_SEC);
 
   const collected = sortedByTimestamp('no-ntp');
@@ -93,7 +105,7 @@ function NetOpsLesson() {
   const apparentFirst = collected[0]!;
   const right = guess === trueFirst.device;
   const name = (event: IncidentEvent) => t(...DEVICE_NAMES[event.device]);
-  const shown = sortedByTimestamp(mode);
+  const shown = sortedWithNtpOn(synced);
   const spreadNoNtp = clockSpreadSec('no-ntp');
   const spreadNtpMs = Math.round(clockSpreadSec('ntp') * 1000);
   const poll = pollDetection(flapSec, POLL_INTERVAL_SEC, LAST_POLL_BEFORE_SEC);
@@ -210,13 +222,37 @@ function NetOpsLesson() {
                   role="tab"
                   aria-selected={mode === id}
                   data-testid={`ops-mode-${id}`}
-                  onClick={() => setMode(id)}
+                  onClick={() => setSynced(id === 'ntp' ? ALL_DEVICES : [])}
                   style={lessonChoice(mode === id)}
                 >
                   {mode === id ? '✓ ' : ''}
                   {id === 'ntp' ? t('With NTP', 'NTP あり') : t('Without NTP', 'NTP なし')}
                 </button>
               ))}
+            </div>
+            <div
+              role="group"
+              aria-label={t('NTP on each device', '機器ごとの NTP')}
+              style={{ display: 'flex', gap: 6, flexWrap: 'wrap', marginTop: 8 }}
+            >
+              {EVENTS.map((event) => {
+                const on = synced.includes(event.device);
+                return (
+                  <button
+                    key={event.device}
+                    type="button"
+                    aria-pressed={on}
+                    data-testid={`ops-ntp-${event.device}`}
+                    onClick={() => toggleSynced(event.device)}
+                    style={{ ...lessonChoice(on), minHeight: 44 }}
+                  >
+                    {t(
+                      `${on ? '✓ ' : ''}NTP: ${name(event)}`,
+                      `${on ? '✓ ' : ''}NTP：${name(event)}`,
+                    )}
+                  </button>
+                );
+              })}
             </div>
             <div style={{ overflowX: 'auto', marginTop: 8 }}>
               <table style={{ width: '100%', borderCollapse: 'collapse' }}>
@@ -238,11 +274,13 @@ function NetOpsLesson() {
                     >
                       <td style={mono}>{index + 1}</td>
                       <td style={{ ...mono, whiteSpace: 'nowrap' }}>
-                        {timestamp(deviceTimeMs(event, mode)).slice(11, 23)}
+                        {timestamp(deviceTimeMs(event, modeOf(event))).slice(11, 23)}
                       </td>
                       <td style={{ ...cell, whiteSpace: 'nowrap' }}>{name(event)}</td>
                       <td style={{ ...mono, whiteSpace: 'nowrap' }}>
-                        {formatOffset(mode === 'ntp' ? event.offsetNtpSec : event.offsetNoNtpSec)}
+                        {formatOffset(
+                          modeOf(event) === 'ntp' ? event.offsetNtpSec : event.offsetNoNtpSec,
+                        )}
                       </td>
                       <td style={{ ...mono, whiteSpace: 'nowrap' }}>{formatTrue(event.trueSec)}</td>
                     </tr>
@@ -251,7 +289,7 @@ function NetOpsLesson() {
               </table>
             </div>
             <pre style={{ ...pre, marginTop: 8 }}>
-              {shown.map((event) => syslogLine(event, mode)).join('\n')}
+              {shown.map((event) => syslogLine(event, modeOf(event))).join('\n')}
             </pre>
             <p
               style={{
@@ -351,9 +389,9 @@ function NetOpsLesson() {
               <span>{t(`Link down for ${flapSec} s`, `リンクのダウン時間：${flapSec} 秒`)}</span>
               <input
                 type="range"
-                min={10}
-                max={600}
-                step={10}
+                min={FLAP_RANGE.min}
+                max={FLAP_RANGE.max}
+                step={FLAP_RANGE.step}
                 value={flapSec}
                 data-testid="ops-flap"
                 onChange={(event) => setFlapSec(Number(event.target.value))}
@@ -425,6 +463,8 @@ function NetOpsLesson() {
               </Link>
             </p>
           </div>
+
+          <LessonChallenges lessonId="net-ops" challenges={netOpsChallenges({ synced, flapSec })} />
         </>
       ) : null}
     </div>

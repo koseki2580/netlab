@@ -1,6 +1,6 @@
 /**
  * Challenges for the MTU and fragmentation lesson (REQ-449): goals reached with
- * the tunnel MTU, the DF bit and the two send buttons, each checked against
+ * the tunnel MTU, the DF bit, the ping's data size and the send button, each checked against
  * what the simulation engine did with the learner's last packet — its
  * fragments, the "fragmentation needed" answer, and the path MTU Host A keeps.
  */
@@ -9,7 +9,7 @@ import type { SimulationEngine } from '../../src/simulation/SimulationEngine';
 import type { InFlightPacket } from '../../src/types/packets';
 import type { PacketTrace, SimulationState } from '../../src/types/simulation';
 import type { NetworkTopology } from '../../src/types/topology';
-import { buildEchoPacket, pathMtuOf, pmtudDataBytes, readFragNeeded } from './pmtud';
+import { buildEchoPacket, pathMtuOf, readFragNeeded } from './pmtud';
 import { currentTrace, packetEndsWith, sendKeeping, simChallenge } from './simChallengeKit';
 
 /** The data the lesson's ping carries. */
@@ -23,11 +23,14 @@ const hostBIpOf = (topology: NetworkTopology) => {
   return typeof ip === 'string' ? ip : null;
 };
 
+/** The largest ICMP data the lesson lets Host A send: a whole packet of 1500 bytes. */
+export const MTU_PING_MAX_DATA_BYTES = 1472;
+
 /**
- * The lesson's two send buttons, called by the page and by the tests alike.
- * Both send again keeping what the devices learned (`engine.reset`), by
- * `sendPacket` (the page's). `resendAtPathMtu` sends a packet exactly the size
- * of the path MTU Host A has learned, with DF set; `onPacket` sees it first.
+ * The lesson's send button, called by the page and by the tests alike: a ping
+ * from Host A to Host B with the DF bit and the data size the learner picked,
+ * sent again keeping what the devices learned (`engine.reset`), by
+ * `sendPacket` (the page's).
  */
 export function mtuLessonActions(
   engine: SimulationEngine,
@@ -35,31 +38,22 @@ export function mtuLessonActions(
   sendPacket: (packet: InFlightPacket) => Promise<unknown>,
 ) {
   return {
-    ping: async (df: boolean) => {
-      const packet = buildEchoPacket(topology, df, MTU_PING_PAYLOAD_BYTES);
+    ping: async (df: boolean, dataBytes: number = MTU_PING_PAYLOAD_BYTES) => {
+      const packet = buildEchoPacket(topology, df, dataBytes);
       if (!packet) return;
-      await sendKeeping(engine, () => sendPacket(packet));
-    },
-    resendAtPathMtu: async (onPacket?: (packet: InFlightPacket) => void) => {
-      const hostBIp = hostBIpOf(topology);
-      const pathMtu = hostBIp ? pathMtuOf(engine, hostBIp) : null;
-      if (pathMtu === null) return;
-      const packet = buildEchoPacket(topology, true, pmtudDataBytes(pathMtu));
-      if (!packet) return;
-      onPacket?.(packet);
       await sendKeeping(engine, () => sendPacket(packet));
     },
   };
 }
 
 /** The last packet as Host A sent it: its DF bit and its sizes. */
-interface SentPacket {
+export interface SentPacket {
   readonly df: boolean;
   readonly dataBytes: number;
   readonly ipBytes: number;
 }
 
-function sentPacketOf(packet: InFlightPacket | null): SentPacket | null {
+export function sentPacketOf(packet: InFlightPacket | null): SentPacket | null {
   const ip = packet?.frame.payload;
   if (!ip || !('srcIp' in ip)) return null;
   const icmp = ip.payload;
@@ -90,9 +84,14 @@ export function mtuObservation(
 ): MtuObservation {
   const hostBIp = hostBIpOf(topology);
   const tunnel = topology.edges.find((edge) => edge.id === 'e-tunnel')?.data?.mtuBytes;
+  // The trace and the packet only when they belong together: right after a send,
+  // the engine already has the new packet while the old trace is still on screen.
+  const trace = currentTrace(state);
+  const last = trace ? engine.getLastPacket() : null;
+  const own = trace !== null && last !== null && trace.packetId === last.id;
   return {
-    trace: currentTrace(state),
-    sent: sentPacketOf(engine.getLastPacket()),
+    trace: own ? trace : null,
+    sent: own ? sentPacketOf(last) : null,
     tunnelMtu: typeof tunnel === 'number' ? tunnel : undefined,
     pathMtu: hostBIp ? pathMtuOf(engine, hostBIp) : null,
   };
@@ -118,10 +117,10 @@ function pingWhole(observation: MtuObservation) {
   };
 }
 
-/** A router refused the packet with "fragmentation needed", and Host A heard it. */
-function refusedWithMtu(observation: MtuObservation) {
+/** A router refused a DF packet one byte bigger than its next link, and Host A heard it. */
+function refusedByOneByte(observation: MtuObservation) {
   const { trace, sent, pathMtu } = observation;
-  if (!trace || !sent) return null;
+  if (!trace || !sent || !sent.df) return null;
   const answer = readFragNeeded(trace);
   const heard = trace.hops.some(
     (hop, at) =>
@@ -129,15 +128,15 @@ function refusedWithMtu(observation: MtuObservation) {
       hop.event === 'deliver' &&
       hop.nodeId === trace.srcNodeId,
   );
-  if (!answer || !heard) return null;
-  return { ...answer, ipBytes: sent.ipBytes, pathMtu };
+  if (!answer || !heard || sent.ipBytes !== answer.reportedMtu + 1) return null;
+  return { ...answer, ...sent, pathMtu };
 }
 
-/** A DF packet sized to the learned path MTU, delivered whole. */
+/** After Host A learned the path MTU, a DF packet exactly that size, delivered whole. */
 function fitPathMtu(observation: MtuObservation) {
   const { trace, sent, pathMtu } = observation;
   if (!trace || !sent || pathMtu === null || !sent.df) return null;
-  if (sent.ipBytes > pathMtu || !arrivedWhole(trace)) return null;
+  if (sent.ipBytes !== pathMtu || !arrivedWhole(trace)) return null;
   return { ...sent, pathMtu };
 }
 
@@ -166,32 +165,32 @@ export function mtuFragmentationChallenges(observation: MtuObservation): Challen
     simChallenge({
       id: 'refused',
       goal: {
-        en: 'Make a router refuse the ping and tell Host A how big a packet may be.',
-        ja: 'ルータが ping を断り、どれだけの大きさまでなら通るかを Host A に知らせるようにしてください。',
+        en: 'With DF set, send a ping that is just one byte too big for the tunnel, so that R1 refuses it.',
+        ja: 'DF を立てて、トンネルにちょうど 1 バイトだけ大きすぎる ping を送り、R1 に断らせてください。',
       },
       hint: {
-        en: 'A router splits a packet that is too big, unless the sender forbade it. What does the router do then?',
-        ja: '大きすぎるパケットはルータが分けますが、送り主がそれを禁じていることがあります。そのとき、ルータはどうするでしょうか？',
+        en: 'The tunnel MTU counts the whole IP packet. Besides the data you choose, which headers does the ping carry, and how big are they?',
+        ja: 'トンネルの MTU は、IP パケット全体の大きさで数えます。選んだデータのほかに、ping はどのヘッダを何バイト運ぶでしょうか？',
       },
       placeholder: {
         en: 'A packet that may not be split and does not fit is dropped, and the router says which size fits.',
         ja: '分けてはいけないのに収まらないパケットは捨てられ、ルータはどの大きさなら通るかを知らせます。',
       },
-      facts: refusedWithMtu(observation),
+      facts: refusedByOneByte(observation),
       why: (facts) => ({
-        en: `The ping was ${facts.ipBytes} bytes with DF set, and the next link carries at most ${facts.reportedMtu}. ${facts.routerLabel} was not allowed to split it, so it dropped it and sent Host A ICMP “fragmentation needed” (type 3, code 4) carrying MTU ${facts.reportedMtu}.${facts.pathMtu !== null ? ` Host A now remembers ${facts.pathMtu} as its path MTU to Host B.` : ''}`,
-        ja: `ping は DF 付きの ${facts.ipBytes} バイトで、次のリンクが運べるのは ${facts.reportedMtu} バイトまでです。${facts.routerLabel} は分けることを禁じられているので、パケットを捨て、MTU ${facts.reportedMtu} を載せた ICMP「fragmentation needed」（タイプ 3、コード 4）を Host A に返しました。${facts.pathMtu !== null ? `Host A は Host B への Path MTU として ${facts.pathMtu} を覚えています。` : ''}`,
+        en: `The ping was ${facts.ipBytes} bytes (${facts.dataBytes} of data + ${ICMP_HEADER_BYTES} of ICMP header + ${IP_HEADER_BYTES} of IP header) with DF set, and the next link carries at most ${facts.reportedMtu}: one byte too many. ${facts.routerLabel} was not allowed to split it, so it dropped it and sent Host A ICMP “fragmentation needed” (type 3, code 4) carrying MTU ${facts.reportedMtu}.${facts.pathMtu !== null ? ` Host A then remembered ${facts.pathMtu} as its path MTU to Host B.` : ''}`,
+        ja: `ping は DF 付きの ${facts.ipBytes} バイト（データ ${facts.dataBytes} + ICMP ヘッダ ${ICMP_HEADER_BYTES} + IP ヘッダ ${IP_HEADER_BYTES}）で、次のリンクが運べるのは ${facts.reportedMtu} バイトまでです。1 バイトだけ収まりません。${facts.routerLabel} は分けることを禁じられているので、パケットを捨て、MTU ${facts.reportedMtu} を載せた ICMP「fragmentation needed」（タイプ 3、コード 4）を Host A に返しました。${facts.pathMtu !== null ? `この時点で Host A は、Host B への Path MTU として ${facts.pathMtu} を覚えました。` : ''}`,
       }),
     }),
     simChallenge({
       id: 'fit-path-mtu',
       goal: {
-        en: 'With DF set and the tunnel MTU as it is, get a packet to Host B whole.',
-        ja: 'DF を立てたまま、トンネルの MTU も変えずに、パケットを 1 つのまま Host B へ届けてください。',
+        en: 'Once Host A has learned its path MTU, send with DF set the biggest ping that still reaches Host B whole.',
+        ja: 'Host A が Path MTU を覚えたあとで、DF を立てたまま、Host B へ 1 つのまま届く一番大きい ping を送ってください。',
       },
       hint: {
-        en: 'The router that refused the ping said a number. What can Host A do with it?',
-        ja: 'ping を断ったルータは、ある数を知らせてきました。Host A はそれをどう使えるでしょうか？',
+        en: 'The router that refused told Host A a number. Is that number the data size, or the size of the whole packet?',
+        ja: 'ping を断ったルータは、ある数を Host A に知らせました。その数はデータの大きさでしょうか、パケット全体の大きさでしょうか？',
       },
       placeholder: {
         en: 'A sender that remembers the path MTU sends packets no bigger than it, and they pass whole.',
@@ -199,8 +198,8 @@ export function mtuFragmentationChallenges(observation: MtuObservation): Challen
       },
       facts: fitPathMtu(observation),
       why: (facts) => ({
-        en: `Host A had learned a path MTU of ${facts.pathMtu} to Host B, so it sent ${facts.ipBytes} bytes (${facts.dataBytes} of data + ${ICMP_HEADER_BYTES + IP_HEADER_BYTES} of headers) with DF set. That fits every link, so it reached Host B whole, with no fragment and no ICMP. This is path MTU discovery (RFC 1191): the sender, not the router, makes the packets smaller.`,
-        ja: `Host A は Host B への Path MTU ${facts.pathMtu} を覚えていたので、DF を立てて ${facts.ipBytes} バイト（データ ${facts.dataBytes} + ヘッダ ${ICMP_HEADER_BYTES + IP_HEADER_BYTES}）で送りました。どのリンクにも収まるので、断片にも ICMP にもならずに Host B へ届いています。これが経路 MTU 探索（RFC 1191）です。パケットを小さくするのはルータではなく、送り主です。`,
+        en: `Host A had learned a path MTU of ${facts.pathMtu} to Host B, and you sent ${facts.ipBytes} bytes (${facts.dataBytes} of data + ${ICMP_HEADER_BYTES + IP_HEADER_BYTES} of headers) with DF set: exactly the path MTU. That fits every link, so it reached Host B whole, with no fragment and no ICMP; one byte of data more and it would have been refused. This is path MTU discovery (RFC 1191): the sender, not the router, makes the packets smaller.`,
+        ja: `Host A は Host B への Path MTU ${facts.pathMtu} を覚えていて、あなたは DF を立てて ${facts.ipBytes} バイト（データ ${facts.dataBytes} + ヘッダ ${ICMP_HEADER_BYTES + IP_HEADER_BYTES}）で送りました。ちょうど Path MTU の大きさです。どのリンクにも収まるので、断片にも ICMP にもならずに Host B へ届いています。データがあと 1 バイト多ければ断られていました。これが経路 MTU 探索（RFC 1191）です。パケットを小さくするのはルータではなく、送り主です。`,
       }),
     }),
   ];

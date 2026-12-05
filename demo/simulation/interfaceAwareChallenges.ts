@@ -18,15 +18,26 @@ import {
 
 let packetSequence = 0;
 
-/** The lesson's packet: a TCP SYN to port 80 from one client to the other; null if either has no IP. */
+/** The addresses a client can send to: the other client's, and R1's on each side. */
+export const INTERFACE_AWARE_DESTINATIONS = [
+  { ip: '192.168.1.10', nodeId: 'client-a', label: 'Client A' },
+  { ip: '10.0.0.10', nodeId: 'client-b', label: 'Client B' },
+  { ip: '192.168.1.1', nodeId: 'router-1', label: 'R1 eth0' },
+  { ip: '10.0.0.1', nodeId: 'router-1', label: 'R1 eth1' },
+] as const;
+
+/**
+ * The lesson's packet: a TCP SYN to port 80 from a client to an address; null
+ * if the sender has no IP or the address belongs to no device of the lesson.
+ */
 export function interfaceAwarePacket(
   topology: NetworkTopology,
   srcNodeId: string,
-  dstNodeId: string,
+  dstIp: string,
 ): InFlightPacket | null {
   const srcIp = topology.nodes.find((node) => node.id === srcNodeId)?.data.ip;
-  const dstIp = topology.nodes.find((node) => node.id === dstNodeId)?.data.ip;
-  if (typeof srcIp !== 'string' || typeof dstIp !== 'string') return null;
+  const dstNodeId = INTERFACE_AWARE_DESTINATIONS.find((entry) => entry.ip === dstIp)?.nodeId;
+  if (typeof srcIp !== 'string' || !dstNodeId || dstNodeId === srcNodeId) return null;
 
   packetSequence += 1;
   return {
@@ -62,7 +73,7 @@ export function interfaceAwarePacket(
   };
 }
 
-/** The lesson's send buttons ("Send A to B", "Send B to A"), called by the page and by the tests alike. */
+/** The lesson's send button (from a client, to an address), called by the page and by the tests alike. */
 export function interfaceAwareLessonActions(
   engine: Pick<SimulationEngine, 'clear' | 'reset'>,
   topology: NetworkTopology,
@@ -70,18 +81,17 @@ export function interfaceAwareLessonActions(
 ) {
   return {
     /** Each send keeps the earlier traces and what each device learned. */
-    sendBetween: async (srcNodeId: string, dstNodeId: string) => {
-      const packet = interfaceAwarePacket(topology, srcNodeId, dstNodeId);
+    sendTo: async (srcNodeId: string, dstIp: string) => {
+      const packet = interfaceAwarePacket(topology, srcNodeId, dstIp);
       if (!packet) return;
       await sendKeeping(engine, () => sendPacket(packet));
     },
   };
 }
 
-/** What the engine did: the trace on screen and the earlier ones it kept. */
+/** What the engine did with the learner's last send: the trace on screen. */
 export interface InterfaceAwareObservation {
   readonly trace: PacketTrace | null;
-  readonly traces: readonly PacketTrace[];
   readonly topology: NetworkTopology;
 }
 
@@ -90,7 +100,7 @@ export function interfaceAwareObservation(
   state: SimulationState,
   topology: NetworkTopology,
 ): InterfaceAwareObservation {
-  return { trace: currentTrace(state), traces: state.traces, topology };
+  return { trace: currentTrace(state), topology };
 }
 
 /** A delivered trace's first router hop that names both of its interfaces. */
@@ -100,19 +110,31 @@ function routerCrossing(trace: PacketTrace, topology: NetworkTopology): PacketHo
   return hop?.ingressInterfaceName && hop.egressInterfaceName ? hop : null;
 }
 
-/** The send on screen left a router by the interface an earlier send in the other direction came in on. */
-function leftByEarlierIngress(observation: InterfaceAwareObservation) {
-  const { trace, traces, topology } = observation;
-  const now = trace && routerCrossing(trace, topology);
-  if (!trace || !now) return null;
-  for (const candidate of traces) {
-    if (candidate.packetId === trace.packetId || candidate.srcNodeId === trace.srcNodeId) continue;
-    const before = routerCrossing(candidate, topology);
-    if (before?.nodeId === now.nodeId && before.ingressInterfaceName === now.egressInterfaceName) {
-      return { trace, now, earlier: candidate, before };
-    }
-  }
-  return null;
+/** The last send left R1 by eth0. */
+function leftByEth0(observation: InterfaceAwareObservation) {
+  const { trace, topology } = observation;
+  const hop = trace && routerCrossing(trace, topology);
+  return trace && hop?.egressInterfaceName === 'eth0' ? { trace, hop } : null;
+}
+
+/** The last send, from Client B to an address on eth0's network, was kept by R1 itself. */
+function keptByRouter(observation: InterfaceAwareObservation) {
+  const { trace, topology } = observation;
+  if (!trace || trace.status !== 'delivered' || trace.srcNodeId !== 'client-b') return null;
+  const end = trace.hops[trace.hops.length - 1];
+  const router = topology.nodes.find((node) => node.id === end?.nodeId);
+  if (!end || end.event !== 'deliver' || router?.data.role !== 'router') return null;
+  const owned = router.data.interfaces?.find((port) => port.ipAddress === end.dstIp);
+  // Client B's link is the router's other interface: the packet came in there.
+  const arrived = router.data.interfaces?.find((port) => port.name !== owned?.name)?.name;
+  if (!owned || owned.name !== 'eth0' || !arrived) return null;
+  return {
+    router: router.data.label,
+    dstIp: end.dstIp,
+    port: owned.name,
+    prefix: owned.prefixLength,
+    arrived,
+  };
 }
 
 export function interfaceAwareChallenges(observation: InterfaceAwareObservation): Challenge[] {
@@ -123,27 +145,45 @@ export function interfaceAwareChallenges(observation: InterfaceAwareObservation)
     simChallenge({
       id: 'reverse-exit',
       goal: {
-        en: 'Make R1 send a packet out of the interface the A → B packet came in on.',
-        ja: 'A → B のパケットが入ってきたインタフェースから、R1 がパケットを送り出すようにしてください。',
+        en: 'Send a packet that R1 sends out of eth0.',
+        ja: 'R1 が eth0 から送り出すパケットを送ってください。',
       },
       hint: {
-        en: 'R1 picks the exit interface from the destination address alone. Whose network sits behind the interface A → B came in on?',
-        ja: 'R1 は出口のインタフェースを宛先アドレスだけで選びます。A → B が入ってきたインタフェースの先には、誰のネットワークがあるでしょうか？',
+        en: 'R1 picks the exit interface from the destination address alone. Which network sits behind eth0?',
+        ja: 'R1 は出口のインタフェースを宛先アドレスだけで選びます。eth0 の先には、どのネットワークがあるでしょうか？',
       },
       placeholder: {
         en: 'A router chooses the exit interface by looking up the destination in its route table; where the packet came in does not decide it.',
         ja: 'ルータは宛先を経路表で引いて出口のインタフェースを選びます。パケットがどこから入ってきたかでは決まりません。',
       },
-      facts: leftByEarlierIngress(observation),
-      why: ({ trace, now, earlier, before }) => {
-        const router = now.nodeLabel;
-        const there = `${nameOf(earlier.srcNodeId)} → ${nameOf(earlier.dstNodeId)}`;
-        const back = `${nameOf(trace.srcNodeId)} → ${nameOf(trace.dstNodeId)}`;
+      facts: leftByEth0(observation),
+      why: ({ trace, hop }) => {
+        const sent = `${nameOf(trace.srcNodeId)} → ${nameOf(trace.dstNodeId)}`;
         return {
-          en: `${router} chooses the exit by the destination: ${there} came in on ${before.ingressInterfaceName} and left on ${before.egressInterfaceName}, matching ${route(before)}; ${back} came in on ${now.ingressInterfaceName} and left on ${now.egressInterfaceName}, because ${now.dstIp} matched ${route(now)}, the network on ${now.egressInterfaceName}. The way in and the way out are looked up separately, so the two directions mirror each other.`,
-          ja: `${router} は宛先で出口を選びます。${there} は ${before.ingressInterfaceName} から入って ${before.egressInterfaceName} から出ました（${route(before)} に一致）。${back} は ${now.ingressInterfaceName} から入って ${now.egressInterfaceName} から出ました。${now.dstIp} が ${now.egressInterfaceName} の先のネットワーク ${route(now)} に一致したからです。入口と出口は別々に決まるので、行きと帰りは左右反対になります。`,
+          en: `${hop.nodeLabel} chose the exit by the destination: ${sent} came in on ${hop.ingressInterfaceName} and left on ${hop.egressInterfaceName}, because ${hop.dstIp} matched ${route(hop)}, the network on ${hop.egressInterfaceName}. The way in played no part: the way in and the way out are looked up separately, so the two directions mirror each other.`,
+          ja: `${hop.nodeLabel} は宛先で出口を選びました。${sent} は ${hop.ingressInterfaceName} から入り、${hop.egressInterfaceName} から出ました。${hop.dstIp} が ${hop.egressInterfaceName} の先のネットワーク ${route(hop)} に一致したからです。どこから入ったかは関係ありません。入口と出口は別々に決まるので、行きと帰りは左右反対になります。`,
         };
       },
+    }),
+    simChallenge({
+      id: 'router-keeps',
+      goal: {
+        en: 'From Client B, send to an address on Client A’s network (192.168.1.0/24) that R1 keeps instead of sending out of eth0.',
+        ja: 'Client B から Client A のネットワーク（192.168.1.0/24）のアドレスへ送り、R1 が eth0 から送り出さずに自分で受け取るようにしてください。',
+      },
+      hint: {
+        en: 'Before R1 looks up a route, it checks one thing about the destination. Which addresses in 192.168.1.0/24 does R1 hold itself?',
+        ja: 'R1 は経路を引く前に、宛先について 1 つ確かめます。192.168.1.0/24 の中で、R1 自身が持っているアドレスはどれでしょうか？',
+      },
+      placeholder: {
+        en: 'A router first checks whether the destination is one of its own addresses; only if not does it forward.',
+        ja: 'ルータは、まず宛先が自分のアドレスかどうかを確かめます。違うときだけ転送します。',
+      },
+      facts: keptByRouter(observation),
+      why: ({ router, dstIp, port, prefix, arrived }) => ({
+        en: `${dstIp} is in the network behind ${port}, but it is ${router}’s own address on ${port} (/${prefix}). ${router} checks its own addresses before its route table, so it took the packet in itself, though it arrived on ${arrived}: no route lookup, no exit interface.`,
+        ja: `${dstIp} は ${port} の先のネットワークにありますが、${router} 自身が ${port} に持つアドレス（/${prefix}）です。${router} は経路表より先に自分のアドレスを確かめるので、パケットが ${arrived} から届いても、自分で受け取りました。経路の検索も、出口のインタフェースもありません。`,
+      }),
     }),
   ];
 }
