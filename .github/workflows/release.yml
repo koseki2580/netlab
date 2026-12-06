@@ -1,0 +1,91 @@
+name: Release
+
+# Pushing a version tag publishes that version to npm and opens a GitHub
+# Release. Make the tag with `npm version <patch|minor|major>` on main, then
+# `git push --follow-tags`. See docs/deployment/npm-publishing.md.
+on:
+  push:
+    tags:
+      - 'v*.*.*'
+
+permissions:
+  contents: write # the GitHub Release
+  id-token: write # npm provenance, and trusted publishing when configured
+
+concurrency:
+  group: release
+  cancel-in-progress: false
+
+jobs:
+  publish:
+    runs-on: ubuntu-latest
+    env:
+      FORCE_JAVASCRIPT_ACTIONS_TO_NODE24: true
+
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+
+      - name: Set up Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: '24'
+          cache: 'npm'
+          registry-url: 'https://registry.npmjs.org'
+
+      - name: Check the tag
+        id: version
+        run: |
+          version="$(node -p "require('./package.json').version")"
+          name="$(node -p "require('./package.json').name")"
+          if [ "${GITHUB_REF_NAME}" != "v${version}" ]; then
+            echo "::error::Tag ${GITHUB_REF_NAME} does not match package.json version ${version}."
+            exit 1
+          fi
+          git fetch --no-tags origin main
+          if ! git merge-base --is-ancestor "${GITHUB_SHA}" origin/main; then
+            echo "::error::Tag ${GITHUB_REF_NAME} points at a commit that is not on main."
+            exit 1
+          fi
+          if npm view "${name}@${version}" version >/dev/null 2>&1; then
+            echo "::error::${name}@${version} is already on npm; a version can be published only once."
+            exit 1
+          fi
+          # 1.2.0-beta.1 goes out as `next`, so `npm install` keeps getting the last stable one.
+          case "${version}" in
+            *-*) echo "dist-tag=next" >> "$GITHUB_OUTPUT"; echo "prerelease=true" >> "$GITHUB_OUTPUT" ;;
+            *) echo "dist-tag=latest" >> "$GITHUB_OUTPUT"; echo "prerelease=false" >> "$GITHUB_OUTPUT" ;;
+          esac
+
+      - name: Install dependencies
+        run: npm ci
+
+      - name: Lint
+        run: npm run lint
+
+      - name: Type check
+        run: npm run typecheck
+
+      - name: i18n parity check
+        run: npm run i18n:check
+
+      - name: TC traceability check
+        run: npm run tc:check -- --strict
+
+      - name: Run unit tests
+        run: npm run test
+
+      # prepublishOnly builds, then runs tarball:check and consumer:check.
+      - name: Publish to npm
+        run: npm publish --provenance --access public --tag "${{ steps.version.outputs.dist-tag }}"
+        env:
+          NODE_AUTH_TOKEN: ${{ secrets.NPM_TOKEN }}
+
+      - name: Create the GitHub Release
+        run: |
+          flags=(--verify-tag --generate-notes)
+          if [ "${{ steps.version.outputs.prerelease }}" = "true" ]; then flags+=(--prerelease); fi
+          gh release create "${GITHUB_REF_NAME}" "${flags[@]}"
+        env:
+          GH_TOKEN: ${{ github.token }}

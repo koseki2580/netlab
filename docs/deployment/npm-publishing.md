@@ -131,14 +131,52 @@ CI runs it as a blocking step. It needs network access for the dependencies.
 
 ## Publishing
 
+Releases go out from GitHub Actions
+([`.github/workflows/release.yml`](../../.github/workflows/release.yml)) when a
+version tag is pushed:
+
+```bash
+# on main, with everything committed and pushed
+npm version patch          # or minor / major / prerelease --preid beta
+git push --follow-tags     # pushes the commit and the vX.Y.Z tag
+```
+
+`npm version` bumps `package.json`, commits, and tags `vX.Y.Z`. The workflow then:
+
+1. fails unless the tag equals `v` + the `package.json` version, the tagged
+   commit is on `main`, and that version is not on npm yet;
+2. runs lint, type check, i18n parity, TC traceability and the unit tests;
+3. runs `npm publish --provenance --access public`, whose `prepublishOnly`
+   builds and runs `tarball:check` and `consumer:check`;
+4. creates a GitHub Release for the tag with generated notes.
+
+A version with a hyphen (`1.2.0-beta.1`) is published under the `next`
+dist-tag and marked as a pre-release, so `npm install` keeps resolving the
+last stable version.
+
+### One-time setup
+
+- **npm token:** create a granular access token on npmjs.com with publish
+  rights for `@koseki2580/netlab` (or all packages of the scope, for the first
+  publish), and store it as the repository secret `NPM_TOKEN`.
+- **Or trusted publishing:** after the package exists, add this repository and
+  `release.yml` as a trusted publisher in the package settings on npmjs.com.
+  The workflow already grants `id-token: write`, so npm can authenticate it
+  without a token; the `NPM_TOKEN` secret can then be removed.
+
+A failed run publishes nothing unless it failed after `npm publish`
+succeeded; if only the GitHub Release step failed, create the release by
+hand from the tag. A version that reached npm cannot be published again: bump
+the version and tag anew.
+
+### By hand
+
 ```bash
 npm login                 # once, as the owner of the @koseki2580 scope
-npm version <patch|minor|major>
 npm publish               # prepublishOnly: build, tarball:check, consumer:check
 ```
 
-`prepublishOnly` rebuilds and runs both checks, so a tarball that fails either
-is never uploaded. Use `npm publish --dry-run` to see what would be sent.
+Use `npm publish --dry-run` to see what would be sent.
 
 ## When to update this document
 
