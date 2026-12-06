@@ -13,14 +13,14 @@ const bundlePath = join(tempDir, 'bundle.mjs');
 await writeFile(
   entryPath,
   [
-    "import { NetlabProvider, layerRegistry } from 'netlab';",
+    "import { NetlabProvider, layerRegistry } from '@koseki2580/netlab';",
     'console.log(Boolean(NetlabProvider), layerRegistry.list().length);',
     '',
   ].join('\n'),
 );
 
 try {
-  await build({
+  const result = await build({
     entryPoints: [entryPath],
     outfile: bundlePath,
     bundle: true,
@@ -28,12 +28,29 @@ try {
     platform: 'browser',
     treeShaking: true,
     minify: false,
-    external: ['react', 'react-dom', '@xyflow/react', 'zustand'],
+    metafile: true,
+    external: ['react', 'react-dom', '@maxgraph/core', 'zustand'],
     logLevel: 'silent',
   });
 
-  const bundle = await readFile(bundlePath, 'utf8');
-  const presentMarkers = bannedMarkers.filter((marker) => bundle.includes(marker));
+  // Only what the root import loads eagerly counts: a module reached through
+  // `import()` is a lazy chunk in a code-splitting app (e.g. the wire tiers,
+  // REQ-312), even though this single-file bundle inlines it.
+  const inputs = result.metafile.inputs;
+  const eager = new Set();
+  const stack = [Object.keys(inputs).find((path) => path.endsWith('consumer.mjs'))];
+  while (stack.length > 0) {
+    const path = stack.pop();
+    if (path === undefined || eager.has(path) || !(path in inputs)) continue;
+    eager.add(path);
+    for (const edge of inputs[path].imports) {
+      if (edge.kind === 'import-statement' || edge.kind === 'require-call') stack.push(edge.path);
+    }
+  }
+  const eagerSource = (await Promise.all([...eager].map((path) => readFile(path, 'utf8')))).join(
+    '\n',
+  );
+  const presentMarkers = bannedMarkers.filter((marker) => eagerSource.includes(marker));
 
   if (presentMarkers.length > 0) {
     console.error(

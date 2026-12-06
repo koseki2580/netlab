@@ -83,8 +83,8 @@ standard blockquote form.
 
 The following checks were used during the audit:
 
-- `grep -RIn "netlab/src/" docs` → `0` matches
-- `grep -RIn "netlab/utils/" docs` → `0` matches
+- `grep -RIn "@koseki2580/netlab/src/" docs` → `0` matches
+- `grep -RIn "@koseki2580/netlab/utils/" docs` → `0` matches
 - Root export audit: `src/index.ts` symbol names vs. `docs/core/api.md` → `0` missing exports
 
 ## Result

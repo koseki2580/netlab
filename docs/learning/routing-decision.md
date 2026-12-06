@@ -24,7 +24,7 @@ reading real routing tables.
 | Solver    | `chosenRoute(dstIp, routes)`      | The LPM winner (or `null`).                           |
 
 ```ts
-import { generateRouteProblem, gradeRoute, expectedNextHop } from 'netlab';
+import { generateRouteProblem, gradeRoute, expectedNextHop } from '@koseki2580/netlab';
 
 const problem = generateRouteProblem(0xfeed, 0); // deterministic
 const result = gradeRoute(problem, learnerInput);
@@ -51,7 +51,7 @@ The drill UI is a library component — `RoutingDrillPanel`
 root so host applications can mount it directly:
 
 ```tsx
-import { RoutingDrillPanel } from 'netlab';
+import { RoutingDrillPanel } from '@koseki2580/netlab';
 
 <RoutingDrillPanel seed={42} />; // optional seed for a reproducible session
 ```
@@ -80,7 +80,7 @@ green and animates, and a wrongly chosen hop's edge turns red — while the
 answer buttons mirror the same outcome (✓ winner / ✗ wrong choice).
 
 ```tsx
-import { VisualRoutingDrillPanel } from 'netlab';
+import { VisualRoutingDrillPanel } from '@koseki2580/netlab';
 
 <VisualRoutingDrillPanel seed={42} />;
 ```

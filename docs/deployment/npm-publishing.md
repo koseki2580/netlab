@@ -60,15 +60,23 @@ Excluded by the `files` allow-list (would have been shipped otherwise):
 
 Enforced by [`scripts/check-published-tarball.mjs`](../../scripts/check-published-tarball.mjs).
 
-| Metric         | Budget      | Today (2026-05-20) |
-| -------------- | ----------- | ------------------ |
-| Packed bytes   | ≤ 1,572,864 | 620,274            |
-| Unpacked bytes | ≤ 4,194,304 | 2,571,689          |
-| Entry count    | ≤ 1,200     | 575                |
+| Metric         | Budget      | 2026-05-20 | 2026-12-06 |
+| -------------- | ----------- | ---------- | ---------- |
+| Packed bytes   | ≤ 1,572,864 | 620,274    | 1,375,551  |
+| Unpacked bytes | ≤ 6,291,456 | 2,571,689  | 5,071,169  |
+| Entry count    | ≤ 1,600     | 575        | 1,301      |
 
 Budgets are intentionally above the current values — leave headroom for
 new features without forcing every PR to re-baseline. Tighten only when a
 regression forces a deliberate decision.
+
+On 2026-12-06 the unpacked budget went from 4,194,304 to 6,291,456 bytes and
+the entry count from 1,200 to 1,600. The growth since May is shipped surface,
+not stray files: the learning, sandbox and assessment components and the
+Japanese catalogs (999 of the 1,301 entries are `.d.ts` declarations, 260 of
+them for `i18n`). At the same time `@maxgraph/core` and `react/jsx-runtime`
+stopped being bundled and the CLI became minified (559 KB → 281 KB), so the
+packed size stayed under its original budget.
 
 ## Forbidden paths
 
@@ -93,6 +101,44 @@ forbidden-path list. It also verifies that every path declared by `main`,
 `module`, `types`, `bin`, and `exports` is present in the packed artifact. CI
 currently runs this as a non-blocking notice; promote it to a blocking gate
 after the budget has been reviewed on at least one published artifact change.
+
+## Package name and access
+
+The package is published as **`@koseki2580/netlab`**: the unscoped name
+`netlab` belongs to an unrelated package on npm. `publishConfig.access` is
+`public`, which a scoped package needs to be installable by anyone. Users
+import `@koseki2580/netlab`, its subpaths (`@koseki2580/netlab/layers/l3-network`,
+…) and the stylesheet `@koseki2580/netlab/netlab.css`. Inside this repository
+the demo still resolves the bare `netlab` through a Vite alias.
+
+`react`, `react-dom` (peers), `zustand` and `@maxgraph/core` (dependencies)
+are external in the library build, subpaths included (`react/jsx-runtime`). A
+bundled `react/jsx-runtime` calls `require('react')`, which throws under ESM:
+every `import` of the package failed that way until 2026-12-06.
+
+## Consumer install check
+
+[`scripts/check-consumer-install.mjs`](../../scripts/check-consumer-install.mjs)
+(`npm run consumer:check`, after `npm run build`) packs the tarball, installs
+it with React 18 into an empty project, and then:
+
+- loads every entry in `exports` with both `import` and `require` (a stylesheet
+  only has to resolve);
+- runs each `bin` through `node_modules/.bin` and expects `--version` to print
+  the package version.
+
+CI runs it as a blocking step. It needs network access for the dependencies.
+
+## Publishing
+
+```bash
+npm login                 # once, as the owner of the @koseki2580 scope
+npm version <patch|minor|major>
+npm publish               # prepublishOnly: build, tarball:check, consumer:check
+```
+
+`prepublishOnly` rebuilds and runs both checks, so a tarball that fails either
+is never uploaded. Use `npm publish --dry-run` to see what would be sent.
 
 ## When to update this document
 

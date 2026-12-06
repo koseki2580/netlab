@@ -5,7 +5,7 @@
 ## Usage
 
 ```typescript
-import { NetlabError } from 'netlab';
+import { NetlabError } from '@koseki2580/netlab';
 
 try {
   engine.precompute(packet);

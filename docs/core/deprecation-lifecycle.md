@@ -183,7 +183,7 @@ moment later than before, never in English. Server rendering with `locale="ja"` 
 children only once the catalog is loaded.
 
 **How to keep the earlier behaviour.** `await preloadLocale('ja')` before the first render (or
-before `renderToString`), or pass `catalog={ja}` with `import { ja } from 'netlab/locales/ja'`.
+before `renderToString`), or pass `catalog={ja}` with `import { ja } from '@koseki2580/netlab/locales/ja'`.
 
 Nothing stored changes.
 

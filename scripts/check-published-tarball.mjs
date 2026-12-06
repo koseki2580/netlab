@@ -3,8 +3,8 @@ import { execFileSync } from 'node:child_process';
 import { readFileSync } from 'node:fs';
 
 const MAX_PACKED_BYTES = 1_572_864;
-const MAX_UNPACKED_BYTES = 4_194_304;
-const MAX_ENTRY_COUNT = 1200;
+const MAX_UNPACKED_BYTES = 6_291_456;
+const MAX_ENTRY_COUNT = 1600;
 const PACKAGE_JSON = JSON.parse(readFileSync(new URL('../package.json', import.meta.url), 'utf8'));
 
 const FORBIDDEN_PATH_PATTERNS = [

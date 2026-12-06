@@ -19,7 +19,7 @@ canonical drill, so it is the first recall-style module.
 | Grader    | `grade(problem, answer)`     | Check a learner answer, return the canonical answer + why. |
 
 ```ts
-import { generateProblem, grade, subnetFacts } from 'netlab';
+import { generateProblem, grade, subnetFacts } from '@koseki2580/netlab';
 
 const facts = subnetFacts('192.168.1.0', 24);
 // facts.broadcastAddress === '192.168.1.255'
@@ -142,7 +142,7 @@ The drill UI is a library component — `SubnetDrillPanel`
 root so host applications can mount the full practice experience:
 
 ```tsx
-import { SubnetDrillPanel } from 'netlab';
+import { SubnetDrillPanel } from '@koseki2580/netlab';
 
 <SubnetDrillPanel seed={42} />; // optional seed for a reproducible session
 ```

@@ -22,7 +22,7 @@ when it can disappear and how to migrate.
 /**
  * @deprecated use NewTraceInspector instead.
  * @removeAt v0.3
- * @migrate import { NewTraceInspector } from 'netlab'
+ * @migrate import { NewTraceInspector } from '@koseki2580/netlab'
  */
 export const LegacyTraceInspector = NewTraceInspector;
 ```

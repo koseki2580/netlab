@@ -73,7 +73,7 @@ automatically. The `academic` palette additionally desaturates the washes.
 ## Theme Interface
 
 ```typescript
-import type { NetlabTheme } from 'netlab';
+import type { NetlabTheme } from '@koseki2580/netlab';
 
 interface NetlabTheme {
   // Backgrounds
@@ -184,7 +184,7 @@ copying the whole object into a component.
 ### Dark theme (default)
 
 ```typescript
-import { NETLAB_DARK_THEME } from 'netlab';
+import { NETLAB_DARK_THEME } from '@koseki2580/netlab';
 
 // {
 //   bgPrimary:     '#0f172a',
@@ -213,7 +213,7 @@ import { NETLAB_DARK_THEME } from 'netlab';
 ### Light theme
 
 ```typescript
-import { NETLAB_LIGHT_THEME } from 'netlab';
+import { NETLAB_LIGHT_THEME } from '@koseki2580/netlab';
 
 // {
 //   bgPrimary:     '#f8fafc',
@@ -248,7 +248,7 @@ import { NETLAB_LIGHT_THEME } from 'netlab';
 Pass a full or partial `NetlabTheme` object to `NetlabApp`. Unspecified fields fall back to `NETLAB_DARK_THEME`.
 
 ```tsx
-import { NetlabApp, NETLAB_LIGHT_THEME } from 'netlab';
+import { NetlabApp, NETLAB_LIGHT_THEME } from '@koseki2580/netlab';
 
 // Use the built-in light theme
 <NetlabApp
@@ -292,7 +292,7 @@ Because the variables are set on the container element, a host page can override
 The helper used internally is also exported, in case you want to apply theme variables to a custom wrapper element:
 
 ```typescript
-import { themeToVars, NETLAB_LIGHT_THEME } from 'netlab';
+import { themeToVars, NETLAB_LIGHT_THEME } from '@koseki2580/netlab';
 
 const vars = themeToVars(NETLAB_LIGHT_THEME);
 // → { '--netlab-bg-primary': '#f8fafc', '--netlab-bg-surface': '#f1f5f9', ... }
@@ -335,7 +335,7 @@ The wrapper element gets `data-netlab-palette="academic" data-netlab-density="re
 Use `useNetlabTheme()` to read the resolved axes (plus `theme` and `colorMode`) from any descendant of `NetlabThemeScope`:
 
 ```tsx
-import { useNetlabTheme } from 'netlab';
+import { useNetlabTheme } from '@koseki2580/netlab';
 
 function HintBlock() {
   const { audience } = useNetlabTheme();
@@ -368,7 +368,7 @@ import {
   SimulationControls,
   RouteTable,
   NETLAB_LIGHT_THEME,
-} from 'netlab';
+} from '@koseki2580/netlab';
 
 <NetlabThemeScope theme={NETLAB_LIGHT_THEME}>
   <NetlabProvider topology={topology}>

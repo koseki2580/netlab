@@ -13,13 +13,13 @@ Register the layer plugins you need once at the host app entry point. `NetlabApp
 ## Quick Start
 
 ```tsx
-import 'netlab/layers/l1-physical';
-import 'netlab/layers/l2-datalink';
-import 'netlab/layers/l3-network';
-import 'netlab/layers/l4-transport';
-import 'netlab/layers/l7-application';
-import { NetlabApp } from 'netlab';
-import type { NetworkTopology } from 'netlab';
+import '@koseki2580/netlab/layers/l1-physical';
+import '@koseki2580/netlab/layers/l2-datalink';
+import '@koseki2580/netlab/layers/l3-network';
+import '@koseki2580/netlab/layers/l4-transport';
+import '@koseki2580/netlab/layers/l7-application';
+import { NetlabApp } from '@koseki2580/netlab';
+import type { NetworkTopology } from '@koseki2580/netlab';
 
 const topology: NetworkTopology = { nodes: [...], edges: [...] };
 
@@ -121,11 +121,11 @@ Double-registration is safe: the `layerRegistry` will log a warning and overwrit
 If you use the lower-level API (`NetlabProvider` + `NetlabCanvas` directly), you are responsible for registering layers yourself:
 
 ```ts
-import 'netlab/layers/l1-physical';
-import 'netlab/layers/l2-datalink';
-import 'netlab/layers/l3-network';
-import 'netlab/layers/l4-transport';
-import 'netlab/layers/l7-application';
+import '@koseki2580/netlab/layers/l1-physical';
+import '@koseki2580/netlab/layers/l2-datalink';
+import '@koseki2580/netlab/layers/l3-network';
+import '@koseki2580/netlab/layers/l4-transport';
+import '@koseki2580/netlab/layers/l7-application';
 ```
 
 ---
@@ -180,7 +180,7 @@ import 'netlab/layers/l7-application';
 `NetlabApp` ships with a built-in dark theme. To match a host page's color scheme, pass a `theme` prop:
 
 ```tsx
-import { NetlabApp, NETLAB_LIGHT_THEME } from 'netlab';
+import { NetlabApp, NETLAB_LIGHT_THEME } from '@koseki2580/netlab';
 
 // Built-in light theme
 <NetlabApp topology={topology} theme={NETLAB_LIGHT_THEME} />
@@ -205,9 +205,9 @@ See [Theming](../ui/theming.md) for the full token reference and CSS override gu
 If you need to access context values from outside (e.g. to build a custom control panel alongside the embed), use the lower-level API instead:
 
 ```tsx
-import { NetlabProvider, NetlabCanvas, SimulationProvider } from 'netlab';
-import 'netlab/layers/l2-datalink';
-import 'netlab/layers/l3-network';
+import { NetlabProvider, NetlabCanvas, SimulationProvider } from '@koseki2580/netlab';
+import '@koseki2580/netlab/layers/l2-datalink';
+import '@koseki2580/netlab/layers/l3-network';
 
 <NetlabProvider topology={topology}>
   <SimulationProvider>

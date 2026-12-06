@@ -28,9 +28,9 @@ netlab allows developers to:
 ## Quick Example
 
 ```tsx
-import { NetlabProvider, NetlabCanvas } from 'netlab';
-import 'netlab/layers/l2-datalink';
-import 'netlab/layers/l3-network';
+import { NetlabProvider, NetlabCanvas } from '@koseki2580/netlab';
+import '@koseki2580/netlab/layers/l2-datalink';
+import '@koseki2580/netlab/layers/l3-network';
 
 const devices = [
   /* NetlabNode[] */

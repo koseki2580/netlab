@@ -160,5 +160,5 @@ Dropped packets are treated as immediate handshake/teardown failure.
 ## Plugin Import
 
 ```typescript
-import 'netlab/layers/l4-transport';
+import '@koseki2580/netlab/layers/l4-transport';
 ```

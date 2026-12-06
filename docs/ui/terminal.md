@@ -7,7 +7,7 @@ REQ-361).
 ## Library: `runTerminalCommand`
 
 ```ts
-import { runTerminalCommand } from 'netlab';
+import { runTerminalCommand } from '@koseki2580/netlab';
 
 const { lines, clear } = await runTerminalCommand('ping -c 2 www', {
   engine, // useSimulation().engine, or any SimulationEnginePort

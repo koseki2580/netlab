@@ -75,7 +75,7 @@ deterministic and readable in the visualizer.
 ## Plugin Import
 
 ```typescript
-import 'netlab/layers/l2-datalink';
+import '@koseki2580/netlab/layers/l2-datalink';
 ```
 
 See [switch.md](../devices/switch.md) for the Switch device spec and [vlan.md](../vlan.md) for

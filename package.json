@@ -1,5 +1,5 @@
 {
-  "name": "netlab",
+  "name": "@koseki2580/netlab",
   "version": "0.1.0",
   "description": "Browser-based network visualization library with OSI layer simulation",
   "main": "dist/netlab.cjs.js",
@@ -76,6 +76,7 @@
       "import": "./dist/protocols/http3/index.js",
       "require": "./dist/protocols/http3/index.cjs.js"
     },
+    "./netlab.css": "./dist/netlab.css",
     "./locales/ja": {
       "types": "./dist/i18n/locales/ja.d.ts",
       "import": "./dist/locales/ja.js",
@@ -119,6 +120,8 @@
     "plan:index:check": "node scripts/build-plan-index.mjs --check",
     "tree-shake:check": "node scripts/measure-tree-shake.mjs",
     "tarball:check": "node scripts/check-published-tarball.mjs",
+    "consumer:check": "node scripts/check-consumer-install.mjs",
+    "prepublishOnly": "npm run build && npm run tarball:check && npm run consumer:check",
     "prepare": "husky"
   },
   "lint-staged": {
@@ -178,13 +181,21 @@
     "network",
     "visualization",
     "osi",
-    "react-flow",
+    "react",
+    "maxgraph",
     "simulation",
     "packet"
   ],
   "license": "MIT",
   "repository": {
     "type": "git",
-    "url": "https://github.com/koseki2580/netlab"
+    "url": "git+https://github.com/koseki2580/netlab.git"
+  },
+  "homepage": "https://koseki2580.github.io/netlab/",
+  "bugs": {
+    "url": "https://github.com/koseki2580/netlab/issues"
+  },
+  "publishConfig": {
+    "access": "public"
   }
 }

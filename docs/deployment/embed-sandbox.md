@@ -91,7 +91,7 @@ controls where netlab sends messages; it does not replace parent-side checks.
 Use `buildSandboxEmbedUrl` when constructing iframe URLs programmatically:
 
 ```ts
-import { buildSandboxEmbedUrl } from 'netlab';
+import { buildSandboxEmbedUrl } from '@koseki2580/netlab';
 
 const src = buildSandboxEmbedUrl({
   baseUrl: 'https://koseki2580.github.io/netlab/?#/networking/mtu-fragmentation',

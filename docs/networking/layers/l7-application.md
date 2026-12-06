@@ -56,7 +56,7 @@ See:
 ## Plugin Import
 
 ```typescript
-import 'netlab/layers/l7-application';
+import '@koseki2580/netlab/layers/l7-application';
 ```
 
 ## Future Implementation

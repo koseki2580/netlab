@@ -63,7 +63,7 @@ interface NetlabNodeData {
 ## Custom Protocol
 
 ```typescript
-import { protocolRegistry, RoutingProtocol } from 'netlab';
+import { protocolRegistry, RoutingProtocol } from '@koseki2580/netlab';
 
 const myProtocol: RoutingProtocol = {
   name: 'my-protocol',

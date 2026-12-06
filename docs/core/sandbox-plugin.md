@@ -9,7 +9,7 @@ Sandbox edit plugins let host applications register custom edit variants without
 Register a plugin once at application startup:
 
 ```typescript
-import { registerSandboxEdit, type PluginEdit, type PluginEditSpec } from 'netlab';
+import { registerSandboxEdit, type PluginEdit, type PluginEditSpec } from '@koseki2580/netlab';
 
 interface NoteEdit extends PluginEdit {
   readonly kind: 'plugin:example.notes';

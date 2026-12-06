@@ -10,11 +10,11 @@ If you compose the lower-level primitives directly, you must register the built-
 the published side-effect imports:
 
 ```typescript
-import 'netlab/layers/l1-physical';
-import 'netlab/layers/l2-datalink';
-import 'netlab/layers/l3-network';
-import 'netlab/layers/l4-transport';
-import 'netlab/layers/l7-application';
+import '@koseki2580/netlab/layers/l1-physical';
+import '@koseki2580/netlab/layers/l2-datalink';
+import '@koseki2580/netlab/layers/l3-network';
+import '@koseki2580/netlab/layers/l4-transport';
+import '@koseki2580/netlab/layers/l7-application';
 ```
 
 Layer imports are intentionally side-effectful. Importing `netlab` alone does not register built-in
@@ -46,13 +46,13 @@ High-level embeddable component that internally mounts `<NetlabProvider>` plus
 rendering it.
 
 ```typescript
-import 'netlab/layers/l1-physical';
-import 'netlab/layers/l2-datalink';
-import 'netlab/layers/l3-network';
-import 'netlab/layers/l4-transport';
-import 'netlab/layers/l7-application';
-import { NetlabApp } from 'netlab';
-import type { NetlabAppProps, NetworkTopology } from 'netlab';
+import '@koseki2580/netlab/layers/l1-physical';
+import '@koseki2580/netlab/layers/l2-datalink';
+import '@koseki2580/netlab/layers/l3-network';
+import '@koseki2580/netlab/layers/l4-transport';
+import '@koseki2580/netlab/layers/l7-application';
+import { NetlabApp } from '@koseki2580/netlab';
+import type { NetlabAppProps, NetworkTopology } from '@koseki2580/netlab';
 ```
 
 | Prop                 | Type                   | Notes                                                   |
@@ -72,8 +72,8 @@ import type { NetlabAppProps, NetworkTopology } from 'netlab';
 Context provider for topology, computed route tables, and the per-tree `HookEngine`.
 
 ```typescript
-import { NetlabProvider } from 'netlab';
-import type { NetlabProviderProps, NetworkTopology, TopologySnapshot } from 'netlab';
+import { NetlabProvider } from '@koseki2580/netlab';
+import type { NetlabProviderProps, NetworkTopology, TopologySnapshot } from '@koseki2580/netlab';
 
 type NetlabProviderProps =
   | {
@@ -98,8 +98,8 @@ See [Controlled Topology API](../api/controlled-topology.md) for the controlled 
 Primary React Flow canvas for nodes, edges, area backgrounds, and simulation overlays.
 
 ```typescript
-import { NetlabCanvas } from 'netlab';
-import type { NetlabCanvasProps } from 'netlab';
+import { NetlabCanvas } from '@koseki2580/netlab';
+import type { NetlabCanvasProps } from '@koseki2580/netlab';
 
 interface NetlabCanvasProps {
   style?: React.CSSProperties;
@@ -127,8 +127,8 @@ See [Controlled Topology API](../api/controlled-topology.md) and
 Theme wrapper for manual composition of lower-level primitives.
 
 ```typescript
-import { NetlabThemeScope } from 'netlab';
-import type { NetlabThemeScopeProps, NetlabTheme } from 'netlab';
+import { NetlabThemeScope } from '@koseki2580/netlab';
+import type { NetlabThemeScopeProps, NetlabTheme } from '@koseki2580/netlab';
 
 interface NetlabThemeScopeProps {
   theme?: Partial<NetlabTheme>;
@@ -176,8 +176,8 @@ composed manually inside a `NetlabThemeScope` + `NetlabProvider` + `SimulationPr
 ### Hook Engine
 
 ```typescript
-import { HookEngine, hookEngine, useNetlabHooks } from 'netlab';
-import type { HookFn, HookMap, HookPoint } from 'netlab';
+import { HookEngine, hookEngine, useNetlabHooks } from '@koseki2580/netlab';
+import type { HookFn, HookMap, HookPoint } from '@koseki2580/netlab';
 ```
 
 | Export             | Type            | Description                                                             |
@@ -189,7 +189,7 @@ import type { HookFn, HookMap, HookPoint } from 'netlab';
 ### Netlab Tree Hooks
 
 ```typescript
-import { useNetlabContext, useNetlabUI } from 'netlab';
+import { useNetlabContext, useNetlabUI } from '@koseki2580/netlab';
 ```
 
 | Hook                 | Description                                                                 |
@@ -200,8 +200,8 @@ import { useNetlabContext, useNetlabUI } from 'netlab';
 ### Simulation Context
 
 ```typescript
-import { SimulationProvider, SimulationContext, useSimulation } from 'netlab';
-import type { SimulationProviderProps, SimulationContextValue } from 'netlab';
+import { SimulationProvider, SimulationContext, useSimulation } from '@koseki2580/netlab';
+import type { SimulationProviderProps, SimulationContextValue } from '@koseki2580/netlab';
 ```
 
 | Export               | Type          | Description                                                           |
@@ -221,8 +221,8 @@ import {
   useFailure,
   useOptionalFailure,
   EMPTY_FAILURE_STATE,
-} from 'netlab';
-import type { FailureState, FailureContextValue } from 'netlab';
+} from '@koseki2580/netlab';
+import type { FailureState, FailureContextValue } from '@koseki2580/netlab';
 ```
 
 | Export                 | Type          | Description                                    |
@@ -236,7 +236,7 @@ import type { FailureState, FailureContextValue } from 'netlab';
 ### Session Management
 
 ```typescript
-import { SessionTracker, SessionProvider, SessionContext, useSession } from 'netlab';
+import { SessionTracker, SessionProvider, SessionContext, useSession } from '@koseki2580/netlab';
 import type {
   NetworkSession,
   SessionPhase,
@@ -244,7 +244,7 @@ import type {
   SessionEvent,
   SessionProviderProps,
   SessionContextValue,
-} from 'netlab';
+} from '@koseki2580/netlab';
 ```
 
 | Export            | Type          | Description                                                      |
@@ -257,7 +257,7 @@ import type {
 ### Topology Editor Context
 
 ```typescript
-import { TopologyEditorProvider, useTopologyEditorContext } from 'netlab';
+import { TopologyEditorProvider, useTopologyEditorContext } from '@koseki2580/netlab';
 import type {
   TopologyEditorProviderProps,
   TopologyEditorContextValue,
@@ -266,7 +266,7 @@ import type {
   EditorTopology,
   TopologyEditorState,
   PositionUpdate,
-} from 'netlab';
+} from '@koseki2580/netlab';
 ```
 
 | Export                       | Type      | Description                                                            |
@@ -335,8 +335,8 @@ TCP-specific helpers:
 ### `StepSimulationController`
 
 ```typescript
-import { StepSimulationController } from 'netlab';
-import type { StepSimStatus, StepSimState } from 'netlab';
+import { StepSimulationController } from '@koseki2580/netlab';
+import type { StepSimStatus, StepSimState } from '@koseki2580/netlab';
 ```
 
 Wrapper around `SimulationEngine` that exposes a smaller stepping-oriented interface.
@@ -362,7 +362,7 @@ import {
   buildFinPacket,
   buildRstPacket,
   generateISN,
-} from 'netlab/layers/l4-transport';
+} from '@koseki2580/netlab/layers/l4-transport';
 ```
 
 | Export                                                                                          | Description                                                                         |
@@ -385,7 +385,7 @@ import {
   bgpProtocol,
   RipProtocol,
   ripProtocol,
-} from 'netlab/layers/l3-network';
+} from '@koseki2580/netlab/layers/l3-network';
 ```
 
 | Export                              | Description                                                                           |
@@ -400,7 +400,7 @@ import {
 ### Layer And Protocol Registries
 
 ```typescript
-import { registerLayerPlugin, layerRegistry, protocolRegistry } from 'netlab';
+import { registerLayerPlugin, layerRegistry, protocolRegistry } from '@koseki2580/netlab';
 ```
 
 | Export                        | Description                                                                                                       |
@@ -412,8 +412,8 @@ import { registerLayerPlugin, layerRegistry, protocolRegistry } from 'netlab';
 ### ICMP And Routing Constants
 
 ```typescript
-import { ADMIN_DISTANCES, ICMP_TYPE, ICMP_CODE } from 'netlab';
-import type { IcmpType, IcmpCode } from 'netlab';
+import { ADMIN_DISTANCES, ICMP_TYPE, ICMP_CODE } from '@koseki2580/netlab';
+import type { IcmpType, IcmpCode } from '@koseki2580/netlab';
 ```
 
 | Export            | Description                                                            |
@@ -425,8 +425,8 @@ import type { IcmpType, IcmpCode } from 'netlab';
 ### Scenario Briefs
 
 ```typescript
-import { getScenarioBrief, PreFlightBrief } from 'netlab';
-import type { ScenarioBrief, PreFlightBriefProps } from 'netlab';
+import { getScenarioBrief, PreFlightBrief } from '@koseki2580/netlab';
+import type { ScenarioBrief, PreFlightBriefProps } from '@koseki2580/netlab';
 ```
 
 A scenario may carry an optional `brief` describing its learning goal, prerequisites, timeline
@@ -447,8 +447,8 @@ callback receives the id of a conclusion action button so the host can route it.
 ### Theming
 
 ```typescript
-import { NETLAB_DARK_THEME, NETLAB_LIGHT_THEME, themeToVars } from 'netlab';
-import type { NetlabTheme } from 'netlab';
+import { NETLAB_DARK_THEME, NETLAB_LIGHT_THEME, themeToVars } from '@koseki2580/netlab';
+import type { NetlabTheme } from '@koseki2580/netlab';
 ```
 
 | Export               | Description                                                      |
@@ -461,8 +461,8 @@ import type { NetlabTheme } from 'netlab';
 ## Packet Serialization
 
 ```typescript
-import { serializePacket, serializeArpFrame } from 'netlab';
-import type { LayerTag, AnnotatedField, SerializedPacket } from 'netlab';
+import { serializePacket, serializeArpFrame } from '@koseki2580/netlab';
+import type { LayerTag, AnnotatedField, SerializedPacket } from '@koseki2580/netlab';
 ```
 
 | Export                     | Description                                                                        |
@@ -478,8 +478,13 @@ import type { LayerTag, AnnotatedField, SerializedPacket } from 'netlab';
 Frozen at `apiVersion: 1`. Guide: [Protocol Packs](protocol-packs.md).
 
 ```typescript
-import { defineProtocol, mergeLearn, deriveLayout, createProtocolPackRegistry } from 'netlab';
-import type { ProtocolDescriptor, ProtocolWire, ProtocolLearn } from 'netlab';
+import {
+  defineProtocol,
+  mergeLearn,
+  deriveLayout,
+  createProtocolPackRegistry,
+} from '@koseki2580/netlab';
+import type { ProtocolDescriptor, ProtocolWire, ProtocolLearn } from '@koseki2580/netlab';
 ```
 
 | Export                                                                                                                                                      | Description                                                                            |
@@ -511,13 +516,13 @@ import {
   isValidEdge,
   validateConnection,
   validateTopology,
-} from 'netlab';
+} from '@koseki2580/netlab';
 import type {
   ValidationResult,
   ValidationError,
   ValidationWarning,
   TopologyValidationResult,
-} from 'netlab';
+} from '@koseki2580/netlab';
 ```
 
 ### CIDR Utilities
@@ -568,7 +573,7 @@ import {
   createClientNode,
   createServerNode,
   randomPosition,
-} from 'netlab';
+} from '@koseki2580/netlab';
 ```
 
 | Function                      | Description                                                   |
@@ -596,7 +601,7 @@ import type {
   TopologyEditorProps,
   TopologyEditorProviderProps,
   TopologyEditorContextValue,
-} from 'netlab';
+} from '@koseki2580/netlab';
 ```
 
 ### Simulation, Failure, Session, And Stepping Types
@@ -622,7 +627,7 @@ import type {
   SessionContextValue,
   StepSimStatus,
   StepSimState,
-} from 'netlab';
+} from '@koseki2580/netlab';
 ```
 
 ### Packet And Protocol Payload Types
@@ -657,7 +662,7 @@ import type {
   InFlightPacket,
   IcmpType,
   IcmpCode,
-} from 'netlab';
+} from '@koseki2580/netlab';
 ```
 
 This group now also includes the teaching-oriented TCP state-machine and handshake result types
@@ -705,7 +710,7 @@ import type {
   EditorTopology,
   TopologyEditorState,
   PositionUpdate,
-} from 'netlab';
+} from '@koseki2580/netlab';
 ```
 
 ### Services, Hooks, Validation, And Serialization Types
@@ -728,5 +733,5 @@ import type {
   LayerTag,
   AnnotatedField,
   SerializedPacket,
-} from 'netlab';
+} from '@koseki2580/netlab';
 ```

@@ -112,8 +112,8 @@ Callback behavior:
 
 ```tsx
 import { useCallback, useMemo, useState } from 'react';
-import { NetlabCanvas, NetlabProvider, decodeTopology, encodeTopology } from 'netlab';
-import type { NetworkTopology, TopologySnapshot } from 'netlab';
+import { NetlabCanvas, NetlabProvider, decodeTopology, encodeTopology } from '@koseki2580/netlab';
+import type { NetworkTopology, TopologySnapshot } from '@koseki2580/netlab';
 
 const INITIAL_TOPOLOGY: NetworkTopology = {
   nodes: [],

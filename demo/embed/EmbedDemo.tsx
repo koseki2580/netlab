@@ -148,7 +148,7 @@ export default function EmbedDemo() {
               '上の埋め込みは、次の JSX で作られています。どの React ページにも貼り付けて使えます：',
             )}
           </div>
-          <code tabIndex={0} style={CODE_STYLE}>{`import { NetlabApp } from 'netlab';
+          <code tabIndex={0} style={CODE_STYLE}>{`import { NetlabApp } from '@koseki2580/netlab';
 
 <NetlabApp
   topology={topology}
@@ -220,7 +220,7 @@ export default function EmbedDemo() {
         <code
           tabIndex={0}
           style={CODE_STYLE}
-        >{`import { NetlabApp, NETLAB_LIGHT_THEME } from 'netlab';
+        >{`import { NetlabApp, NETLAB_LIGHT_THEME } from '@koseki2580/netlab';
 
 <NetlabApp
   topology={topology}

@@ -16,7 +16,7 @@ and exercised by TC-920 to TC-949.
 ## The descriptor
 
 ```typescript
-import { defineProtocol } from './src/protocols/pack'; // not yet exported from 'netlab'
+import { defineProtocol } from './src/protocols/pack'; // not yet exported from '@koseki2580/netlab'
 
 export const grePack = defineProtocol({
   apiVersion: 1,

@@ -27,15 +27,15 @@ A `LayerPlugin` provides:
 Import as side-effects **before** rendering:
 
 ```typescript
-import 'netlab/layers/l2-datalink';
-import 'netlab/layers/l3-network';
-import 'netlab/layers/l7-application';
+import '@koseki2580/netlab/layers/l2-datalink';
+import '@koseki2580/netlab/layers/l3-network';
+import '@koseki2580/netlab/layers/l7-application';
 ```
 
 ## Writing a Custom Plugin
 
 ```typescript
-import { registerLayerPlugin, LayerPlugin } from 'netlab';
+import { registerLayerPlugin, LayerPlugin } from '@koseki2580/netlab';
 import { MyFirewallNode } from './MyFirewallNode';
 import { FirewallForwarder } from './FirewallForwarder';
 

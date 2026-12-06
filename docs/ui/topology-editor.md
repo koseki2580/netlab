@@ -33,7 +33,7 @@ interface EditorTopology {
 ### Usage Example
 
 ```tsx
-import { TopologyEditor } from 'netlab';
+import { TopologyEditor } from '@koseki2580/netlab';
 
 function App() {
   const [topology, setTopology] = useState<EditorTopology>({ nodes: [], edges: [] });
@@ -205,7 +205,7 @@ Locally-administered MACs: `02:00:XX:XX:XX:XX` where the last 3 octets are rando
 ## Export Surface
 
 ```typescript
-// From 'netlab'
+// From '@koseki2580/netlab'
 export { TopologyEditor } from './editor/components/TopologyEditor';
 export type { TopologyEditorProps } from './editor/components/TopologyEditor';
 export type { EditorTopology } from './editor/types';

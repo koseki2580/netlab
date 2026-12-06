@@ -88,7 +88,7 @@ interface RouteEntry {
 ## Plugin Import
 
 ```typescript
-import 'netlab/layers/l3-network';
+import '@koseki2580/netlab/layers/l3-network';
 ```
 
 See [router.md](../devices/router.md) and [routing/index.md](../routing/index.md).

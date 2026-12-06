@@ -52,7 +52,7 @@ const UDP_EPHEMERAL_PORT_MAX = 65535;
 Creates a complete `InFlightPacket` with L2 → L3 → L4 (UDP) → payload encapsulation.
 
 ```typescript
-import { buildUdpPacket } from 'netlab';
+import { buildUdpPacket } from '@koseki2580/netlab';
 
 const packet = buildUdpPacket({
   srcNodeId: 'client-1',
@@ -72,7 +72,7 @@ Port validation: throws `RangeError` if ports are outside 0–65535 or non-integ
 Deterministic ephemeral port in [49152, 65535] derived via FNV-1a hash.
 
 ```typescript
-import { generateEphemeralPort } from 'netlab';
+import { generateEphemeralPort } from '@koseki2580/netlab';
 
 const port = generateEphemeralPort('client-1'); // e.g. 52341
 const port2 = generateEphemeralPort('client-1', 1); // different seed → different port

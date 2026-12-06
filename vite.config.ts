@@ -3,6 +3,9 @@ import { resolve } from 'path';
 import { defineConfig } from 'vite';
 import dts from 'vite-plugin-dts';
 
+/** Packages the library imports at run time: its dependencies and peer dependencies. */
+const EXTERNAL_PACKAGES = ['react', 'react-dom', 'zustand', '@maxgraph/core'];
+
 export default defineConfig(({ command }) => {
   if (command === 'build') {
     return {
@@ -53,7 +56,11 @@ export default defineConfig(({ command }) => {
           },
         },
         rollupOptions: {
-          external: ['react', 'react-dom', 'zustand'],
+          // Dependencies and peers stay imports, subpaths included: a bundled
+          // `react/jsx-runtime` called `require('react')`, which throws under
+          // ESM, and a bundled @maxgraph/core shipped a second copy of it.
+          external: (id: string) =>
+            EXTERNAL_PACKAGES.some((name) => id === name || id.startsWith(`${name}/`)),
           output: {
             globals: {
               react: 'React',

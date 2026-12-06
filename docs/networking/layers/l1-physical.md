@@ -21,7 +21,7 @@ This is identical to a switch with no MAC table (always floods).
 ## Plugin Import
 
 ```typescript
-import 'netlab/layers/l1-physical'; // stub – registers empty nodeTypes
+import '@koseki2580/netlab/layers/l1-physical'; // stub – registers empty nodeTypes
 ```
 
 ## Future Implementation

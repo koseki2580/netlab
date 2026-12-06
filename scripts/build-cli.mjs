@@ -12,6 +12,8 @@ await build({
   platform: 'node',
   target: 'node20',
   format: 'esm',
+  // A command, not a library: nobody reads or tree-shakes it.
+  minify: true,
   banner: {
     js: '#!/usr/bin/env node',
   },

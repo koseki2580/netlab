@@ -85,7 +85,7 @@ Each handle has a unique `id` (`"top"`, `"right"`, `"bottom"`, `"left"`) so Reac
 To open the panel programmatically, use `useNetlabUI()`:
 
 ```tsx
-import { useNetlabUI } from 'netlab';
+import { useNetlabUI } from '@koseki2580/netlab';
 
 function MyComponent() {
   const { setSelectedNodeId } = useNetlabUI();
@@ -158,7 +158,7 @@ interface NetlabUIContextValue {
 Access it via `useNetlabUI()`:
 
 ```typescript
-import { useNetlabUI } from 'netlab';
+import { useNetlabUI } from '@koseki2580/netlab';
 
 const { selectedNodeId, setSelectedNodeId } = useNetlabUI();
 ```

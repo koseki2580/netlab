@@ -112,7 +112,7 @@ arpInjection → egressFraming → observability → linkQos → forwardCommit`)
 
 `layerRegistry` and `protocolRegistry` are module-level singletons.
 Importers always receive the same instance due to Node/bundler module caching.
-Side-effect imports (`import 'netlab/layers/l2-datalink'`) auto-register plugins.
+Side-effect imports (`import '@koseki2580/netlab/layers/l2-datalink'`) auto-register plugins.
 
 ### Admin Distance Resolution
 

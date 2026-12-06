@@ -1,12 +1,12 @@
 # netlab
 
-Browser-based network visualization library with OSI layer simulation, built on top of [React Flow](https://reactflow.dev/).
+Browser-based network visualization library with OSI layer simulation, for React, drawn with [maxGraph](https://github.com/maxGraph/maxGraph).
 
 **[Live Demo](https://koseki2580.github.io/netlab/)**
 
 ## Features
 
-- Interactive network topology canvas powered by React Flow
+- Interactive network topology canvas powered by maxGraph
 - OSI layer plugin architecture (L1–L7)
 - Routing protocol simulation: Static, OSPF, RIP, BGP
 - Packet forwarding simulation with TTL handling and longest-prefix matching
@@ -17,13 +17,13 @@ Browser-based network visualization library with OSI layer simulation, built on 
 ## Installation
 
 ```bash
-npm install netlab
+npm install @koseki2580/netlab
 ```
 
 **Peer dependencies** (install separately):
 
 ```bash
-npm install react react-dom @xyflow/react
+npm install react react-dom
 ```
 
 ## Quick Start
@@ -32,14 +32,21 @@ Register the layer plugins you want to use, then wrap your topology in `NetlabPr
 
 ```tsx
 // 1. Register layer plugins (do this once at app entry point)
-import 'netlab/layers/l1-physical';
-import 'netlab/layers/l2-datalink';
-import 'netlab/layers/l3-network';
-import 'netlab/layers/l7-application';
+import '@koseki2580/netlab/layers/l1-physical';
+import '@koseki2580/netlab/layers/l2-datalink';
+import '@koseki2580/netlab/layers/l3-network';
+import '@koseki2580/netlab/layers/l7-application';
 
 // 2. Import components and types
-import { NetlabProvider, NetlabCanvas, RouteTable, AreaLegend } from 'netlab';
-import type { NetworkTopology } from 'netlab';
+import {
+  NetlabThemeScope,
+  NetlabProvider,
+  NetlabCanvas,
+  RouteTable,
+  AreaLegend,
+} from '@koseki2580/netlab';
+import '@koseki2580/netlab/netlab.css';
+import type { NetworkTopology } from '@koseki2580/netlab';
 
 // 3. Define your topology
 const topology: NetworkTopology = {
@@ -82,23 +89,29 @@ const topology: NetworkTopology = {
 // 4. Render
 export default function App() {
   return (
-    <div style={{ width: '100%', height: '100vh' }}>
-      <NetlabProvider topology={topology}>
-        <NetlabCanvas />
-        <RouteTable />
-        <AreaLegend />
-      </NetlabProvider>
-    </div>
+    // The theme scope supplies the colours every component draws with.
+    <NetlabThemeScope>
+      <div style={{ width: '100%', height: '100vh' }}>
+        <NetlabProvider topology={topology}>
+          <NetlabCanvas />
+          <RouteTable />
+          <AreaLegend />
+        </NetlabProvider>
+      </div>
+    </NetlabThemeScope>
   );
 }
 ```
+
+Without `NetlabThemeScope` the components render, but with no colours. `netlab.css`
+holds the link animations and panel resize handles.
 
 ## Network Areas
 
 Group nodes into named subnets with visual backgrounds.
 
 ```tsx
-import type { NetworkArea, NetworkTopology } from 'netlab';
+import type { NetworkArea, NetworkTopology } from '@koseki2580/netlab';
 
 const areas: NetworkArea[] = [
   {
@@ -123,8 +136,8 @@ const topology: NetworkTopology = {
 Register one or more routing protocols with the `ProtocolRegistry`. Routes are computed automatically when the topology changes.
 
 ```tsx
-import { protocolRegistry } from 'netlab';
-import { staticProtocol, ospfProtocol } from 'netlab/layers/l3-network';
+import { protocolRegistry } from '@koseki2580/netlab';
+import { staticProtocol, ospfProtocol } from '@koseki2580/netlab/layers/l3-network';
 
 // Register protocols at startup
 protocolRegistry.register(staticProtocol);
@@ -154,7 +167,7 @@ staticRoutes: [
 Observe or intercept packet events using the hook engine.
 
 ```tsx
-import { hookEngine } from 'netlab';
+import { hookEngine } from '@koseki2580/netlab';
 import { useEffect } from 'react';
 
 function PacketLogger() {
@@ -179,7 +192,7 @@ function PacketLogger() {
 You can also use the `useNetlabHooks` React hook for convenience:
 
 ```tsx
-import { useNetlabHooks } from 'netlab';
+import { useNetlabHooks } from '@koseki2580/netlab';
 
 function MyComponent() {
   useNetlabHooks({
@@ -196,17 +209,17 @@ function MyComponent() {
 
 ### Components
 
-| Component                         | Description                                  |
-| --------------------------------- | -------------------------------------------- |
-| `<NetlabProvider topology={...}>` | State provider; wrap your canvas with this   |
-| `<NetlabCanvas>`                  | React Flow canvas with registered node types |
-| `<RouteTable>`                    | Overlay showing the current routing table    |
-| `<AreaLegend>`                    | Overlay showing network area colors          |
+| Component                         | Description                                |
+| --------------------------------- | ------------------------------------------ |
+| `<NetlabProvider topology={...}>` | State provider; wrap your canvas with this |
+| `<NetlabCanvas>`                  | maxGraph canvas with registered node types |
+| `<RouteTable>`                    | Overlay showing the current routing table  |
+| `<AreaLegend>`                    | Overlay showing network area colors        |
 
 ### Utilities
 
 ```ts
-import { isInSubnet, parseCidr } from 'netlab';
+import { isInSubnet, parseCidr } from '@koseki2580/netlab';
 
 isInSubnet('10.0.0.5', '10.0.0.0/24'); // true
 parseCidr('10.0.0.0/24'); // { prefix: '10.0.0.0', length: 24 }
@@ -217,11 +230,11 @@ parseCidr('10.0.0.0/24'); // { prefix: '10.0.0.0', length: 24 }
 Import only the layers you need:
 
 ```ts
-import 'netlab/layers/l1-physical'; // Physical layer
-import 'netlab/layers/l2-datalink'; // Switch / L2 forwarding
-import 'netlab/layers/l3-network'; // Router / IP forwarding
-import 'netlab/layers/l4-transport'; // TCP/UDP
-import 'netlab/layers/l7-application'; // Client / Server nodes
+import '@koseki2580/netlab/layers/l1-physical'; // Physical layer
+import '@koseki2580/netlab/layers/l2-datalink'; // Switch / L2 forwarding
+import '@koseki2580/netlab/layers/l3-network'; // Router / IP forwarding
+import '@koseki2580/netlab/layers/l4-transport'; // TCP/UDP
+import '@koseki2580/netlab/layers/l7-application'; // Client / Server nodes
 ```
 
 ## Design rules — two surfaces

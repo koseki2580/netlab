@@ -124,8 +124,8 @@ interface ValidationWarning {
 Use `validateTopology()` when you need a single pass over all existing edges:
 
 ```ts
-import { validateTopology } from 'netlab';
-import type { TopologyValidationResult } from 'netlab';
+import { validateTopology } from '@koseki2580/netlab';
+import type { TopologyValidationResult } from '@koseki2580/netlab';
 
 const result: TopologyValidationResult = validateTopology(nodes, edges);
 
@@ -158,7 +158,7 @@ Hover the midpoint indicator to read the combined error/warning messages for tha
 The editor-facing `<ValidationPanel>` component summarizes all validation issues in one place:
 
 ```tsx
-import { ValidationPanel } from 'netlab';
+import { ValidationPanel } from '@koseki2580/netlab';
 
 <ValidationPanel
   nodes={nodes}

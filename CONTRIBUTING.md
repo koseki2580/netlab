@@ -137,8 +137,8 @@ Layer plugins register device visuals and optional forwarding behavior. Keep the
 plugin module pure except for its intentional registration side effect.
 
 ```ts
-import type { LayerPlugin } from 'netlab';
-import { registerLayerPlugin } from 'netlab';
+import type { LayerPlugin } from '@koseki2580/netlab';
+import { registerLayerPlugin } from '@koseki2580/netlab';
 import { FirewallNode } from './FirewallNode';
 import { FirewallForwarder } from './FirewallForwarder';
 
@@ -168,8 +168,8 @@ Scenarios are pure data. They should not import React components, read the DOM,
 or mutate their topology during registration.
 
 ```ts
-import type { NetworkTopology, Scenario } from 'netlab';
-import { scenarioRegistry } from 'netlab';
+import type { NetworkTopology, Scenario } from '@koseki2580/netlab';
+import { scenarioRegistry } from '@koseki2580/netlab';
 
 const topology: NetworkTopology = {
   nodes: [],

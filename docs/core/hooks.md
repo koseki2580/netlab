@@ -37,7 +37,7 @@ netlab provides a Koa-style middleware hook system that lets you observe and mod
 ## Usage
 
 ```typescript
-import { useNetlabHooks } from 'netlab';
+import { useNetlabHooks } from '@koseki2580/netlab';
 
 function MyComponent() {
   const { on } = useNetlabHooks();
@@ -55,7 +55,7 @@ function MyComponent() {
 ## Direct Registration (outside React)
 
 ```typescript
-import { hookEngine } from 'netlab';
+import { hookEngine } from '@koseki2580/netlab';
 
 hookEngine.on('router:lookup', async (ctx, next) => {
   if (ctx.resolvedRoute === null) {
