@@ -147,7 +147,7 @@ export interface PacketHop {
     | 'ndp-advert';
   fromNodeId?: string; // absent on step 0 (create)
   toNodeId?: string; // absent on deliver / drop
-  activeEdgeId?: string; // ReactFlow edge.id to highlight; absent on deliver / drop
+  activeEdgeId?: string; // topology edge id (NetlabEdge.id) to highlight; absent on deliver / drop
   ingressInterfaceId?: string;
   ingressInterfaceName?: string;
   egressInterfaceId?: string;

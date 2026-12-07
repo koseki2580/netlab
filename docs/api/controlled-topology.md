@@ -9,7 +9,7 @@ Netlab now supports a prop-based controlled topology workflow for applications t
 The API is intentionally hybrid:
 
 - `NetlabProvider` can be controlled with `topology` or seeded once with `defaultTopology`
-- `NetlabCanvas` still uses local React Flow state for smooth interaction
+- `NetlabCanvas` still keeps a local copy of nodes and edges (`useCanvasTopology`) for smooth interaction
 - When callback props are provided, `NetlabCanvas` synchronizes its local state from the canonical topology and reports committed mutations back to the parent
 - Interactive Sandbox uses provider-level reconciliation modes; see [Controlled Topology + Sandbox](controlled-topology-sandbox.md)
 
@@ -53,7 +53,7 @@ Use this mode when you only need a fixed initial topology.
 </NetlabProvider>
 ```
 
-In uncontrolled mode, `NetlabCanvas` keeps its local React Flow state after mount, matching the legacy behavior.
+In uncontrolled mode, `NetlabCanvas` keeps its local node state after mount, matching the legacy behavior. Edges are re-taken from the provider topology only when their content actually changes, so links a host fails or marks down still show. Pass `followTopology` to re-sync nodes and edges on every change without becoming controlled.
 
 ## Public Types
 
@@ -103,9 +103,9 @@ interface NetlabCanvasProps {
 
 Callback behavior:
 
-- `onNodesChange` fires for committed node mutations such as drag-stop and delete
-- `onEdgesChange` fires for edge add/remove mutations
-- `onTopologyChange` fires with a full snapshot whenever the topology changes
+- `onNodesChange` fires for committed node mutations: drag-stop (the canvas has no delete gesture)
+- `onEdgesChange` fires when a link is drawn on the canvas (the canvas has no link-delete gesture)
+- `onTopologyChange` fires with a full snapshot for each of the above, and for edits made in an editable node detail panel (`nodeDetailsEditable`)
 - Area background nodes injected for rendering are excluded from callback payloads
 
 ## Example: Live JSON + Restore
@@ -195,7 +195,7 @@ Existing usage does not change:
 That remains the default legacy behavior:
 
 - the canvas initializes from the topology once
-- local drag/connect/delete changes stay inside React Flow state
+- local drag/connect changes stay inside the canvas's local state
 - no parent callbacks are required
 
 To migrate to controlled topology:
@@ -209,7 +209,7 @@ To migrate to controlled topology:
 
 | Dimension          | Controlled                                    | Uncontrolled                      |
 | ------------------ | --------------------------------------------- | --------------------------------- |
-| State owner        | Parent React state                            | React Flow local state            |
+| State owner        | Parent React state                            | Canvas local state                |
 | Persistence        | Straightforward                               | Manual snapshotting required      |
 | External restore   | `setTopology(...)`                            | Remount or recreate initial state |
 | Mutation callbacks | Yes                                           | No                                |

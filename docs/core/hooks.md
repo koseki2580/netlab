@@ -52,18 +52,50 @@ function MyComponent() {
 }
 ```
 
-## Direct Registration (outside React)
+`useNetlabHooks()` must be called inside a `NetlabProvider`. It returns `{ on, emit }` bound to that
+provider's hook engine. Both keep their identity across renders (memoized per engine), so
+`useEffect(..., [on])` subscribes once rather than on every render.
 
-```typescript
-import { hookEngine } from '@koseki2580/netlab';
+## The `hookEngine` Singleton
 
-hookEngine.on('router:lookup', async (ctx, next) => {
-  if (ctx.resolvedRoute === null) {
-    console.warn(`[netlab] No route to ${ctx.destination} on router ${ctx.nodeId}`);
-  }
-  await next();
-});
+`@koseki2580/netlab` also exports a module-level `hookEngine` instance, but it is **not** the engine
+the simulation uses. Each `NetlabProvider` creates its own `HookEngine`, and the simulation
+(`SimulationProvider` → `SimulationEngine`) and the sandbox emit on that provider-scoped engine,
+and the session tracker listens to it. A handler registered on the singleton therefore never receives `packet:*`,
+`switch:learn`, `router:lookup` or other events from a provider-rendered simulation.
+
+The singleton is only a fallback: a few sandbox and assessment components emit on it when they are
+rendered without a surrounding `NetlabProvider`. To observe a provider's events from code that is
+not a component, register through a component rendered inside that provider and pass the
+callback in:
+
+```tsx
+import { useEffect } from 'react';
+import { useNetlabHooks } from '@koseki2580/netlab';
+
+function RouterLookupLogger() {
+  const { on } = useNetlabHooks();
+  useEffect(
+    () =>
+      on('router:lookup', async (ctx, next) => {
+        if (ctx.resolvedRoute === null) {
+          console.warn(`[netlab] No route to ${ctx.destination} on router ${ctx.nodeId}`);
+        }
+        await next();
+      }),
+    [on],
+  );
+  return null;
+}
+
+// <NetlabProvider topology={topology}>
+//   <RouterLookupLogger />
+//   ...
+// </NetlabProvider>
 ```
+
+If you construct a `SimulationEngine` yourself, pass it the `HookEngine` you register on
+(`new SimulationEngine(topology, hookEngine)`); the engine emits only on the instance it was given.
 
 ## Hook Context Types
 

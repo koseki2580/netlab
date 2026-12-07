@@ -95,7 +95,7 @@ See [Controlled Topology API](../api/controlled-topology.md) for the controlled 
 
 ### `<NetlabCanvas>`
 
-Primary React Flow canvas for nodes, edges, area backgrounds, and simulation overlays.
+Primary canvas (drawn by maxGraph) for nodes, edges, area backgrounds, and simulation overlays.
 
 ```typescript
 import { NetlabCanvas } from '@koseki2580/netlab';
@@ -104,13 +104,32 @@ import type { NetlabCanvasProps } from '@koseki2580/netlab';
 interface NetlabCanvasProps {
   style?: React.CSSProperties;
   className?: string;
-  colorMode?: 'light' | 'dark';
+  children?: React.ReactNode; // rendered over the canvas (e.g. <AreaLegend />)
+  colorMode?: 'light' | 'dark'; // default: NetlabThemeScope's mode, else 'dark'
+  viewport?: { x: number; y: number; zoom: number }; // controlled viewport
+  onViewportChange?: (viewport: { x: number; y: number; zoom: number }) => void;
+  nodeDetailsEditable?: boolean; // default false
   onNodesChange?: (nodes: NetlabNode[]) => void;
   onEdgesChange?: (edges: NetlabEdge[]) => void;
   onTopologyChange?: (topology: TopologySnapshot) => void;
   onNodeSelect?: (nodeId: string | null) => void;
+  followTopology?: boolean; // default false
+  minimap?: boolean; // default true
+  fitViewPadding?: number; // default 0.1
+  controls?: boolean; // default true
+  interactiveGraph?: boolean; // default true
 }
 ```
+
+| Prop                            | Behavior                                                                                                                                                                                                     |
+| ------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
+| `viewport` / `onViewportChange` | Drive and observe where the canvas is looking (screen-pixel offset and scale), e.g. to keep two canvases in step.                                                                                            |
+| `nodeDetailsEditable`           | Lets the built-in node detail panel edit the selected device; edits are reported through `onTopologyChange` (required for editing to take effect).                                                           |
+| `followTopology`                | Re-sync the canvas from the provider topology on every change without edit callbacks — for read-only surfaces driven entirely from outside. Without it, an uncontrolled canvas keeps its initial node state. |
+| `minimap`                       | Show the overview (minimap). It is drawn only when the canvas is at least 400px tall.                                                                                                                        |
+| `fitViewPadding`                | Padding kept around the drawing when the canvas first frames it, as a fraction of the canvas.                                                                                                                |
+| `controls`                      | Show the zoom, fit and grid controls.                                                                                                                                                                        |
+| `interactiveGraph`              | `false` makes the canvas presentational: no wheel zoom, drag panning, device dragging or link drawing, and devices are not in the tab order. Clicking a device still selects it.                             |
 
 Providing any of the change callbacks switches the canvas into controlled-sync mode.
 
@@ -180,11 +199,11 @@ import { HookEngine, hookEngine, useNetlabHooks } from '@koseki2580/netlab';
 import type { HookFn, HookMap, HookPoint } from '@koseki2580/netlab';
 ```
 
-| Export             | Type            | Description                                                             |
-| ------------------ | --------------- | ----------------------------------------------------------------------- |
-| `HookEngine`       | Class           | Register and emit hook handlers with middleware-style `next()` chaining |
-| `hookEngine`       | Shared instance | Convenience singleton for non-React integrations                        |
-| `useNetlabHooks()` | Hook            | Returns the provider-scoped `HookEngine` instance                       |
+| Export             | Type            | Description                                                                                                                                            |
+| ------------------ | --------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------ |
+| `HookEngine`       | Class           | Register and emit hook handlers with middleware-style `next()` chaining                                                                                |
+| `hookEngine`       | Shared instance | Module-level instance; **not** the engine a `NetlabProvider` uses, so it receives no simulation events from a provider (see [Hook System](./hooks.md)) |
+| `useNetlabHooks()` | Hook            | Returns `{ on, emit }` bound to the enclosing provider's `HookEngine`; both are stable across renders                                                  |
 
 ### Netlab Tree Hooks
 

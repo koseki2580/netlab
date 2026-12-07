@@ -140,8 +140,8 @@ tests against real demos with story `play` functions — see lesson L040.
 - **CSS variables** (`var(--netlab-*)`) resolve to fallback values inside the
   Storybook iframe. Stories that depend on real branding should be reviewed in
   the demo, not Storybook.
-- **`@xyflow/react`-heavy components** (e.g. `<BeforeAfterView>`) render their
-  canvas in Storybook but require enough viewport height — set
-  `parameters.layout = 'fullscreen'`.
+- **Canvas components** (`<NetlabCanvas>` and components that embed it, e.g.
+  `<BeforeAfterView>`) render their maxGraph canvas in Storybook but require
+  enough viewport height — set `parameters.layout = 'fullscreen'`.
 - **Worker context** is unavailable in some story variants. Components that
   resolve via the worker fall back to the main-thread engine path.

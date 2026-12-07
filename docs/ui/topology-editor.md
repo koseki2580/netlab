@@ -9,7 +9,7 @@
 **Out of scope for v1:**
 
 - Area (network zone) editing
-- Simulation/packet forwarding from within the editor
+- Full simulation controls inside the editor: the toolbar's **Run** button sends one packet between two addressable hosts (preferring the selected device as the source) and the sidebar's history tab shows what happened; there is no step-through or packet-type choice
 - Drag-and-drop from external palette
 
 ---
@@ -20,9 +20,14 @@
 interface TopologyEditorProps {
   initialTopology?: EditorTopology; // nodes + edges to start with (default: empty)
   onTopologyChange?: (topology: EditorTopology) => void;
+  layers?: readonly LayerId[]; // scope the editor to these layers, e.g. ['l4'] (default: every layer)
+  engine?: GraphEngine; // canvas engine (default: MaxGraphEngine, lazy-loaded)
   style?: React.CSSProperties;
   className?: string;
 }
+
+// GraphEngine = React.ComponentType<GraphEngineProps> (src/editor/engine/types.ts; not exported
+// from the package root — MaxGraphEngine is the exported implementation)
 
 interface EditorTopology {
   nodes: NetlabNode[];
@@ -51,17 +56,24 @@ function App() {
 
 ```
 TopologyEditorProvider  (TopologyEditorContext — state + mutations)
-  └─ NetlabProvider     (NetlabContext — computed route tables)
-       └─ div.editor-root (width:100%, height:100%, position:relative, display:flex, flexDirection:column)
-            ├─ EditorToolbar (height:44px, flexShrink:0)
-            ├─ div.canvas-area (flex:1, position:relative)
-            │    ├─ NetlabUIContext.Provider (selectedNodeId from editor state)
-            │    │    └─ TopologyEditorCanvas (width:100%, height:100%)
-            │    │         └─ EditorCanvasInner [key=reactFlowKey]
-            │    │              └─ <ReactFlow>
-            │    │                   └─ node components (RouterNode, SwitchNode, etc.)
-            │    └─ NodeEditorPanel (absolute, right:12, top:12)
-            └─ (end)
+  └─ NetlabThemeScope    (--netlab-* tokens; flex column, width/height 100%)
+       └─ NetlabProvider     (NetlabContext — computed route tables)
+            └─ SimulationProvider  (runs from the toolbar's Run button)
+                 ├─ EditorToolbar  (add devices, Undo / Redo, EditorRunButton)
+                 └─ div (flex row)
+                      ├─ LayerPalette  (place elements per layer; toggle layer visibility)
+                      ├─ div.canvas-area (flex:1, position:relative)
+                      │    ├─ NetlabUIContext.Provider (selectedNodeId from editor state)
+                      │    │    └─ MaxGraphEngine [key=reactFlowKey] (lazy-loaded; the `engine` prop)
+                      │    │         └─ MaxGraphEngineInner
+                      │    │              └─ maxGraph Graph (one graph layer per LayerId)
+                      │    │                   └─ device vertices (HTML-string labels from
+                      │    │                      maxGraphNodeLabel, not the React node components)
+                      │    └─ connect hint / refusal message overlay
+                      └─ EditorSidebar  (tabs: node | validation | history)
+                           ├─ node:       NodeEditorPanel (docked)
+                           ├─ validation: ValidationPanel (docked, with device checks and fixes)
+                           └─ history:    PacketHistoryPanel (traces from the last run)
 ```
 
 ---
@@ -75,7 +87,7 @@ interface TopologyEditorState {
   topology: EditorTopology;
   past: HistoryEntry[]; // max 50 entries
   future: HistoryEntry[];
-  reactFlowKey: number; // incremented on undo/redo to force RF remount
+  reactFlowKey: number; // incremented on undo/redo to remount the canvas engine (name predates maxGraph)
   selectedNodeId: string | null;
 }
 
@@ -96,13 +108,13 @@ interface HistoryEntry {
 
 ### Why `UPDATE_POSITIONS` bypasses history
 
-When the user drags a node, React Flow fires many intermediate position events. Committing each to history would flood the undo stack with positional micro-states, making undo effectively useless. Instead, drag-stop syncs the final position directly to canonical state without pushing to `past`. The user can still undo node _creation_, but not the precise final resting position of a drag.
+When the user drags a node, maxGraph reports the final position once, when the drag ends (`CELLS_MOVED` → `onNodesMoved`). Positions are deliberately kept out of the undo stack so that undo steps through structural edits rather than layout tweaks: the final position is synced directly to canonical state without pushing to `past`. The user can still undo node _creation_, but not the precise final resting position of a drag.
 
 ### Why `reactFlowKey` forces remount on undo/redo
 
-React Flow (`useNodesState`/`useEdgesState`) treats its argument as an initial value only — it does not re-sync when props change. For UNDO/REDO, incrementing `reactFlowKey` causes React to unmount and remount `EditorCanvasInner`, which re-runs `fitView` and cleanly reinitializes React Flow from the restored snapshot.
+The field keeps its name from the earlier React Flow engine. The editor passes it as the `key` of the canvas engine, so for UNDO/REDO incrementing `reactFlowKey` causes React to unmount and remount `MaxGraphEngine`, which creates a fresh maxGraph `Graph` and frames the restored topology again (the `fit` plugin's `fitCenter`).
 
-For normal COMMIT operations (addNode, deleteNode, addEdge, deleteEdge, updateNodeData), `EditorCanvasInner` uses `useEffect` hooks to sync its local ReactFlow state whenever `initialNodes` or `initialEdges` props change. This avoids the full remount (and associated viewport reset) while still reflecting changes immediately.
+The maxGraph engine keeps no local copy of nodes or edges: for every change of its `nodes`/`edges` props — including normal COMMIT operations (addNode, deleteNode, addEdge, deleteEdge, updateNodeData) — it redraws its cells from the props (`syncCells`). Normal commits therefore show up immediately without a remount (and without a viewport reset).
 
 ---
 
@@ -125,7 +137,7 @@ Default node data by role:
 
 ### Connecting Nodes
 
-Drag from any handle on one node to any handle on another. Connection validation uses `validateConnection()`:
+Hover a device to show its connection point (a dot with a plus on its right edge), then drag from it onto another device. Connection validation uses `validateConnection()`:
 
 - **Blocked**: self-loops, duplicate edges, handle reuse, and endpoint↔endpoint links (`client` / `server`)
 - **Warn-only**: subnet mismatch and missing IP configuration
@@ -133,12 +145,12 @@ Drag from any handle on one node to any handle on another. Connection validation
 
 ### Deleting Nodes and Edges
 
-1. Click to select a node or edge (React Flow selection ring)
+1. Click to select a node or edge (maxGraph selection highlight)
 2. Press `Delete` or `Backspace`
 3. All selected nodes are removed; their connected edges are automatically removed too
 4. All selected edges are removed
 
-The `deleteKeyCode={null}` prop on `<ReactFlow>` disables the built-in delete behavior. A custom `window keydown` handler is the sole authority.
+The engine does not delete cells itself. A custom `window keydown` handler (`wireDelete`, ignored while typing in an input, textarea or contenteditable element) reports each selected cell to the editor through `onDeleteNode` / `onDeleteEdge`, and the editor commits the removal.
 
 ### Editing Node Properties
 
@@ -173,9 +185,9 @@ Click any node → `NodeEditorPanel` opens on the right side.
 
 ### Undo / Redo
 
-- **[↩ Undo]** button — disabled (`opacity: 0.4`) when no history
+- **[↩ Undo]** button — disabled (`opacity: 0.5`) when no history
 - **[↪ Redo]** button — disabled when no future
-- Keyboard: not bound in v1 (Ctrl+Z / Ctrl+Y left for future work)
+- Keyboard: `Ctrl+Z` / `Cmd+Z` undoes; `Ctrl+Y` / `Cmd+Y` or `Cmd+Shift+Z` (also `Ctrl+Shift+Z`) redoes. The shortcuts apply while focus is inside the editor (or on the page body) and are ignored while typing in an input, textarea, select or contenteditable element.
 
 ---
 
@@ -195,10 +207,12 @@ Locally-administered MACs: `02:00:XX:XX:XX:XX` where the last 3 octets are rando
 
 ## Keyboard Shortcuts
 
-| Key                | Action                                |
-| ------------------ | ------------------------------------- |
-| Delete / Backspace | Delete selected nodes and edges       |
-| Escape             | Close NodeEditorPanel (deselect node) |
+| Key                          | Action                                |
+| ---------------------------- | ------------------------------------- |
+| Delete / Backspace           | Delete selected nodes and edges       |
+| Escape                       | Close NodeEditorPanel (deselect node) |
+| Ctrl/Cmd+Z                   | Undo                                  |
+| Ctrl/Cmd+Y, Ctrl/Cmd+Shift+Z | Redo                                  |
 
 ---
 
@@ -224,6 +238,6 @@ export {
 
 1. **No area editing** — areas are not displayed or editable in the editor canvas
 2. **Undo does not restore drag positions** — drag stop is not in history
-3. **Viewport resets on undo/redo** — `reactFlowKey` increment causes `fitView` to re-run (normal add/delete does not reset viewport)
-4. **No Ctrl+Z shortcut** — undo/redo via toolbar buttons only
+3. **Viewport resets on undo/redo** — the `reactFlowKey` increment remounts the engine, which frames the topology again (normal add/delete does not reset viewport)
+4. **Shortcuts are focus-scoped** — Ctrl/Cmd+Z and Ctrl/Cmd+Y only act while focus is inside the editor or on the page body
 5. **No node type validation on import** — `initialTopology` is trusted as-is

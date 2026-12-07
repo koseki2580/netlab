@@ -2,7 +2,7 @@
 
 > **Status**: ✅ Implemented
 
-netlab supports all relevant OSI layers. Each layer has its own plugin with React Flow node types
+netlab supports all relevant OSI layers. Each layer has its own plugin with device node components
 and optional packet forwarding logic.
 
 ## Layer Overview

@@ -2,7 +2,7 @@
 
 > **Status**: ✅ Implemented
 
-**netlab** is a browser-based network visualization and simulation library built on React Flow.
+**netlab** is a browser-based network visualization and simulation library for React, with its canvas drawn by maxGraph (`@maxgraph/core`).
 
 ## Purpose
 
@@ -22,7 +22,7 @@ netlab allows developers to:
 | **Packet**           | An encapsulated data unit traveling through the simulated network.                  |
 | **Area**             | A logical network zone (Private, Public, DMZ) visualized as a background region.    |
 | **Hook**             | A middleware function injected at a named event point in the simulation pipeline.   |
-| **Plugin**           | A layer extension that registers custom React Flow node types and forwarding logic. |
+| **Plugin**           | A layer extension that registers device node components and forwarding logic.       |
 | **Routing Protocol** | An algorithm that computes route tables (static, OSPF, BGP, RIP).                   |
 
 ## Quick Example

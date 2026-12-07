@@ -135,7 +135,7 @@ The first four entries in that section are sandbox intros ordered as MTU, TCP, O
 
 ## Hook Events
 
-The sandbox emits additive hook events through `hookEngine`:
+The sandbox emits additive hook events on the enclosing `NetlabProvider`'s hook engine (subscribe with `useNetlabHooks().on`; the exported `hookEngine` singleton is used only when no provider is present):
 
 - `sandbox:edit-applied`
 - `sandbox:edit-undone`

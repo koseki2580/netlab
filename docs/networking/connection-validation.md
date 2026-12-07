@@ -17,14 +17,14 @@ Network endpoints (clients and servers) have no packet-forwarding capability. A 
 `validateConnection()` returns both blocking errors and non-blocking warnings.
 The canvas blocks the connection only when `errors.length > 0`.
 
-| Type    | Code                   | Condition                                                                        | Message                                                         |
-| ------- | ---------------------- | -------------------------------------------------------------------------------- | --------------------------------------------------------------- |
-| Error   | `self-loop`            | `sourceId === targetId`                                                          | `Self-loop: a node cannot connect to itself`                    |
-| Error   | `duplicate-edge`       | an existing edge already connects the same two nodes                             | `Duplicate edge: nodes are already connected`                   |
-| Error   | `interface-in-use`     | the selected interface handle is already attached to another edge                | `Interface already in use: {ifName}`                            |
-| Error   | `endpoint-to-endpoint` | both nodes are L7 endpoints (`client` / `server`)                                | `Endpoint-to-endpoint connections are not allowed`              |
-| Warning | `subnet-mismatch`      | router-to-router link uses interface CIDRs from different subnets                | `Subnet mismatch: {cidr1} and {cidr2} are in different subnets` |
-| Warning | `missing-ip`           | a router, client, or server is missing IP configuration needed for L3 forwarding | `Missing IP configuration on {nodeName}`                        |
+| Type    | Code                   | Condition                                                                                                                        | Message                                                         |
+| ------- | ---------------------- | -------------------------------------------------------------------------------------------------------------------------------- | --------------------------------------------------------------- |
+| Error   | `self-loop`            | `sourceId === targetId`                                                                                                          | `Self-loop: a node cannot connect to itself`                    |
+| Error   | `duplicate-edge`       | an existing edge already connects the same two nodes                                                                             | `Duplicate edge: nodes are already connected`                   |
+| Error   | `interface-in-use`     | the edge's interface handle is already attached to another edge (authored edges only: links drawn on the canvas carry no handle) | `Interface already in use: {ifName}`                            |
+| Error   | `endpoint-to-endpoint` | both nodes are L7 endpoints (`client` / `server`)                                                                                | `Endpoint-to-endpoint connections are not allowed`              |
+| Warning | `subnet-mismatch`      | router-to-router link uses interface CIDRs from different subnets                                                                | `Subnet mismatch: {cidr1} and {cidr2} are in different subnets` |
+| Warning | `missing-ip`           | a router, client, or server is missing IP configuration needed for L3 forwarding                                                 | `Missing IP configuration on {nodeName}`                        |
 
 Unknown or missing roles still default to non-blocking behavior unless one of the explicit
 rules above applies.
@@ -35,10 +35,10 @@ rules above applies.
 
 ### During drag
 
-When the user drags a connection handle toward a target node:
+When the user drags from a device's connection point toward a target node:
 
-- React Flow invokes `validateConnection()` before the edge is created.
-- If the result contains one or more **errors**, React Flow shows a **red line** and a blocked cursor. Releasing the drag does **not** create the edge.
+- maxGraph's connection handler asks netlab's `isValidConnection` callback, which runs `validateConnection()`, before the edge is created.
+- If the result contains one or more **errors**, maxGraph highlights the target device in **red** under the pointer. Releasing the drag does **not** create the edge. In the topology editor, releasing also shows a dismissable message explaining the refusal (`onConnectionRefused`).
 - If the result contains only **warnings**, the connection is still allowed.
 
 ### Loaded from topology
@@ -48,20 +48,23 @@ If a topology passed to `NetlabProvider` already contains invalid or warning-wor
 - The edge is still rendered so the topology is visible.
 - Validation errors are drawn with `stroke: var(--netlab-accent-red)`.
 - Warning-only edges are drawn with `stroke: var(--netlab-accent-orange, orange)`.
-- A midpoint validation indicator (`❌` / `⚠️`) exposes the full messages via the native `title` tooltip.
+- A midpoint validation indicator (`❌` / `⚠️`), drawn as the link's maxGraph label, exposes the full messages in maxGraph's hover tooltip.
 
 ---
 
 ## Implementation Reference
 
-| File                                             | Role                                                                        |
-| ------------------------------------------------ | --------------------------------------------------------------------------- |
-| `src/utils/connectionValidator.ts`               | Pure validation logic (no React/React Flow deps)                            |
-| `src/utils/cidr.ts`                              | Subnet comparison helpers used by router-to-router validation               |
-| `src/components/NetlabCanvas.tsx`                | Wires `validateConnection()` into React Flow's `isValidConnection` callback |
-| `src/editor/components/TopologyEditorCanvas.tsx` | Applies the same edge validation styling inside the editor canvas           |
-| `src/components/ValidationEdgeLabel.tsx`         | Edge midpoint validation indicator / tooltip rendering                      |
-| `src/editor/components/ValidationPanel.tsx`      | Topology-wide validation summary UI for the editor                          |
+| File                                           | Role                                                                |
+| ---------------------------------------------- | ------------------------------------------------------------------- |
+| `src/utils/connectionValidator.ts`             | Pure validation logic (no React or graph-engine deps)               |
+| `src/utils/cidr.ts`                            | Subnet comparison helpers used by router-to-router validation       |
+| `src/components/useCanvasTopology.ts`          | `isConnectionValid`: runs `validateConnection()` for `NetlabCanvas` |
+| `src/maxgraph/maxGraphInteraction.ts`          | `wireConnect`: hands the check to maxGraph's connection handler     |
+| `src/components/canvasViewModel.ts`            | Edge validation styling (red / orange) on the simulator canvas      |
+| `src/components/engine/simulatorGraphModel.ts` | Edge midpoint validation indicator and tooltip text                 |
+| `src/editor/engine/edgeValidation.ts`          | Applies the same edge validation styling inside the editor canvas   |
+| `src/components/ValidationEdgeLabel.tsx`       | `getValidationMessages` helper shared by both canvases              |
+| `src/editor/components/ValidationPanel.tsx`    | Topology-wide validation summary UI for the editor                  |
 
 ### `src/utils/connectionValidator.ts` API
 

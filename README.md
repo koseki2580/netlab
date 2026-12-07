@@ -164,46 +164,49 @@ staticRoutes: [
 
 ## Hook Engine
 
-Observe or intercept packet events using the hook engine.
-
-```tsx
-import { hookEngine } from '@koseki2580/netlab';
-import { useEffect } from 'react';
-
-function PacketLogger() {
-  useEffect(() => {
-    const unsub = hookEngine.on('packet:forward', async (ctx, next) => {
-      console.log(`Packet: ${ctx.fromNodeId} → ${ctx.toNodeId}`);
-      await next(); // continue forwarding
-    });
-    return unsub; // cleanup on unmount
-  }, []);
-
-  return null;
-}
-```
-
-### Available hook points
-
-| Hook             | Payload                            |
-| ---------------- | ---------------------------------- |
-| `packet:forward` | `{ fromNodeId, toNodeId, packet }` |
-
-You can also use the `useNetlabHooks` React hook for convenience:
+Observe or intercept packet events with `useNetlabHooks`. It returns the hook
+engine of the enclosing `NetlabProvider`, so the component must be rendered
+inside it. `on` keeps its identity across renders, so the effect subscribes once.
 
 ```tsx
 import { useNetlabHooks } from '@koseki2580/netlab';
+import { useEffect } from 'react';
 
-function MyComponent() {
-  useNetlabHooks({
-    'packet:forward': async (ctx, next) => {
-      console.log(ctx.fromNodeId, '->', ctx.toNodeId);
-      await next();
-    },
-  });
+function PacketLogger() {
+  const { on } = useNetlabHooks();
+
+  useEffect(
+    () =>
+      on('packet:forward', async (ctx, next) => {
+        console.log(`Packet: ${ctx.fromNodeId} → ${ctx.toNodeId}`);
+        await next(); // continue forwarding
+      }),
+    [on], // `on` returns the unsubscribe function, run on unmount
+  );
+
   return null;
 }
+
+// <NetlabProvider topology={topology}>
+//   <NetlabCanvas />
+//   <PacketLogger />
+// </NetlabProvider>
 ```
+
+Each `NetlabProvider` has its own engine. The exported `hookEngine` singleton is
+a separate engine that the provider does not emit packet events on.
+
+### Available hook points
+
+| Hook             | Payload                                      |
+| ---------------- | -------------------------------------------- |
+| `packet:create`  | `{ packet, sourceNodeId }`                   |
+| `packet:forward` | `{ packet, fromNodeId, toNodeId, decision }` |
+| `packet:deliver` | `{ packet, destinationNodeId }`              |
+| `packet:drop`    | `{ packet, nodeId, reason }`                 |
+
+The full list (switch, router, TCP, fetch and sandbox events) is in
+[docs/core/hooks.md](docs/core/hooks.md).
 
 ## API Reference
 

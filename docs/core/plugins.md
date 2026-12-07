@@ -8,7 +8,7 @@ netlab supports custom layer plugins that extend the visualization and simulatio
 
 A `LayerPlugin` provides:
 
-1. **`nodeTypes`** — React Flow custom node components for devices at this layer
+1. **`nodeTypes`** — React components that draw the devices at this layer, keyed by node `type` (the simulator canvas renders each one inside its maxGraph cell)
 2. **`deviceRoles`** (optional) — which device roles this plugin handles (e.g., `['switch', 'bridge']`)
 3. **`forwarder`** (optional) — factory function that creates a `Forwarder` for packet processing
 
@@ -56,7 +56,7 @@ registerLayerPlugin(firewallPlugin);
 ```typescript
 interface LayerPlugin {
   layerId: LayerId; // 'l1' | 'l2' | 'l3' | 'l4' | 'l7'
-  nodeTypes: NodeTypes; // React Flow node type map
+  nodeTypes: NodeTypes; // node type → React component ({ id, data, type?, selected? } props)
   deviceRoles?: string[]; // device roles handled by this plugin
   forwarder?: ForwarderFactory; // (nodeId, topology) => Forwarder
 }

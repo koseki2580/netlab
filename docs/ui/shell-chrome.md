@@ -46,8 +46,10 @@ When `isNarrow`:
   does not push content under the browser chrome, and `overflow: hidden` on the
   root prevents horizontal scrolling.
 
-Canvas pan and pinch-zoom are handled by React Flow's defaults, which already
-support touch, so no narrow-specific canvas wiring is required.
+Canvas pan and pinch-zoom are handled by maxGraph's `PanningHandler`: the
+simulator canvas turns on drag panning (mouse or touch) for interactive canvases,
+and pinch-zoom uses maxGraph's built-in handling of the WebKit `gesture*` events,
+so no narrow-specific canvas wiring is required.
 
 ## Command Bar
 

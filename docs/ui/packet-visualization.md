@@ -33,8 +33,9 @@ SimulationEngine          — pure TypeScript, no React
 - Node-level traversal (not port-level; edges in current topologies have no `sourceHandle`/`targetHandle`)
 - Pre-computed paths played back step by step
 - HookEngine event emission at each playback step
-- Selected-trace path highlighting via ReactFlow `animated` prop
+- Selected-trace path highlighting via the edge's `animated` flag, which the maxGraph canvas renders as a `data-edge-animated="true"` mark on the drawn link (a marching dash from `edges.css`, off under `prefers-reduced-motion`)
 - Stable per-trace accent colors while switching between committed traces
+- A packet marker that travels along the links to the device of the shown hop (`PacketMarker`); under `prefers-reduced-motion` it is placed without moving
 
 ### Out of scope (v1)
 
@@ -42,7 +43,6 @@ SimulationEngine          — pure TypeScript, no React
 - Port-level routing (requires handle-mapped edges)
 - Packet broadcasting / multicasting
 - Real-time latency modelling
-- Animations between nodes (only static highlight)
 
 ---
 
@@ -60,7 +60,7 @@ interface PacketHop {
   event: 'create' | 'forward' | 'deliver' | 'drop';
   fromNodeId?: string; // absent on step 0 (create)
   toNodeId?: string; // absent on deliver / drop
-  activeEdgeId?: string; // ReactFlow edge.id to highlight; absent on deliver / drop
+  activeEdgeId?: string; // topology edge id (NetlabEdge.id) to highlight; absent on deliver / drop
   reason?: string; // populated only when event === 'drop'
   timestamp: number; // Date.now() captured at precompute time
 }

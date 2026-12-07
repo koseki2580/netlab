@@ -51,7 +51,7 @@ Contrast ratios are verified automatically by `src/theme/contrast.test.ts` (Vite
 Tab moves through the page in DOM order. The primary interactive regions are:
 
 1. Simulation control toolbar (`SimulationControls`)
-2. Canvas (React Flow — see Exclusions below)
+2. Canvas (maxGraph drawing surface — on interactive canvases each device is a focusable `role="button"`, followed by the zoom / fit / grid controls; see Exclusions below)
 3. Resizable sidebar drag handle
 4. Sidebar scroll container
 5. Panel lists (`PacketTimeline`, `SessionList`, `SessionDetail`, etc.)
@@ -116,12 +116,14 @@ Each demo page registered in `demo/Gallery.tsx` is visited and audited with `@ax
 
 ## Exclusions
 
-The following regions are **excluded** from the axe audit because they are third-party or non-interactive:
+The axe audit's canvas exclusions are collected in `CANVAS_A11Y_EXCLUSIONS` (`e2e/selectors.ts`). The list still names the selectors of the former React Flow canvas:
 
-| Selector                   | Reason                                                                           |
-| -------------------------- | -------------------------------------------------------------------------------- |
-| `.react-flow__renderer`    | React Flow canvas — SVG edges and node wrappers are not interactive text content |
-| `.react-flow__attribution` | Third-party attribution link with fixed styling outside our control              |
+| Selector                   | Reason                                                |
+| -------------------------- | ----------------------------------------------------- |
+| `.react-flow__renderer`    | Former React Flow pane (`role="application"`)         |
+| `.react-flow__attribution` | Former React Flow attribution badge (engine branding) |
+
+The maxGraph canvas renders neither class, so these exclusions currently match nothing: the maxGraph drawing surface, the devices rendered into it and the viewport controls are all part of the scan.
 
 Disabled UI components (e.g., grayed-out buttons when no simulation is running) are also exempt from contrast requirements per WCAG 2.1 SC 1.4.3 Note 1.
 

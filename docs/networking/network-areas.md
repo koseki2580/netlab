@@ -3,7 +3,7 @@
 > **Status**: ✅ Implemented
 
 Network areas represent logical zones in the topology (Private, Public, DMZ, etc.).
-They are visualized as semi-transparent background regions on the React Flow canvas.
+They are visualized as semi-transparent background regions on the canvas.
 
 ## Area Types
 
@@ -65,13 +65,16 @@ const areas: NetworkArea[] = [
 
 ## Visualization
 
-Areas are rendered as React Flow nodes with `zIndex: -1` (behind all device nodes).
-They use a custom node type `'netlab-area'` registered internally by netlab.
+Areas are converted to nodes (`areasToNodes`) with the custom node type `'netlab-area'`, registered
+internally by netlab. `NetlabCanvas` places them ahead of the devices in its node list, so the
+maxGraph canvas inserts them first and draws them behind all device nodes (the nodes also carry
+`zIndex: -1`, which maxGraph does not read).
 
 Properties:
 
 - `selectable: false` — clicking an area does not select it
-- `draggable: false` — areas cannot be dragged
+- `draggable: false` — set on the node, but not enforced per cell by the maxGraph canvas: on an
+  interactive canvas (where devices can be dragged) every cell is movable
 
 When `AreaLegend` is rendered inside `NetlabCanvas`, clicking a legend row toggles that area's
 highlight. The highlight is stored in `NetlabUIContext.highlightedAreaId`, and `AreaBackground`
