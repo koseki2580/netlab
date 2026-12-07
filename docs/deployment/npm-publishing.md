@@ -153,9 +153,19 @@ git push --follow-tags     # pushes the commit and the vX.Y.Z tag
 1. fails unless the tag equals `v` + the `package.json` version, the tagged
    commit is on `main`, and that version is not on npm yet;
 2. runs lint, type check, i18n parity, TC traceability and the unit tests;
-3. runs `npm publish --provenance --access public`, whose `prepublishOnly`
-   builds and runs `tarball:check` and `consumer:check`;
-4. creates a GitHub Release for the tag with generated notes.
+3. builds and runs `tarball:check` and `consumer:check`;
+4. **stages** the version with `npm stage publish --provenance --access public`
+   (npm 11.15.0 or later) and lists the staged versions in the run summary;
+5. creates a GitHub Release for the tag with generated notes.
+
+A staged version is not public. A maintainer approves it with 2FA:
+
+```bash
+npm stage list @koseki2580/netlab      # find the stage id
+npm stage approve <stage-id>           # prompts for the 2FA code
+```
+
+`npm stage download <stage-id>` fetches the tarball for a look first.
 
 A version with a hyphen (`1.2.0-beta.1`) is published under the `next`
 dist-tag and marked as a pre-release, so `npm install` keeps resolving the
@@ -163,17 +173,19 @@ last stable version.
 
 ### One-time setup
 
-- **npm token:** create a granular access token on npmjs.com with publish
-  rights for `@koseki2580/netlab` (or all packages of the scope, for the first
-  publish), and store it as the repository secret `NPM_TOKEN`.
+- **npm token:** create a granular access token on npmjs.com with **Read and
+  write (stage only)** for the `@koseki2580` scope, and store it as the
+  repository secret `NPM_TOKEN`. npm rejects a direct `npm publish` with such a
+  token, so a leaked token cannot make a version public by itself.
 - **Or trusted publishing:** after the package exists, add this repository and
   `release.yml` as a trusted publisher in the package settings on npmjs.com.
-  The workflow already grants `id-token: write`, so npm can authenticate it
-  without a token; the `NPM_TOKEN` secret can then be removed.
+  The workflow already grants `id-token: write`. Trusted publishing publishes
+  directly (OIDC tokens cannot run `npm stage`), so switching to it means
+  changing the stage step back to `npm publish`.
 
-A failed run publishes nothing unless it failed after `npm publish`
-succeeded; if only the GitHub Release step failed, create the release by
-hand from the tag. A version that reached npm cannot be published again: bump
+A failed run stages nothing unless it failed after the stage step; if only
+the GitHub Release step failed, create the release by hand from the tag. A
+run that failed before staging can be re-run as is. A version that reached npm cannot be published again: bump
 the version and tag anew.
 
 ### By hand

@@ -1,8 +1,8 @@
 name: Release
 
-# Pushing a version tag publishes that version to npm and opens a GitHub
-# Release. Make the tag with `npm version <patch|minor|major>` on main, then
-# `git push --follow-tags`. See docs/deployment/npm-publishing.md.
+# Pushing a version tag stages that version on npm (a maintainer approves it
+# with 2FA to make it public) and opens a GitHub Release. Make the tag with
+# `npm version <patch|minor|major>` on main, then `git push --follow-tags`. See docs/deployment/npm-publishing.md.
 on:
   push:
     tags:
@@ -76,9 +76,37 @@ jobs:
       - name: Run unit tests
         run: npm run test
 
-      # prepublishOnly builds, then runs tarball:check and consumer:check.
-      - name: Publish to npm
-        run: npm publish --provenance --access public --tag "${{ steps.version.outputs.dist-tag }}"
+      # The NPM_TOKEN secret is a stage-only token: npm rejects a direct
+      # `npm publish` with it. The version is staged here and goes live only
+      # once a maintainer approves it with 2FA (`npm stage approve <id>`).
+      # `npm stage` needs npm 11.15.0 or later.
+      - name: Update npm
+        run: npm install -g npm@^11.15.0
+
+      # Run what prepublishOnly would, since staging is not documented to run it.
+      - name: Build and check the package
+        run: npm run build && npm run tarball:check && npm run consumer:check
+
+      - name: Stage the version on npm
+        run: npm stage publish --provenance --access public --tag "${{ steps.version.outputs.dist-tag }}"
+        env:
+          NODE_AUTH_TOKEN: ${{ secrets.NPM_TOKEN }}
+
+      - name: Say how to approve it
+        run: |
+          name="$(node -p "require('./package.json').name")"
+          {
+            echo "### ${name}@${GITHUB_REF_NAME#v} is staged on npm"
+            echo
+            echo "It is not public until approved. Approve with 2FA:"
+            echo
+            echo '```'
+            echo "npm stage list ${name}"
+            echo "npm stage approve <stage-id>"
+            echo '```'
+            echo
+            npm stage list "${name}" 2>&1 || true
+          } >> "$GITHUB_STEP_SUMMARY"
         env:
           NODE_AUTH_TOKEN: ${{ secrets.NPM_TOKEN }}
 
