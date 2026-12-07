@@ -32,6 +32,14 @@ import { arpLearnedAt, arpTablesAtStep, shownStep } from '../components/stateAtS
 import { LESSON_CARD, LESSON_LABEL } from '../components/lessonStyles';
 import { LessonChallenges } from '../components/LessonChallenges';
 import { arpChallenges, arpLessonActions, arpObservation } from './arpChallenges';
+import { diagramNoteRules } from '../course/courseDiagram';
+import type { DiagramNote } from '../course/courseSteps';
+import { isInSubnet } from '../../src/utils/cidr';
+import { deriveDeterministicMac } from '../../src/utils/network';
+import type { NetworkTopology } from '../../src/types/topology';
+
+/** The lesson's diagram, for the notes drawn on it. */
+const ARP_SCOPE = '[data-testid="netlab-canvas"]';
 
 const CARD_STYLE: CSSProperties = { ...LESSON_CARD, border: '1px solid var(--netlab-bg-surface)' };
 
@@ -80,6 +88,49 @@ function ArpBubbleWords({ children }: { children: ReactNode }) {
   );
 }
 
+/**
+ * What the bubbles name, drawn on the diagram: the Router's address and MAC on
+ * each side, and each host's MAC. "Who has 10.0.0.1?" and "it's me (MAC …)"
+ * could not be matched to a picture that showed neither.
+ */
+function arpDiagramNotes(topology: NetworkTopology): DiagramNote[] {
+  const hosts = topology.nodes.filter(
+    (node) => node.data.role !== 'router' && node.data.role !== 'switch',
+  );
+  const notes: DiagramNote[] = [];
+  for (const node of topology.nodes) {
+    if (node.data.role === 'router') {
+      for (const side of node.data.interfaces ?? []) {
+        const cidr = `${side.ipAddress}/${side.prefixLength}`;
+        const host = hosts.find((candidate) => isInSubnet(candidate.data.ip ?? '', cidr));
+        const left = host !== undefined && host.position.x < node.position.x;
+        notes.push({
+          nodeId: node.id,
+          place: left ? 'below-left' : 'below-right',
+          text: left
+            ? `← ${side.ipAddress}\nMAC ${side.macAddress}`
+            : `${side.ipAddress} →\nMAC ${side.macAddress}`,
+        });
+      }
+    } else if (node.data.role !== 'switch') {
+      const mac =
+        typeof node.data.mac === 'string' ? node.data.mac : deriveDeterministicMac(node.id);
+      notes.push({ nodeId: node.id, place: 'below', text: `MAC ${mac}` });
+    }
+  }
+  return notes;
+}
+
+/** The same notes as lines, one device each, for a screen too narrow to draw them. */
+function arpLegendLines(topology: NetworkTopology): string[] {
+  const lines = new Map<string, string[]>();
+  for (const note of arpDiagramNotes(topology)) {
+    const label = topology.nodes.find((node) => node.id === note.nodeId)?.data.label ?? note.nodeId;
+    lines.set(label, [...(lines.get(label) ?? []), note.text.replace('\n', ' · ')]);
+  }
+  return [...lines].map(([label, facts]) => `${label}: ${facts.join(', ')}`);
+}
+
 /** The trace on screen, and the step it is at (-1: before the first, or after Reset). */
 function useArpStep() {
   const { state } = useSimulation();
@@ -91,7 +142,11 @@ function ArpTablePanel() {
   const t = useT();
   const { topology } = useNetlabContext();
   const { trace, step, finalTables } = useArpStep();
-  const tables = trace ? arpTablesAtStep(trace, finalTables, step) : {};
+  // With no step shown the tables are what the whole send left, as the
+  // diagram shows the whole journey; stepping shows each step's.
+  const tables = trace
+    ? arpTablesAtStep(trace, finalTables, step < 0 ? trace.hops.length - 1 : step)
+    : {};
   const entries = Object.entries(tables);
   const labelOf = (nodeId: string) =>
     topology.nodes.find((node) => node.id === nodeId)?.data.label ?? nodeId;
@@ -120,8 +175,8 @@ function ArpTablePanel() {
             style={{ ...DETAIL_STYLE, color: 'var(--netlab-text-secondary)' }}
           >
             {t(
-              'This table follows the step on screen: it shows what each device knew at that step. Before the first step, and after Reset, it is empty.',
-              'この表は、いま表示しているステップに合わせて変わります。そのステップで各機器が知っていた対応だけを表示します。最初のステップの前とリセットのあとは、空です。',
+              'Right after a send, and after Reset, this table shows what each device learned by the end of the send. When you step, it follows the step on screen: what each device knew at that step.',
+              '送った直後とリセットのあとは、送り終えた時点で各機器が覚えた対応を表示します。ステップを進めると、いま表示しているステップに合わせて変わり、そのステップで各機器が知っていた対応だけを表示します。',
             )}
           </div>
           <div
@@ -235,7 +290,12 @@ function ArpDemoInner({ scene, onScene }: { scene: ArpScene; onScene: (next: Arp
       <LessonCanvas
         canvas={
           <>
-            <NetlabCanvas />
+            {/* On a phone the devices stand too close for the notes to fit
+                under them: they are listed beside the controls instead. */}
+            {!isNarrow && (
+              <style>{diagramNoteRules(arpDiagramNotes(topology), ARP_SCOPE).join('\n')}</style>
+            )}
+            <NetlabCanvas showNeighborLookups />
             {/* Over a phone-width canvas the packet-contents box took the room
                 the diagram is fitted into, and the devices shrank to a
                 thumbnail in what was left. There it is read in the panel. */}
@@ -342,6 +402,16 @@ function ArpDemoInner({ scene, onScene }: { scene: ArpScene; onScene: (next: Arp
           }}
         >
           <LessonStepBar />
+          {isNarrow && (
+            <div
+              data-testid="arp-diagram-legend"
+              style={{ ...CARD_STYLE, ...DETAIL_STYLE, fontFamily: 'monospace', fontSize: 12 }}
+            >
+              {arpLegendLines(topology).map((line) => (
+                <div key={line}>{line}</div>
+              ))}
+            </div>
+          )}
           <div style={CARD_STYLE}>
             <div style={LESSON_LABEL}>{t('Controls', '操作')}</div>
             <LessonPinned>
@@ -401,8 +471,8 @@ function ArpDemoInner({ scene, onScene }: { scene: ArpScene; onScene: (next: Arp
               style={{ ...DETAIL_STYLE, marginTop: 6, color: 'var(--netlab-text-secondary)' }}
             >
               {t(
-                'It sends a ping: a short "are you there?" message, and the reply to it. Then press the ARP-REQ (question) and ARP-REP (answer) rows in the timeline: a speech bubble appears on the diagram.',
-                '「届きますか？」と確かめる短い通信（ping）と、その返事を送ります。押したら、タイムラインの ARP-REQ（質問）と ARP-REP（答え）の行を押してみましょう。図に吹き出しが出ます。',
+                'It sends a ping (a short "are you there?") and its reply. On the diagram, the ARP question and its answer go first, each with a speech bubble.',
+                '「届きますか？」と確かめる短い通信（ping）と、その返事を送ります。図では、先に ARP の質問と答えが吹き出し付きで行き来します。',
               )}
             </div>
             {hasTrace ? (
@@ -427,13 +497,23 @@ function ArpDemoInner({ scene, onScene }: { scene: ArpScene; onScene: (next: Arp
             {/* What the two buttons do to the tables, said once under the
                 button that is pressed again. What a device then does with a
                 kept answer is for the learner to see (the challenge's why). */}
+            {/* Ping starts the exchange; stepping replays it. Here, under the
+                send buttons, it is on screen right after a send; below the
+                timeline it was out of sight. */}
+            {hasTrace ? (
+              // A fixed height: the steps it lists as you go scroll inside it
+              // instead of pushing the timeline down.
+              <div data-testid="arp-step-controls" style={{ marginTop: 8, height: 120 }}>
+                <StepControls primary={false} />
+              </div>
+            ) : null}
             {hasTrace ? (
               <div
                 data-testid="arp-remember-note"
                 style={{ ...DETAIL_STYLE, marginTop: 6, color: 'var(--netlab-text-primary)' }}
               >
                 {t(
-                  'The first button empties every device’s ARP table before it sends, so each send starts from nothing. "Send again, keeping the tables" sends without emptying them. What each device has learned is in "ARP tables" below.',
+                  'The first button empties every device’s ARP table before it sends; "Send again, keeping the tables" sends without emptying them. What each device learned is in "ARP tables" below.',
                   '最初のボタンは、送る前にすべての機器の ARP テーブルを空にするので、毎回まっさらな状態から送ります。「覚えたまま、もう一度送る」は、テーブルを空にせずに送ります。各機器が覚えた内容は、下の「ARP テーブル」に出ています。',
                 )}
               </div>
@@ -458,12 +538,6 @@ function ArpDemoInner({ scene, onScene }: { scene: ArpScene; onScene: (next: Arp
             lessonId="arp"
             challenges={arpChallenges(arpObservation(state, topology))}
           />
-          {hasTrace && (
-            <div style={CARD_STYLE}>
-              {/* Ping starts the exchange; stepping replays it. */}
-              <StepControls primary={false} />
-            </div>
-          )}
           {isNarrow && hasTrace && <PacketViewerPanel />}
           <ArpTablePanel />
           <ArpDiffCard />

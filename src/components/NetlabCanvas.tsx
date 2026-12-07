@@ -119,6 +119,14 @@ export interface NetlabCanvasProps {
    * Mouse interaction (node-click answering) is unaffected.
    */
   interactiveGraph?: boolean;
+  /**
+   * When a packet was sent and no hop is being shown, play its ARP and NDP
+   * exchanges as part of the journey: the packet goes to each asked device and
+   * back, waiting with the question and the answer, and a flooded copy of the
+   * question goes to the device that throws it away. Default `false`: the
+   * journey shows the packet's own path.
+   */
+  showNeighborLookups?: boolean;
 }
 
 /** A canvas pan and zoom. */
@@ -153,6 +161,7 @@ export function NetlabCanvas({
   fitViewPadding = 0.1,
   controls = true,
   interactiveGraph = true,
+  showNeighborLookups = false,
 }: NetlabCanvasProps) {
   const { topology, areas } = useNetlabContext();
   const reducedMotion = usePrefersReducedMotion();
@@ -309,9 +318,10 @@ export function NetlabCanvas({
             areas: topology.areas ?? [],
             color: currentTraceColor,
             animate: !reducedMotion,
+            showNeighborLookups,
           }
         : null,
-    [simState, topology.areas, currentTraceColor, reducedMotion],
+    [simState, topology.areas, currentTraceColor, reducedMotion, showNeighborLookups],
   );
 
   const handleNodeClick = useCallback(

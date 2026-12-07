@@ -110,3 +110,71 @@ describe('what step 3 says, on the real simulator', () => {
     // It loads the engine's layers itself, which takes a while beside other test files.
   }, 20_000);
 });
+
+/** The engine and a send as the course's button makes it, from `from` to `to`. */
+async function courseEngine(step: (typeof COURSE_STEPS)[number]) {
+  await import('../../src/layers/l2-datalink');
+  await import('../../src/layers/l3-network');
+  await import('../../src/layers/l7-application');
+  const { HookEngine } = await import('../../src/hooks/HookEngine');
+  const { SimulationEngine } = await import('../../src/simulation/SimulationEngine');
+  const { buildUdpPacket } = await import('../../src/layers/l4-transport/udpPacketBuilder');
+  const { protocolRegistry } = await import('../../src/registry/ProtocolRegistry');
+  // The route table the page's provider computes from the routers' settings.
+  const topology = {
+    ...step.topology,
+    routeTables: protocolRegistry.resolveRouteTable(step.topology),
+  };
+  const engine = new SimulationEngine(topology, new HookEngine());
+  const ip = (id: string) => step.topology.nodes.find((node) => node.id === id)!.data.ip!;
+  return async (from: string, to: string) => {
+    await engine.send(
+      buildUdpPacket({
+        srcNodeId: from,
+        dstNodeId: to,
+        srcIp: ip(from),
+        dstIp: ip(to),
+        srcPort: 40000,
+        dstPort: 7,
+        payload: { layer: 'raw', data: 'course' },
+      }),
+    );
+    const traces = engine.getState().traces;
+    return traces[traces.length - 1]!;
+  };
+}
+
+describe('steps 4 and 6 decide where the text says, on the real simulator', () => {
+  /**
+   * TC-3160 — step 4's text says PC-A compares the addresses and has nobody to
+   * hand the packet to; the run says the same: nothing leaves PC-A.
+   */
+  it('step 4: PC-A sends nothing, and no switch is in the trace', async () => {
+    const step = COURSE_STEPS.find((candidate) => candidate.id === 'another-network')!;
+    const send = await courseEngine(step);
+    const trace = await send(step.from, step.to);
+    expect(trace.status).toBe('dropped');
+    const last = trace.hops[trace.hops.length - 1]!;
+    expect([last.nodeId, last.event, last.reason]).toEqual(['pc-a', 'drop', 'arp-no-reply']);
+    expect(trace.hops.map((hop) => hop.nodeId)).not.toContain('sw-left');
+  }, 20_000);
+
+  /** TC-3163 — step 6's two ways light two different rows of the table. */
+  it('step 6: each way uses its own row of the routing table', async () => {
+    const step = COURSE_STEPS.find((candidate) => candidate.id === 'how-it-decides')!;
+    const send = await courseEngine(step);
+    const used = async (from: string, to: string) => {
+      const trace = await send(from, to);
+      expect(trace.status).toBe('delivered');
+      return trace.hops.find((hop) => hop.routingDecision?.winner)?.routingDecision?.winner
+        ?.destination;
+    };
+    const ways = (step.sends ?? []).map((way) => [way.from, way.to]);
+    expect(ways).toEqual([
+      ['pc-a', 'pc-d'],
+      ['pc-d', 'pc-a'],
+    ]);
+    expect(await used('pc-a', 'pc-d')).toBe('192.168.1.0/24');
+    expect(await used('pc-d', 'pc-a')).toBe('10.0.0.0/24');
+  }, 20_000);
+});

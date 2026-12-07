@@ -337,6 +337,10 @@ export const SEL = {
     next: 'course-next',
     finished: 'course-finished',
     restart: 'course-restart',
+    /** Step 6: a way to send, the predicted routing-table row, and the verdict on it (REQ-461). */
+    way: (from: string, to: string) => `course-way-${from}-${to}`,
+    guess: (destination: string) => `course-guess-${destination}`,
+    verdict: 'course-prediction-verdict',
   },
   /** Hands-on exercises: the hub, a level, one exercise, placement and the record. */
   exercises: {

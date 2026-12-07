@@ -37,11 +37,10 @@ test('TC-623: the mark on the failing course step gives the missing way out as t
   const outcome = page.getByTestId('course-outcome');
   await expect(outcome).toHaveAttribute('data-tone', 'planned-failure');
   await expect(outcome).toContainText('ネットワークどうしをつなぐ機器');
-  await expect(outcome).toContainText('本物の PC-A は、渡す相手がいないので送り出しません');
+  // PC-A itself sends nothing, and the diagram shows that (amended by REQ-460).
+  await expect(outcome).toContainText('ここにはその機器がないので、PC-A は送り出しません');
   await expect(outcome).not.toContainText('しか知りません');
-  await expect(page.getByTestId('course-diagram')).toContainText(
-    '別のネットワークへ出る道がありません',
-  );
+  await expect(page.getByTestId('course-diagram')).toContainText('外へ出る道もないので送りません');
   await expect(page.getByTestId('course-diagram')).not.toContainText('捨てられました');
 });
 

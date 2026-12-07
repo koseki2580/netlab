@@ -20,7 +20,7 @@ import type { CanvasPacket, CanvasPacketSource } from './canvasEngine';
  */
 
 /** Something that happened at a device, said in words rather than a code. */
-export type HopBubbleKind = 'arpRequest' | 'arpReply' | 'nat' | 'drop';
+export type HopBubbleKind = 'arpRequest' | 'arpReply' | 'notForMe' | 'nat' | 'drop';
 
 export interface HopBubble {
   kind: HopBubbleKind;
@@ -42,6 +42,32 @@ export interface PacketStory {
    */
   route: string[];
   bubble: HopBubble | null;
+  /**
+   * Where the marker waits on its way, so what happened there can be read:
+   * empty unless the journey shows the neighbour lookups (REQ-454).
+   */
+  stops: PacketStop[];
+}
+
+/** A wait on the way, at `route[routeIndex]`. */
+export interface PacketStop {
+  routeIndex: number;
+  /** What is said while the marker waits, at the devices it happened at. */
+  bubbles: HopBubble[];
+  /**
+   * Copies of a flooded frame, each sent from a device on the route to another
+   * device while the marker travels to this stop, arriving with it.
+   */
+  copies: { from: string; to: string }[];
+}
+
+/** How a journey is told. */
+export interface StoryOptions {
+  /**
+   * Play the ARP and NDP exchanges as part of an unstepped journey: to the
+   * asked device and back, waiting with the question and the answer (REQ-454).
+   */
+  showNeighborLookups?: boolean;
 }
 
 /** Drop reasons, as the forwarding pipeline names them, to the words for them. */
@@ -140,6 +166,78 @@ export type StoryState = Pick<
   'traces' | 'currentTraceId' | 'currentStep' | 'selectedHop'
 >;
 
+/** A copy of a flooded question that a device threw away, said where it landed. */
+function notForMeBubble(nodeId: string): HopBubble {
+  return { kind: 'notForMe', nodeId, key: 'simulation.packetStory.notForMe', params: {} };
+}
+
+function pushNode(route: string[], nodeId: string): void {
+  if (route[route.length - 1] !== nodeId) route.push(nodeId);
+}
+
+/**
+ * The devices a question from `asker` crosses to reach `asked`: the way the
+ * packet itself goes there next, which runs through the same switches; the two
+ * devices alone when the packet never gets there.
+ */
+function wayBetween(onPath: readonly PacketHop[], asker: string, asked: string): string[] {
+  const ids: string[] = [];
+  for (const candidate of onPath) pushNode(ids, candidate.nodeId);
+  const start = ids.indexOf(asker);
+  const end = start < 0 ? -1 : ids.indexOf(asked, start + 1);
+  return end < 0 ? [asker, asked] : ids.slice(start, end + 1);
+}
+
+/** The whole journey with each neighbour lookup gone to and come back from. */
+function journeyWithLookups(leg: readonly PacketHop[]): {
+  route: string[];
+  stops: PacketStop[];
+} {
+  const route: string[] = [];
+  const stops: PacketStop[] = [];
+  const stopHere = (bubbles: HopBubble[], copies: PacketStop['copies'] = []) => {
+    const routeIndex = route.length - 1;
+    const last = stops[stops.length - 1];
+    if (last?.routeIndex === routeIndex) {
+      last.bubbles.push(...bubbles);
+      last.copies.push(...copies);
+    } else stops.push({ routeIndex, bubbles, copies });
+  };
+  // The question being answered: the way back the answer takes.
+  let asked: { way: string[] } | null = null;
+  leg.forEach((hop, index) => {
+    const bubble = bubbleForHop(hop);
+    if (hop.event === 'arp-request' || hop.event === 'ndp-solicit') {
+      pushNode(route, hop.nodeId);
+      if (bubble) stopHere([bubble]);
+      if (!hop.toNodeId) return;
+      const way = wayBetween(leg.slice(index + 1).filter(isOnPath), hop.nodeId, hop.toNodeId);
+      for (const id of way.slice(1)) pushNode(route, id);
+      const copies = (hop.flood?.copies ?? []).filter((copy) => way.includes(copy.fromNodeId));
+      stopHere(
+        copies
+          .filter((copy) => copy.outcome === 'discarded')
+          .map((copy) => notForMeBubble(copy.toNodeId)),
+        copies.map((copy) => ({ from: copy.fromNodeId, to: copy.toNodeId })),
+      );
+      asked = { way };
+      return;
+    }
+    if (hop.event === 'arp-reply' || hop.event === 'ndp-advert') {
+      pushNode(route, hop.nodeId);
+      if (bubble) stopHere([bubble]);
+      const way = asked?.way ?? [hop.nodeId, ...(hop.toNodeId ? [hop.toNodeId] : [])];
+      for (const id of [...way].reverse().slice(1)) pushNode(route, id);
+      asked = null;
+      return;
+    }
+    pushNode(route, hop.nodeId);
+  });
+  // A wait that says nothing (a question no copy of which was thrown away
+  // waits for its answer's bubble) is not kept.
+  return { route, stops: stops.filter((stop) => stop.bubbles.length > 0) };
+}
+
 /**
  * What to draw for the current state.
  *
@@ -151,7 +249,10 @@ export type StoryState = Pick<
  *   rests where it ended. What that journey is remembered for is said where it
  *   happened: a drop, else an address rewrite.
  */
-export function packetStoryFrom(state: StoryState): PacketStory | null {
+export function packetStoryFrom(
+  state: StoryState,
+  { showNeighborLookups = false }: StoryOptions = {},
+): PacketStory | null {
   const trace = state.traces.find((candidate) => candidate.packetId === state.currentTraceId);
   if (!trace || trace.hops.length === 0) return null;
 
@@ -164,14 +265,14 @@ export function packetStoryFrom(state: StoryState): PacketStory | null {
       at: hop.nodeId,
       route: from ? [from, hop.nodeId] : [hop.nodeId],
       bubble: bubbleForHop(hop),
+      stops: [],
     };
   }
 
-  const route: string[] = [];
   const leg = packetLeg(trace);
-  for (const candidate of leg.filter(isOnPath)) {
-    if (route[route.length - 1] !== candidate.nodeId) route.push(candidate.nodeId);
-  }
+  const { route, stops } = showNeighborLookups
+    ? journeyWithLookups(leg)
+    : { route: plainRoute(leg), stops: [] };
   const last = leg[leg.length - 1]!;
   if (route.length === 0) route.push(last.nodeId);
   const drop = last.event === 'drop' ? bubbleForHop(last) : null;
@@ -181,7 +282,15 @@ export function packetStoryFrom(state: StoryState): PacketStory | null {
     at: route[route.length - 1]!,
     route,
     bubble: drop ?? (rewrite ? bubbleForHop(rewrite) : null),
+    stops,
   };
+}
+
+/** The devices the packet itself passes, the neighbour lookups left out. */
+function plainRoute(leg: readonly PacketHop[]): string[] {
+  const route: string[] = [];
+  for (const candidate of leg.filter(isOnPath)) pushNode(route, candidate.nodeId);
+  return route;
 }
 
 /**
@@ -193,7 +302,9 @@ export function canvasPacketFrom(
   source: CanvasPacketSource,
   drawnIds: ReadonlySet<string>,
 ): CanvasPacket | null {
-  const story = packetStoryFrom(source.state);
+  const story = packetStoryFrom(source.state, {
+    showNeighborLookups: source.showNeighborLookups ?? false,
+  });
   if (!story) return null;
   const drawnId = (id: string): string | null => {
     if (drawnIds.has(id)) return id;
@@ -202,17 +313,43 @@ export function canvasPacketFrom(
     return cluster && drawnIds.has(cluster) ? cluster : null;
   };
   const route: string[] = [];
+  // Where each device of the story's route is on the drawn one.
+  const drawnIndex: (number | null)[] = [];
   for (const id of story.route) {
     const shown = drawnId(id);
-    if (shown && route[route.length - 1] !== shown) route.push(shown);
+    if (shown) pushNode(route, shown);
+    drawnIndex.push(shown ? route.length - 1 : null);
   }
   if (route.length === 0) return null;
+  const drawnBubble = (bubble: HopBubble): HopBubble | null => {
+    const at = drawnId(bubble.nodeId);
+    return at ? { ...bubble, nodeId: at } : null;
+  };
+  const stops: PacketStop[] = [];
+  for (const stop of story.stops) {
+    const routeIndex = drawnIndex[stop.routeIndex];
+    if (routeIndex == null) continue;
+    const bubbles = stop.bubbles
+      .map(drawnBubble)
+      .filter((bubble): bubble is HopBubble => bubble !== null);
+    const copies = stop.copies.flatMap((copy) => {
+      const from = drawnId(copy.from);
+      const to = drawnId(copy.to);
+      return from && to && from !== to ? [{ from, to }] : [];
+    });
+    const last = stops[stops.length - 1];
+    if (last?.routeIndex === routeIndex) {
+      last.bubbles.push(...bubbles);
+      last.copies.push(...copies);
+    } else if (bubbles.length > 0) stops.push({ routeIndex, bubbles, copies });
+  }
   const bubbleAt = story.bubble ? drawnId(story.bubble.nodeId) : null;
   return {
     id: story.id,
     at: story.at,
     route,
     bubble: story.bubble && bubbleAt ? { ...story.bubble, nodeId: bubbleAt } : null,
+    stops,
     color: source.color,
     animate: source.animate,
   };

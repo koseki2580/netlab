@@ -284,3 +284,206 @@ describe('canvasPacketFrom', () => {
     expect(canvasPacketFrom(source, new Set(['router']))).toBeNull();
   });
 });
+
+/** An ARP frame as a hop carries it: who asks (sender) and for whom (target). */
+function arp(
+  operation: 'request' | 'reply',
+  sender: { ip: string; mac: string },
+  target: { ip: string; mac: string },
+): NonNullable<PacketHop['arpFrame']> {
+  return {
+    layer: 'L2',
+    srcMac: sender.mac,
+    dstMac: operation === 'request' ? 'ff:ff:ff:ff:ff:ff' : target.mac,
+    etherType: 0x0806,
+    payload: {
+      layer: 'ARP',
+      hardwareType: 1,
+      protocolType: 0x0800,
+      operation,
+      senderMac: sender.mac,
+      senderIp: sender.ip,
+      targetMac: operation === 'request' ? '00:00:00:00:00:00' : target.mac,
+      targetIp: target.ip,
+    },
+  };
+}
+
+const CLIENT = { ip: '10.0.0.10', mac: '02:00:00:00:00:10' };
+const ROUTER_IN = { ip: '10.0.0.1', mac: '00:00:00:01:00:00' };
+const ROUTER_OUT = { ip: '203.0.113.1', mac: '00:00:00:01:00:01' };
+const SERVER = { ip: '203.0.113.10', mac: '02:00:00:00:00:20' };
+
+/** The ARP lesson's ping as the engine records it: two questions on the way out, none back. */
+const ROUTED_PING: PacketTrace = {
+  packetId: 'ping',
+  srcNodeId: 'client',
+  dstNodeId: 'server',
+  status: 'delivered',
+  hops: [
+    hop(0, 'client', { event: 'create', toNodeId: 'router' }),
+    hop(1, 'client', {
+      event: 'arp-request',
+      toNodeId: 'router',
+      arpFrame: arp('request', CLIENT, ROUTER_IN),
+    }),
+    hop(2, 'router', {
+      event: 'arp-reply',
+      toNodeId: 'client',
+      arpFrame: arp('reply', ROUTER_IN, CLIENT),
+    }),
+    hop(3, 'client', { toNodeId: 'router' }),
+    hop(4, 'router', {
+      event: 'arp-request',
+      toNodeId: 'server',
+      arpFrame: arp('request', ROUTER_OUT, SERVER),
+    }),
+    hop(5, 'server', {
+      event: 'arp-reply',
+      toNodeId: 'router',
+      arpFrame: arp('reply', SERVER, ROUTER_OUT),
+    }),
+    hop(6, 'router', { fromNodeId: 'client', toNodeId: 'server' }),
+    hop(7, 'server', { event: 'deliver', fromNodeId: 'router' }),
+    hop(8, 'server', { event: 'create', toNodeId: 'router' }),
+    hop(9, 'router', { fromNodeId: 'server', toNodeId: 'client' }),
+    hop(10, 'client', { event: 'deliver', fromNodeId: 'router' }),
+  ],
+};
+
+const PC_A = { ip: '10.0.0.11', mac: 'aa:00:00:00:00:01' };
+const PC_B = { ip: '10.0.0.12', mac: 'aa:00:00:00:00:02' };
+
+/** The course's step 3: the switch floods PC-A's question, and PC-C throws its copy away. */
+const FLOODED: PacketTrace = {
+  packetId: 'flood',
+  srcNodeId: 'pc-a',
+  dstNodeId: 'pc-b',
+  status: 'delivered',
+  hops: [
+    hop(0, 'pc-a', { event: 'create', toNodeId: 'sw' }),
+    hop(1, 'pc-a', {
+      event: 'arp-request',
+      toNodeId: 'pc-b',
+      arpFrame: arp('request', PC_A, PC_B),
+      flood: {
+        copies: [
+          {
+            fromNodeId: 'sw',
+            toNodeId: 'pc-c',
+            edgeId: 'e3',
+            egressPort: 'e3',
+            outcome: 'discarded',
+            reason: 'not-for-me',
+          },
+        ],
+      },
+    }),
+    hop(2, 'pc-b', { event: 'arp-reply', toNodeId: 'pc-a', arpFrame: arp('reply', PC_B, PC_A) }),
+    hop(3, 'pc-a', { toNodeId: 'sw' }),
+    hop(4, 'sw', { fromNodeId: 'pc-a', toNodeId: 'pc-b' }),
+    hop(5, 'pc-b', { event: 'deliver', fromNodeId: 'sw' }),
+  ],
+};
+
+function journeyOf(trace: PacketTrace, showNeighborLookups: boolean) {
+  return packetStoryFrom(
+    { traces: [trace], currentTraceId: trace.packetId, currentStep: -1, selectedHop: null },
+    { showNeighborLookups },
+  );
+}
+
+describe('a journey that shows the neighbour lookups (REQ-454)', () => {
+  it('TC-3142: goes to each asked device and back, waiting with the question and the answer', () => {
+    const story = journeyOf(ROUTED_PING, true);
+    expect(story?.route).toEqual([
+      'client',
+      'router',
+      'client',
+      'router',
+      'server',
+      'router',
+      'server',
+      'router',
+      'client',
+    ]);
+    expect(story?.at).toBe('client');
+    expect(
+      story?.stops.map((stop) => ({
+        at: story.route[stop.routeIndex],
+        said: stop.bubbles.map((bubble) => [bubble.kind, bubble.nodeId, bubble.params]),
+      })),
+    ).toEqual([
+      { at: 'client', said: [['arpRequest', 'client', { ip: '10.0.0.1' }]] },
+      { at: 'router', said: [['arpReply', 'router', { mac: ROUTER_IN.mac }]] },
+      { at: 'router', said: [['arpRequest', 'router', { ip: '203.0.113.10' }]] },
+      { at: 'server', said: [['arpReply', 'server', { mac: SERVER.mac }]] },
+    ]);
+    expect(story?.stops.map((stop) => stop.routeIndex)).toEqual([0, 1, 3, 4]);
+  });
+
+  it('TC-3143: sends the flooded copy to the device that throws it away, while the question travels', () => {
+    const story = journeyOf(FLOODED, true);
+    expect(story?.route).toEqual(['pc-a', 'sw', 'pc-b', 'sw', 'pc-a', 'sw', 'pc-b']);
+    const atAnswer = story?.stops.find((stop) => story.route[stop.routeIndex] === 'pc-b');
+    expect(atAnswer?.routeIndex).toBe(2);
+    expect(atAnswer?.copies).toEqual([{ from: 'sw', to: 'pc-c' }]);
+    expect(atAnswer?.bubbles.map((bubble) => [bubble.kind, bubble.nodeId])).toEqual(
+      expect.arrayContaining([
+        ['arpReply', 'pc-b'],
+        ['notForMe', 'pc-c'],
+      ]),
+    );
+    expect(atAnswer?.bubbles.find((bubble) => bubble.kind === 'notForMe')?.key).toBe(
+      'simulation.packetStory.notForMe',
+    );
+  });
+
+  it('TC-3144: is the plain path without the option, and for a send that asked nothing', () => {
+    const plain = journeyOf(ROUTED_PING, false);
+    expect(plain?.route).toEqual(['client', 'router', 'server', 'router', 'client']);
+    expect(plain?.stops).toEqual([]);
+    const known: PacketTrace = {
+      ...FLOODED,
+      hops: FLOODED.hops.filter(
+        (candidate) => candidate.event !== 'arp-request' && candidate.event !== 'arp-reply',
+      ),
+    };
+    const story = journeyOf(known, true);
+    expect(story?.route).toEqual(['pc-a', 'sw', 'pc-b']);
+    expect(story?.stops).toEqual([]);
+  });
+
+  it('TC-3145: points each wait at the drawn route, its devices drawn as their area when folded', () => {
+    const packet = canvasPacketFrom(
+      {
+        state: {
+          traces: [FLOODED],
+          currentTraceId: 'flood',
+          currentStep: -1,
+          selectedHop: null,
+        },
+        areas: [
+          {
+            id: 'left',
+            name: 'Left',
+            type: 'private' as const,
+            subnet: '10.0.0.0/24',
+            devices: ['pc-a', 'sw'],
+          },
+        ],
+        color: 'red',
+        animate: true,
+        showNeighborLookups: true,
+      },
+      new Set(['__cluster__left', 'pc-b', 'pc-c']),
+    );
+    expect(packet?.route).toEqual(['__cluster__left', 'pc-b', '__cluster__left', 'pc-b']);
+    expect(packet?.stops.map((stop) => packet.route[stop.routeIndex])).toEqual([
+      '__cluster__left',
+      'pc-b',
+    ]);
+    expect(packet?.stops[1]?.copies).toEqual([{ from: '__cluster__left', to: 'pc-c' }]);
+    expect(packet?.stops[0]?.bubbles[0]?.nodeId).toBe('__cluster__left');
+  });
+});

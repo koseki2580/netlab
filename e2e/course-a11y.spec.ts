@@ -74,6 +74,9 @@ test('the finished course has no accessibility violations', async ({ page, demoP
   await expect(page.getByTestId(SEL.course.title)).toBeVisible();
 
   while ((await page.getByTestId(SEL.course.finished).count()) === 0) {
+    // The last step asks which row of the routing table the router will use (REQ-461).
+    const predict = page.getByTestId(SEL.course.guess('192.168.1.0/24'));
+    if ((await predict.count()) > 0) await predict.click();
     await page.getByTestId(SEL.course.send).click();
     await expect(page.getByTestId(SEL.course.next)).toBeVisible();
     await page.getByTestId(SEL.course.next).click();

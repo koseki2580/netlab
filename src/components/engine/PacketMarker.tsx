@@ -2,7 +2,7 @@ import { useLayoutEffect, useRef, useState } from 'react';
 import type { Graph } from '@maxgraph/core';
 import type { NetlabEdge } from '../../types/topology';
 import type { CanvasPacket } from './canvasEngine';
-import type { HopBubbleKind } from './packetStory';
+import type { HopBubble, HopBubbleKind, PacketStop } from './packetStory';
 
 /**
  * The packet itself, drawn on the diagram: a dot that travels along the links
@@ -25,10 +25,22 @@ const HOP_MS = 420;
 /** Time per link when replaying a whole journey, and the most a journey may take. */
 const JOURNEY_LINK_MS = 380;
 const JOURNEY_MAX_MS = 3200;
+/** The least room a bubble keeps from the canvas's edges. */
+const EDGE_GAP = 4;
+/** How long the packet waits at a stop on its way, so the bubble there can be read. */
+const STOP_MS = 900;
+/**
+ * The most a journey with stops may take: a page that waits for the packet to
+ * come to rest gives up after 6 s. The links go faster to fit, down to
+ * `STOPPING_LINK_MIN_MS` each.
+ */
+const STOPPING_JOURNEY_MAX_MS = 5600;
+const STOPPING_LINK_MIN_MS = 180;
 
 const BUBBLE_ACCENT: Record<HopBubbleKind, string> = {
   arpRequest: 'var(--netlab-accent-yellow)',
   arpReply: 'var(--netlab-accent-yellow)',
+  notForMe: 'var(--netlab-text-secondary)',
   nat: 'var(--netlab-accent-purple)',
   drop: 'var(--netlab-accent-red)',
 };
@@ -79,6 +91,189 @@ function translate(point: Point): string {
   return `translate(${point.x - MARKER_SIZE / 2}px, ${point.y - MARKER_SIZE / 2}px)`;
 }
 
+/** A position at a moment of a journey, in milliseconds from its start. */
+interface TimedPoint {
+  point: Point;
+  at: number;
+}
+
+/** The points from one device to the next, timed evenly by distance over `ms`. */
+function timedLink(path: readonly Point[], start: number, ms: number): TimedPoint[] {
+  const lengths = path.map((point, index) =>
+    index === 0 ? 0 : Math.hypot(point.x - path[index - 1]!.x, point.y - path[index - 1]!.y),
+  );
+  const total = lengths.reduce((sum, length) => sum + length, 0);
+  let travelled = 0;
+  return path.slice(1).map((point, index) => {
+    travelled += lengths[index + 1]!;
+    const share = total > 0 ? travelled / total : (index + 1) / (path.length - 1);
+    return { point, at: start + share * ms };
+  });
+}
+
+/** A journey that waits on its way: where the packet and its copies are, and when each wait is. */
+interface StoppingJourney {
+  duration: number;
+  packet: TimedPoint[];
+  /** When each stop's wait begins and ends. */
+  waits: { start: number; end: number }[];
+  /** Each copy's own frames, by stop then copy, null for one that cannot be drawn. */
+  copies: (Keyframe[] | null)[][];
+}
+
+/**
+ * The timing of a journey with stops: every link takes the same time, as the
+ * plain journey's do, and the packet waits `STOP_MS` at each stop. A copy of
+ * a flooded frame leaves its device when the packet last left it and arrives
+ * with the packet at the stop, waits there with it, then is gone.
+ */
+export function stoppingJourney(
+  graph: Graph,
+  edges: readonly NetlabEdge[],
+  route: readonly string[],
+  stops: readonly PacketStop[],
+): StoppingJourney | null {
+  const rests = route.map((id) => restPoint(graph, id));
+  if (rests.some((rest) => rest === null)) return null;
+  const links = route.length - 1;
+  const moving = Math.min(
+    links * JOURNEY_LINK_MS,
+    JOURNEY_MAX_MS,
+    Math.max(links * STOPPING_LINK_MIN_MS, STOPPING_JOURNEY_MAX_MS - stops.length * STOP_MS),
+  );
+  const linkMs = links > 0 ? moving / links : 0;
+  const stopAt = new Map(stops.map((stop, index) => [stop.routeIndex, index]));
+  const packet: TimedPoint[] = [{ point: rests[0]!, at: 0 }];
+  const arrive: number[] = [];
+  const leave: number[] = [];
+  const waits: StoppingJourney['waits'] = stops.map(() => ({ start: 0, end: 0 }));
+  let now = 0;
+  route.forEach((id, index) => {
+    if (index > 0) {
+      const path = [
+        rests[index - 1]!,
+        ...linkPoints(graph, edges, route[index - 1]!, id),
+        rests[index]!,
+      ];
+      packet.push(...timedLink(path, now, linkMs));
+      now += linkMs;
+    }
+    arrive[index] = now;
+    const stop = stopAt.get(index);
+    if (stop !== undefined) {
+      waits[stop] = { start: now, end: now + STOP_MS };
+      now += STOP_MS;
+      packet.push({ point: rests[index]!, at: now });
+    }
+    leave[index] = now;
+  });
+  const duration = now;
+  if (!(duration > 0)) return null;
+  const offset = (at: number) => Math.min(1, Math.max(0, at / duration));
+  const copies = stops.map((stop) =>
+    stop.copies.map((copy) => {
+      let from = -1;
+      for (let index = stop.routeIndex - 1; index >= 0; index -= 1) {
+        if (route[index] === copy.from) {
+          from = index;
+          break;
+        }
+      }
+      const start = restPoint(graph, copy.from);
+      const end = restPoint(graph, copy.to);
+      if (from < 0 || !start || !end) return null;
+      const departs = leave[from]!;
+      const arrives = arrive[stop.routeIndex]!;
+      const path = [start, ...linkPoints(graph, edges, copy.from, copy.to), end];
+      const hidden = { opacity: 0, transform: translate(start) };
+      return [
+        { ...hidden, offset: 0 },
+        { ...hidden, offset: offset(departs) },
+        { opacity: 1, transform: translate(start), offset: offset(departs) },
+        ...timedLink(path, departs, arrives - departs).map(({ point, at }) => ({
+          opacity: 1,
+          transform: translate(point),
+          offset: offset(at),
+        })),
+        { opacity: 1, transform: translate(end), offset: offset(arrives + STOP_MS) },
+        { opacity: 0, transform: translate(end), offset: offset(arrives + STOP_MS) },
+        { opacity: 0, transform: translate(end), offset: 1 },
+      ];
+    }),
+  );
+  return {
+    duration,
+    packet,
+    waits,
+    copies,
+  };
+}
+
+/** A sentence on the diagram, above the device it is about. */
+function Bubble({
+  graph,
+  bubble,
+  text,
+  testId,
+}: {
+  graph: Graph;
+  bubble: HopBubble;
+  text: string;
+  testId: string;
+}) {
+  const ref = useRef<HTMLDivElement>(null);
+  // Moved sideways as far as it takes to stay inside the canvas: over a
+  // device at the edge, half of it was cut off ("RP question: …").
+  const [shift, setShift] = useState(0);
+  // Measured after every render, as the device moves with a pan or a zoom; it
+  // settles, since a shift that already fits is not set again.
+  // eslint-disable-next-line react-hooks/exhaustive-deps
+  useLayoutEffect(() => {
+    const element = ref.current;
+    const area = (element?.offsetParent as HTMLElement | null)?.getBoundingClientRect();
+    if (!element || !area) return;
+    const box = element.getBoundingClientRect();
+    const left = box.left - shift;
+    const right = box.right - shift;
+    const next =
+      Math.max(0, area.left + EDGE_GAP - left) - Math.max(0, right - (area.right - EDGE_GAP));
+    if (Math.abs(next - shift) > 0.5) setShift(next);
+  });
+  const at = stateOf(graph, bubble.nodeId);
+  if (!at) return null;
+  return (
+    <div
+      ref={ref}
+      data-testid={testId}
+      data-kind={bubble.kind}
+      data-at={bubble.nodeId}
+      role="status"
+      style={{
+        position: 'absolute',
+        left: at.getCenterX(),
+        top: at.y - MARKER_SIZE,
+        transform: `translate(calc(-50% + ${shift}px), -100%)`,
+        width: 'max-content',
+        maxWidth: 260,
+        padding: '5px 10px',
+        borderRadius: 8,
+        border: `2px solid ${BUBBLE_ACCENT[bubble.kind]}`,
+        background: 'var(--netlab-bg-elevated)',
+        color: 'var(--netlab-text-primary)',
+        fontSize: 12,
+        lineHeight: 1.4,
+        fontWeight: 600,
+        textAlign: 'center',
+        boxShadow: '0 2px 8px rgba(0, 0, 0, 0.35)',
+        pointerEvents: 'none',
+        zIndex: 1,
+      }}
+    >
+      {text}
+    </div>
+  );
+}
+
 export function PacketMarker({
   graph,
   edges,
@@ -86,6 +281,7 @@ export function PacketMarker({
   revision,
   label,
   bubbleText,
+  wordsFor,
 }: {
   graph: Graph;
   edges: readonly NetlabEdge[];
@@ -94,19 +290,25 @@ export function PacketMarker({
   revision: number;
   label: string;
   bubbleText: string | null;
+  /** The words for a bubble said at a stop on the way. */
+  wordsFor: (bubble: HopBubble) => string | null;
 }) {
   const markerRef = useRef<HTMLDivElement>(null);
+  const copiesRef = useRef<HTMLDivElement>(null);
   const [moving, setMoving] = useState(false);
+  /** The stop the packet is waiting at, while it waits. */
+  const [waitingAt, setWaitingAt] = useState<number | null>(null);
   void revision;
 
   const rest = restPoint(graph, packet.route[packet.route.length - 1] ?? packet.at);
-  const bubbleAt = packet.bubble ? stateOf(graph, packet.bubble.nodeId) : null;
   const hasRest = rest !== null;
+  const stops = packet.stops ?? [];
 
   // Play the motion once per showing, not on every pan or redraw.
   useLayoutEffect(() => {
     const element = markerRef.current;
     if (!element || !hasRest) return undefined;
+    if (stops.length > 0) return playStops(element);
     const path = travelPath(graph, edges, packet.route);
     if (!packet.animate || path.length < 2 || typeof element.animate !== 'function') {
       setMoving(false);
@@ -137,6 +339,66 @@ export function PacketMarker({
       animation.onfinish = null;
       animation.cancel();
     };
+
+    /**
+     * A journey that waits on its way (REQ-454): the packet and its copies run
+     * as one timeline, and the bubbles of the stop it waits at are shown. The
+     * copies and the bubbles follow the packet's own clock, so a page that
+     * slows the packet's animation slows them with it.
+     */
+    function playStops(marker: HTMLDivElement): (() => void) | undefined {
+      const journey = stoppingJourney(graph, edges, packet.route, stops);
+      if (!packet.animate || !journey || typeof marker.animate !== 'function') {
+        setMoving(false);
+        return undefined;
+      }
+      const main = marker.animate(
+        journey.packet.map(({ point, at }) => ({
+          transform: translate(point),
+          offset: at / journey.duration,
+        })),
+        { duration: journey.duration, easing: 'linear' },
+      );
+      const copyElements = Array.from(
+        copiesRef.current?.querySelectorAll<HTMLElement>('[data-testid="canvas-packet-copy"]') ??
+          [],
+      );
+      const copies = journey.copies.flat().flatMap((frames, index) => {
+        const copy = copyElements[index];
+        if (!frames || !copy || typeof copy.animate !== 'function') return [];
+        const animation = copy.animate(frames, { duration: journey.duration, easing: 'linear' });
+        animation.pause();
+        return [animation];
+      });
+      let frame = 0;
+      let shown: number | null = null;
+      const follow = () => {
+        const time = Number(main.currentTime ?? 0);
+        for (const copy of copies) copy.currentTime = time;
+        const index = journey.waits.findIndex((wait) => time >= wait.start && time < wait.end);
+        const next = index < 0 ? null : index;
+        if (next !== shown) {
+          shown = next;
+          setWaitingAt(next);
+        }
+        frame = requestAnimationFrame(follow);
+      };
+      setMoving(true);
+      follow();
+      main.onfinish = () => {
+        cancelAnimationFrame(frame);
+        for (const copy of copies) copy.cancel();
+        setWaitingAt(null);
+        setMoving(false);
+      };
+      return () => {
+        main.onfinish = null;
+        cancelAnimationFrame(frame);
+        main.cancel();
+        for (const copy of copies) copy.cancel();
+        setWaitingAt(null);
+      };
+    }
     // Keyed on the showing; the edges and graph are read as they are then.
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [packet.id, packet.animate, hasRest]);
@@ -167,35 +429,50 @@ export function PacketMarker({
           zIndex: 1,
         }}
       />
-      {packet.bubble && bubbleText && bubbleAt && !moving ? (
-        <div
-          data-testid="canvas-hop-bubble"
-          data-kind={packet.bubble.kind}
-          data-at={packet.bubble.nodeId}
-          role="status"
-          style={{
-            position: 'absolute',
-            left: bubbleAt.getCenterX(),
-            top: bubbleAt.y - MARKER_SIZE,
-            transform: 'translate(-50%, -100%)',
-            width: 'max-content',
-            maxWidth: 260,
-            padding: '5px 10px',
-            borderRadius: 8,
-            border: `2px solid ${BUBBLE_ACCENT[packet.bubble.kind]}`,
-            background: 'var(--netlab-bg-elevated)',
-            color: 'var(--netlab-text-primary)',
-            fontSize: 12,
-            lineHeight: 1.4,
-            fontWeight: 600,
-            textAlign: 'center',
-            boxShadow: '0 2px 8px rgba(0, 0, 0, 0.35)',
-            pointerEvents: 'none',
-            zIndex: 1,
-          }}
-        >
-          {bubbleText}
+      {/* The copies of a flooded question, hidden until they travel. */}
+      {stops.some((stop) => stop.copies.length > 0) ? (
+        <div ref={copiesRef} aria-hidden="true">
+          {stops.flatMap((stop, stopIndex) =>
+            stop.copies.map((copy, copyIndex) => (
+              <div
+                key={`${stopIndex}:${copyIndex}`}
+                data-testid="canvas-packet-copy"
+                data-to={copy.to}
+                style={{
+                  position: 'absolute',
+                  left: 0,
+                  top: 0,
+                  width: MARKER_SIZE,
+                  height: MARKER_SIZE,
+                  borderRadius: '50%',
+                  background: packet.color,
+                  border: '2px solid var(--netlab-bg-primary)',
+                  boxSizing: 'border-box',
+                  opacity: 0,
+                  pointerEvents: 'none',
+                  zIndex: 1,
+                }}
+              />
+            )),
+          )}
         </div>
+      ) : null}
+      {waitingAt !== null
+        ? (stops[waitingAt]?.bubbles ?? []).map((bubble, index) => {
+            const text = wordsFor(bubble);
+            return text ? (
+              <Bubble
+                key={`${waitingAt}:${index}`}
+                graph={graph}
+                bubble={bubble}
+                text={text}
+                testId="canvas-stop-bubble"
+              />
+            ) : null;
+          })
+        : null}
+      {packet.bubble && bubbleText && !moving ? (
+        <Bubble graph={graph} bubble={packet.bubble} text={bubbleText} testId="canvas-hop-bubble" />
       ) : null}
     </>
   );

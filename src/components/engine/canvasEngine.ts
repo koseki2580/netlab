@@ -9,7 +9,7 @@ import type { NetlabEdge, NetlabNode } from '../../types/topology';
 import type { NetlabColorMode } from '../../utils/themeUtils';
 import type { InteractionProfile } from '../../editor/engine/types';
 import type { NetworkArea } from '../../types/areas';
-import type { HopBubble, StoryState } from './packetStory';
+import type { HopBubble, PacketStop, StoryState } from './packetStory';
 
 /** What the canvas is given to draw the packet from. */
 export interface CanvasPacketSource {
@@ -20,6 +20,8 @@ export interface CanvasPacketSource {
   color: string;
   /** False for a viewer who prefers reduced motion: the packet is placed, not moved. */
   animate: boolean;
+  /** Play the ARP and NDP exchanges as part of an unstepped journey (REQ-454). */
+  showNeighborLookups?: boolean;
 }
 
 /**
@@ -34,6 +36,8 @@ export interface CanvasPacket {
   /** Drawn devices the packet travels through, ending where it rests. */
   route: string[];
   bubble: HopBubble | null;
+  /** Where the packet waits on its way, on the drawn route. */
+  stops: PacketStop[];
   /** The trace's colour. */
   color: string;
   /** False for a viewer who prefers reduced motion: the packet is placed, not moved. */

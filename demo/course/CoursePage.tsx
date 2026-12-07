@@ -25,6 +25,7 @@ import { diagramCss, labelOf, localizedTopology } from './courseDiagram';
 import { COURSE_STEPS, courseProgressId, type CourseLocale, type CourseStep } from './courseSteps';
 import { usePacketTravel } from './usePacketTravel';
 import { examLevelFromSearch } from './examAttempt';
+import { lessonChoice, predictionMark } from '../components/lessonStyles';
 import { packetEnd, packetLeg } from '../../src/types/simulation';
 
 const PROGRESS_KEY = 'netlab-course-step';
@@ -48,6 +49,11 @@ interface CourseUiCopy {
   readonly toGallery: string;
   readonly restart: string;
   readonly expectFail: string;
+  readonly whichWay: string;
+  readonly whichRow: string;
+  readonly predictFirst: string;
+  readonly asPredicted: string;
+  readonly notPredicted: string;
 }
 
 const UI_COPY: Record<CourseLocale, CourseUiCopy> = {
@@ -70,6 +76,11 @@ const UI_COPY: Record<CourseLocale, CourseUiCopy> = {
     toGallery: 'Open the gallery',
     restart: 'Start over',
     expectFail: 'This packet is meant to fail.',
+    whichWay: 'Which way to send',
+    whichRow: 'Which row will the router use?',
+    predictFirst: 'Predict first',
+    asPredicted: 'As you predicted.',
+    notPredicted: 'Not what you predicted.',
   },
   ja: {
     shellTitle: '入門コース',
@@ -90,21 +101,29 @@ const UI_COPY: Record<CourseLocale, CourseUiCopy> = {
     toGallery: 'ギャラリーを開く',
     restart: 'もう一度はじめから',
     expectFail: 'このパケットは失敗する例です。',
+    whichWay: '送る向き',
+    whichRow: 'ルータはどの行を使うでしょう？',
+    predictFirst: '先に予想を選んでください',
+    asPredicted: '予想どおりです。',
+    notPredicted: '予想とちがいました。',
   },
 };
 
 /**
- * The mark the diagram puts where a packet ends. The library's words are "the
- * packet was dropped here", which on step 4 read as the switch's own failing;
- * the step's cause is that nothing leads out of the network, so the mark says
- * that, like the text beside it.
+ * The mark the diagram puts where a packet ends. On step 4 PC-A itself sends
+ * nothing: nobody on its network answers for 192.168.1.11 and there is no way
+ * out. The library says that in terms of VLANs and ARP, which step 4 has not
+ * met, so the mark says it as PC-A's own decision, like the text beside it
+ * (REQ-460).
  */
 export const COURSE_MARK_WORDS = {
   en: {
-    'simulation.packetStory.dropOther': 'It ends here: nothing leads on to the other network',
+    'simulation.packetStory.dropReason.arp-no-reply':
+      '192.168.1.11 is not on my network (10.0.0), and nothing here leads out of it: not sent',
   },
   ja: {
-    'simulation.packetStory.dropOther': 'ここで終わり：別のネットワークへ出る道がありません',
+    'simulation.packetStory.dropReason.arp-no-reply':
+      '192.168.1.11 は自分のネットワーク（10.0.0）の外で、外へ出る道もないので送りません',
   },
 } as const;
 
@@ -143,6 +162,27 @@ const BUTTON: CSSProperties = {
   fontSize: 13,
   fontWeight: 700,
   position: 'relative',
+};
+
+/** The id of the device drawn furthest left on the step's diagram. */
+function leftmostNode(step: CourseStep): string {
+  return step.topology.nodes.reduce((left, node) =>
+    node.position.x < left.position.x ? node : left,
+  ).id;
+}
+
+/** A row of prediction or direction choices. */
+const CHOICES: CSSProperties = { display: 'flex', flexWrap: 'wrap', gap: 8, flexShrink: 0 };
+
+/**
+ * The send button before a prediction: outlined and neutral rather than faded,
+ * so "Predict first" still reads at 4.5:1 in both themes.
+ */
+const SEND_WAITING: CSSProperties = {
+  background: 'var(--netlab-bg-elevated)',
+  color: 'var(--netlab-text-secondary)',
+  border: '1px solid var(--netlab-border-strong)',
+  cursor: 'not-allowed',
 };
 
 /** Height the "next" bar keeps at the bottom of the panel, which a result must clear. */
@@ -220,15 +260,29 @@ function StepStage({
   const panelRef = useRef<HTMLElement | null>(null);
   const outcomeRef = useRef<HTMLDivElement | null>(null);
 
+  // A step that offers two ways to send asks, before each send, which row of
+  // the routing table the router will use (REQ-461).
+  const ways = useMemo(() => step.sends ?? [{ from: step.from, to: step.to }], [step]);
+  const predicts = ways.length > 1;
+  const [wayIndex, setWayIndex] = useState(0);
+  const way = ways[wayIndex] ?? ways[0]!;
+  const [guess, setGuess] = useState<string | null>(null);
+  const [sentWay, setSentWay] = useState<number | null>(null);
+  const chooseWay = (choice: number) => {
+    setWayIndex(choice);
+    setGuess(null);
+  };
+
   const send = useCallback(async () => {
-    const source = step.topology.nodes.find((node) => node.id === step.from);
-    const destination = step.topology.nodes.find((node) => node.id === step.to);
+    const source = step.topology.nodes.find((node) => node.id === way.from);
+    const destination = step.topology.nodes.find((node) => node.id === way.to);
     if (!source?.data.ip || !destination?.data.ip) return;
     setSending(true);
+    setSentWay(wayIndex);
     await sendPacket(
       buildUdpPacket({
-        srcNodeId: step.from,
-        dstNodeId: step.to,
+        srcNodeId: way.from,
+        dstNodeId: way.to,
         srcIp: source.data.ip,
         dstIp: destination.data.ip,
         srcPort: 40000,
@@ -238,7 +292,7 @@ function StepStage({
     );
     setSending(false);
     setSent(true);
-  }, [sendPacket, step]);
+  }, [sendPacket, step, way, wayIndex]);
 
   const lastTrace = state.traces[state.traces.length - 1];
   // Where the packet itself ended, not the ICMP sent back about a drop.
@@ -288,11 +342,15 @@ function StepStage({
       : arrived
         ? 'success'
         : 'planned-failure';
-  const usedDestination =
-    phase === 'arrived'
-      ? (lastTrace?.hops.find((hop) => hop.routingDecision?.winner)?.routingDecision?.winner
-          ?.destination ?? null)
-      : null;
+  // The row lights for the way last sent, and only while that way is chosen:
+  // on the other way it is the learner's to predict again.
+  const revealed = phase === 'arrived' && (!predicts || sentWay === wayIndex);
+  // While a packet is on its way the choices hold still: it answers the one made.
+  const moving = sending || phase === 'travelling';
+  const usedDestination = revealed
+    ? (lastTrace?.hops.find((hop) => hop.routingDecision?.winner)?.routingDecision?.winner
+        ?.destination ?? null)
+    : null;
   const routeRows = useRouteRows(step, usedDestination);
   const isLast = index + 1 >= COURSE_STEPS.length;
   // `/24` is drawn after each address once the text that explains it is open.
@@ -319,6 +377,12 @@ function StepStage({
         }}
       >
         <style>{diagramCss(step)}</style>
+        {/* A bubble is centred over its device; over the leftmost one it ran off
+            the diagram's left edge, cutting off the start of what PC-A says on
+            step 4. There it starts just left of the device instead. */}
+        <style>
+          {`[data-course-diagram] [data-testid="canvas-hop-bubble"][data-at="${leftmostNode(step)}"]{transform:translate(-12%,-100%) !important}`}
+        </style>
         {/* On a phone the zoom buttons lay over the address of the machine the
             text points at, and this diagram is already fitted to its box. */}
         {isNarrow ? (
@@ -329,13 +393,13 @@ function StepStage({
         <CourseCaption
           phase={phase}
           delivered={arrived}
-          from={labelOf(step, step.from, locale)}
-          to={labelOf(step, step.to, locale)}
-          at={labelOf(step, lastHop?.nodeId ?? step.to, locale)}
+          from={labelOf(step, way.from, locale)}
+          to={labelOf(step, way.to, locale)}
+          at={labelOf(step, lastHop?.nodeId ?? way.to, locale)}
           locale={locale}
         />
         <div style={{ flex: 1, position: 'relative', minHeight: 0 }}>
-          <NetlabCanvas />
+          <NetlabCanvas showNeighborLookups />
         </div>
       </div>
       <aside
@@ -402,8 +466,48 @@ function StepStage({
         </p>
         {/* In the panel, in normal flow: floated over the diagram it covered
             four of the five devices on a phone. */}
+        {predicts ? (
+          <div role="radiogroup" aria-label={ui.whichWay} style={CHOICES}>
+            {ways.map((choice, choiceIndex) => (
+              <button
+                key={`${choice.from}-${choice.to}`}
+                type="button"
+                data-testid={`course-way-${choice.from}-${choice.to}`}
+                role="radio"
+                aria-checked={choiceIndex === wayIndex}
+                disabled={moving}
+                onClick={() => chooseWay(choiceIndex)}
+                style={lessonChoice(choiceIndex === wayIndex)}
+              >
+                {labelOf(step, choice.from, locale)} → {labelOf(step, choice.to, locale)}
+              </button>
+            ))}
+          </div>
+        ) : null}
         {step.id === 'how-it-decides' && routeRows.length > 0 ? (
           <CourseRouteTable rows={routeRows} locale={locale} detailed={moreOpen} />
+        ) : null}
+        {predicts && routeRows.length > 0 ? (
+          <div role="radiogroup" aria-labelledby="course-which-row" style={CHOICES}>
+            <p id="course-which-row" style={{ margin: 0, width: '100%', fontWeight: 700 }}>
+              {ui.whichRow}
+            </p>
+            {routeRows.map((row) => (
+              <button
+                key={row.destination}
+                type="button"
+                data-testid={`course-guess-${row.destination}`}
+                role="radio"
+                aria-checked={guess === row.destination}
+                disabled={revealed || moving}
+                onClick={() => setGuess(row.destination)}
+                style={lessonChoice(guess === row.destination)}
+              >
+                {predictionMark(row.destination, guess, usedDestination ?? undefined, revealed)}
+                {row.destination}
+              </button>
+            ))}
+          </div>
         ) : null}
         {step.expect === 'drop' && !sent ? (
           <p
@@ -416,10 +520,21 @@ function StepStage({
         <button
           type="button"
           data-testid="course-send"
+          disabled={predicts && guess === null}
           onClick={() => void send()}
-          style={{ ...BUTTON, flexShrink: 0 }}
+          style={{
+            ...BUTTON,
+            flexShrink: 0,
+            ...(predicts && guess === null ? SEND_WAITING : {}),
+          }}
         >
-          {sending || phase === 'travelling' ? ui.sending : sent ? ui.again : ui.send}
+          {predicts && guess === null
+            ? ui.predictFirst
+            : sending || phase === 'travelling'
+              ? ui.sending
+              : sent
+                ? ui.again
+                : ui.send}
         </button>
         {finished && lastHop ? (
           <div ref={outcomeRef} style={{ flexShrink: 0 }}>
@@ -433,6 +548,16 @@ function StepStage({
                 {locale === 'ja'
                   ? `● 経路表で使われた行：宛先 ${usedDestination}`
                   : `● Row of the route table that was used: destination ${usedDestination}`}
+              </p>
+            ) : null}
+            {predicts && revealed && usedDestination && guess ? (
+              <p
+                data-testid="course-prediction-verdict"
+                data-right={String(guess === usedDestination)}
+                role="status"
+                style={{ margin: '0 0 8px', fontWeight: 700 }}
+              >
+                {guess === usedDestination ? ui.asPredicted : ui.notPredicted}
               </p>
             ) : null}
             <StepResult

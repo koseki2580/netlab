@@ -32,7 +32,14 @@ export function I18nProvider({ locale = 'en', catalog, children }: I18nProviderP
     catalog ?? (lazy ? (loadedLazy ?? (loadedLazy === null ? en : undefined)) : en);
 
   const value = useMemo<I18nContextValue | null>(
-    () => (resolved ? { locale, t: createTranslator(locale, resolved) } : null),
+    () =>
+      resolved
+        ? {
+            locale,
+            t: createTranslator(locale, resolved),
+            has: (key: string) => resolved[key] !== undefined,
+          }
+        : null,
     [locale, resolved],
   );
 

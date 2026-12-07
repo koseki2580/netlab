@@ -36,6 +36,7 @@ export const canvasPanel: Catalog = {
   'simulation.packetStory.marker': 'パケットの現在地',
   'simulation.packetStory.arpRequest': 'この IP アドレスの持ち主は？（{{ip}}）',
   'simulation.packetStory.arpReply': 'わたしです（MAC {{mac}}）',
+  'simulation.packetStory.notForMe': '自分宛てではないので捨てます',
   'simulation.packetStory.natSource': '送り主 {{from}} → {{to}}',
   'simulation.packetStory.natDestination': '宛先 {{from}} → {{to}}',
   'simulation.packetStory.dropNoRoute': 'ここで捨てられました：経路がなく、送信元に通知',

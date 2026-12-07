@@ -43,6 +43,12 @@ export interface CourseStep {
   readonly from: string;
   readonly to: string;
   readonly expect: CourseOutcome;
+  /**
+   * The ways the learner may choose to send, the first chosen to begin with.
+   * A step that offers more than one asks which row of the routing table each
+   * will use before it is sent (REQ-461).
+   */
+  readonly sends?: readonly { readonly from: string; readonly to: string }[];
   readonly notes?: readonly DiagramNote[];
   readonly copy: Record<CourseLocale, CourseCopy>;
 }
@@ -254,7 +260,7 @@ export const COURSE_STEPS: readonly CourseStep[] = [
         task: 'Send from PC-A to PC-B, and watch where the packet goes.',
         headline: 'Once a switch knows where a machine is, it sends to that one only.',
         points: [
-          'The packet reached only PC-B. PC-C received a copy of a question, which it threw away because it was not for it. The picture does not draw that question or its copy.',
+          'The packet reached only PC-B. On the first send, watch what comes before it: PC-A’s question goes to PC-B, and at the same moment PC-C receives a copy of a question, which it throws away because it is not for it (“Not for me”). PC-B’s answer comes back, and only then does the packet go.',
           'Besides its IP address, every machine has a second number of its own, its **MAC address**. In the picture it is the line starting "MAC" under each PC.',
           'The three lines leaving the switch end in its three sockets for cables, called **ports**.',
           'Before sending, PC-A asked which machine has PC-B’s address. This switch has just started, so it sent that question out of every port except the one it came in on, and PC-B’s answer taught it the way.',
@@ -262,8 +268,8 @@ export const COURSE_STEPS: readonly CourseStep[] = [
         ],
         more: [
           'The switch learns as it goes: each time a frame comes in, it notes the sender’s MAC address against the port the frame came in on.',
-          'If you send again, PC-A remembers the reply and does not ask, and the switch sends down the one cable to PC-B.',
-          'That question is called ARP. The ARP lesson draws it moving.',
+          'If you send again, PC-A remembers the reply and does not ask, so no question is drawn, and the switch sends down the one cable to PC-B.',
+          'That question is called ARP. The ARP lesson lets you go through it one step at a time.',
         ],
       },
       ja: {
@@ -272,7 +278,7 @@ export const COURSE_STEPS: readonly CourseStep[] = [
         task: 'PC-A から PC-B へ送って、どこを通るか見てみましょう。',
         headline: 'スイッチは場所を覚えると、宛先の1台にだけ流します。',
         points: [
-          'パケットは PC-B にだけ届きました。PC-C には問い合わせの写しが届き、自分宛てではないので捨てました。図は、その問い合わせと写しを描いていません。',
+          'パケットは PC-B にだけ届きます。1回目はその前に、PC-A の問い合わせが PC-B へ向かい、PC-C に写しが届いて「自分宛てではないので捨てます」。',
           '機器には IP アドレスのほかに、もう1つ「**MAC アドレス**」という番号が付いています。図では、各 PC の下の「MAC」で始まる行です。',
           'スイッチから出ている3本の線の付け根が、ケーブルの**差し込み口（ポート）**です。',
           'PC-A は送る前に、PC-B の番号の持ち主を尋ねました。動き始めたばかりのスイッチは、その問いを入ってきた口以外の全部の差し込み口に流し、PC-B の返事で道を覚えました。',
@@ -280,8 +286,8 @@ export const COURSE_STEPS: readonly CourseStep[] = [
         ],
         more: [
           'スイッチは、フレームを受け取るたびに「送り主の MAC アドレス」と「入ってきた差し込み口」を組にして覚えていきます。',
-          'もう一度送ると、PC-A は答えを覚えているので尋ねず、スイッチも PC-B につながる1本にだけ流します。',
-          'この問い合わせを ARP と呼びます。ARP のレッスンでは、これも図で動きます。',
+          'もう一度送ると、PC-A は答えを覚えているので尋ねず、問い合わせは描かれません。スイッチも PC-B につながる1本にだけ流します。',
+          'この問い合わせを ARP と呼びます。ARP のレッスンでは、これを1ステップずつ見られます。',
         ],
       },
     },
@@ -296,9 +302,12 @@ export const COURSE_STEPS: readonly CourseStep[] = [
         host('pc-d', 'PC-D', '192.168.1.11', 'aa:00:00:00:00:04', 840, 200),
       ],
       [
-        { id: 'e1', source: 'pc-a', target: 'sw-left', type: 'smoothstep' },
+        // Each cable names the switch port it plugs into, so the simulator
+        // knows PC-A's network and finds nobody there to hand the packet to:
+        // PC-A sends nothing, which is what the text says (REQ-460).
+        { id: 'e1', source: 'pc-a', target: 'sw-left', targetHandle: 'p0', type: 'smoothstep' },
         // Nothing joins the two switches. That gap is the step.
-        { id: 'e2', source: 'sw-right', target: 'pc-d', type: 'smoothstep' },
+        { id: 'e2', source: 'sw-right', sourceHandle: 'p1', target: 'pc-d', type: 'smoothstep' },
       ],
     ),
     from: 'pc-a',
@@ -308,36 +317,34 @@ export const COURSE_STEPS: readonly CourseStep[] = [
       en: {
         title: 'Two networks, not joined',
         goal: 'PC-A is on the 10.0.0 network, PC-D is on the 192.168.1 network, and nothing connects the two switches.',
-        task: 'Send a packet to PC-D. It is meant to fail; the picture shows where its way ends.',
+        task: 'Send a packet to PC-D. It is meant to fail: watch where it stops.',
         headline: 'Across two networks, switches alone cannot deliver.',
         points: [
-          'The picture shows the packet going as far as Switch-1, to mark where the way ends. A real PC-A would not send it at all: it has nobody to hand it to.',
           'PC-A’s address starts 10.0.0 and PC-D’s starts 192.168.1. The first three numbers differ, so these are different networks.',
           'PC-A compares the two addresses and sees that the destination is outside its own network.',
-          'A packet for outside has to be handed to a device that joins one network to another. There is no such device here.',
+          'A packet for outside has to be handed to a device that joins one network to another. There is no such device here, so PC-A does not send it at all.',
           'A switch passes packets along inside one network. Two switches side by side do not join two networks.',
         ],
         more: [
-          'The red note on the picture marks where the packet ended. A packet that cannot be delivered is thrown away; later lessons call this a **drop**.',
-          'The cause is not that Switch-1 failed to find PC-D. It is that nothing here leads out of the 10.0.0 network.',
+          'The red note on the picture marks where the packet ended: at PC-A itself. A packet that cannot be delivered is thrown away; later lessons call this a **drop**.',
+          'Nothing left PC-A, so Switch-1 never saw the packet. The cause is that nothing here leads out of the 10.0.0 network.',
           'This failure is why the next step adds a new kind of device: a way out.',
         ],
       },
       ja: {
         title: '2つのネットワーク、つながっていない',
         goal: 'PC-A は 10.0.0 のネットワーク、PC-D は 192.168.1 のネットワークにいます。2台のスイッチの間は何もつながっていません。',
-        task: 'PC-D へ送ってみましょう。これは失敗する例です。図は、道がどこで終わるかを示します。',
+        task: 'PC-D へ送ってみましょう。これは失敗する例です。パケットがどこで止まるか見てみましょう。',
         headline: 'ネットワークが違うと、スイッチだけでは届きません。',
         points: [
-          '図では、道が終わる場所を示すために、パケットがスイッチ1 まで進んで止まるように描いています。本物の PC-A は、渡す相手がいないので送り出しません。',
           'PC-A の住所は 10.0.0 で、PC-D の住所は 192.168.1 で始まります。最初の3つの数が違うので、別のネットワークです。',
           'PC-A は2つの住所を見比べて、宛先が自分のネットワークの外だと分かります。',
-          '外あてのパケットは、ネットワークどうしをつなぐ機器に渡します。ここには、その機器がありません。',
+          '外あてのパケットは、ネットワークどうしをつなぐ機器に渡します。ここにはその機器がないので、PC-A は送り出しません。',
           'スイッチは、同じネットワークの中で渡す機器です。2台並べても、2つのネットワークはつながりません。',
         ],
         more: [
-          '図の赤い印は、パケットがそこで終わったという印です。届けられないパケットは捨てられます。あとのレッスンでは、これを「**ドロップ**」と呼びます。',
-          '原因は、スイッチ1 が PC-D を見つけられなかったことではありません。10.0.0 のネットワークから外へ出る道が、ここにないことです。',
+          '図の赤い印は、パケットが終わった場所、つまり PC-A 自身を示します。届けられないパケットは捨てられます。あとのレッスンでは、これを「**ドロップ**」と呼びます。',
+          'PC-A から何も出ていないので、スイッチ1 はこのパケットを見ていません。原因は、10.0.0 のネットワークから外へ出る道が、ここにないことです。',
           'この失敗があるので、次のステップで新しい種類の機器を足します。それが「外への出口」になります。',
         ],
       },
@@ -418,18 +425,22 @@ export const COURSE_STEPS: readonly CourseStep[] = [
     ),
     from: 'pc-a',
     to: 'pc-d',
+    sends: [
+      { from: 'pc-a', to: 'pc-d' },
+      { from: 'pc-d', to: 'pc-a' },
+    ],
     expect: 'deliver',
     notes: ROUTER_NOTES,
     copy: {
       en: {
         title: 'How the router decides',
         goal: 'A router does not guess. It reads a table, called its routing table.',
-        task: 'Send once more, then read the routing table just below.',
+        task: 'Pick which way to send. Before sending, predict which row of the routing table just below the router will use. Then try the other way.',
         headline: 'A router looks up its routing table to decide.',
         points: [
           'Each row of the **routing table** is a rule: "for destinations in this range, send it this way".',
           '192.168.1.0/24 is a way of writing a range: every address that starts 192.168.1.',
-          'The destination, 192.168.1.11, is in that range. So the router used the row now marked in green, and sent the packet out of its right side.',
+          'For PC-D (192.168.1.11) the router uses the 192.168.1.0/24 row and sends out of its right side. For PC-A (10.0.0.11) it uses the 10.0.0.0/24 row and sends out of its left.',
           '"Direct" is short for directly connected: the router itself is on that network.',
           'That is the whole idea. More networks only mean more rows.',
         ],
@@ -441,12 +452,12 @@ export const COURSE_STEPS: readonly CourseStep[] = [
       ja: {
         title: 'ルータはどう決めているか',
         goal: 'ルータは当てずっぽうで送っているわけではありません。「経路表」という表を見て決めています。',
-        task: 'もう一度送ってから、すぐ下の経路表を読んでみましょう。',
+        task: '送る向きを選びましょう。送る前に、すぐ下の経路表のどの行をルータが使うか予想します。そのあと、反対の向きも試してみましょう。',
         headline: 'ルータは、経路表を見て送り先を決めます。',
         points: [
           '**経路表**の1行は、「この範囲の宛先なら、こちらへ送る」という決まりです。',
           '192.168.1.0/24 は範囲の書き方で、「192.168.1 で始まるアドレス全部」という意味です。',
-          '宛先 192.168.1.11 はこの範囲に入ります。だからルータは緑の印が付いた行を使い、右側へ送りました。',
+          'PC-D（192.168.1.11）宛ては 192.168.1.0/24 の行で右へ、PC-A（10.0.0.11）宛ては 10.0.0.0/24 の行で左へ送ります。',
           '「直結」は、ルータ自身がそのネットワークにつながっているという意味です。',
           '仕組みはこれだけです。ネットワークが増えると、行が増えていきます。',
         ],

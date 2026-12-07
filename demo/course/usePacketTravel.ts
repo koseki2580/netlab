@@ -12,7 +12,13 @@ const JOURNEY_MAX_MS = 3200;
 const SETTLE_MS = 80;
 /** A diagram that never draws a marker must not keep the result from the learner. */
 const NO_MARKER_MS = 1200;
+/**
+ * When a marker that never reports coming to rest stops being waited for. A
+ * marker still moving at that point (a journey that stops at each ARP
+ * question) is waited for until `HARD_STOP_MS`.
+ */
 const GIVE_UP_MS = 6000;
+const HARD_STOP_MS = 15000;
 
 /** How long a journey over `links` links is given in the course. */
 export function journeyMs(links: number): number {
@@ -91,7 +97,12 @@ export function usePacketTravel(
         if (!root.querySelector(MARKER)) finish();
       }, NO_MARKER_MS),
     );
-    timers.push(setTimeout(finish, GIVE_UP_MS));
+    timers.push(
+      setTimeout(() => {
+        if (root.querySelector(MARKER)?.getAttribute('data-moving') !== 'true') finish();
+      }, GIVE_UP_MS),
+    );
+    timers.push(setTimeout(finish, HARD_STOP_MS));
     return () => {
       done = true;
       observer?.disconnect();

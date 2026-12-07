@@ -58,19 +58,41 @@ export function labelOf(step: CourseStep, nodeId: string, locale: CourseLocale):
 const SCOPE = '[data-course-diagram]';
 
 const NOTE_BASE =
-  'position:absolute;white-space:nowrap;pointer-events:none;font-family:monospace;' +
+  'position:absolute;white-space:pre;pointer-events:none;font-family:monospace;' +
   'font-size:10px;font-weight:400;line-height:1.2;color:var(--netlab-text-secondary);';
 
 const NOTE_PLACE: Readonly<Record<DiagramNote['place'], { pseudo: string; css: string }>> = {
   // Under a host's IP address, which the library draws 3px under the box.
-  below: { pseudo: '::after', css: 'top:calc(100% + 17px);left:50%;transform:translateX(-50%);' },
+  below: {
+    pseudo: '::after',
+    css: 'top:calc(100% + 17px);left:50%;transform:translateX(-50%);text-align:center;',
+  },
   // A router's two sides: each address sits under the half of the box its cable leaves from.
-  'below-left': { pseudo: '::before', css: 'top:calc(100% + 4px);right:calc(50% + 4px);' },
-  'below-right': { pseudo: '::after', css: 'top:calc(100% + 4px);left:calc(50% + 4px);' },
+  'below-left': {
+    pseudo: '::before',
+    css: 'top:calc(100% + 4px);right:calc(50% + 4px);text-align:right;',
+  },
+  'below-right': {
+    pseudo: '::after',
+    css: 'top:calc(100% + 4px);left:calc(50% + 4px);text-align:left;',
+  },
 };
 
+/** A note as CSS generated content; a line break in it stays one (`\A`). */
 function cssString(text: string): string {
-  return `"${text.replace(/\\/g, '\\\\').replace(/"/g, '\\"')}"`;
+  const escaped = text.replace(/\\/g, '\\\\').replace(/"/g, '\\"').replace(/\n/g, '\\A ');
+  return `"${escaped}"`;
+}
+
+/**
+ * The notes as styles on the library's boxes inside `scope`. The ARP lesson
+ * draws its addresses and MACs the same way.
+ */
+export function diagramNoteRules(notes: readonly DiagramNote[], scope: string): string[] {
+  return notes.map((note) => {
+    const place = NOTE_PLACE[note.place];
+    return `${scope} [data-id="${note.nodeId}"] [data-testid="topology-node"]${place.pseudo}{content:${cssString(note.text)};${NOTE_BASE}${place.css}}`;
+  });
 }
 
 /**
@@ -89,12 +111,7 @@ export function diagramCss(step: CourseStep): string {
     // `/24` joins each address only once the learner has opened the text that explains it.
     `${SCOPE}[data-prefix] [data-testid="topology-node-ip"]::after{content:"/24";color:var(--netlab-text-primary);font-weight:700;}`,
   ];
-  for (const note of step.notes ?? []) {
-    const place = NOTE_PLACE[note.place];
-    rules.push(
-      `${SCOPE} [data-id="${note.nodeId}"] [data-testid="topology-node"]${place.pseudo}{content:${cssString(note.text)};${NOTE_BASE}${place.css}}`,
-    );
-  }
+  rules.push(...diagramNoteRules(step.notes ?? [], SCOPE));
   return rules.join('\n');
 }
 

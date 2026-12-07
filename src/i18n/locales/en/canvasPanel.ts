@@ -36,6 +36,7 @@ export const canvasPanel: Catalog = {
   'simulation.packetStory.marker': 'Where the packet is now',
   'simulation.packetStory.arpRequest': 'Who has this IP address? ({{ip}})',
   'simulation.packetStory.arpReply': "It's me (MAC {{mac}})",
+  'simulation.packetStory.notForMe': 'Not for me: thrown away',
   'simulation.packetStory.natSource': 'Sender {{from}} → {{to}}',
   'simulation.packetStory.natDestination': 'Destination {{from}} → {{to}}',
   'simulation.packetStory.dropNoRoute': 'Dropped here, sender told: no route',

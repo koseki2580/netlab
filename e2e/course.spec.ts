@@ -15,6 +15,8 @@ async function walk(page: import('@playwright/test').Page) {
       // beginner reads the failure as the tool being broken.
       await expect(page.getByTestId(SEL.course.warning)).toBeVisible();
     }
+    // The last step asks which row of the routing table the router will use (REQ-461).
+    if (step.sends) await page.getByTestId(SEL.course.guess('192.168.1.0/24')).click();
     await page.getByTestId(SEL.course.send).click();
     const outcome = page.getByTestId(SEL.course.outcome);
     await expect(outcome).toBeVisible();

@@ -28,10 +28,10 @@ window.USER_GUIDE_CONTENT = {
                <ul>
                  <li><strong>2台をつなぐ</strong> — 同じネットワークなら間に何もなくても届きます。</li>
                  <li><strong>スイッチを挟む</strong> — スイッチは中身を書き換えず転送するだけです。</li>
-                 <li><strong>3台目をつなぐ</strong> — PC-A は最初に PC-B の MAC アドレスを尋ねます。動き始めたばかりのスイッチはその問い合わせを PC-C にも写し、PC-C は捨てます。PC-B の返事でスイッチは場所を覚えるので、パケットはこの1通目から PC-B にだけ届きます。</li>
-                 <li><strong>2つのネットワーク、つながっていない</strong> — <em>わざと失敗する例です。</em>別のネットワークへ出る道（ルータ）がないので、スイッチを 2 台並べても届きません。</li>
+                 <li><strong>3台目をつなぐ</strong> — PC-A は最初に PC-B の MAC アドレスを尋ねます。動き始めたばかりのスイッチはその問い合わせを PC-C にも写し、PC-C は捨てます。1回目の送信では、図にその問い合わせ、PC-C への写し（「自分宛てではないので捨てます」）、返事がパケットより先に描かれます。2回目はパケットだけです。PC-B の返事でスイッチは場所を覚えるので、パケットはこの1通目から PC-B にだけ届きます。</li>
+                 <li><strong>2つのネットワーク、つながっていない</strong> — <em>わざと失敗する例です。</em>別のネットワークへ出る道（ルータ）がないので、スイッチを 2 台並べても届きません。PC-A 自身が「192.168.1.11 は自分のネットワーク（10.0.0）の外で、外へ出る道もない」と判断し、パケットは PC-A から出ません。図でもパケットは PC-A に止まり、その理由が吹き出しで出ます。</li>
                  <li><strong>ルータが間を埋める</strong> — 両方にアドレスを持つ機器が橋渡しをします。</li>
-                 <li><strong>ルータはどう決めているか</strong> — 経路表の行に宛先を当てはめて決めています。</li>
+                 <li><strong>ルータはどう決めているか</strong> — 経路表の行に宛先を当てはめて決めています。送る向き（PC-A → PC-D か PC-D → PC-A）を選び、ルータが経路表のどの行を使うかを先に予想してから送ります。予想を選ぶまで送信ボタンは「先に予想を選んでください」のままです。送ると使われた行が緑に光り、予想どおりかどうかが出ます。向きを変えると予想と光った行は消えるので、もう一方の向きも予想して試せます。</li>
                </ul>
                <p>途中でやめても、次に開いたときは止めたステップから再開します。</p>
                <p>最後まで進むと、「次に学ぶことと修了テストへ →」から<a href="#final-test">修了テスト</a>へ進めます。</p>
@@ -242,7 +242,7 @@ window.USER_GUIDE_CONTENT = {
                </ul>
                <h3>ステップに合わせて変わる表示</h3>
                <ul>
-                 <li><strong>ARP の基本</strong> — 「ARP テーブル」と「ARP の変化」は、いま表示しているステップの時点の内容です。表は空から始まり、答えが届いたステップで行が増えます。リセットすると空に戻ります。このレッスンは押すたびに覚えた内容を消してから送るので、毎回 ARP の質問が見られます。ほかのレッスンでは、機器は答えを覚えていて、ある宛先へ聞くのは最初に送るときだけです（トレースを消去すると忘れます）。</li>
+                 <li><strong>ARP の基本</strong> — 送ると、図の上でパケットが進む前に ARP の質問が聞かれた機器まで行き、答えが戻ってきます。質問と答えはそれぞれ吹き出しで出ます（「覚えたまま、もう一度送る」では質問が出ません）。図には Router の両側のアドレスと MAC、各機器の MAC が書いてあります（スマートフォンでは操作の上に一覧で出ます）。送った直後とリセットのあと、「ARP テーブル」は送り終えた時点の内容を表示します。ステップを進めると、「ARP テーブル」と「ARP の変化」はそのステップの時点の内容になり、答えが届いたステップで行が増えます。「次のステップ」ボタンは「操作」の中、送るボタンの下にあります。このレッスンは押すたびに覚えた内容を消してから送るので、毎回 ARP の質問が見られます。ほかのレッスンでは、機器は答えを覚えていて、ある宛先へ聞くのは最初に送るときだけです（トレースを消去すると忘れます）。</li>
                  <li><strong>DHCP と DNS</strong> — 「いまの DHCP Client」の行が、DISCOVER・OFFER・REQUEST の間は住所なし、ACK が届くと BOUND と住所を表示します。図の機器を押して見る設定は、やり取りがすべて終わったあとのものです。「ページの頼み方」で、② のページを名前（DNS で調べる）で頼むか、住所で直接頼むかを選べます。</li>
                  <li><strong>TCP のハンドシェイク</strong> — 「もう少し詳しく」で、ルータのホップの 2 つの TTL（着いたときと出ていくとき）と、localSeq が SYN の SEQ + 1 になる理由が説明されます。</li>
                  <li><strong>VLAN による分離</strong> — VLAN、アクセスポート、トランクの意味が最初に書かれています。開いた時点では何も送りません。破棄の理由は言葉で表示されます。フレームは自分の VLAN の外へは出ません。トランクを切ってから A1 → B1 を送ると、A1 の ARP（ルータの MAC アドレスの問い合わせ）は VLAN 10 の中だけに届き、答える機器がないので、A1 は何も送らずに止まります（理由 <code>arp-no-reply</code>）。図、タイムライン、ホップの詳細、エディタの履歴、演習の答え合わせにも、同じことが言葉で表示されます。</li>
@@ -446,10 +446,10 @@ window.USER_GUIDE_CONTENT = {
                <ul>
                  <li><strong>Two machines on a wire</strong> — on the same network they reach each other directly.</li>
                  <li><strong>Put a switch in the middle</strong> — a switch passes frames along without changing them.</li>
-                 <li><strong>A third machine</strong> — PC-A first asks for PC-B’s MAC address. The switch has just started, so it copies that question to PC-C too, which throws it away. PC-B’s answer teaches the switch the way, so the packet, from the first send on, reaches only PC-B.</li>
-                 <li><strong>Two networks, not joined</strong> — <em>this one is meant to fail.</em> Nothing leads out to the other network (there is no router), so two switches side by side do not deliver it.</li>
+                 <li><strong>A third machine</strong> — PC-A first asks for PC-B’s MAC address. The switch has just started, so it copies that question to PC-C too, which throws it away. On the first send the diagram draws the question, its copy to PC-C (“Not for me”) and the answer before the packet; a second send draws the packet alone. PC-B’s answer teaches the switch the way, so the packet, from the first send on, reaches only PC-B.</li>
+                 <li><strong>Two networks, not joined</strong> — <em>this one is meant to fail.</em> Nothing leads out to the other network (there is no router), so two switches side by side do not deliver it. PC-A itself decides that 192.168.1.11 is not on its network (10.0.0) and that nothing leads out, so the packet never leaves PC-A: the diagram stops it at PC-A, with the reason in a bubble.</li>
                  <li><strong>A router fills the gap</strong> — a machine with a foot in both networks carries packets across.</li>
-                 <li><strong>How the router decides</strong> — it matches the destination against a row in its table.</li>
+                 <li><strong>How the router decides</strong> — it matches the destination against a row in its table. Choose which way to send (PC-A → PC-D or PC-D → PC-A) and predict which row of the routing table the router will use; the send button reads “Predict first” until you do. After the send the row used lights green and the panel says whether you predicted it. Choosing the other way clears the prediction and the lit row, so you can predict that way too.</li>
                </ul>
                <p>Leave partway through and it resumes at the step you reached.</p>
                <p>At the end, “What to learn next, and the final test →” leads on to <a href="#final-test">the final test</a>.</p>
@@ -660,7 +660,7 @@ window.USER_GUIDE_CONTENT = {
                </ul>
                <h3>Panels that follow the step</h3>
                <ul>
-                 <li><strong>ARP Basics</strong> — “ARP tables” and “ARP over time” show what each device knew at the step on screen. The tables start empty, and a line appears at the step where an answer arrives. Reset empties them again. This lesson forgets what was learned before each send, so the ARP question is asked every time. In other lessons a device remembers the answer and asks only before its first send to an address (clearing the traces makes it forget).</li>
+                 <li><strong>ARP Basics</strong> — When you send, the diagram shows the ARP question going to the device asked and the answer coming back, each with a speech bubble, before the packet goes on (“Send again, keeping the tables” asks nothing, so no question is drawn). The diagram shows the Router’s address and MAC on each side and each host’s MAC (on a phone they are listed above the controls). Right after a send, and after Reset, “ARP tables” shows what the whole send left. When you step, “ARP tables” and “ARP over time” show what each device knew at the step on screen, and a line appears at the step where an answer arrives. The Next Step button is in the Controls card, under the send buttons. This lesson forgets what was learned before each send, so the ARP question is asked every time. In other lessons a device remembers the answer and asks only before its first send to an address (clearing the traces makes it forget).</li>
                  <li><strong>DHCP &amp; DNS</strong> — the “DHCP Client now” line says it has no address during DISCOVER, OFFER and REQUEST, and BOUND with its address once the ACK has arrived. A device’s details, opened from the diagram, show the end of the whole exchange. “Ask for the page by” chooses whether ② asks for the page by name (looked up in DNS) or straight by address.</li>
                  <li><strong>TCP Handshake</strong> — “A little more detail” names the two TTLs at a router’s hop (as the packet arrived, and as it leaves) and explains why localSeq is the SYN’s SEQ + 1.</li>
                  <li><strong>VLAN (802.1Q)</strong> — VLAN, access port and trunk are defined first. Nothing is sent until you press a button, and a drop is explained in words. A frame never leaves its VLAN: cut the trunk and send A1 → B1, and A1's ARP (its question for the router's MAC address) reaches only VLAN 10, nobody there answers, and A1 sends nothing (reason <code>arp-no-reply</code>). The diagram, the timeline, the hop details, the editor's history and an exercise's feedback say the same in words.</li>

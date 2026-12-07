@@ -36,6 +36,7 @@ describe('public API', () => {
     it(`exports the same names from ${entry}`, async () => {
       const names = Object.keys(await load()).sort();
       expect(names).toMatchSnapshot();
-    });
+      // Loading the whole package is slow when the rest of the suite runs alongside.
+    }, 30_000);
   }
 });

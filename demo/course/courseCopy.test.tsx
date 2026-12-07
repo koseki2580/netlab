@@ -148,7 +148,7 @@ describe('what the course says against what its picture shows', () => {
   /**
    * TC-622 — on the first send PC-A asks, the question is copied to PC-C, which
    * throws it away, and the answer teaches the switch; a second send goes to
-   * PC-B only. The text says so, and that the picture does not draw the question.
+   * PC-B only. The text says so (the picture draws the question: TC-3149).
    */
   it('says the question goes to every port once, and the packet to PC-B only', () => {
     const { ja, en } = step('three-machines').copy;
@@ -158,17 +158,34 @@ describe('what the course says against what its picture shows', () => {
     expect(ja.points.join('')).toMatch(/動き始めたばかり.*全部の差し込み口.*返事で/);
     expect(en.more.join('')).toMatch(/send again.*does not ask.*one cable/s);
     expect(ja.more.join('')).toMatch(/もう一度送ると.*尋ねず.*1本にだけ/s);
-    // What the picture does not draw is said in the points, not only behind "more" (TC-1382).
-    expect(en.points.join('')).toMatch(/does not draw/);
-    expect(ja.points.join('')).toMatch(/描いていません/);
     expect(en.more.join('')).toMatch(/ARP/);
     expect(ja.more.join('')).toMatch(/ARP/);
   });
 
   /**
+   * TC-3149 — the picture now draws the question, its copy to PC-C and the
+   * answer before the packet (REQ-454): the points send the learner to look at
+   * that (and "more" at a second send that draws no question), and no longer say
+   * the picture leaves them out.
+   */
+  it('TC-3149: points at the question drawn on the first send and the packet alone on the second', () => {
+    const { ja, en } = step('three-machines').copy;
+    const enPoints = en.points.join('\n');
+    const jaPoints = ja.points.join('\n');
+    expect(enPoints).toMatch(/first send.*question.*PC-C.*“Not for me”.*answer comes back/);
+    expect(jaPoints).toMatch(/1回目.*問い合わせ.*PC-C.*「自分宛てではないので捨てます」/);
+    expect(jaPoints).toMatch(/PC-B の返事で/);
+    expect(en.more.join('\n')).toMatch(/send again.*does not ask, so no question is drawn/);
+    expect(ja.more.join('\n')).toMatch(/もう一度送ると.*問い合わせは描かれません/);
+    expect(enPoints).not.toMatch(/does not draw/);
+    expect(jaPoints).not.toMatch(/描いていません/);
+  });
+
+  /**
    * TC-623 — step 4 fails for want of a router, as step 5 then says: the PC
    * sees the destination is outside, and nothing here leads out. The switch is
-   * not blamed, and the text says what the picture simplifies.
+   * not blamed, and the text says PC-A does not send it at all, where the
+   * picture now stops it too (amended by REQ-460).
    */
   it('gives the missing way out as the cause of step 4, and says what is drawn', () => {
     const { ja, en } = step('another-network').copy;
@@ -176,16 +193,20 @@ describe('what the course says against what its picture shows', () => {
     expect(said).not.toMatch(/しか知りません|行き方も分かりません/);
     expect([...en.points, ...en.more].join('\n')).not.toMatch(/only knows|has no idea/);
     expect(ja.points.join('')).toMatch(/PC-A は.*外だと分かります/);
-    expect(ja.points.join('')).toMatch(/つなぐ機器.*ありません/);
-    expect(ja.points.join('')).toMatch(/図では.*本物の PC-A は.*送り出しません/);
-    expect(en.points.join('')).toMatch(/real PC-A.*would not send/);
+    expect(ja.points.join('')).toMatch(/つなぐ機器.*ないので、PC-A は送り出しません/);
+    expect(en.points.join('')).toMatch(/no such device here, so PC-A does not send it at all/);
+    // The picture now stops the packet at PC-A, so nothing says it draws otherwise.
+    expect(ja.points.join('')).not.toMatch(/図では|本物の PC-A/);
+    expect(en.points.join('')).not.toMatch(/The picture shows|real PC-A/);
     // The same reason step 5 gives for handing the packet to the router.
     expect(step('add-a-router').copy.ja.points[0]).toMatch(/PC-A は.*外だと分かる/);
     // The mark on the diagram gives that cause too, in both languages.
     for (const locale of LOCALES) {
-      const mark = COURSE_MARK_WORDS[locale]['simulation.packetStory.dropOther'];
+      const mark = COURSE_MARK_WORDS[locale]['simulation.packetStory.dropReason.arp-no-reply'];
       expect(mark).toMatch(
-        locale === 'ja' ? /別のネットワークへ出る道がありません/ : /nothing leads/,
+        locale === 'ja'
+          ? /192\.168\.1\.11 は自分のネットワーク（10\.0\.0）.*外へ出る道もない.*送りません/
+          : /192\.168\.1\.11 is not on my network \(10\.0\.0\).*nothing.*leads out.*not sent/i,
       );
     }
   });

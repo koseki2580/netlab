@@ -37,6 +37,7 @@ import {
 import { offersGridSnap } from './canvasOffers';
 import { PacketMarker } from './PacketMarker';
 import { canvasPacketFrom } from './packetStory';
+import { bubbleText, droppedReason, ownDropKey } from './bubbleText';
 import { frameDrawing } from './simulatorFraming';
 
 /**
@@ -84,7 +85,7 @@ export default function SimulatorMaxGraphInner({
   sandbox,
   packet: packetSource,
 }: SimulatorCanvasProps) {
-  const { t, locale } = useI18n();
+  const { t, locale, has } = useI18n();
   const packet = useMemo(
     () =>
       packetSource
@@ -92,10 +93,10 @@ export default function SimulatorMaxGraphInner({
         : undefined,
     [packetSource, nodes],
   );
-  // A drop whose words load on demand (REQ-350, REQ-353).
-  const dropped = packet?.bubble?.kind === 'drop' ? packet.bubble.params.reason : undefined;
-  const lazy = useLazyDropWords(dropped !== undefined);
-  const lazyReason = dropped && lazy?.dropWords(dropped, locale) ? dropped : undefined;
+  // A drop whose words load on demand (REQ-350, REQ-353), unless the catalogue
+  // in use names its own words for the reason (REQ-460).
+  const dropped = droppedReason(packet?.bubble);
+  const lazy = useLazyDropWords(dropped !== undefined && !has?.(ownDropKey(dropped)));
   const hostRef = useRef<HTMLDivElement>(null);
   const outlineHostRef = useRef<HTMLDivElement>(null);
   // The overview draws from the graph, so it has to go before the graph does.
@@ -342,13 +343,8 @@ export default function SimulatorMaxGraphInner({
           packet={packet}
           revision={viewRevision}
           label={t('simulation.packetStory.marker')}
-          bubbleText={
-            !packet.bubble
-              ? null
-              : lazyReason !== undefined
-                ? (lazy?.bubbleWords(lazyReason, locale) ?? null)
-                : t(packet.bubble.key, packet.bubble.params)
-          }
+          wordsFor={(bubble) => t(bubble.key, bubble.params)}
+          bubbleText={bubbleText(packet.bubble, { locale, t, has, lazy })}
         />
       ) : null}
       {showMinimap ? (

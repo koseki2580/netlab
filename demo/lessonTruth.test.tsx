@@ -72,14 +72,21 @@ describe('a hop is a router crossed (TC-1380, TC-1381)', () => {
 });
 
 describe('the course says what its picture does not draw (TC-1382, TC-1383)', () => {
-  it('TC-1382: step 3 says in its points that the question and its copy are not drawn', () => {
-    expect(step('three-machines').copy.en.points[0]).toMatch(/does not draw that question/);
-    expect(step('three-machines').copy.ja.points[0]).toContain('描いていません');
+  // Amended by REQ-454: the picture draws the question and its copy, and the points say so.
+  it('TC-1382: step 3 says in its points that the question and its copy are drawn', () => {
+    expect(step('three-machines').copy.en.points[0]).toMatch(/PC-A’s question goes to PC-B/);
+    expect(step('three-machines').copy.ja.points[0]).toContain('PC-A の問い合わせが PC-B へ向かい');
+    expect(step('three-machines').copy.en.points[0]).not.toMatch(/does not draw/);
+    expect(step('three-machines').copy.ja.points[0]).not.toContain('描いていません');
   });
 
-  it('TC-1383: step 4 says first that the picture marks where the way ends', () => {
-    expect(step('another-network').copy.en.points[0]).toMatch(/A real PC-A would not send it/);
-    expect(step('another-network').copy.ja.points[0]).toContain('本物の PC-A は');
+  // Amended by REQ-460: the picture stops the packet at PC-A, as a real PC-A would.
+  it('TC-1383: step 4 says PC-A does not send it, with no note that the picture differs', () => {
+    const { en, ja } = step('another-network').copy;
+    expect(en.points.join('\n')).not.toMatch(/real PC-A|The picture shows/);
+    expect(ja.points.join('\n')).not.toMatch(/本物の PC-A|図では/);
+    expect(en.points.join('\n')).toContain('PC-A does not send it at all');
+    expect(ja.points.join('\n')).toContain('PC-A は送り出しません');
   });
 });
 

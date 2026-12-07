@@ -56,7 +56,8 @@ test('TC-700: the ARP tables follow the step', async ({ page, demoPage, lessonPa
   await page.getByTestId(ID.arpSend).click();
   const router = page.getByTestId(ID.arpRouter);
   await expect(router).toBeVisible();
-  await expect(router).not.toContainText('203.0.113.10');
+  // No step shown: the table is what the whole send left (REQ-454).
+  await expect(router).toContainText('203.0.113.10');
 
   // Steps 1-4: the Client creates the ping, asks for the Router, hears the
   // answer and sends; step 5 is the Router's question for the Server.
