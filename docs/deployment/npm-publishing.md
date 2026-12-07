@@ -26,6 +26,8 @@ entries only:
 
 - `./dist/layers/*/index.js`
 - `./dist/layers/*/index.cjs.js`
+- `*.css`, so a bundler that trusts `sideEffects` (webpack in production mode)
+  keeps `import '@koseki2580/netlab/netlab.css'` instead of dropping it
 
 The facade entry (`netlab`) remains tree-shakeable; importing a layer subpath is
 what intentionally registers that layer.
@@ -124,6 +126,11 @@ it with React 18 into an empty project, and then:
 
 - loads every entry in `exports` with both `import` and `require` (a stylesheet
   only has to resolve);
+- type-checks an import of every entry point under `moduleResolution`
+  NodeNext (with `type` `module` and `commonjs`), Bundler and Node10. Node10
+  ignores `exports`; `typesVersions` points it at the subpaths' declarations;
+- type-checks the README's TypeScript samples against the installed package
+  (a sample containing `// ...` is a fragment and is skipped);
 - runs each `bin` through `node_modules/.bin` and expects `--version` to print
   the package version.
 

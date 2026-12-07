@@ -5,6 +5,19 @@
   "main": "dist/netlab.cjs.js",
   "module": "dist/netlab.es.js",
   "types": "dist/index.d.ts",
+  "typesVersions": {
+    "*": {
+      "layers/*": [
+        "./dist/layers/*/index.d.ts"
+      ],
+      "protocols/*": [
+        "./dist/protocols/*/index.d.ts"
+      ],
+      "locales/ja": [
+        "./dist/i18n/locales/ja.d.ts"
+      ]
+    }
+  },
   "files": [
     "dist/**/*.js",
     "dist/**/*.mjs",
@@ -13,6 +26,7 @@
     "bin/*.mjs"
   ],
   "sideEffects": [
+    "*.css",
     "./dist/layers/*/index.js",
     "./dist/layers/*/index.cjs.js",
     "./src/layers/*/index.ts",
@@ -77,6 +91,7 @@
       "require": "./dist/protocols/http3/index.cjs.js"
     },
     "./netlab.css": "./dist/netlab.css",
+    "./package.json": "./package.json",
     "./locales/ja": {
       "types": "./dist/i18n/locales/ja.d.ts",
       "import": "./dist/locales/ja.js",
@@ -132,6 +147,9 @@
     "*.{json,md,yml}": [
       "prettier --write"
     ]
+  },
+  "engines": {
+    "node": ">=20"
   },
   "peerDependencies": {
     "react": ">=18.0.0",
