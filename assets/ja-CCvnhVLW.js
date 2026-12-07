@@ -1,0 +1,1 @@
+import{t as e}from"./index-0nG27ea3.js";export{e as ja};
