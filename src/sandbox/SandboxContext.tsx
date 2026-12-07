@@ -130,6 +130,7 @@ export function SandboxProvider({
   const [engine, setEngine] = useState(() => {
     const next = new BranchedSimulationEngine(initialSnapshotRef.current as SimulationSnapshot, {
       mode: initialMode,
+      hookEngine,
       ...(checkpointEvery !== undefined ? { checkpointEvery } : {}),
     });
     const initialSession = initialSessionRef.current;
@@ -391,6 +392,7 @@ export function SandboxProvider({
       const next = new BranchedSimulationEngine(snapshot, {
         mode: current.mode,
         traceDetailLevel: fastMode ? 'metadata-only' : 'full',
+        hookEngine,
         ...(checkpointEvery !== undefined ? { checkpointEvery } : {}),
       });
       current.dispose();

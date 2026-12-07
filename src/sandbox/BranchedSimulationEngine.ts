@@ -1,10 +1,12 @@
 import { NetlabError } from '../errors';
+import type { HookEngine } from '../hooks/HookEngine';
 import { SimulationEngine } from '../simulation/SimulationEngine';
 import type { TraceDetailLevel } from '../simulation/TraceRecorder';
 import type { ProtocolParameterSet, SandboxMode, SimulationSnapshot } from './types';
 import { CheckpointLadder } from './checkpoints/ladder';
 import { incrementalRerun } from './checkpoints/incremental-rerun';
 import { EditSession } from './EditSession';
+import { withRejectionHookEngine } from './edits/registry';
 import { fromEngine, toEngine } from './SimulationSnapshot';
 
 type Listener = () => void;
@@ -21,6 +23,7 @@ export class BranchedSimulationEngine {
   private currentParameters: ProtocolParameterSet;
   private lastSession: EditSession = EditSession.empty();
   private traceDetailLevel: TraceDetailLevel;
+  private readonly hookEngine: HookEngine | undefined;
 
   constructor(
     base: SimulationSnapshot,
@@ -28,6 +31,8 @@ export class BranchedSimulationEngine {
       mode?: SandboxMode;
       checkpointEvery?: number;
       traceDetailLevel?: TraceDetailLevel;
+      /** Where rejections raised while edits are applied are emitted; the module singleton if omitted. */
+      hookEngine?: HookEngine;
     } = {},
   ) {
     this.checkpoints = new CheckpointLadder(
@@ -38,6 +43,7 @@ export class BranchedSimulationEngine {
     this.currentParameters = base.parameters;
     this.currentMode = opts.mode ?? 'alpha';
     this.traceDetailLevel = opts.traceDetailLevel ?? 'full';
+    this.hookEngine = opts.hookEngine;
     this.whatIfEngine = this.toEngine(base);
     this.baselineEngine = this.currentMode === 'beta' ? this.toEngine(base) : null;
   }
@@ -76,7 +82,10 @@ export class BranchedSimulationEngine {
     }
     this.checkpoints.pruneAfter(session.head);
 
-    const nextSnapshot = incrementalRerun(this.rootSnapshot, session, this.checkpoints);
+    const rerun = () => incrementalRerun(this.rootSnapshot, session, this.checkpoints);
+    const nextSnapshot = this.hookEngine
+      ? withRejectionHookEngine(this.hookEngine, rerun)
+      : rerun();
     const previousWhatIf = this.whatIfEngine;
     this.currentSnapshot = nextSnapshot;
     this.currentParameters = nextSnapshot.parameters;

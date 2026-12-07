@@ -97,11 +97,9 @@ function DropLogger() {
 // </NetlabProvider>
 ```
 
-**Known limitation:** rejections raised while an edit is replayed — `sandbox:edit-rejected` with
-reason `unknown-kind`, `validation-failed` or `plugin-error`, and the `sandbox:snapshot-*-name` /
-`sandbox:snapshot-cap-exceeded` events — are emitted on the singleton, not on the provider's engine,
-so `useNetlabHooks()` does not receive them. Rejections decided before an edit is applied
-(`assessment-constraint-violated`, `controlled-*`) reach the provider's engine.
+Sandbox rejections reach the provider's engine too, including those raised while the edits are
+applied (`sandbox:edit-rejected` with reason `unknown-kind`, `validation-failed` or `plugin-error`,
+and `sandbox:snapshot-*-name` / `sandbox:snapshot-cap-exceeded`).
 
 If you construct a `SimulationEngine` yourself, pass it the `HookEngine` you register on
 (`new SimulationEngine(topology, hookEngine)`); the engine emits only on the instance it was given.

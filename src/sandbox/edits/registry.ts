@@ -1,5 +1,27 @@
-import { hookEngine } from '../../hooks/HookEngine';
+import { hookEngine as sharedHookEngine, type HookEngine } from '../../hooks/HookEngine';
 import type { EditKind, SandboxReducer } from './types';
+
+let rejectionHookEngine: HookEngine = sharedHookEngine;
+
+/**
+ * Runs `apply` with rejections raised by reducers emitted on `hookEngine`
+ * (a provider's engine) instead of the module singleton. Reducers are
+ * synchronous, so the engine is in effect exactly while they run.
+ */
+export function withRejectionHookEngine<T>(hookEngine: HookEngine, apply: () => T): T {
+  const previous = rejectionHookEngine;
+  rejectionHookEngine = hookEngine;
+  try {
+    return apply();
+  } finally {
+    rejectionHookEngine = previous;
+  }
+}
+
+/** The engine reducer rejections are emitted on right now. */
+export function currentRejectionHookEngine(): HookEngine {
+  return rejectionHookEngine;
+}
 
 type ReducerMap = Map<EditKind, SandboxReducer>;
 
@@ -11,7 +33,7 @@ export function emitRejected(
   edit: unknown,
   reason: 'unknown-kind' | 'not-paused' | 'validation-failed' | 'plugin-error' = 'unknown-kind',
 ): void {
-  void hookEngine.emit('sandbox:edit-rejected', {
+  void rejectionHookEngine.emit('sandbox:edit-rejected', {
     edit,
     reason,
   });

@@ -1,4 +1,4 @@
-import { hookEngine } from '../../hooks/HookEngine';
+import { currentRejectionHookEngine } from '../edits/registry';
 import { cloneSnapshot } from '../SimulationSnapshot';
 import type { SimulationSnapshot } from '../types';
 import type { NamedSnapshot, SnapshotEdit } from './types';
@@ -36,7 +36,7 @@ function emitSnapshotRejected(
     | 'sandbox:snapshot-cap-exceeded',
   payload: { readonly name: string } | { readonly max: number },
 ): void {
-  void hookEngine.emit(event, payload);
+  void currentRejectionHookEngine().emit(event, payload);
 }
 
 function createSnapshot(

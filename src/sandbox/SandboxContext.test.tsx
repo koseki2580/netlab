@@ -682,4 +682,51 @@ describe('SandboxProvider', () => {
       }).code,
     ).toBe('sandbox/tutorial-conflict');
   });
+
+  it('emits a rejected snapshot name on the provider hook engine (TC-3141)', async () => {
+    const providerHooks = new HookEngine();
+    const rejectedNames: string[] = [];
+    const unsubscribe = providerHooks.on(
+      'sandbox:snapshot-duplicate-name',
+      async (payload, next) => {
+        rejectedNames.push(payload.name);
+        await next();
+      },
+    );
+    render(
+      <NetlabContext.Provider
+        value={{
+          topology: basicArp.topology,
+          routeTable: basicArp.topology.routeTables,
+          areas: [],
+          hookEngine: providerHooks,
+        }}
+      >
+        <SimulationContext.Provider value={makeSimulationValue()}>
+          <SandboxProvider>
+            <CaptureSandbox />
+          </SandboxProvider>
+        </SimulationContext.Provider>
+      </NetlabContext.Provider>,
+    );
+    const snapshotEdit = (id: string): Edit => ({
+      kind: 'snapshot.create',
+      snapshot: {
+        id,
+        name: 'Before MTU',
+        editIndex: 0,
+        sessionIdAtCapture: 'default-session',
+        createdAt: -1,
+      },
+    });
+
+    await act(async () => {
+      currentSandbox().pushEdit(snapshotEdit('snapshot-a'));
+      currentSandbox().pushEdit(snapshotEdit('snapshot-b'));
+      await Promise.resolve();
+    });
+    unsubscribe();
+
+    expect(rejectedNames).toEqual(['Before MTU']);
+  });
 });
