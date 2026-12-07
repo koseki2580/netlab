@@ -5,15 +5,24 @@ import { resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 
 const require = createRequire(import.meta.url);
-let api;
-try {
-  api = require('../dist/netlab.cjs.js');
-} catch (error) {
-  console.error('Run `npm run build` before `node scripts/bench-sandbox.mjs`.');
-  throw error;
-}
 
-const { BranchedSimulationEngine, HookEngine, SimulationEngine } = api;
+/**
+ * The built package, loaded only when the bench runs: importing this module
+ * for its report helpers (as the unit test does) must not need a build.
+ */
+let BranchedSimulationEngine;
+let HookEngine;
+let SimulationEngine;
+function loadBuiltPackage() {
+  let api;
+  try {
+    api = require('../dist/netlab.cjs.js');
+  } catch (error) {
+    console.error('Run `npm run build` before `node scripts/bench-sandbox.mjs`.');
+    throw error;
+  }
+  ({ BranchedSimulationEngine, HookEngine, SimulationEngine } = api);
+}
 
 const parameters = Object.freeze({
   tcp: Object.freeze({ initialWindow: 65535, mss: 1460, rto: 1000 }),
@@ -122,6 +131,7 @@ export function formatSandboxBenchReport({ ticks, nodeCount, alphaMs, betaMs }) 
 }
 
 function main() {
+  loadBuiltPackage();
   const nodeCount = 20;
   const ticks = 5000;
   const topology = makeTopology(nodeCount);
