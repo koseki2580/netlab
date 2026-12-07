@@ -612,3 +612,61 @@ describe('PacketTimeline for a beginner', () => {
     expect(chips.join('')).not.toContain('server-1');
   });
 });
+
+// TC-3212: a row whose frame left with an 802.1Q tag carries a "tag n" chip (REQ-491).
+describe('PacketTimeline 802.1Q tag chip (TC-3212)', () => {
+  const TAGGED_TRACE: PacketTrace = {
+    ...TRACE,
+    hops: [
+      { ...TRACE_CREATE_HOP, step: 0 },
+      { ...TRACE_CREATE_HOP, step: 1, event: 'forward', egressInterfaceName: 'fa0/1' },
+      {
+        ...TRACE_CREATE_HOP,
+        step: 2,
+        event: 'forward',
+        egressInterfaceName: 'fa0/24',
+        vlanTag: 10,
+      },
+      { ...TRACE_DELIVER_HOP, step: 3 },
+    ],
+  };
+
+  function rowsIn(locale: 'en' | 'ja'): string[] {
+    container = document.createElement('div');
+    document.body.appendChild(container);
+    root = createRoot(container);
+    act(() => {
+      root?.render(
+        <I18nProvider locale={locale}>
+          <NetlabContext.Provider
+            value={{
+              topology: TOPOLOGY,
+              routeTable: TOPOLOGY.routeTables,
+              areas: TOPOLOGY.areas,
+              hookEngine: new HookEngine(),
+            }}
+          >
+            <SimulationContext.Provider
+              value={makeSimulationContextValue({ state: makeState({ traces: [TAGGED_TRACE] }) })}
+            >
+              <PacketTimeline />
+            </SimulationContext.Provider>
+          </NetlabContext.Provider>
+        </I18nProvider>,
+      );
+    });
+    return [...container.querySelectorAll('[data-testid="trace-hop"]')].map(
+      (row) => row.textContent ?? '',
+    );
+  }
+
+  it('marks only the tagged row, in English', () => {
+    const rows = rowsIn('en');
+    expect(rows.map((row) => row.includes('tag 10'))).toEqual([false, false, true, false]);
+  });
+
+  it('marks it in Japanese', () => {
+    const rows = rowsIn('ja');
+    expect(rows.map((row) => row.includes('タグ 10'))).toEqual([false, false, true, false]);
+  });
+});

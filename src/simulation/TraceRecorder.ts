@@ -76,6 +76,7 @@ function toMetadataHop(hop: PacketHop): PacketHop {
       ? { egressInterfaceName: hop.egressInterfaceName }
       : {}),
     ...(hop.reason !== undefined ? { reason: hop.reason } : {}),
+    ...(hop.vlanTag !== undefined ? { vlanTag: hop.vlanTag } : {}),
     ...(hop.action !== undefined ? { action: hop.action } : {}),
     ...(hop.linkQos !== undefined ? { linkQos: hop.linkQos } : {}),
     ...(hop.fragmentIndex !== undefined ? { fragmentIndex: hop.fragmentIndex } : {}),
@@ -101,7 +102,8 @@ export class TraceRecorder {
     snapshot: InFlightPacket,
     stepCounter: number,
   ): number {
-    const nextHop = { ...hop, step: stepCounter };
+    const vlanTag = hop.event === 'forward' ? snapshot.frame.vlanTag?.vid : undefined;
+    const nextHop = { ...hop, step: stepCounter, ...(vlanTag !== undefined ? { vlanTag } : {}) };
     if (this.detailLevel === 'full') {
       snapshots.push({ ...snapshot });
       hops.push(nextHop);

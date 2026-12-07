@@ -5,21 +5,22 @@
  * tunnel MTU builds a new network and engine, as the page does.
  */
 import { describe, expect, it } from 'vitest';
-import { buildFragmentedEchoTopology } from '../../src/scenarios/fragmented-echo';
 import {
   mtuFragmentationChallenges,
   mtuLessonActions,
+  mtuLessonTopology,
   mtuObservation,
 } from './mtuFragmentationChallenges';
 import { simHarness } from './simHarness';
 
 /** The lesson at one tunnel MTU, with its send button. */
 function lesson(tunnelMtu = 604) {
-  const harness = simHarness(buildFragmentedEchoTopology(tunnelMtu));
+  const harness = simHarness(mtuLessonTopology(tunnelMtu));
   const challenges = () =>
     mtuFragmentationChallenges(mtuObservation(harness.state(), harness.topology, harness.engine));
   const byId = (id: string) => challenges().find((c) => c.id === id)!;
   return {
+    harness,
     challenges,
     byId,
     ...mtuLessonActions(harness.engine, harness.topology, harness.sendPacket),
@@ -58,6 +59,8 @@ describe('TC-2880: the MTU challenges are reached only by what the engine did wi
     // The closest wrong sends: too big by far, and DF clear at one byte too big.
     await scene.ping(true);
     expect(scene.byId('refused').reached).toBe(false);
+    // REQ-495: Host A now knows path MTU 604 and would refuse 577 itself; forget it first.
+    scene.forgetPathMtu();
     await scene.ping(false, 577);
     expect(scene.byId('refused').reached).toBe(false);
     await scene.ping(true, 577);
@@ -110,5 +113,63 @@ describe('TC-3032: a send is credited only from its own trace, not the previous 
     expect(scene.byId('ping-whole').reached).toBe(false);
     await ping;
     expect(scene.byId('ping-whole').reached).toBe(false);
+  });
+});
+
+const HOST_B_IP = '203.0.113.10';
+
+describe('REQ-495: Host A acts on the path MTU it learned', () => {
+  it('TC-3220: a DF ping bigger than the path MTU is refused by Host A and never sent; the fitting one arrives', async () => {
+    const scene = lesson();
+    expect(await scene.ping(true)).toEqual({ kind: 'sent' });
+    const traces = scene.harness.state().traces.length;
+
+    expect(await scene.ping(true)).toEqual({
+      kind: 'refused',
+      dataBytes: 1200,
+      ipBytes: 1228,
+      pathMtu: 604,
+      fitDataBytes: 576,
+    });
+    expect(scene.harness.state().traces.length).toBe(traces);
+
+    expect(await scene.ping(true, 576)).toEqual({ kind: 'sent' });
+    const fit = scene.byId('fit-path-mtu');
+    expect(fit.reached).toBe(true);
+    expect(fit.why.en).toContain('Host A itself refuses any bigger DF ping');
+    expect(fit.why.ja).toContain('Host A 自身が');
+  });
+
+  it('TC-3221: once Host A forgets its path MTU, a 577-byte DF ping reaches R1 and is refused there', async () => {
+    const scene = lesson();
+    await scene.ping(true);
+    expect((await scene.ping(true, 577)).kind).toBe('refused');
+    scene.forgetPathMtu();
+    expect(
+      mtuObservation(scene.harness.state(), scene.harness.topology, scene.harness.engine).pathMtu,
+    ).toBeNull();
+    expect(await scene.ping(true, 577)).toEqual({ kind: 'sent' });
+    expect(scene.byId('refused').reached).toBe(true);
+    expect(scene.harness.engine.getPathMtuCache('host-a').snapshot()[HOST_B_IP]).toBe(604);
+  });
+
+  it('TC-3222: without DF, Host A sends the 1200-byte ping as it is and R1 fragments it', async () => {
+    const scene = lesson();
+    await scene.ping(true);
+    expect(await scene.ping(false)).toEqual({ kind: 'sent' });
+    const trace = scene.harness.state().traces.slice(-1)[0]!;
+    const fragments = trace.hops.filter((hop) => hop.action === 'fragment');
+    expect(fragments.map((hop) => hop.nodeLabel)).toEqual(['R1', 'R1', 'R1']);
+  });
+
+  it('REQ-497: the host links carry an MTU of 1500 and the tunnel the slider value', () => {
+    const topology = mtuLessonTopology(508);
+    expect(
+      Object.fromEntries(topology.edges.map((edge) => [edge.id, edge.data?.mtuBytes])),
+    ).toEqual({
+      'e-host-a': 1500,
+      'e-tunnel': 508,
+      'e-host-b': 1500,
+    });
   });
 });

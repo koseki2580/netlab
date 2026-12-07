@@ -49,13 +49,19 @@ export interface VlanObservation {
   readonly topology: NetworkTopology;
 }
 
-/** The engine's state as the lesson reads it. */
+/**
+ * The engine's state as the lesson reads it. `learnerSent`: the trace on
+ * screen comes from a send the learner made with the trunk as it is now.
+ * Breaking or restoring the trunk re-sends the last packet (autoRecompute);
+ * that re-send is shown, but no goal is reached by it (REQ-492).
+ */
 export function vlanObservation(
   state: SimulationState,
   topology: NetworkTopology,
   trunkDown: boolean,
+  learnerSent: boolean,
 ): VlanObservation {
-  return { trace: currentTrace(state), trunkDown, topology };
+  return { trace: learnerSent ? currentTrace(state) : null, trunkDown, topology };
 }
 
 const trunkPortNames = (topology: NetworkTopology) =>

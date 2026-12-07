@@ -152,6 +152,8 @@ export interface PacketHop {
   ingressInterfaceName?: string;
   egressInterfaceId?: string;
   egressInterfaceName?: string;
+  /** On a `forward` hop: the 802.1Q VLAN ID the frame carried as it left; absent when it left untagged (REQ-491). */
+  vlanTag?: number;
   arpFrame?: import('./packets').ArpEthernetFrame;
   /**
    * The Neighbor Solicitation or Advertisement of an `ndp-solicit`/`ndp-advert`

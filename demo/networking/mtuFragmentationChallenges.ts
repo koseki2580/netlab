@@ -9,7 +9,8 @@ import type { SimulationEngine } from '../../src/simulation/SimulationEngine';
 import type { InFlightPacket } from '../../src/types/packets';
 import type { PacketTrace, SimulationState } from '../../src/types/simulation';
 import type { NetworkTopology } from '../../src/types/topology';
-import { buildEchoPacket, pathMtuOf, readFragNeeded } from './pmtud';
+import { buildFragmentedEchoTopology } from '../../src/scenarios/fragmented-echo';
+import { buildEchoPacket, pathMtuOf, pmtudDataBytes, readFragNeeded } from './pmtud';
 import { currentTrace, packetEndsWith, sendKeeping, simChallenge } from './simChallengeKit';
 
 /** The data the lesson's ping carries. */
@@ -26,6 +27,43 @@ const hostBIpOf = (topology: NetworkTopology) => {
 /** The largest ICMP data the lesson lets Host A send: a whole packet of 1500 bytes. */
 export const MTU_PING_MAX_DATA_BYTES = 1472;
 
+/** The MTU of Host A's and Host B's own links (Ethernet). */
+export const MTU_HOST_LINK_BYTES = 1500;
+
+/**
+ * The lesson's network: the fragmented-echo scenario at the slider's tunnel
+ * MTU, with the two host links at Ethernet's 1500 bytes (REQ-497), so the
+ * engine enforces the MTU the diagram labels them with.
+ */
+export function mtuLessonTopology(tunnelMtu: number): NetworkTopology {
+  const topology = buildFragmentedEchoTopology(tunnelMtu);
+  return {
+    ...topology,
+    edges: topology.edges.map((edge) =>
+      edge.id === 'e-tunnel'
+        ? edge
+        : { ...edge, data: { ...edge.data, mtuBytes: MTU_HOST_LINK_BYTES } },
+    ),
+  };
+}
+
+/**
+ * What pressing the lesson's ping did: sent it, or — Host A knowing a path MTU
+ * smaller than a DF packet — refused it before it left (REQ-495), as a real
+ * stack answers "message too long".
+ */
+export type MtuPingOutcome =
+  | { readonly kind: 'sent' }
+  | { readonly kind: 'none' }
+  | {
+      readonly kind: 'refused';
+      readonly dataBytes: number;
+      readonly ipBytes: number;
+      readonly pathMtu: number;
+      /** The ICMP data that makes a packet exactly the path MTU. */
+      readonly fitDataBytes: number;
+    };
+
 /**
  * The lesson's send button, called by the page and by the tests alike: a ping
  * from Host A to Host B with the DF bit and the data size the learner picked,
@@ -38,11 +76,32 @@ export function mtuLessonActions(
   sendPacket: (packet: InFlightPacket) => Promise<unknown>,
 ) {
   return {
-    ping: async (df: boolean, dataBytes: number = MTU_PING_PAYLOAD_BYTES) => {
+    ping: async (
+      df: boolean,
+      dataBytes: number = MTU_PING_PAYLOAD_BYTES,
+    ): Promise<MtuPingOutcome> => {
+      // Host A applies its path MTU to DF packets only; without DF it sends the
+      // packet as it is and R1 splits it (the lesson does not model a sender
+      // that fragments at the source).
+      const hostBIp = hostBIpOf(topology);
+      const pathMtu = hostBIp ? pathMtuOf(engine, hostBIp) : null;
+      const ipBytes = dataBytes + ICMP_HEADER_BYTES + IP_HEADER_BYTES;
+      if (df && pathMtu !== null && ipBytes > pathMtu) {
+        return {
+          kind: 'refused',
+          dataBytes,
+          ipBytes,
+          pathMtu,
+          fitDataBytes: pmtudDataBytes(pathMtu),
+        };
+      }
       const packet = buildEchoPacket(topology, df, dataBytes);
-      if (!packet) return;
+      if (!packet) return { kind: 'none' };
       await sendKeeping(engine, () => sendPacket(packet));
+      return { kind: 'sent' };
     },
+    /** Host A forgets every path MTU it learned, as its cache entries would age out. */
+    forgetPathMtu: () => engine.clearPathMtuCaches(),
   };
 }
 
@@ -193,13 +252,13 @@ export function mtuFragmentationChallenges(observation: MtuObservation): Challen
         ja: 'ping を断ったルータは、ある数を Host A に知らせました。その数はデータの大きさでしょうか、パケット全体の大きさでしょうか？',
       },
       placeholder: {
-        en: 'A sender that remembers the path MTU sends packets no bigger than it, and they pass whole.',
-        ja: 'Path MTU を覚えた送り主は、それ以下の大きさで送るので、パケットは分けられずに通ります。',
+        en: 'A sender that remembers the path MTU will not send a DF packet bigger than it, so what it does send passes whole.',
+        ja: 'Path MTU を覚えた送り主は、それより大きい DF 付きのパケットを送らないので、送ったパケットは分けられずに通ります。',
       },
       facts: fitPathMtu(observation),
       why: (facts) => ({
-        en: `Host A had learned a path MTU of ${facts.pathMtu} to Host B, and you sent ${facts.ipBytes} bytes (${facts.dataBytes} of data + ${ICMP_HEADER_BYTES + IP_HEADER_BYTES} of headers) with DF set: exactly the path MTU. That fits every link, so it reached Host B whole, with no fragment and no ICMP; one byte of data more and it would have been refused. This is path MTU discovery (RFC 1191): the sender, not the router, makes the packets smaller.`,
-        ja: `Host A は Host B への Path MTU ${facts.pathMtu} を覚えていて、あなたは DF を立てて ${facts.ipBytes} バイト（データ ${facts.dataBytes} + ヘッダ ${ICMP_HEADER_BYTES + IP_HEADER_BYTES}）で送りました。ちょうど Path MTU の大きさです。どのリンクにも収まるので、断片にも ICMP にもならずに Host B へ届いています。データがあと 1 バイト多ければ断られていました。これが経路 MTU 探索（RFC 1191）です。パケットを小さくするのはルータではなく、送り主です。`,
+        en: `Host A had learned a path MTU of ${facts.pathMtu} to Host B, and you sent ${facts.ipBytes} bytes (${facts.dataBytes} of data + ${ICMP_HEADER_BYTES + IP_HEADER_BYTES} of headers) with DF set: exactly the path MTU. That fits every link, so it reached Host B whole, with no fragment and no ICMP. One byte of data more and it would not even have left: Host A itself refuses any bigger DF ping (“message too long”) until it forgets the path MTU. This is path MTU discovery (RFC 1191): the sender, not the router, keeps the packets small enough.`,
+        ja: `Host A は Host B への Path MTU ${facts.pathMtu} を覚えていて、あなたは DF を立てて ${facts.ipBytes} バイト（データ ${facts.dataBytes} + ヘッダ ${ICMP_HEADER_BYTES + IP_HEADER_BYTES}）で送りました。ちょうど Path MTU の大きさです。どのリンクにも収まるので、断片にも ICMP にもならずに Host B へ届いています。データがあと 1 バイト多ければ、送り出されもしませんでした。Path MTU を忘れるまで、それより大きい DF 付きの ping は Host A 自身が断ります（「message too long」）。これが経路 MTU 探索（RFC 1191）です。パケットを収まる大きさに保つのはルータではなく、送り主です。`,
       }),
     }),
   ];

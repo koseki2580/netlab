@@ -36,6 +36,9 @@ export const simulation: Catalog = {
   'simulation.timeline.advanced': 'くわしい表示（上級者向け）',
   'simulation.timeline.arpWho': '{{ip}} の持ち主は？',
   'simulation.timeline.arpIs': '{{ip}} は {{mac}} です',
+  'simulation.timeline.vlanTag': 'タグ {{vid}}',
+  'simulation.timeline.vlanTagTitle':
+    'フレームはここから 802.1Q タグ（VLAN {{vid}}）を付けて出ました',
   'simulation.viewer.pick': '→ か、タイムラインの行を押すと、ここに中身が出ます。',
 
   'simulation.routeTable.heading': '経路表',
@@ -67,6 +70,9 @@ export const simulation: Catalog = {
   'simulation.hop.field.fragment': '分割',
   'simulation.hop.field.fragmentTotal': '全 {{count}} 個',
   'simulation.hop.field.type': '種類',
+  'simulation.hop.field.vlanTag': '802.1Q タグ',
+  'simulation.hop.field.vlanTagged': 'VLAN {{vid}}',
+  'simulation.hop.field.vlanUntagged': 'タグなし',
   'simulation.hop.field.operation': '操作',
   'simulation.hop.column.protocol': 'プロトコル',
   'simulation.hop.match': '採用',

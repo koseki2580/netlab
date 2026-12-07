@@ -72,7 +72,8 @@ const CHART_UNTIL_MS = 80_000;
 function NudChart({ events, at }: { events: readonly NdEvent[]; at: number }) {
   const t = useT();
   const x = (ms: number) => (ms / CHART_UNTIL_MS) * CHART_W;
-  const spans = stateSpans(events, CHART_UNTIL_MS);
+  // REQ-500: painted only up to the chosen event, so the bar never runs ahead of the slider.
+  const spans = stateSpans(events, at);
   // On a phone the diagram would shrink its labels below ~9 px, so it keeps a
   // minimum width and scrolls sideways inside its card instead
   // (viewBox 664 wide with 11-unit labels: 664 × 9/11 ≈ 550).
@@ -141,7 +142,8 @@ function Ipv6NdLesson() {
     if (off) {
       setBeforeBreak({ bGone, step });
       setBGone(true);
-      setStep(0);
+      // REQ-500: the rule-off timeline opens on its last event, so its ending shows.
+      setStep(nudTimeline({ ...lessonScenario(true), nud: false }).length - 1);
     } else if (beforeBreak) {
       setBGone(beforeBreak.bGone);
       setStep(beforeBreak.step);
@@ -157,6 +159,10 @@ function Ipv6NdLesson() {
   const events = nudTimeline({ ...lessonScenario(bGone), nud: !broken });
   const current = events[Math.min(step, events.length - 1)]!;
   const final = events[events.length - 1]!;
+  // REQ-500: only the events up to the slider's are shown; the outcome only at the last.
+  const shownStep = Math.min(step, events.length - 1);
+  const shown = events.slice(0, shownStep + 1);
+  const atEnd = shownStep === events.length - 1;
 
   const steps = eui64Steps(mac);
   const address = slaacAddress(PREFIX, mac)!;
@@ -275,7 +281,6 @@ function Ipv6NdLesson() {
           <p
             data-testid="nd-reveal"
             data-right={String(guess === truth)}
-            data-deleted-at={askedDeleted.atMs}
             role="status"
             style={{ margin: '8px 0 0', lineHeight: 1.7 }}
           >
@@ -285,8 +290,8 @@ function Ipv6NdLesson() {
                 : t('Not what you predicted. ', '予想とちがいました。')}
             </strong>
             {t(
-              `With ${seconds(REACHABLE_TIME_MS)} gone by since B last answered, the entry is STALE, but a STALE entry is still used: A sends the packet to B’s old MAC at once and moves the entry to DELAY. It waits ${seconds(DELAY_FIRST_PROBE_TIME_MS)} for any sign of B, then moves to PROBE and sends ${askedProbes.length} Neighbor Solicitations straight to B’s MAC at ${askedProbes.map((e) => seconds(e.atMs)).join(', ')}. No answer comes, so the entry is deleted at ${seconds(askedDeleted.atMs)}, ${seconds(askedDeleted.atMs - SECOND_SEND_MS)} after the packet, which was lost. Waiting before probing gives a protocol such as TCP the chance to confirm B first, so a healthy neighbour usually needs no probe at all.`,
-              `B が最後に答えてから ${seconds(REACHABLE_TIME_MS)} 以上たっているのでエントリは STALE ですが、STALE のエントリもそのまま使われます。A はすぐに B の古い MAC へパケットを送り、エントリを DELAY にします。${seconds(DELAY_FIRST_PROBE_TIME_MS)} のあいだ B がいる証拠を待ち、なければ PROBE に移って、${askedProbes.map((e) => seconds(e.atMs)).join('、')} に B の MAC へ直接 NS を ${askedProbes.length} 回送ります。応答がないので、パケットから ${seconds(askedDeleted.atMs - SECOND_SEND_MS)} 後の ${seconds(askedDeleted.atMs)} にエントリが消えます。パケットは失われました。確かめる前に少し待つことで TCP などが先に B の存在を確認でき、元気な相手ならたいてい確認の NS は要りません。`,
+              'Step through the timeline below to see what A does with the packet, and when. First, estimate in the first goal when A deletes its entry for B.',
+              '下のタイムラインを 1 つずつ進めて、A がパケットをどう扱い、いつ何をするかを確かめてください。その前に、最初の目標で A が B のエントリを消す時刻を予想してください。',
             )}
           </p>
         ) : (
@@ -303,6 +308,14 @@ function Ipv6NdLesson() {
           </button>
         )}
       </div>
+
+      {/* REQ-500: the goals, with the first one's estimate, come before the timeline that answers it. */}
+      {revealed ? (
+        <LessonChallenges
+          lessonId="ipv6-nd"
+          challenges={ipv6NdChallenges({ ...(beforeBreak ?? { bGone, step }), mac, inUse })}
+        />
+      ) : null}
 
       {revealed ? (
         <div style={LESSON_CARD} data-testid="nd-timeline" data-broken={String(broken)}>
@@ -373,7 +386,7 @@ function Ipv6NdLesson() {
               {stateName(current.state)}
             </span>
           </p>
-          <NudChart events={events} at={current.atMs} />
+          <NudChart events={shown} at={current.atMs} />
           <div style={{ display: 'flex', gap: 10, flexWrap: 'wrap', fontSize: 12 }}>
             {(['INCOMPLETE', 'REACHABLE', 'STALE', 'DELAY', 'PROBE', 'NONE'] as const).map(
               (state) => (
@@ -402,7 +415,7 @@ function Ipv6NdLesson() {
                 </tr>
               </thead>
               <tbody>
-                {events.map((event, index) => (
+                {shown.map((event, index) => (
                   <tr
                     key={index}
                     data-testid={`nd-event-${index}`}
@@ -419,27 +432,37 @@ function Ipv6NdLesson() {
               </tbody>
             </table>
           </div>
-          <p
-            data-testid="nd-final"
-            data-state={final.state}
-            data-at={final.atMs}
-            style={{ margin: '8px 0 0', lineHeight: 1.7 }}
-          >
-            {broken
-              ? t(
-                  `Still ${final.state} at ${seconds(final.atMs)}, the last event shown, and still ${brokenOutcome.finalState} at ${brokenOutcome.untilS} s: A keeps B’s old MAC and sends every packet for B to it. Nobody answers, and nothing tells A that B is gone.`,
-                  `表示した最後のイベント ${seconds(final.atMs)} でも ${final.state} のままで、${brokenOutcome.untilS} 秒でも ${brokenOutcome.finalState} です。A は B の古い MAC を持ち続け、B 宛てのパケットをすべてそこへ送ります。誰も応答せず、B がいないことを A に知らせるものもありません。`,
-                )
-              : final.state === 'NONE'
+          {atEnd && bGone && !broken ? (
+            <p data-testid="nd-why" style={{ margin: '8px 0 0', lineHeight: 1.7 }}>
+              {t(
+                `With ${seconds(REACHABLE_TIME_MS)} gone by since B last answered, the entry is STALE, but a STALE entry is still used: A sends the packet to B’s old MAC at once and moves the entry to DELAY. It waits ${seconds(DELAY_FIRST_PROBE_TIME_MS)} for any sign of B, then moves to PROBE and sends ${askedProbes.length} Neighbor Solicitations straight to B’s MAC at ${askedProbes.map((e) => seconds(e.atMs)).join(', ')}. No answer comes, so the entry is deleted at ${seconds(askedDeleted.atMs)}, ${seconds(askedDeleted.atMs - SECOND_SEND_MS)} after the packet, which was lost. Waiting before probing gives a protocol such as TCP the chance to confirm B first, so a healthy neighbour usually needs no probe at all.`,
+                `B が最後に答えてから ${seconds(REACHABLE_TIME_MS)} 以上たっているのでエントリは STALE ですが、STALE のエントリもそのまま使われます。A はすぐに B の古い MAC へパケットを送り、エントリを DELAY にします。${seconds(DELAY_FIRST_PROBE_TIME_MS)} のあいだ B がいる証拠を待ち、なければ PROBE に移って、${askedProbes.map((e) => seconds(e.atMs)).join('、')} に B の MAC へ直接 NS を ${askedProbes.length} 回送ります。応答がないので、パケットから ${seconds(askedDeleted.atMs - SECOND_SEND_MS)} 後の ${seconds(askedDeleted.atMs)} にエントリが消えます。パケットは失われました。確かめる前に少し待つことで TCP などが先に B の存在を確認でき、元気な相手ならたいてい確認の NS は要りません。`,
+              )}
+            </p>
+          ) : null}
+          {atEnd ? (
+            <p
+              data-testid="nd-final"
+              data-state={final.state}
+              data-at={final.atMs}
+              style={{ margin: '8px 0 0', lineHeight: 1.7 }}
+            >
+              {broken
                 ? t(
-                    `After ${MAX_UNICAST_SOLICIT} unanswered probes the entry is gone at ${seconds(final.atMs)}. A’s next packet to B starts again from INCOMPLETE with a multicast Neighbor Solicitation, and if that goes unanswered too, address resolution fails and the packet is dropped: A’s application gets an error. (A router forwarding the packet would send ICMPv6 “address unreachable” back to the source.)`,
-                    `${MAX_UNICAST_SOLICIT} 回の確認に応答がなく、${seconds(final.atMs)} にエントリが消えます。A が次に B へ送るときは INCOMPLETE からやり直してマルチキャストで NS を送り、それにも応答がなければアドレス解決は失敗し、パケットは捨てられて A のアプリケーションにエラーが返ります（転送中のルータなら、送信元へ ICMPv6 の「アドレス到達不能」を返します）。`,
+                    `Still ${final.state} at ${seconds(final.atMs)}, the last event shown, and still ${brokenOutcome.finalState} at ${brokenOutcome.untilS} s: A keeps B’s old MAC and sends every packet for B to it. Nobody answers, and nothing tells A that B is gone.`,
+                    `表示した最後のイベント ${seconds(final.atMs)} でも ${final.state} のままで、${brokenOutcome.untilS} 秒でも ${brokenOutcome.finalState} です。A は B の古い MAC を持ち続け、B 宛てのパケットをすべてそこへ送ります。誰も応答せず、B がいないことを A に知らせるものもありません。`,
                   )
-                : t(
-                    `B answered the first probe, so the entry is REACHABLE again and turns STALE at ${seconds(final.atMs)}. A STALE entry costs nothing: nothing is checked until A has something to send.`,
-                    `B が最初の確認に答えたので、エントリは REACHABLE に戻り、${seconds(final.atMs)} にまた STALE になります。STALE のエントリには費用がかかりません。A が送るものを持つまで何も確かめないからです。`,
-                  )}
-          </p>
+                : final.state === 'NONE'
+                  ? t(
+                      `After ${MAX_UNICAST_SOLICIT} unanswered probes the entry is gone at ${seconds(final.atMs)}. A’s next packet to B starts again from INCOMPLETE with a multicast Neighbor Solicitation, and if that goes unanswered too, address resolution fails and the packet is dropped: A’s application gets an error. (A router forwarding the packet would send ICMPv6 “address unreachable” back to the source.)`,
+                      `${MAX_UNICAST_SOLICIT} 回の確認に応答がなく、${seconds(final.atMs)} にエントリが消えます。A が次に B へ送るときは INCOMPLETE からやり直してマルチキャストで NS を送り、それにも応答がなければアドレス解決は失敗し、パケットは捨てられて A のアプリケーションにエラーが返ります（転送中のルータなら、送信元へ ICMPv6 の「アドレス到達不能」を返します）。`,
+                    )
+                  : t(
+                      `B answered the first probe, so the entry is REACHABLE again and turns STALE at ${seconds(final.atMs)}. A STALE entry costs nothing: nothing is checked until A has something to send.`,
+                      `B が最初の確認に答えたので、エントリは REACHABLE に戻り、${seconds(final.atMs)} にまた STALE になります。STALE のエントリには費用がかかりません。A が送るものを持つまで何も確かめないからです。`,
+                    )}
+            </p>
+          ) : null}
           <p style={{ margin: '8px 0 0', fontSize: 13, color: 'var(--netlab-text-secondary)' }}>
             {t(
               `Simplified: the timers are RFC 4861’s defaults (ReachableTime ${seconds(REACHABLE_TIME_MS)}, DELAY_FIRST_PROBE_TIME ${seconds(DELAY_FIRST_PROBE_TIME_MS)}, RetransTimer ${seconds(RETRANS_TIMER_MS)}, ${MAX_UNICAST_SOLICIT} unicast probes). Real hosts multiply ReachableTime by a random factor between 0.5 and 1.5, and routers can advertise other values. The link delay is taken as zero. A TCP acknowledgement from B would count as proof that B is there and move a DELAY entry straight back to REACHABLE without any probe; this lesson’s UDP traffic gives no such proof.`,
@@ -618,13 +641,6 @@ function Ipv6NdLesson() {
             )}
           </p>
         </div>
-      ) : null}
-
-      {revealed ? (
-        <LessonChallenges
-          lessonId="ipv6-nd"
-          challenges={ipv6NdChallenges({ ...(beforeBreak ?? { bGone, step }), mac, inUse })}
-        />
       ) : null}
     </div>
   );

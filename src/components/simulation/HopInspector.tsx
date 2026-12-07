@@ -9,6 +9,7 @@ import {
   type PacketHop,
   type RoutingDecision,
 } from '../../types/simulation';
+import type { NetworkTopology } from '../../types/topology';
 import { CARD, FIELD_ROW, MONO_FONT_STACK, SECTION_HEADER, TEXT } from '../_styles/tokens';
 import { useNetlabContext } from '../NetlabContext';
 import { useLazyDropWords } from './useLazyDropWords';
@@ -184,13 +185,16 @@ function NatTranslationSection({ translation }: { translation: NatTranslation })
   );
 }
 
-function HopFields({
-  hop,
-  nodes,
-}: {
-  hop: PacketHop;
-  nodes: { id: string; data: { label: string; role: string } }[];
-}) {
+/** A network uses VLANs when a switch port has a VLAN mode or a router a sub-interface (REQ-491). */
+function usesVlans(nodes: NetworkTopology['nodes']): boolean {
+  return nodes.some(
+    (node) =>
+      (node.data.ports ?? []).some((port) => port.vlanMode !== undefined) ||
+      (node.data.interfaces ?? []).some((iface) => (iface.subInterfaces ?? []).length > 0),
+  );
+}
+
+function HopFields({ hop, nodes }: { hop: PacketHop; nodes: NetworkTopology['nodes'] }) {
   const { t, locale } = useI18n();
   const fields = [
     { label: t('simulation.hop.field.node'), value: resolveNodeLabel(hop.nodeId, nodes) },
@@ -210,6 +214,17 @@ function HopFields({
       { label: t('simulation.hop.field.ingress'), value: hop.ingressInterfaceName ?? '—' },
       { label: t('simulation.hop.field.egress'), value: hop.egressInterfaceName ?? '—' },
     );
+  }
+
+  // The tag the frame left with: untagged on an access port, VLAN n on a trunk (REQ-491).
+  if (hop.event === 'forward' && usesVlans(nodes)) {
+    fields.push({
+      label: t('simulation.hop.field.vlanTag'),
+      value:
+        hop.vlanTag !== undefined
+          ? t('simulation.hop.field.vlanTagged', { vid: hop.vlanTag })
+          : t('simulation.hop.field.vlanUntagged'),
+    });
   }
 
   if (hop.action) {
@@ -543,6 +558,7 @@ export const HopInspector = memo(function HopInspector() {
   if (!selectedHop) {
     return (
       <div
+        data-testid="hop-inspector"
         style={{
           display: 'flex',
           flexDirection: 'column',
@@ -584,6 +600,7 @@ export const HopInspector = memo(function HopInspector() {
 
   return (
     <div
+      data-testid="hop-inspector"
       style={{
         display: 'flex',
         flexDirection: 'column',

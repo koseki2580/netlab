@@ -1,11 +1,11 @@
 import { useMemo, useState } from 'react';
+import type { PacketTrace } from '../../src/types/simulation';
 import { NetlabProvider } from '../components/PhoneNetlabProvider';
 import { NetlabCanvas } from '../../src/components/NetlabCanvas';
 import { useNetlabContext } from '../../src/components/NetlabContext';
 import { HopInspector } from '../../src/components/simulation/HopInspector';
 import { PacketTimeline } from '../../src/components/simulation/PacketTimeline';
 import { TraceSummary } from '../../src/components/simulation/TraceSummary';
-import { buildFragmentedEchoTopology } from '../../src/scenarios/fragmented-echo';
 import { SimulationProvider, useSimulation } from '../../src/simulation/SimulationContext';
 import { LessonCanvas, LessonNote, LessonPanel, LessonSplit } from '../components/LessonPanel';
 import DemoShell from '../DemoShell';
@@ -14,11 +14,16 @@ import { useT } from '../localeContext';
 import { LESSON_CARD, LESSON_LABEL, LESSON_TEAL_BUTTON } from '../components/lessonStyles';
 import { pathMtuOf, readFragNeeded } from './pmtud';
 import { LessonChallenges } from '../components/LessonChallenges';
+import { diagramNoteRules } from '../course/courseDiagram';
+import type { DiagramNote } from '../course/courseSteps';
 import {
+  MTU_HOST_LINK_BYTES,
   MTU_PING_MAX_DATA_BYTES,
   MTU_PING_PAYLOAD_BYTES,
+  type MtuPingOutcome,
   mtuFragmentationChallenges,
   mtuLessonActions,
+  mtuLessonTopology,
   mtuObservation,
 } from './mtuFragmentationChallenges';
 
@@ -54,11 +59,70 @@ export function fragmentWorking(
   );
 }
 
+/** What the trace notes say, read from the hops played so far (REQ-496). */
+export interface TraceNotesSoFar {
+  /** Fragments R1 has sent out so far. */
+  readonly fragments: number;
+  /** How many fragments the packet is split into, once the first is sent. */
+  readonly fragmentTotal: number | null;
+  /** Fragments that have reached Host B so far. */
+  readonly arrived: number;
+  /** The fragments Host B put back together, once it has. */
+  readonly reassembled: number | null;
+  /** The MTU R1 reported when it refused a DF packet, once it has. */
+  readonly fragNeededMtu: number | null;
+  /** Every hop has been played. */
+  readonly finished: boolean;
+}
+
+/** The notes after the first `played` hops of `trace`. */
+export function traceNotesSoFar(trace: PacketTrace, played: number): TraceNotesSoFar {
+  const hops = trace.hops.slice(0, Math.max(0, played));
+  const fragments = hops.filter((hop) => hop.action === 'fragment');
+  const done = hops.find((hop) => hop.action === 'reassembly-complete');
+  const arrivals = hops.filter(
+    (hop) => hop.action === 'reassembly-pending' || hop.action === 'reassembly-complete',
+  );
+  return {
+    fragments: fragments.length,
+    fragmentTotal: fragments[0]?.fragmentCount ?? null,
+    arrived: arrivals.length,
+    reassembled: done ? (done.fragmentCount ?? fragments.length) : null,
+    fragNeededMtu: hops.find((hop) => hop.reason === 'fragmentation-needed')?.nextHopMtu ?? null,
+    finished: played >= trace.hops.length,
+  };
+}
+
 // The slider runs from 300 in 8-byte steps, so it can hold 604 but not the
 // scenario's 600: opening at 600 put the thumb on 604 while the label said 600.
 const TUNNEL_MTU_MIN = 300;
 const TUNNEL_MTU_STEP = 8;
 const LESSON_DEFAULT_TUNNEL_MTU = 604;
+
+/** Hop by hop, a little quicker than the engine's default: a 1200-byte ping has 17 hops. */
+const PLAY_INTERVAL_MS = 350;
+
+const CANVAS_SCOPE = '[data-testid="netlab-canvas"]';
+
+/** Each link's MTU, drawn beside the routers the links leave from (REQ-497). */
+function linkMtuNotes(tunnelMtu: number, tunnel: string): DiagramNote[] {
+  return [
+    { nodeId: 'router-r1', place: 'below-left', text: `← MTU ${MTU_HOST_LINK_BYTES}` },
+    { nodeId: 'router-r1', place: 'below-right', text: `MTU ${tunnelMtu} (${tunnel}) →` },
+    { nodeId: 'router-r2', place: 'below-right', text: `MTU ${MTU_HOST_LINK_BYTES} →` },
+  ];
+}
+
+const NOTICE_STYLE: React.CSSProperties = {
+  marginTop: 10,
+  padding: '8px 10px',
+  borderRadius: 8,
+  border: '1px solid var(--netlab-accent-orange)',
+  color: 'var(--netlab-text-primary)',
+  fontFamily: 'monospace',
+  fontSize: 12,
+  lineHeight: 1.6,
+};
 
 const PANEL_STYLE: React.CSSProperties = {
   background: 'var(--netlab-bg-primary)',
@@ -69,7 +133,7 @@ const PANEL_STYLE: React.CSSProperties = {
 
 export default function MtuFragmentationDemo() {
   const [tunnelMtu, setTunnelMtu] = useState(LESSON_DEFAULT_TUNNEL_MTU);
-  const topology = useMemo(() => buildFragmentedEchoTopology(tunnelMtu), [tunnelMtu]);
+  const topology = useMemo(() => mtuLessonTopology(tunnelMtu), [tunnelMtu]);
   const params = new URLSearchParams(window.location.search);
   const sandboxIntroId = params.get('intro') ?? null;
   const tutorialId = sandboxIntroId ? null : (params.get('tutorial') ?? null);
@@ -115,27 +179,53 @@ function FragmentationDemoInner({
     ? (state.traces.find((trace) => trace.packetId === state.currentTraceId) ?? null)
     : null;
   const fragmentHops = activeTrace?.hops.filter((hop) => hop.action === 'fragment') ?? [];
-  const reassemblyHop =
-    activeTrace?.hops.find((hop) => hop.action === 'reassembly-complete') ?? null;
-  const fragNeededHop =
-    activeTrace?.hops.find((hop) => hop.reason === 'fragmentation-needed') ?? null;
   const [dfEnabled, setDfEnabled] = useState(false);
   const [dataBytes, setDataBytes] = useState(PING_PAYLOAD_BYTES);
+  /** The last data size typed was above what Host A's own link carries (REQ-498). */
+  const [clamped, setClamped] = useState(false);
+  /** The last press was refused by Host A itself (REQ-495). */
+  const [refusal, setRefusal] = useState<Extract<MtuPingOutcome, { kind: 'refused' }> | null>(null);
+  /** Counts presses: each folds the challenge explanations of earlier pings (REQ-499). */
+  const [presses, setPresses] = useState(0);
+  /** Bumped when Host A forgets its path MTU, which lives in the engine, so the panel reads it again. */
+  const [, setForgotten] = useState(0);
   const observation = mtuObservation(state, topology, engine);
+  // The notes read only the hops played so far (REQ-496).
+  const notes = activeTrace
+    ? traceNotesSoFar(
+        activeTrace,
+        state.status === 'done' ? activeTrace.hops.length : state.currentStep + 1,
+      )
+    : null;
   // The MTU is the one R1 fragmented to, read off the trace rather than the
   // slider: the slider can move after the ping was sent. The data size is the
   // one the ping on screen carried.
   const working = fragmentWorking(
     observation.sent?.dataBytes ?? PING_PAYLOAD_BYTES,
     fragmentHops[0]?.nextHopMtu,
-    fragmentHops.length,
+    notes?.fragments ?? 0,
     t,
   );
 
   // The button sends again keeping what the devices learned. The same action
   // the challenge tests call.
   const actions = mtuLessonActions(engine, topology, sendPacket);
-  const sendPing = () => actions.ping(dfEnabled, dataBytes);
+  const sendPing = async (bytes: number = dataBytes) => {
+    setPresses((count) => count + 1);
+    const outcome = await actions.ping(dfEnabled, bytes);
+    if (outcome.kind === 'refused') {
+      setRefusal(outcome);
+      return;
+    }
+    setRefusal(null);
+    // Play it hop by hop, so the notes can follow it (REQ-496).
+    if (outcome.kind === 'sent') engine.play(PLAY_INTERVAL_MS);
+  };
+  const forgetPathMtu = () => {
+    actions.forgetPathMtu();
+    setRefusal(null);
+    setForgotten((count) => count + 1);
+  };
 
   // Path MTU discovery: the newest "fragmentation needed" answer the simulator
   // recorded, and the path MTU Host A has learned from it.
@@ -152,7 +242,19 @@ function FragmentationDemoInner({
     // than the screen, so the lesson becomes one scrolling column: what the
     // lesson is about, the canvas, then the panel.
     <LessonSplit>
-      <LessonCanvas canvas={<NetlabCanvas />}>
+      <LessonCanvas
+        canvas={
+          <>
+            <style>
+              {diagramNoteRules(
+                linkMtuNotes(tunnelMtu, t('tunnel', 'トンネル')),
+                CANVAS_SCOPE,
+              ).join('\n')}
+            </style>
+            <NetlabCanvas />
+          </>
+        }
+      >
         <LessonNote
           style={{
             position: 'absolute',
@@ -221,6 +323,21 @@ function FragmentationDemoInner({
                 onChange={(event) => onTunnelMtuChange(Number.parseInt(event.target.value, 10))}
               />
             </label>
+            <div
+              data-testid="mtu-link-mtus"
+              style={{
+                color: 'var(--netlab-text-secondary)',
+                fontFamily: 'monospace',
+                fontSize: 12,
+                marginTop: 6,
+                lineHeight: 1.6,
+              }}
+            >
+              {t(
+                `Links: Host A – R1 MTU ${MTU_HOST_LINK_BYTES} · R1 – R2 (tunnel) MTU ${tunnelMtu} · R2 – Host B MTU ${MTU_HOST_LINK_BYTES}`,
+                `リンク: Host A – R1 は MTU ${MTU_HOST_LINK_BYTES} · R1 – R2 (トンネル) は MTU ${tunnelMtu} · R2 – Host B は MTU ${MTU_HOST_LINK_BYTES}`,
+              )}
+            </div>
             <label
               style={{
                 display: 'flex',
@@ -237,7 +354,10 @@ function FragmentationDemoInner({
                 type="checkbox"
                 data-testid="mtu-df-toggle"
                 checked={dfEnabled}
-                onChange={(event) => setDfEnabled(event.target.checked)}
+                onChange={(event) => {
+                  setDfEnabled(event.target.checked);
+                  setRefusal(null);
+                }}
               />
               {t('Set DF bit on ICMP echo from A', 'A からの ICMP エコーに DF ビットを立てる')}
             </label>
@@ -264,10 +384,31 @@ function FragmentationDemoInner({
                 onChange={(event) => {
                   const value = Number.parseInt(event.target.value, 10);
                   if (Number.isNaN(value)) return;
+                  setClamped(value > MTU_PING_MAX_DATA_BYTES);
+                  // The refusal was about the size it named, not this one.
+                  setRefusal(null);
                   setDataBytes(Math.min(MTU_PING_MAX_DATA_BYTES, Math.max(0, value)));
                 }}
               />
             </label>
+            {clamped ? (
+              <div
+                data-testid="mtu-ping-bytes-clamped"
+                role="status"
+                style={{
+                  color: 'var(--netlab-text-secondary)',
+                  fontFamily: 'monospace',
+                  fontSize: 12,
+                  lineHeight: 1.6,
+                  marginBottom: 10,
+                }}
+              >
+                {t(
+                  `Held at ${MTU_PING_MAX_DATA_BYTES}: Host A's own link has an MTU of ${MTU_HOST_LINK_BYTES} bytes, so one ping carries at most ${MTU_HOST_LINK_BYTES} − ${IP_HEADER_BYTES} IP − ${ICMP_HEADER_BYTES} ICMP = ${MTU_PING_MAX_DATA_BYTES} bytes of data.`,
+                  `${MTU_PING_MAX_DATA_BYTES} で止めました。Host A 自身のリンクの MTU は ${MTU_HOST_LINK_BYTES} バイトなので、1 つの ping が運べるデータは ${MTU_HOST_LINK_BYTES} − IP ${IP_HEADER_BYTES} − ICMP ${ICMP_HEADER_BYTES} = ${MTU_PING_MAX_DATA_BYTES} バイトまでです。`,
+                )}
+              </div>
+            ) : null}
             <button
               type="button"
               data-testid="demo-primary-action"
@@ -280,6 +421,32 @@ function FragmentationDemoInner({
                 `A から B へ ping (ペイロード ${dataBytes} バイト)`,
               )}
             </button>
+            {refusal ? (
+              <div data-testid="mtu-local-refusal" role="status" style={NOTICE_STYLE}>
+                <div>
+                  {t(
+                    `Host A refused this ping before it left: message too long. With DF set it would be ${refusal.ipBytes} bytes (${refusal.dataBytes} data + ${ICMP_HEADER_BYTES + IP_HEADER_BYTES} headers), and Host A's path MTU to Host B is ${refusal.pathMtu}. Nothing was sent; the diagram still shows your previous ping. Shrink it to fit, or press “Forget the path MTU” below so the next DF ping goes to R1 again.`,
+                    `Host A はこの ping を送り出す前に断りました: message too long。DF 付きだと ${refusal.ipBytes} バイト (データ ${refusal.dataBytes} + ヘッダ ${ICMP_HEADER_BYTES + IP_HEADER_BYTES}) になり、Host A が覚えた Host B への Path MTU は ${refusal.pathMtu} です。何も送られていません。図は前の ping のままです。収まる大きさに縮めるか、下の「Path MTU を忘れる」を押すと、次の DF 付き ping はまた R1 まで届きます。`,
+                  )}
+                </div>
+                <button
+                  type="button"
+                  data-testid="mtu-shrink-to-fit"
+                  style={{ ...LESSON_TEAL_BUTTON, marginTop: 8 }}
+                  disabled={isRecomputing}
+                  onClick={() => {
+                    setDataBytes(refusal.fitDataBytes);
+                    setClamped(false);
+                    void sendPing(refusal.fitDataBytes);
+                  }}
+                >
+                  {t(
+                    `Shrink to fit: send ${refusal.fitDataBytes} bytes of data`,
+                    `収まる大きさに縮める: データ ${refusal.fitDataBytes} バイトで送る`,
+                  )}
+                </button>
+              </div>
+            ) : null}
           </div>
           <div style={LESSON_CARD}>
             <div style={LESSON_LABEL}>{t('Trace Notes', 'トレースのメモ')}</div>
@@ -293,29 +460,45 @@ function FragmentationDemoInner({
                 gap: 6,
               }}
             >
-              {/* One `fragment` hop per fragment R1 emits, so this is the count of fragments. */}
+              {/* One `fragment` hop per fragment R1 emits, so this is the count of fragments so far. */}
               <div>
-                {t(`Fragments: ${fragmentHops.length}`, `断片の数: ${fragmentHops.length}`)}
+                {notes && !notes.finished
+                  ? t(
+                      `Fragments: ${notes.fragments} so far`,
+                      `断片の数: いまのところ ${notes.fragments}`,
+                    )
+                  : t(`Fragments: ${notes?.fragments ?? 0}`, `断片の数: ${notes?.fragments ?? 0}`)}
               </div>
               <div>
                 {t('Reassembly:', '再組み立て:')}{' '}
-                {reassemblyHop
-                  ? t(
-                      `complete (${reassemblyHop.fragmentCount ?? fragmentHops.length} fragments)`,
-                      `完了 (断片 ${reassemblyHop.fragmentCount ?? fragmentHops.length} 個)`,
-                    )
-                  : fragmentHops.length === 0
-                    ? t('not needed', '不要')
-                    : t('not completed', '未完了')}
+                {!notes
+                  ? t('not needed', '不要')
+                  : notes.reassembled !== null
+                    ? t(
+                        `complete (${notes.reassembled} fragments)`,
+                        `完了 (断片 ${notes.reassembled} 個)`,
+                      )
+                    : notes.fragmentTotal !== null
+                      ? notes.finished
+                        ? t('not completed', '未完了')
+                        : t(
+                            `pending (${notes.arrived}/${notes.fragmentTotal} arrived)`,
+                            `途中 (${notes.fragmentTotal} 個中 ${notes.arrived} 個到着)`,
+                          )
+                      : notes.finished
+                        ? t('not needed', '不要')
+                        : t('nothing to reassemble yet', 'まだ再組み立てするものはありません')}
               </div>
               <div>
                 {t('Frag-Needed ICMP:', 'Frag-Needed の ICMP:')}{' '}
-                {fragNeededHop
+                {notes?.fragNeededMtu != null
                   ? t(
-                      `yes (next-hop MTU ${fragNeededHop.nextHopMtu ?? 'unknown'})`,
-                      `あり (次ホップの MTU ${fragNeededHop.nextHopMtu ?? '不明'})`,
+                      `yes (next-hop MTU ${notes.fragNeededMtu})`,
+                      `あり (次ホップの MTU ${notes.fragNeededMtu})`,
                     )
-                  : t('no', 'なし')}
+                  : notes && !notes.finished
+                    ? t('none yet', 'まだなし')
+                    : t('no', 'なし')}
               </div>
               {working ? (
                 <div
@@ -343,8 +526,8 @@ function FragmentationDemoInner({
             >
               <div style={{ color: 'var(--netlab-text-secondary)' }}>
                 {t(
-                  'A sender that sets DF never has its packets split. When one does not fit, the router before the narrow cable throws it away and answers with ICMP "fragmentation needed" (type 3, code 4) carrying that cable\'s MTU. The sender remembers it as its path MTU to that destination and sends packets no bigger from then on.',
-                  'DF を立てた送信元のパケットは分割されません。収まらないパケットは、細いケーブルの手前のルータが破棄し、そのケーブルの MTU を載せた ICMP「fragmentation needed」(type 3, code 4) を返します。送信元はそれをその宛先への Path MTU として覚え、以後はそれ以下の大きさで送ります。',
+                  'A sender that sets DF never has its packets split. When one does not fit, the router before the narrow cable throws it away and answers with ICMP "fragmentation needed" (type 3, code 4) carrying that cable\'s MTU. Host A remembers it as its path MTU to Host B, and from then on refuses to send a DF packet bigger than that ("message too long"). A packet without DF it sends as before, and R1 splits it; a real stack such as Linux usually splits such a packet itself, at the source, which this lesson does not show.',
+                  'DF を立てた送信元のパケットは分割されません。収まらないパケットは、細いケーブルの手前のルータが破棄し、そのケーブルの MTU を載せた ICMP「fragmentation needed」(type 3, code 4) を返します。Host A はそれを Host B への Path MTU として覚え、以後はそれより大きい DF 付きのパケットを送らずに断ります (「message too long」)。DF のないパケットはこれまでどおり送り、R1 が分割します。Linux などの実際の OS はふつう、このようなパケットを送信元で自分で分割しますが、このレッスンではそこまでは扱いません。',
                 )}
               </div>
               <div data-testid="mtu-pmtud-answer">
@@ -369,12 +552,26 @@ function FragmentationDemoInner({
                       'Host A が覚えた Host B への Path MTU: まだありません',
                     )}
               </div>
+              {pathMtu !== null ? (
+                <button
+                  type="button"
+                  data-testid="mtu-forget-path-mtu"
+                  style={{ ...LESSON_TEAL_BUTTON, justifySelf: 'start' }}
+                  onClick={forgetPathMtu}
+                >
+                  {t(
+                    'Forget the path MTU (as Host A does when it ages out)',
+                    'Path MTU を忘れる (期限が切れたときの Host A と同じ)',
+                  )}
+                </button>
+              ) : null}
             </div>
           </div>
           {/* Goals from the start; each is reached only by the trace of the last ping. */}
           <LessonChallenges
             lessonId="mtu-fragmentation"
             challenges={mtuFragmentationChallenges(observation)}
+            foldOn={presses}
           />
           <div style={LESSON_CARD}>
             <div style={LESSON_LABEL}>

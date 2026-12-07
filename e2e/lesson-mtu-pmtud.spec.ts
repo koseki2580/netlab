@@ -93,7 +93,7 @@ test.describe('challenges', () => {
 test.describe('challenges, sized pings', () => {
   test.use({ appLocale: 'en', viewportPreset: 'desktop' });
 
-  test('TC-3036: a DF ping of 577 bytes of data, one byte too big, reaches the refused challenge; 576 then reaches fit-path-mtu', async ({
+  test('TC-3036: a DF ping of 577 bytes of data, one byte too big, reaches the refused challenge once Host A forgot its path MTU; shrinking to fit then reaches fit-path-mtu', async ({
     page,
     demoPage,
   }) => {
@@ -111,14 +111,20 @@ test.describe('challenges, sized pings', () => {
     );
     await expect(refused).toHaveAttribute('data-reached', 'false');
 
+    // REQ-495: Host A knows path MTU 604 now and refuses 577 itself; forgotten, it goes to R1.
     await bytes.fill('577');
+    await ping.click();
+    await expect(page.getByTestId('mtu-local-refusal')).toContainText('message too long');
+    await expect(refused).toHaveAttribute('data-reached', 'false');
+    await page.getByTestId('mtu-forget-path-mtu').click();
     await ping.click();
     await expect(refused).toHaveAttribute('data-reached', 'true');
     await expect(page.getByTestId('challenge-refused-why')).toContainText('605 bytes');
 
     await expect(fit).toHaveAttribute('data-reached', 'false');
-    await bytes.fill('576');
+    await bytes.fill('1200');
     await ping.click();
+    await page.getByTestId('mtu-shrink-to-fit').click();
     await expect(fit).toHaveAttribute('data-reached', 'true');
     await expect(page.getByTestId('challenge-fit-path-mtu-why')).toContainText(
       'sent 604 bytes (576 of data + 28 of headers)',

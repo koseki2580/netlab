@@ -1,7 +1,8 @@
 /**
  * Words the trace views load only when they need them (`useLazyDropWords`):
  * the drop reasons of an unanswered ARP (REQ-350) and of a tunnel or label
- * router that would not take the packet (REQ-353), and the Japanese names of
+ * router that would not take the packet (REQ-353), of a DF packet too big for
+ * the next link (REQ-499), and the Japanese names of
  * the hop fields (REQ-355). They stay out of the shared catalogue and out of
  * the bundles that never show them.
  */
@@ -17,6 +18,10 @@ const SAID: Readonly<Record<string, { readonly en: string; readonly ja: string }
   'mpls-no-label': {
     en: 'this router has no entry for the label on top, so it threw it away',
     ja: 'このルータには上のラベルの登録がないので、捨てました',
+  },
+  'fragmentation-needed': {
+    en: 'bigger than the next link\'s MTU, and DF forbids splitting it: dropped, and ICMP "fragmentation needed" sent back',
+    ja: '次のリンクの MTU より大きく、DF で分割も禁じられているので捨て、ICMP「fragmentation needed」を送り返しました',
   },
 };
 

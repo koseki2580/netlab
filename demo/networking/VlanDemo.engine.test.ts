@@ -11,6 +11,9 @@ import { layerRegistry } from '../../src/registry/LayerRegistry';
 import { SimulationEngine } from '../../src/simulation/SimulationEngine';
 import { EMPTY_FAILURE_STATE } from '../../src/types/failure';
 import type { InFlightPacket } from '../../src/types/packets';
+import { currentTrace } from './simChallengeKit';
+import { simHarness } from './simHarness';
+import { vlanLessonActions } from './vlanChallenges';
 import { VLAN_DEMO_TOPOLOGY } from './VlanDemo';
 
 beforeAll(() => {
@@ -78,5 +81,26 @@ describe('ARP stays in its VLAN with the trunk cut (TC-1460)', () => {
       reason: 'arp-no-reply',
     });
     expect(trace.status).toBe('dropped');
+  });
+});
+
+describe('TC-3210: the trace records the 802.1Q tag each forwarded frame left with (REQ-491)', () => {
+  it('A1 → B1: untagged out of A1 and fa0/3, VLAN 10 up the trunk, VLAN 20 back down', async () => {
+    // The page's engine: the topology enriched as the app does (simHarness).
+    const lesson = simHarness(VLAN_DEMO_TOPOLOGY);
+    await vlanLessonActions(lesson.engine, lesson.topology, lesson.sendPacket).sendBetween(
+      'host-a1',
+      'host-b1',
+    );
+    const trace = currentTrace(lesson.state())!;
+    const forwards = trace.hops
+      .filter((hop) => hop.event === 'forward')
+      .map((hop) => [hop.nodeLabel, hop.egressInterfaceName ?? null, hop.vlanTag ?? null]);
+    expect(forwards).toEqual([
+      ['A1', null, null],
+      ['SW1', 'fa0/24', 10],
+      ['R1', 'eth0.20', 20],
+      ['SW1', 'fa0/3', null],
+    ]);
   });
 });

@@ -44,6 +44,8 @@ export const simulation: Catalog = {
   'simulation.timeline.advanced': 'Advanced',
   'simulation.timeline.arpWho': 'who has {{ip}}?',
   'simulation.timeline.arpIs': '{{ip}} is at {{mac}}',
+  'simulation.timeline.vlanTag': 'tag {{vid}}',
+  'simulation.timeline.vlanTagTitle': 'The frame left here with an 802.1Q tag: VLAN {{vid}}',
   'simulation.viewer.pick': 'Press → or a timeline row to see the packet here.',
 
   'simulation.routeTable.heading': 'ROUTE TABLE',
@@ -74,6 +76,9 @@ export const simulation: Catalog = {
   'simulation.hop.field.fragment': 'Fragment',
   'simulation.hop.field.fragmentTotal': '{{count}} total',
   'simulation.hop.field.type': 'Type',
+  'simulation.hop.field.vlanTag': '802.1Q tag',
+  'simulation.hop.field.vlanTagged': 'VLAN {{vid}}',
+  'simulation.hop.field.vlanUntagged': 'untagged',
   'simulation.hop.field.operation': 'Operation',
   'simulation.hop.column.protocol': 'PROTO',
   'simulation.hop.match': 'MATCH',

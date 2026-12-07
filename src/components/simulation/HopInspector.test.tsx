@@ -59,9 +59,13 @@ const TOPOLOGY: NetworkTopology = {
   routeTables: new Map(),
 };
 
-function renderHopInspector(selectedHop: PacketHop, locale = 'en'): string {
+function renderHopInspector(
+  selectedHop: PacketHop,
+  locale = 'en',
+  topology: NetworkTopology = TOPOLOGY,
+): string {
   const hookEngine = new HookEngine();
-  const engine = new SimulationEngine(TOPOLOGY, hookEngine);
+  const engine = new SimulationEngine(topology, hookEngine);
   const trace: PacketTrace = {
     packetId: 'pkt-hop-inspector',
     srcNodeId: 'client-1',
@@ -88,9 +92,9 @@ function renderHopInspector(selectedHop: PacketHop, locale = 'en'): string {
   return renderToStaticMarkup(
     <NetlabContext.Provider
       value={{
-        topology: TOPOLOGY,
-        routeTable: TOPOLOGY.routeTables,
-        areas: TOPOLOGY.areas,
+        topology,
+        routeTable: topology.routeTables,
+        areas: topology.areas,
         hookEngine,
       }}
     >
@@ -329,6 +333,82 @@ describe('HopInspector', () => {
   it('perf: is wrapped in React.memo', () => {
     expect((HopInspector as unknown as { $$typeof: symbol }).$$typeof).toBe(
       Symbol.for('react.memo'),
+    );
+  });
+});
+
+// TC-3211: in a network with VLANs a forwarded frame's 802.1Q tag is shown (REQ-491).
+describe('HopInspector: the 802.1Q tag of a forwarded frame (TC-3211)', () => {
+  const VLAN_TOPOLOGY: NetworkTopology = {
+    ...TOPOLOGY,
+    nodes: [
+      ...TOPOLOGY.nodes,
+      {
+        id: 'switch-1',
+        type: 'switch',
+        position: { x: 100, y: 0 },
+        data: {
+          label: 'SW1',
+          role: 'switch',
+          layerId: 'l2',
+          ports: [
+            {
+              id: 'p1',
+              name: 'fa0/1',
+              macAddress: '02:00:00:10:00:01',
+              vlanMode: 'access',
+              accessVlan: 10,
+            },
+            {
+              id: 'p24',
+              name: 'fa0/24',
+              macAddress: '02:00:00:10:00:24',
+              vlanMode: 'trunk',
+              trunkAllowedVlans: [10],
+            },
+          ],
+        },
+      },
+    ],
+  };
+  const forward = (extra: Partial<PacketHop> = {}): PacketHop => ({
+    step: 0,
+    nodeId: 'switch-1',
+    nodeLabel: 'SW1',
+    srcIp: '10.0.0.10',
+    dstIp: '203.0.113.10',
+    ttl: 64,
+    protocol: 'ICMP',
+    event: 'forward',
+    ingressInterfaceName: 'fa0/1',
+    egressInterfaceName: 'fa0/24',
+    timestamp: 0,
+    ...extra,
+  });
+  const valueOf = (html: string, label: string) =>
+    new RegExp(`>${label}</span><span[^>]*>([^<]*)<`).exec(html)?.[1] ?? null;
+
+  it('reads "VLAN 10" for a frame that left tagged, "untagged" for one that did not', () => {
+    expect(
+      valueOf(renderHopInspector(forward({ vlanTag: 10 }), 'en', VLAN_TOPOLOGY), '802.1Q tag'),
+    ).toBe('VLAN 10');
+    expect(valueOf(renderHopInspector(forward(), 'en', VLAN_TOPOLOGY), '802.1Q tag')).toBe(
+      'untagged',
+    );
+  });
+
+  it('says it in Japanese', () => {
+    expect(
+      valueOf(renderHopInspector(forward({ vlanTag: 10 }), 'ja', VLAN_TOPOLOGY), '802.1Q タグ'),
+    ).toBe('VLAN 10');
+    expect(valueOf(renderHopInspector(forward(), 'ja', VLAN_TOPOLOGY), '802.1Q タグ')).toBe(
+      'タグなし',
+    );
+  });
+
+  it('shows no 802.1Q row in a network without VLANs', () => {
+    expect(renderHopInspector(forward({ nodeId: 'router-1', nodeLabel: 'R-1' }))).not.toContain(
+      '802.1Q',
     );
   });
 });

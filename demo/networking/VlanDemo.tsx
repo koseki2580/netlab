@@ -1,5 +1,5 @@
 import { useT } from '../localeContext';
-import type { CSSProperties } from 'react';
+import { useState, type CSSProperties } from 'react';
 import { NetlabProvider } from '../components/PhoneNetlabProvider';
 import { NetlabCanvas } from '../../src/components/NetlabCanvas';
 import { LessonCanvas, LessonNote, LessonPanel, LessonSplit } from '../components/LessonPanel';
@@ -9,6 +9,7 @@ import { PacketTimeline } from '../../src/components/simulation/PacketTimeline';
 import { TraceSummary } from '../../src/components/simulation/TraceSummary';
 import { FailureProvider, useFailure } from '../../src/simulation/FailureContext';
 import { SimulationProvider, useSimulation } from '../../src/simulation/SimulationContext';
+import type { FailureState } from '../../src/types/failure';
 import type { NetworkTopology } from '../../src/types/topology';
 import DemoShell from '../DemoShell';
 import { LessonChallenges } from '../components/LessonChallenges';
@@ -16,6 +17,9 @@ import { vlanChallenges, vlanLessonActions, vlanObservation } from './vlanChalle
 import { useViewport } from '../../src/utils/useViewport';
 
 const TRUNK_EDGE_ID = 'e-trunk';
+// The timeline's and the hop details' heights: enough for several rows and the 802.1Q row (REQ-490).
+const TRACE_PANE_HEIGHT = 380;
+const INSPECTOR_PANE_HEIGHT = 380;
 
 const VLAN_TOPOLOGY: NetworkTopology = {
   nodes: [
@@ -246,7 +250,14 @@ function VlanDemoInner() {
   const { topology } = useNetlabContext();
   const t = useT();
   const { engine, sendPacket, state, isRecomputing } = useSimulation();
-  const { isEdgeDown, toggleEdge } = useFailure();
+  const { failureState, isEdgeDown, toggleEdge } = useFailure();
+  // The failure state of the learner's last send: a goal counts only on a send the
+  // learner made with the trunk as it is now, not on the re-send a trunk toggle makes (REQ-492).
+  const [sentUnder, setSentUnder] = useState<FailureState | null>(null);
+  const send = (src: string, dst: string) => {
+    setSentUnder(failureState);
+    void sendBetween(src, dst);
+  };
   const { isNarrow } = useViewport();
   const trunkDown = isEdgeDown(TRUNK_EDGE_ID);
 
@@ -350,9 +361,12 @@ function VlanDemoInner() {
           borderLeft: '1px solid var(--netlab-bg-surface)',
         }}
       >
-        <div style={{ display: 'flex', flexDirection: 'column', height: '100%' }}>
+        {/* One column the sidebar scrolls: the brief and goals keep their height, and the
+            timeline and hop details below keep a readable one however long they are (REQ-490). */}
+        <div style={{ display: 'flex', flexDirection: 'column', minHeight: '100%' }}>
           <div
             style={{
+              flexShrink: 0,
               padding: 12,
               borderBottom: '1px solid var(--netlab-bg-surface)',
               display: 'grid',
@@ -453,7 +467,7 @@ function VlanDemoInner() {
               <button
                 type="button"
                 data-testid="vlan-send-a1-a2"
-                onClick={() => void sendBetween('host-a1', 'host-a2')}
+                onClick={() => send('host-a1', 'host-a2')}
                 style={BTN_PRIMARY}
               >
                 {t('Send A1 → A2', 'A1 から A2 へ送る')}
@@ -461,7 +475,7 @@ function VlanDemoInner() {
               <button
                 type="button"
                 data-testid="vlan-send-a1-b1"
-                onClick={() => void sendBetween('host-a1', 'host-b1')}
+                onClick={() => send('host-a1', 'host-b1')}
                 style={BTN_PRIMARY}
               >
                 {t('Send A1 → B1', 'A1 から B1 へ送る')}
@@ -512,14 +526,15 @@ function VlanDemoInner() {
             {/* Goals from the start; each is reached only by what the engine did with the last send. */}
             <LessonChallenges
               lessonId="vlan"
-              challenges={vlanChallenges(vlanObservation(state, topology, trunkDown))}
+              challenges={vlanChallenges(
+                vlanObservation(state, topology, trunkDown, sentUnder === failureState),
+              )}
             />
           </div>
 
           <div
             style={{
-              flex: 1,
-              minHeight: 0,
+              flex: '1 0 auto',
               display: 'flex',
               flexDirection: 'column',
               gap: 12,
@@ -530,8 +545,8 @@ function VlanDemoInner() {
 
             <div
               style={{
-                flex: 1,
-                minHeight: 0,
+                flex: `1 0 ${TRACE_PANE_HEIGHT}px`,
+                height: TRACE_PANE_HEIGHT,
                 background: 'var(--netlab-bg-panel)',
                 border: '1px solid var(--netlab-border-subtle)',
                 borderRadius: 8,
@@ -541,7 +556,7 @@ function VlanDemoInner() {
               <PacketTimeline />
             </div>
 
-            <div style={{ flex: 1, minHeight: 0 }}>
+            <div style={{ flex: `1 0 ${INSPECTOR_PANE_HEIGHT}px`, height: INSPECTOR_PANE_HEIGHT }}>
               <HopInspector />
             </div>
           </div>

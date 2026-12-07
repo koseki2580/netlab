@@ -332,6 +332,24 @@ function HopRow({
             → {nextHopLabel ?? hop.toNodeId}
           </span>
         )}
+        {/* The 802.1Q tag the frame left with, so a trunk crossing stands out (REQ-491). */}
+        {hop.vlanTag !== undefined && (
+          <span
+            data-testid="trace-hop-vlan-tag"
+            title={t('simulation.timeline.vlanTagTitle', { vid: hop.vlanTag })}
+            style={{
+              flexShrink: 0,
+              fontSize: 9,
+              fontWeight: 'bold',
+              padding: '1px 5px',
+              borderRadius: 3,
+              border: '1px solid var(--netlab-accent-cyan)',
+              color: 'var(--netlab-accent-cyan)',
+            }}
+          >
+            {t('simulation.timeline.vlanTag', { vid: hop.vlanTag })}
+          </span>
+        )}
       </div>
       {(hop.event === 'arp-request' || hop.event === 'arp-reply') && hop.arpFrame && (
         <span

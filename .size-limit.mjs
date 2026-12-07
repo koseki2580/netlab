@@ -47,7 +47,8 @@ export default [
   eager({ path: 'dist/protocols/quic/index.js', limit: '3 kB' }),
   eager({ path: 'dist/protocols/http2/index.js', limit: '2 kB' }),
   eager({ path: 'dist/protocols/http3/index.js', limit: '2 kB' }),
-  eager({ name: 'worker', path: 'dist/assets/worker.entry-*.js', limit: '46 kB' }),
+  // 46.5 kB once forward hops record their 802.1Q tag (REQ-490).
+  eager({ name: 'worker', path: 'dist/assets/worker.entry-*.js', limit: '46.5 kB' }),
   eager({ name: 'ui:simulation-context', path: 'dist/sandbox-mode-*.mjs', limit: '66 kB' }),
   eager({ name: 'ui:node-ports', path: 'dist/NodePorts-*.mjs', limit: '3 kB' }),
   // The terminal's commands, loaded when one first runs (REQ-361). 7.5 kB after ss -l/-u/-a

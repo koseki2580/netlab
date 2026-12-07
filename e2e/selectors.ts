@@ -471,6 +471,20 @@ export const SEL = {
     statusLabel: 'trace-filter-status',
     hop: 'trace-hop',
   },
+  hopInspector: {
+    root: 'hop-inspector',
+  },
+  /** The VLAN lesson's trace and tags (REQ-490..492). */
+  vlanLesson: {
+    sendA1B1: 'vlan-send-a1-b1',
+    breakTrunk: 'vlan-break-trunk',
+    result: 'vlan-latest-result',
+    traceLog: 'demo-trace-log',
+    hop: 'trace-hop',
+    tagChip: 'trace-hop-vlan-tag',
+    hopInspector: 'hop-inspector',
+    noAnswer: 'challenge-no-answer',
+  },
 } as const;
 
 /**

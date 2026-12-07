@@ -74,3 +74,18 @@ describe('TC-1477: a VNI that differs and a label with no entry are said in word
     );
   });
 });
+
+// TC-3227 (REQ-499): a DF packet too big for the next link, in words, not the bare code.
+describe('TC-3227: a "fragmentation needed" drop is said in words', () => {
+  it('in English and Japanese, in the timeline and the canvas bubble', () => {
+    const en = dropWords('fragmentation-needed', 'en');
+    expect(en).toContain("bigger than the next link's MTU");
+    expect(en).toContain('DF');
+    expect(en).toContain('fragmentation needed');
+    expect(bubbleWords('fragmentation-needed', 'en')).toBe(`Stopped here: ${en}`);
+    const ja = dropWords('fragmentation-needed', 'ja');
+    expect(ja).toContain('次のリンクの MTU');
+    expect(ja).toContain('DF');
+    expect(bubbleWords('fragmentation-needed', 'ja')).toBe(`ここで止まりました：${ja}`);
+  });
+});

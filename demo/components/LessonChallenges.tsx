@@ -1,4 +1,4 @@
-import { useEffect, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { useT } from '../localeContext';
 import { LESSON_CARD, LESSON_LABEL, lessonChoice } from './lessonStyles';
 
@@ -121,9 +121,16 @@ function writeReached(lessonId: string, reached: Reached): void {
 export function LessonChallenges({
   lessonId,
   challenges,
+  foldOn,
 }: {
   lessonId: string;
   challenges: readonly Challenge[];
+  /**
+   * Changes on each of the learner's sends: every explanation folds, so one
+   * about an earlier send does not stay open beside a later one (REQ-499). A
+   * challenge the send newly reaches opens again as usual.
+   */
+  foldOn?: number;
 }) {
   const t = useT();
   const [remembered, setRemembered] = useState<Reached>(() => readReached(lessonId));
@@ -141,6 +148,14 @@ export function LessonChallenges({
   const [estimates, setEstimates] = useState<Estimates>(() => readEstimates(lessonId));
   const [drafts, setDrafts] = useState<Readonly<Record<string, string>>>({});
   /** The controls reach the goal, and an estimate came first when one is asked for. */
+  const foldedFor = useRef(foldOn);
+  // Before the newly-reached effect below, so a send that reaches a goal still opens it.
+  useEffect(() => {
+    if (foldedFor.current === foldOn) return;
+    foldedFor.current = foldOn;
+    setLatest(new Set());
+    setFolded({});
+  }, [foldOn]);
   const counts = (challenge: Challenge) =>
     challenge.reached && (!challenge.estimate || challenge.id in estimates);
 

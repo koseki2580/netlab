@@ -1,7 +1,14 @@
+import type { Page } from '@playwright/test';
 import { expect, test } from './fixtures/harness';
 
 /** REQ-403 — IPv6 Neighbor Discovery: predict NUD for a vanished neighbour, then SLAAC and DAD (TC-2079). */
 test.use({ appLocale: 'ja', viewportPreset: 'desktop' });
+
+/** Move the NUD slider to its last event, where the outcome shows (REQ-500). */
+async function toLastEvent(page: Page) {
+  const slider = page.getByTestId('nd-step');
+  await slider.fill((await slider.getAttribute('max')) ?? '0');
+}
 
 test('TC-2079: a stale entry for a vanished neighbour is probed three times and deleted at 48 s; SLAAC and DAD follow the controls', async ({
   page,
@@ -13,14 +20,16 @@ test('TC-2079: a stale entry for a vanished neighbour is probed three times and 
   await page.getByTestId('nd-guess-drop-now').click();
   await page.getByTestId('nd-reveal-button').click();
   await expect(page.getByTestId('nd-reveal')).toHaveAttribute('data-right', 'false');
-  await expect(page.getByTestId('nd-reveal')).toHaveAttribute('data-deleted-at', '48000');
 
+  // REQ-500: the outcome shows once the slider reaches the last event.
+  await toLastEvent(page);
   await expect(page.getByTestId('nd-final')).toHaveAttribute('data-state', 'NONE');
   await expect(page.getByTestId('nd-final')).toHaveAttribute('data-at', '48000');
   await page.getByTestId('nd-step').fill('4');
   await expect(page.getByTestId('nd-state')).toHaveAttribute('data-state', 'DELAY');
   await expect(page.getByTestId('nd-state')).toHaveAttribute('data-at', '40000');
   await page.getByTestId('nd-scenario-stays').click();
+  await toLastEvent(page);
   await expect(page.getByTestId('nd-final')).toHaveAttribute('data-state', 'STALE');
   await expect(page.getByTestId('nd-final')).toHaveAttribute('data-at', '75000');
 
@@ -79,6 +88,7 @@ test('TC-3005: with NUD off, the entry for vanished B stays STALE with no probe,
   await page.getByTestId('nd-reveal-button').click();
   // The learner's own setting, which comes back after the rule is restored.
   await page.getByTestId('nd-scenario-stays').click();
+  await toLastEvent(page);
   await expect(page.getByTestId('nd-final')).toHaveAttribute('data-at', '75000');
   const id = 'rulebreak-ipv6-nd-nud';
   await expect(page.getByTestId(`${id}-toggle`)).toBeDisabled();

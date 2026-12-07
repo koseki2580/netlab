@@ -1,6 +1,11 @@
 import { describe, expect, it } from 'vitest';
 import type { NetworkTopology } from '../../src/types/topology';
-import { blockedLinks, buildStpDemoTopology, markSpanningTreeLinks } from './StpLoopDemo';
+import {
+  blockedLinks,
+  buildStpDemoTopology,
+  markSpanningTreeLinks,
+  stpCaption,
+} from './StpLoopDemo';
 
 function linkStates(topology: NetworkTopology): Record<string, string | undefined> {
   return Object.fromEntries(topology.edges.map((edge) => [edge.id, edge.data?.state]));
@@ -91,5 +96,51 @@ describe('spanning-tree lesson names the end of the blocked link that blocks', (
       withStp(buildStpDemoTopology(), 'switch-a', { disabledPortIds: ['ab'] }),
     );
     expect(blockedLinks(disabled)).toEqual([]);
+  });
+});
+
+describe('TC-3240: the canvas brief describes the spanning tree on screen', () => {
+  it('names Switch A as root and the B–C detour as the lesson opens', () => {
+    const { en, ja } = stpCaption(buildStpDemoTopology());
+    expect(en).toContain(
+      'Root is Switch A, and spanning tree blocks the Switch B – Switch C link.',
+    );
+    expect(en).toContain(
+      'Press B → C: the blocked segment is not used; traffic detours through Switch A.',
+    );
+    expect(ja).toContain(
+      'ルートは Switch A で、スパニングツリーは Switch B – Switch C のリンクを遮断しています。',
+    );
+    expect(ja).toContain('Switch A を経由して迂回します');
+  });
+
+  it('follows the root the learner made: Switch B at priority 0 blocks A–C', () => {
+    const { en, ja } = stpCaption(
+      markSpanningTreeLinks(withStp(buildStpDemoTopology(), 'switch-b', { priority: 0 })),
+    );
+    expect(en).toContain(
+      'Root is Switch B, and spanning tree blocks the Switch A – Switch C link.',
+    );
+    expect(en).toContain(
+      'Press A → C: the blocked segment is not used; traffic detours through Switch B.',
+    );
+    expect(en).not.toContain('Switch B – Switch C');
+    expect(ja).toContain(
+      'ルートは Switch B で、スパニングツリーは Switch A – Switch C のリンクを遮断しています。',
+    );
+    expect(ja).toContain('A → C を押すと');
+  });
+});
+
+describe('TC-3241: with the loop already broken the brief says nothing is blocked', () => {
+  it('names no blocked link and no ping to press', () => {
+    const { en, ja } = stpCaption(
+      markSpanningTreeLinks(
+        withStp(buildStpDemoTopology(), 'switch-a', { disabledPortIds: ['ab'] }),
+      ),
+    );
+    expect(en).toContain('Root is Switch A. No link is blocked');
+    expect(en).not.toContain('Press');
+    expect(ja).toContain('遮断しているリンクはありません');
   });
 });

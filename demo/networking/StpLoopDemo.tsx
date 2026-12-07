@@ -361,6 +361,60 @@ export function blockedLinks(topology: NetworkTopology): { label: string; blocke
     }));
 }
 
+/** The switch the spanning tree elected root, by the name the canvas shows. */
+function rootSwitchLabel(topology: NetworkTopology): string | null {
+  const root = computeStp(topology).root;
+  if (!root) return null;
+  const node = topology.nodes.find((candidate) => {
+    const ports = candidate.data.ports ?? [];
+    return (
+      candidate.data.role === 'switch' &&
+      ports.length > 0 &&
+      compareBridgeId(
+        makeBridgeId(candidate.data.stpConfig?.priority ?? DEFAULT_BRIDGE_PRIORITY, ports),
+        root,
+      ) === 0
+    );
+  });
+  return node ? (NODE_LABELS[node.id] ?? node.id) : null;
+}
+
+/**
+ * The canvas brief (REQ-505), built from the spanning tree on screen: the
+ * root, the link it blocks, the ping between the hosts at that link's ends
+ * and the third switch that ping detours through. It read "Switch A … B – C"
+ * whatever the learner had elected.
+ */
+export function stpCaption(topology: NetworkTopology): { en: string; ja: string } {
+  const root = rootSwitchLabel(topology) ?? '—';
+  const reelect = {
+    en: 'Change a priority and the switches elect the root again.',
+    ja: '優先度を変えると、スイッチはルートを選び直します。',
+  };
+  const blockedEdge = topology.edges.find((edge) => edge.data?.state === 'blocked');
+  if (!blockedEdge) {
+    return {
+      en: `Root is ${root}. No link is blocked: a shut port has already broken the loop, so spanning tree has nothing left to block. ${reelect.en}`,
+      ja: `ルートは ${root} です。遮断しているリンクはありません。止めたポートがすでにループを断っているので、スパニングツリーが遮断するものは残っていません。${reelect.ja}`,
+    };
+  }
+  const ends = [blockedEdge.source, blockedEdge.target];
+  const link = ends.map((id) => NODE_LABELS[id] ?? id).join(' – ');
+  // The ping buttons are named by the hosts' letters, in A, B, C order.
+  const ping = ends
+    .map((id) => (NODE_LABELS[id] ?? id).replace('Switch ', ''))
+    .sort()
+    .join(' → ');
+  const detourId = (['switch-a', 'switch-b', 'switch-c'] as SwitchId[]).find(
+    (id) => !ends.includes(id),
+  );
+  const detour = detourId ? NODE_LABELS[detourId] : '—';
+  return {
+    en: `Root is ${root}, and spanning tree blocks the ${link} link. Press ${ping}: the blocked segment is not used; traffic detours through ${detour}. ${reelect.en}`,
+    ja: `ルートは ${root} で、スパニングツリーは ${link} のリンクを遮断しています。${ping} を押すと、遮断された区間は使われず、${detour} を経由して迂回します。${reelect.ja}`,
+  };
+}
+
 function StpStatusCard({ switchId }: { switchId: SwitchId }) {
   const t = useT();
   const { topology } = useNetlabContext();
@@ -444,6 +498,20 @@ function StpStatusCard({ switchId }: { switchId: SwitchId }) {
                 : runtime
                   ? `${runtime.role} (${runtime.state})`
                   : 'FORWARDING'}
+              {runtime && (
+                <span
+                  data-testid={`stp-port-cost-${port.id}`}
+                  style={{ display: 'block', color: 'var(--netlab-text-secondary)', fontSize: 11 }}
+                >
+                  {/* The cost the goal explanations compare (REQ-506). */}
+                  {Number.isFinite(runtime.rootPathCost)
+                    ? t(
+                        `root path cost ${runtime.rootPathCost}`,
+                        `ルートパスコスト ${runtime.rootPathCost}`,
+                      )
+                    : t('no path to the root', 'ルートへの道なし')}
+                </span>
+              )}
             </span>
           </div>
         );
@@ -551,8 +619,8 @@ function TracePanel({ lastScenario }: { lastScenario: string | null }) {
         }}
       >
         {t(
-          'Why block a link at all? The triangle is a loop: a broadcast frame would circle and multiply forever (a broadcast storm), and each switch would see the same source MAC arrive on different ports, so its MAC table would keep flapping.',
-          'なぜリンクを遮断するのか: 三角形はループなので、遮断しないとブロードキャストのフレームが回り続けて増え続け（ブロードキャストストーム）、同じ送信元 MAC が別々のポートから届くため、各スイッチの MAC テーブルが書き換わり続けます（フラッピング）。',
+          'Why block a link at all? The triangle is a loop: a broadcast frame would circle forever, one copy each way round, because an Ethernet frame has no TTL to stop it. Every host gets a fresh copy on each pass, and each new broadcast adds to the load until the links are full (a broadcast storm). Each switch would also see the same source MAC arrive on different ports, so its MAC table would keep flapping.',
+          'なぜリンクを遮断するのか: 三角形はループなので、遮断しないとブロードキャストのフレームは左回りと右回りに 1 つずつ、いつまでも回り続けます。Ethernet のフレームには止める TTL がないからです。一周するたびに各ホストへ新しいコピーが届き、新しいブロードキャストが出るたびに回るフレームが増え、やがてリンクが埋まります（ブロードキャストストーム）。また、同じ送信元 MAC が別々のポートから届くため、各スイッチの MAC テーブルが書き換わり続けます（フラッピング）。',
         )}
       </p>
       {activeTrace && (
@@ -622,6 +690,7 @@ function StpLoopDemoInner({
   const [lastScenario, setLastScenario] = useState<string | null>(null);
   // The same pings the challenge tests send: each keeps what the switches learned.
   const actions = stpLessonActions(engine, sendPacket, topology);
+  const caption = stpCaption(topology);
 
   const runPing = async (srcNodeId: HostId, dstNodeId: HostId, label: string) => {
     setLastScenario(label);
@@ -657,6 +726,7 @@ function StpLoopDemoInner({
         canvas={<NetlabCanvas />}
       >
         <LessonNote
+          data-testid="stp-caption"
           style={{
             position: 'absolute',
             left: 16,
@@ -672,10 +742,7 @@ function StpLoopDemoInner({
             lineHeight: 1.6,
           }}
         >
-          {t(
-            'Default root is Switch A, and spanning tree blocks the Switch B – Switch C link. Press B → C: the blocked segment is not used; traffic detours through Switch A. Change a priority and the switches elect the root again.',
-            '最初のルートは Switch A で、スパニングツリーは Switch B – Switch C のリンクを遮断しています。B → C を押すと、遮断された区間は使われず、Switch A を経由して迂回します。優先度を変えると、スイッチはルートを選び直します。',
-          )}
+          {t(caption.en, caption.ja)}
         </LessonNote>
       </LessonCanvas>
 
