@@ -1,8 +1,9 @@
 import type { CSSProperties } from 'react';
-import { useEffect, useState } from 'react';
-import { hookEngine } from '../../hooks/HookEngine';
+import { useContext, useEffect, useState } from 'react';
+import { hookEngine as sharedHookEngine } from '../../hooks/HookEngine';
 import { useI18n } from '../../i18n';
 import { useSandboxIntro } from '../../sandbox/intro/useSandboxIntro';
+import { NetlabContext } from '../NetlabContext';
 
 const CARD_STYLE: CSSProperties = {
   background: 'rgba(15, 23, 42, 0.96)',
@@ -49,6 +50,10 @@ export function SandboxIntroOverlay() {
   const intro = useSandboxIntro();
   const { t } = useI18n();
   const [undoBlocked, setUndoBlocked] = useState(false);
+  // The sandbox reports a blocked undo on its provider's engine; the shared
+  // one only stands in when there is no provider.
+  const netlabContext = useContext(NetlabContext);
+  const hookEngine = netlabContext?.hookEngine ?? sharedHookEngine;
 
   useEffect(() => {
     return hookEngine.on('sandbox:undo-blocked', async (_payload, next) => {
@@ -56,7 +61,7 @@ export function SandboxIntroOverlay() {
       window.setTimeout(() => setUndoBlocked(false), 1800);
       await next();
     });
-  }, []);
+  }, [hookEngine]);
 
   if (intro.status === 'passed' || intro.status === 'exited') {
     return null;

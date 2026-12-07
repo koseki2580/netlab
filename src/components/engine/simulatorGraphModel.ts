@@ -57,6 +57,9 @@ export function nodeStyle(node: NetlabNode): CellStyle {
     rounded: true,
     verticalAlign: 'middle',
     align: 'center',
+    // A node marked not draggable (an area background) stays put even where
+    // the canvas lets devices be dragged.
+    ...(node.draggable === false ? { movable: false } : {}),
   };
 }
 

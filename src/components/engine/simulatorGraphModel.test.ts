@@ -65,6 +65,22 @@ describe('drawing the simulator topology with maxGraph', () => {
     }
   });
 
+  // TC-3140
+  it('keeps an area background fixed on a canvas whose devices can be dragged', () => {
+    const area = {
+      id: 'area-private',
+      type: 'netlab-area',
+      position: { x: 0, y: 0 },
+      draggable: false,
+      data: { label: 'Private' },
+    } as unknown as NetlabNode;
+    const cells = syncSimulatorCells(graph, parent, [area, node('r1', 40)], [], drawnHost);
+    graph.setCellsMovable(true);
+
+    expect(graph.isCellMovable(cells.get('r1')!)).toBe(true);
+    expect(graph.isCellMovable(cells.get('area-private')!)).toBe(false);
+  });
+
   // TC-019
   it('skips a link to a device that is not drawn rather than failing the canvas', () => {
     const nodes = [node('r1'), node('r2', 200)];

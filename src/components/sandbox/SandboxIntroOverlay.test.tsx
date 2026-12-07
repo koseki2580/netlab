@@ -3,7 +3,10 @@
 import { act, type ReactNode } from 'react';
 import { createRoot, type Root } from 'react-dom/client';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { useNetlabHooks } from '../../hooks/useNetlabHooks';
 import { I18nProvider } from '../../i18n';
+import type { NetworkTopology } from '../../types/topology';
+import { NetlabProvider } from '../NetlabProvider';
 import { SandboxIntroOverlay } from './SandboxIntroOverlay';
 
 const introState = vi.hoisted(() => ({
@@ -144,5 +147,29 @@ describe('SandboxIntroOverlay', () => {
     render(<SandboxIntroOverlay />);
 
     expect(container?.querySelector('[data-testid="sandbox-intro-overlay"]')).toBeNull();
+  });
+
+  it('shows the undo-blocked notice when the provider it sits in reports a blocked undo', async () => {
+    introState.value = { ...introState.value, status: 'active' };
+    const topology: NetworkTopology = { nodes: [], edges: [], areas: [], routeTables: new Map() };
+    let emit: ReturnType<typeof useNetlabHooks>['emit'] | null = null;
+    function Emitter() {
+      emit = useNetlabHooks().emit;
+      return null;
+    }
+
+    render(
+      <NetlabProvider topology={topology}>
+        <Emitter />
+        <SandboxIntroOverlay />
+      </NetlabProvider>,
+    );
+    expect(container?.querySelector('[role="status"]')).toBeNull();
+
+    await act(async () => {
+      await emit!('sandbox:undo-blocked', { head: 0 });
+    });
+
+    expect(container?.querySelector('[role="status"]')).not.toBeNull();
   });
 });
