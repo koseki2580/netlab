@@ -35,7 +35,9 @@ netlab provides a Koa-style middleware hook system that lets you observe and mod
 | `sandbox:url-overflow`      | A sandbox edit was omitted from URL state due to size   |
 
 The five reserved points have typed contexts so they can be emitted and handled with `emit`/`on`,
-but nothing in netlab emits them yet. A handler on them runs only for events you emit yourself.
+but the built-in simulation does not emit them. A handler on them runs only for events your own
+code emits — the session tracker, for example, records `fetch:intercept`/`fetch:respond` when an
+app emits them (see the session demo).
 
 ## Usage
 

@@ -44,28 +44,26 @@
 └────────────────┘
 ```
 
-## Data Flow: fetch() Interception
+## Data Flow: Sending a Packet
 
 ```
-window.fetch(url)
-  │
-  ▼ fetchInterceptor.ts
-  ├─ HookEngine.emit('fetch:intercept')
-  ├─ Build InFlightPacket  (L7 → L4 → L3 → L2)
-  ├─ SimulationEngine.send(packet)
-  │    ├─ ServiceOrchestrator.simulateDhcp()/simulateDns()
-  │    ├─ SimulationEngine.tcpConnect()/tcpDisconnect()
-  │    │    └─ ServiceOrchestrator.simulateTcpConnect()/simulateTcpDisconnect()
-  │    ├─ ForwardingPipeline.precompute()
-  │    │    ├─ SwitchForwarder.receive()   → 'forward' | 'deliver'
-  │    │    │    └─ HookEngine.emit('switch:learn', 'packet:forward')
-  │    │    └─ RouterForwarder.receive()  → 'forward' | 'deliver' | 'drop'
-  │    │         └─ HookEngine.emit('router:lookup', 'packet:forward')
-  │    └─ TraceRecorder.appendTrace()/exportPcap()
-  ├─ HookEngine.emit('packet:deliver')
-  ├─ HookEngine.emit('fetch:respond')
-  └─ return mock Response
+SimulationEngine.send(packet)
+  ├─ ServiceOrchestrator.simulateDhcp()/simulateDns()
+  ├─ SimulationEngine.tcpConnect()/tcpDisconnect()
+  │    └─ ServiceOrchestrator.simulateTcpConnect()/simulateTcpDisconnect()
+  ├─ ForwardingPipeline.precompute()        → the whole trace, hop by hop
+  │    ├─ SwitchForwarder.receive()   → 'forward' | 'deliver'
+  │    └─ RouterForwarder.receive()  → 'forward' | 'deliver' | 'drop'
+  └─ TraceRecorder.appendTrace()/exportPcap()
+
+SimulationEngine.step()                     (playback)
+  └─ HookEmitter.emitForHop(hop)
+       └─ HookEngine.emit('packet:create' | 'packet:forward' | 'packet:deliver' | 'packet:drop')
 ```
+
+Hooks fire as playback reaches each hop, not while the trace is computed. `switch:learn`,
+`router:lookup`, `tcp:congestion`, `fetch:intercept` and `fetch:respond` are reserved: the built-in simulation
+does not emit them (see [Hook System](hooks.md)).
 
 ## Key Design Decisions
 
