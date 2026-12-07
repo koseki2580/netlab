@@ -12,11 +12,11 @@ netlab provides a Koa-style middleware hook system that lets you observe and mod
 | `packet:forward`            | A packet moves from one device to another               |
 | `packet:deliver`            | A packet reaches its destination device                 |
 | `packet:drop`               | A packet is dropped (TTL=0, no route, etc.)             |
-| `switch:learn`              | A switch learns a new MAC→port mapping                  |
-| `router:lookup`             | A router performs a route table lookup                  |
-| `tcp:congestion`            | TCP congestion state emitted a sender-side event        |
-| `fetch:intercept`           | `window.fetch` is called and intercepted                |
-| `fetch:respond`             | A mock response is about to be returned                 |
+| `switch:learn`              | Reserved — not emitted by the built-in simulation       |
+| `router:lookup`             | Reserved — not emitted by the built-in simulation       |
+| `tcp:congestion`            | Reserved — not emitted by the built-in simulation       |
+| `fetch:intercept`           | Reserved — not emitted by the built-in simulation       |
+| `fetch:respond`             | Reserved — not emitted by the built-in simulation       |
 | `sandbox:edit-rejected`     | A sandbox edit was rejected during validation or apply  |
 | `sandbox:proposal-timeout`  | A controlled sandbox proposal timed out before response |
 | `sandbox:edit-applied`      | A sandbox edit was accepted and appended to the session |
@@ -33,6 +33,9 @@ netlab provides a Koa-style middleware hook system that lets you observe and mod
 | `sandbox:panel-tab-opened`  | The active sandbox panel tab changed                    |
 | `sandbox:pcap-exported`     | A sandbox PCAP download was created                     |
 | `sandbox:url-overflow`      | A sandbox edit was omitted from URL state due to size   |
+
+The five reserved points have typed contexts so they can be emitted and handled with `emit`/`on`,
+but nothing in netlab emits them yet. A handler on them runs only for events you emit yourself.
 
 ## Usage
 
@@ -61,8 +64,8 @@ provider's hook engine. Both keep their identity across renders (memoized per en
 `@koseki2580/netlab` also exports a module-level `hookEngine` instance, but it is **not** the engine
 the simulation uses. Each `NetlabProvider` creates its own `HookEngine`, and the simulation
 (`SimulationProvider` → `SimulationEngine`) and the sandbox emit on that provider-scoped engine,
-and the session tracker listens to it. A handler registered on the singleton therefore never receives `packet:*`,
-`switch:learn`, `router:lookup` or other events from a provider-rendered simulation.
+and the session tracker listens to it. A handler registered on the singleton therefore never receives `packet:*`
+or `sandbox:*` events from a provider-rendered simulation.
 
 The singleton is only a fallback: a few sandbox and assessment components emit on it when they are
 rendered without a surrounding `NetlabProvider`. To observe a provider's events from code that is
@@ -73,14 +76,12 @@ callback in:
 import { useEffect } from 'react';
 import { useNetlabHooks } from '@koseki2580/netlab';
 
-function RouterLookupLogger() {
+function DropLogger() {
   const { on } = useNetlabHooks();
   useEffect(
     () =>
-      on('router:lookup', async (ctx, next) => {
-        if (ctx.resolvedRoute === null) {
-          console.warn(`[netlab] No route to ${ctx.destination} on router ${ctx.nodeId}`);
-        }
+      on('packet:drop', async (ctx, next) => {
+        console.warn(`[netlab] ${ctx.nodeId} dropped ${ctx.packet.id}: ${ctx.reason}`);
         await next();
       }),
     [on],
@@ -89,10 +90,16 @@ function RouterLookupLogger() {
 }
 
 // <NetlabProvider topology={topology}>
-//   <RouterLookupLogger />
+//   <DropLogger />
 //   ...
 // </NetlabProvider>
 ```
+
+**Known limitation:** rejections raised while an edit is replayed — `sandbox:edit-rejected` with
+reason `unknown-kind`, `validation-failed` or `plugin-error`, and the `sandbox:snapshot-*-name` /
+`sandbox:snapshot-cap-exceeded` events — are emitted on the singleton, not on the provider's engine,
+so `useNetlabHooks()` does not receive them. Rejections decided before an edit is applied
+(`assessment-constraint-violated`, `controlled-*`) reach the provider's engine.
 
 If you construct a `SimulationEngine` yourself, pass it the `HookEngine` you register on
 (`new SimulationEngine(topology, hookEngine)`); the engine emits only on the instance it was given.
