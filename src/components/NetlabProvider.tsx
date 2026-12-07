@@ -21,43 +21,102 @@ import { resolveProviderSync, type CryptoProviderSelection } from '../crypto/sel
 import { NetlabContext } from './NetlabContext';
 
 interface ControlledNetlabProviderProps {
+  /**
+   * Controlled topology: rendered as given on every change. Route tables and
+   * spanning-tree state are recomputed from it, so `routeTables` may be empty.
+   */
   topology: NetworkTopology;
+  /** Ignored when `topology` is given. */
   defaultTopology?: TopologySnapshot;
+  /** Content rendered inside the provider; `NetlabCanvas` and the other netlab components must be descendants. */
   children: ReactNode;
+  /** Id of a registered tutorial to run over the simulation. Takes effect inside a `SimulationProvider`. */
   tutorialId?: string;
+  /** Turn on the sandbox editing surface. Takes effect inside a `SimulationProvider`. Default `false`; setting `assessmentScenarioId` also turns it on. */
   sandboxEnabled?: boolean;
+  /** Id of a built-in sandbox intro to show over the sandbox, e.g. `'sandbox-intro-mtu'`. Only used when the sandbox is on. */
   sandboxIntroId?: string;
+  /** Id of a registered scenario whose assessment rubric to run. Turns the sandbox on and defaults `sandboxControlMode` to `'sandbox-owns'`. */
   assessmentScenarioId?: string;
+  /** Sandbox panel chrome for iframe embedding: `'compact'` or `'minimal'`. Omit for the full panel. */
   embedMode?: NetlabEmbedMode;
+  /** Origin, or list of origins, of the parent window that receives sandbox events by `postMessage`. Omit to post nothing. */
   parentOrigin?: ParentOrigin;
+  /**
+   * Who owns sandbox edits. `'sandbox-proposes'`: each edit goes to
+   * `onSandboxEditProposed` to accept or reject. `'sandbox-owns'`: edits apply
+   * at once and `onTopologyChange` is told. Only used when the sandbox is on;
+   * with a controlled `topology` it defaults to `'sandbox-proposes'` (with a
+   * dev-mode warning).
+   */
   sandboxControlMode?: SandboxControlMode;
+  /** Milliseconds a proposed sandbox edit waits for accept/reject before it is rejected. Default `5000`. */
   sandboxProposalTimeoutMs?: number;
+  /** UI language; the bundled catalogues are `'en'` and `'ja'`. Defaults to the locale of an enclosing netlab i18n provider, else `'en'`. */
   locale?: string;
+  /**
+   * Crypto used by the simulated protocols: `'auto'` (default; WebCrypto when
+   * `crypto.subtle` exists, else a deterministic fake), `'webcrypto'` (throws
+   * without `crypto.subtle`), `'fake-deterministic'`, or a `CryptoProvider`.
+   */
   cryptoProvider?: CryptoProviderSelection;
+  /** Called with the next topology when a sandbox edit is committed in `'sandbox-proposes'` (accepted) or `'sandbox-owns'` mode; `meta.source` says where it came from. */
   onTopologyChange?: ControlledTopologyChangeHandler;
+  /** Receives each sandbox edit in `'sandbox-proposes'` mode; call `accept()` or `reject()`. Without it those edits are rejected. */
   onSandboxEditProposed?: SandboxEditProposalHandler;
 }
 
 interface UncontrolledNetlabProviderProps {
+  /** Leave unset for an uncontrolled provider. */
   topology?: undefined;
+  /** Uncontrolled starting topology. Read on the first render only; later changes are ignored. */
   defaultTopology: TopologySnapshot;
+  /** Content rendered inside the provider; `NetlabCanvas` and the other netlab components must be descendants. */
   children: ReactNode;
+  /** Id of a registered tutorial to run over the simulation. Takes effect inside a `SimulationProvider`. */
   tutorialId?: string;
+  /** Turn on the sandbox editing surface. Takes effect inside a `SimulationProvider`. Default `false`; setting `assessmentScenarioId` also turns it on. */
   sandboxEnabled?: boolean;
+  /** Id of a built-in sandbox intro to show over the sandbox, e.g. `'sandbox-intro-mtu'`. Only used when the sandbox is on. */
   sandboxIntroId?: string;
+  /** Id of a registered scenario whose assessment rubric to run. Turns the sandbox on and defaults `sandboxControlMode` to `'sandbox-owns'`. */
   assessmentScenarioId?: string;
+  /** Sandbox panel chrome for iframe embedding: `'compact'` or `'minimal'`. Omit for the full panel. */
   embedMode?: NetlabEmbedMode;
+  /** Origin, or list of origins, of the parent window that receives sandbox events by `postMessage`. Omit to post nothing. */
   parentOrigin?: ParentOrigin;
+  /**
+   * Who owns sandbox edits. `'sandbox-proposes'`: each edit goes to
+   * `onSandboxEditProposed` to accept or reject. `'sandbox-owns'`: edits apply
+   * at once and `onTopologyChange` is told. Only used when the sandbox is on;
+   * with a controlled `topology` it defaults to `'sandbox-proposes'` (with a
+   * dev-mode warning).
+   */
   sandboxControlMode?: SandboxControlMode;
+  /** Milliseconds a proposed sandbox edit waits for accept/reject before it is rejected. Default `5000`. */
   sandboxProposalTimeoutMs?: number;
+  /** UI language; the bundled catalogues are `'en'` and `'ja'`. Defaults to the locale of an enclosing netlab i18n provider, else `'en'`. */
   locale?: string;
+  /**
+   * Crypto used by the simulated protocols: `'auto'` (default; WebCrypto when
+   * `crypto.subtle` exists, else a deterministic fake), `'webcrypto'` (throws
+   * without `crypto.subtle`), `'fake-deterministic'`, or a `CryptoProvider`.
+   */
   cryptoProvider?: CryptoProviderSelection;
+  /** Called with the next topology when a sandbox edit is committed in `'sandbox-proposes'` (accepted) or `'sandbox-owns'` mode; `meta.source` says where it came from. */
   onTopologyChange?: ControlledTopologyChangeHandler;
+  /** Receives each sandbox edit in `'sandbox-proposes'` mode; call `accept()` or `reject()`. Without it those edits are rejected. */
   onSandboxEditProposed?: SandboxEditProposalHandler;
 }
 
+/** Props of {@link NetlabProvider}: pass either a controlled `topology` or an uncontrolled `defaultTopology`. */
 export type NetlabProviderProps = ControlledNetlabProviderProps | UncontrolledNetlabProviderProps;
 
+/**
+ * Holds a topology and everything computed from it (route tables, spanning
+ * tree, hook engine) for the netlab components inside it. Throws when neither
+ * `topology` nor `defaultTopology` is given.
+ */
 export function NetlabProvider({
   topology,
   defaultTopology,

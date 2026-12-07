@@ -306,6 +306,11 @@ export function RouteTablePanel({ floating = false }: RouteTablePanelProps) {
   );
 }
 
+/**
+ * Floating panel, top-right of its positioned parent, listing each router's
+ * routes from the enclosing `NetlabProvider`. During a simulation it marks the
+ * route the current hop used. Renders nothing when there are no routers.
+ */
 export function RouteTable() {
   return <RouteTablePanel floating />;
 }

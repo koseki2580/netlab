@@ -29,23 +29,32 @@ export interface NetlabThemeScopeValue {
 
 export const NetlabThemeScopeContext = createContext<NetlabThemeScopeValue | null>(null);
 
+/** Props of {@link NetlabThemeScope}. */
 export interface NetlabThemeScopeProps {
+  /** Theme tokens; missing fields fall back to `NETLAB_DARK_THEME`. Applied as `--netlab-*` CSS custom properties. */
   theme?: Partial<NetlabTheme>;
   /** Accent flavor — `studio` (default) keeps current accents; `academic` mutes them. */
   palette?: NetlabPalette;
-  /** Layout density — drives `--netlab-pad / -gap / -font / -title / -eyebrow`. */
+  /** Layout density — drives `--netlab-pad / -gap / -font / -title / -eyebrow`. Default `standard`. */
   density?: NetlabDensity;
-  /** Audience flag — `learner` shows scaffolding copy, `pro` hides it. */
+  /** Audience flag — `learner` (default) shows scaffolding copy, `pro` hides it. */
   audience?: NetlabAudience;
   /** Color-blind-safe accent remap — `off` (default) or `on`. */
   colorBlindSafe?: NetlabCbSafe;
   /** Contrast level — `normal` (default) or `more`. */
   contrast?: NetlabContrast;
+  /** Styles merged into the scope's wrapper div, which defaults to a full-size flex column. */
   style?: React.CSSProperties;
+  /** CSS class for the scope's wrapper div. */
   className?: string;
+  /** Content that receives the theme. */
   children: ReactNode;
 }
 
+/**
+ * Applies a netlab theme to its children as `--netlab-*` CSS custom properties
+ * on a wrapper div, and provides the resolved theme to netlab components inside it.
+ */
 export function NetlabThemeScope({
   theme,
   palette = 'studio',

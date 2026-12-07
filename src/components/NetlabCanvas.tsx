@@ -48,15 +48,34 @@ function usePrefersReducedMotion(): boolean {
 }
 
 export interface NetlabCanvasProps {
+  /** Styles merged into the canvas wrapper, which defaults to `width: 100%; height: 100%`. */
   style?: React.CSSProperties;
+  /** CSS class for the canvas wrapper. */
   className?: string;
+  /** Overlays rendered on top of the canvas, e.g. `<AreaLegend />`. */
   children?: React.ReactNode;
+  /** `'light'` or `'dark'`. Defaults to the enclosing `NetlabThemeScope`'s mode, else `'dark'`. */
   colorMode?: NetlabColorMode;
+  /** Pan and zoom to show. When set the canvas follows it and does not auto-fit the drawing. */
   viewport?: NetlabViewport;
+  /** Called with the current viewport on mount and whenever it pans or zooms. */
   onViewportChange?: (viewport: NetlabViewport) => void;
+  /** Let the node detail panel edit the selected device. Default `false`; needs `onTopologyChange` to take effect. */
   nodeDetailsEditable?: boolean;
+  /**
+   * Called with the devices (area backgrounds excluded) after a device is
+   * deleted or dragged. Setting this, `onEdgesChange` or `onTopologyChange`
+   * makes the canvas controlled: it redraws from the provider's topology on
+   * every change.
+   */
   onNodesChange?: (nodes: NetlabNode[]) => void;
+  /** Called with the links after a link is drawn or deleted. Makes the canvas controlled (see `onNodesChange`). */
   onEdgesChange?: (edges: NetlabEdge[]) => void;
+  /**
+   * Called with the whole topology after a link is drawn, a device is dragged,
+   * a device or link is deleted, or the node detail panel edits a device.
+   * Makes the canvas controlled (see `onNodesChange`).
+   */
   onTopologyChange?: (topology: TopologySnapshot) => void;
   /**
    * Passive observation hook: fires whenever the canvas's node selection
@@ -102,12 +121,21 @@ export interface NetlabCanvasProps {
   interactiveGraph?: boolean;
 }
 
+/** A canvas pan and zoom. */
 export interface NetlabViewport {
+  /** Horizontal pan offset, in screen px. */
   x: number;
+  /** Vertical pan offset, in screen px. */
   y: number;
+  /** Scale; `1` is 100%. */
   zoom: number;
 }
 
+/**
+ * Draws the enclosing `NetlabProvider`'s topology: devices, links, area
+ * backgrounds and, inside a `SimulationProvider`, the packet being traced.
+ * Clicking a device opens its detail panel.
+ */
 export function NetlabCanvas({
   style,
   className,

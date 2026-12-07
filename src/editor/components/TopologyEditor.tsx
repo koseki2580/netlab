@@ -20,8 +20,11 @@ import type { PacketHop } from '../../types/simulation';
 import type { LayerId } from '../../types/layers';
 import type { EditorTopology } from '../types';
 
+/** Props of {@link TopologyEditor}. */
 export interface TopologyEditorProps {
+  /** Devices and links the editor starts with. Read on mount only; defaults to an empty topology. */
   initialTopology?: EditorTopology;
+  /** Called with the editor's topology once on mount and after every change (including undo/redo). */
   onTopologyChange?: (topology: EditorTopology) => void;
   /**
    * Scope the editor to these layers — `['l4']` mounts a transport-only
@@ -31,7 +34,9 @@ export interface TopologyEditorProps {
   layers?: readonly LayerId[];
   /** Swap the canvas engine. Defaults to the maxGraph adapter. */
   engine?: GraphEngine;
+  /** Styles merged into the editor's wrapper, which defaults to a full-size flex column. */
   style?: React.CSSProperties;
+  /** CSS class for the editor's wrapper. */
   className?: string;
 }
 

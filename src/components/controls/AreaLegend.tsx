@@ -28,6 +28,11 @@ const AREA_COLORS: Record<string, string> = {
   management: '#a855f7',
 };
 
+/**
+ * Legend of the enclosing `NetlabProvider`'s areas with their subnets; clicking
+ * an area highlights it on the canvas. Render it as a child of `NetlabCanvas`.
+ * Renders nothing when there are no areas.
+ */
 export function AreaLegend() {
   const { t } = useI18n();
   const { areas } = useNetlabContext();

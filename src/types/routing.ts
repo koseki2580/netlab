@@ -14,16 +14,26 @@ export const ADMIN_DISTANCES = {
   ibgp: 200,
 } as const;
 
+/** One route in a router's routing table. */
 export interface RouteEntry {
+  /** Address family, `'v4'` or `'v6'`. When omitted it is inferred: a `destination` containing `:` is IPv6. */
   af?: AddressFamily;
-  destination: string; // CIDR notation e.g. '10.0.0.0/24'
-  nextHop: string; // IP address or 'direct' (connected network)
-  outIfId?: string; // optional egress interface id used by ECMP candidates
+  /** Destination prefix in CIDR notation, e.g. `'10.0.0.0/24'`. */
+  destination: string;
+  /** Next-hop IP address, or `'direct'` for a connected network. */
+  nextHop: string;
+  /** Egress interface id, used by ECMP candidates. */
+  outIfId?: string;
+  /** Every equal-cost next hop, including `nextHop`, when there is more than one (ECMP). */
   equalCostNextHops?: readonly EqualCostNextHop[];
+  /** Protocol metric; between routes of equal `adminDistance` the lower one wins. */
   metric: number;
+  /** Protocol that produced the route, e.g. `'static'`, `'ospf'`, `'bgp'`, `'rip'`. */
   protocol: ProtocolName;
+  /** Administrative distance; the route with the lower value wins (see `ADMIN_DISTANCES`). */
   adminDistance: number;
-  nodeId: string; // which router owns this route
+  /** Id of the router node that owns this route. */
+  nodeId: string;
   /** Set by OSPF's area-by-area calculation: what kind of path the route is. */
   ospfPathType?: OspfPathType;
 }

@@ -15,6 +15,7 @@ import { resolveColorMode, type NetlabColorMode } from '../utils/themeUtils';
 import type { NetlabEmbedMode, ParentOrigin } from '../embed/protocol';
 import type { SandboxControlMode } from '../controlled/sandbox-mode';
 
+/** Props of {@link NetlabApp}. */
 export interface NetlabAppProps {
   /** The network topology to display. */
   topology: NetworkTopology;
@@ -58,7 +59,7 @@ export interface NetlabAppProps {
   className?: string;
   /** Enable the interactive sandbox surface. */
   sandboxEnabled?: boolean;
-  /** Controlled-topology reconciliation mode used when sandbox is enabled. */
+  /** Controlled-topology reconciliation mode used when sandbox is enabled. Default: `'sandbox-owns'`. */
   sandboxControlMode?: SandboxControlMode;
   /** Iframe-friendly sandbox chrome mode. */
   embedMode?: NetlabEmbedMode;
@@ -133,6 +134,10 @@ function SimulationLayout({
 
 // ─── Public component ───────────────────────────────────────────────────────
 
+/**
+ * A ready-made netlab view: provider, canvas, optional simulation toolbar and
+ * timeline, route table and area legend in one component.
+ */
 export function NetlabApp({
   topology,
   width = '100%',
