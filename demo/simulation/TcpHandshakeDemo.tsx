@@ -39,6 +39,15 @@ export const tcpArpNote = {
   ja: '途中の ARP の行は、機器が渡す相手の番号（MAC アドレス）を調べているところです。尋ねるのは最初の SYN のときだけです。答えを覚えているので、SYN-ACK と ACK は尋ねずに送ります。',
 } as const;
 
+/**
+ * The same note for the close (REQ-472): "Disconnect" clears the recording,
+ * and the engine's remembered ARP answers with it, so the first FIN asks again.
+ */
+export const tcpTeardownArpNote = {
+  en: 'The ARP rows are a device finding the number (MAC address) of the machine to hand to. Disconnect starts a fresh recording, and this simulator forgets the remembered answers with it, so the first FIN asks again on both links; the ACK, FIN and ACK after it do not. A real device would usually still remember them.',
+  ja: '途中の ARP の行は、機器が渡す相手の番号（MAC アドレス）を調べているところです。「切断する」で記録をやり直すとき、このシミュレーターは覚えていた答えも忘れるので、最初の FIN で両方の区間をもう一度尋ねます。そのあとの ACK・FIN・ACK は尋ねません。実際の機器なら、たいていまだ覚えています。',
+} as const;
+
 export const TCP_HANDSHAKE_DEMO_TOPOLOGY = TOPOLOGY;
 
 /**
@@ -144,6 +153,30 @@ export function shownHandshakeSegment(
   return HANDSHAKE_LABELS[trace.label ?? ''] ?? null;
 }
 
+/** The four close segments, in the order they are sent: the Client closes first. */
+export type TeardownSegment = 'fin' | 'fin-ack' | 'server-fin' | 'last-ack';
+
+const TEARDOWN_ORDER: readonly TeardownSegment[] = ['fin', 'fin-ack', 'server-fin', 'last-ack'];
+
+/**
+ * Which close segment is being shown (REQ-471) — or null when nothing has been
+ * stepped yet, or the recorded exchange is the handshake.
+ */
+export function shownTeardownSegment(
+  traces: PacketTrace[],
+  currentTraceId: string | null,
+  currentStep: number,
+  status: SimulationStatus,
+): TeardownSegment | null {
+  if (traces[0]?.label !== 'TCP FIN') return null;
+  const index = traces.findIndex((candidate) => candidate.packetId === currentTraceId);
+  if (index < 0) return null;
+  if (currentStep < 0 && status !== 'done') return null;
+  return TEARDOWN_ORDER[index] ?? null;
+}
+
+type ExchangeSegment = HandshakeSegment | TeardownSegment;
+
 function formatFlags(segment: TcpSegment): string {
   return (
     Object.entries(segment.flags)
@@ -230,8 +263,8 @@ function useStateMeaning(): (state: TcpState) => string {
   };
 }
 
-/** The telephone phrase each handshake segment stands for. */
-function useHandshakePhrase(): (segment: HandshakeSegment) => string {
+/** The telephone phrase each segment of the handshake and of the close stands for. */
+function useSegmentPhrase(): (segment: ExchangeSegment) => string {
   const t = useT();
   return (segment) => {
     switch (segment) {
@@ -239,27 +272,43 @@ function useHandshakePhrase(): (segment: HandshakeSegment) => string {
         return t('"Hello?"', '「もしもし」');
       case 'syn-ack':
         return t('"Yes, I hear you"', '「はい、聞こえます」');
-      default:
+      case 'ack':
         return t('"Right, let us talk"', '「では話します」');
+      case 'fin':
+        return t('"I have nothing more to send"', '「もう送るものはありません」');
+      case 'fin-ack':
+        return t('"OK, got that"', '「わかりました」');
+      case 'server-fin':
+        return t('"I\'m finished too"', '「こちらも終わります」');
+      default:
+        return t('"OK, goodbye"', '「では、さようなら」');
     }
   };
 }
 
-const SEGMENT_NAME: Readonly<Record<HandshakeSegment, string>> = {
+const SEGMENT_NAME: Readonly<Record<ExchangeSegment, string>> = {
   syn: 'SYN',
   'syn-ack': 'SYN-ACK',
   ack: 'ACK',
+  fin: 'FIN',
+  'fin-ack': 'ACK',
+  'server-fin': 'FIN',
+  'last-ack': 'ACK',
 };
 
-/** Who says each handshake segment. */
-const SEGMENT_SPEAKER: Readonly<Record<HandshakeSegment, 'client' | 'server'>> = {
+/** Who says each segment. */
+const SEGMENT_SPEAKER: Readonly<Record<ExchangeSegment, 'client' | 'server'>> = {
   syn: 'client',
   'syn-ack': 'server',
   ack: 'client',
+  fin: 'client',
+  'fin-ack': 'server',
+  'server-fin': 'server',
+  'last-ack': 'client',
 };
 
 const HANDSHAKE_ORDER: readonly HandshakeSegment[] = ['syn', 'syn-ack', 'ack'];
-const CIRCLED = ['①', '②', '③'];
+const CIRCLED = ['①', '②', '③', '④'];
 
 function StateBadge({
   label,
@@ -529,7 +578,7 @@ function MoreDetail({ connected }: { connected: boolean }) {
 function TcpHandshakeDemoInner() {
   const t = useT();
   const { engine, state } = useSimulation();
-  const phrase = useHandshakePhrase();
+  const phrase = useSegmentPhrase();
   const activeConnection = engine.getTcpConnections()[0] ?? null;
   const nodeStates = deriveNodeStates(
     state.traces,
@@ -538,13 +587,16 @@ function TcpHandshakeDemoInner() {
     state.status,
     activeConnection !== null,
   );
-  const shown = shownHandshakeSegment(
+  const handshakeRecorded = state.traces[0]?.label === 'TCP SYN';
+  // After "Disconnect" the recording is the close, and the explainer teaches it (REQ-471).
+  const closing = state.traces[0]?.label === 'TCP FIN';
+  const shown: ExchangeSegment | null = (closing ? shownTeardownSegment : shownHandshakeSegment)(
     state.traces,
     state.currentTraceId,
     state.currentStep,
     state.status,
   );
-  const handshakeRecorded = state.traces[0]?.label === 'TCP SYN';
+  const order: readonly ExchangeSegment[] = closing ? TEARDOWN_ORDER : HANDSHAKE_ORDER;
   // Both ends connected as of the step being shown, not as of the engine.
   const connected = nodeStates.client === 'ESTABLISHED' && nodeStates.server === 'ESTABLISHED';
   const { isNarrow } = useViewport();
@@ -618,6 +670,7 @@ function TcpHandshakeDemoInner() {
             </button>
             <button
               type="button"
+              data-testid="tcp-disconnect"
               disabled={activeConnection === null}
               onClick={() => void handleDisconnect()}
               style={{
@@ -640,11 +693,8 @@ function TcpHandshakeDemoInner() {
               data-testid="tcp-next-hint"
               style={{ color: 'var(--netlab-text-secondary)', fontSize: 13 }}
             >
-              {!handshakeRecorded && state.traces.length > 0
-                ? t(
-                    '"Next Step" walks the closing exchange.',
-                    '「次のステップ」で、切断のやり取りを 1 つずつ見られます。',
-                  )
+              {closing
+                ? t('Now press ①, ②, ③, ④ below, in order.', '次に、下の ①②③④ を順に押します。')
                 : handshakeRecorded
                   ? t('Now press ①, ②, ③ below, in order.', '次に、下の ①②③ を順に押します。')
                   : t('Press this first.', 'まずこれを押します。')}
@@ -680,31 +730,46 @@ function TcpHandshakeDemoInner() {
             data-testid="lesson-lead"
             style={{ fontSize: 16, fontWeight: 700, lineHeight: 1.6, margin: '2px 0 6px' }}
           >
-            {t(
-              'TCP checks "hello, can you hear me?" before it sends anything.',
-              'TCP は、話す前に「もしもし」と確かめ合ってから送ります。',
-            )}
+            {closing
+              ? t(
+                  'Closing takes four messages: each side says it is done, and the other agrees.',
+                  '切断は 4 回のやり取りです。それぞれが「終わります」と言い、相手が「わかりました」と返します。',
+                )
+              : t(
+                  'TCP checks "hello, can you hear me?" before it sends anything.',
+                  'TCP は、話す前に「もしもし」と確かめ合ってから送ります。',
+                )}
           </div>
           <div data-testid="tcp-brief-purpose">
-            {t(
-              'The check takes three messages, like starting a phone call. Press one to watch it travel.',
-              '確かめ合いは 3 回です。電話のかけ始めと同じです。押すと、その通信が動きます。',
-            )}
+            {closing
+              ? t(
+                  'Each side closes its own direction: a FIN says "I have nothing more to send", and an ACK answers it. Press one to watch it travel.',
+                  'それぞれが自分の送る向きを閉じます。FIN は「もう送るものはありません」、ACK はその返事です。押すと、その通信が動きます。',
+                )
+              : t(
+                  'The check takes three messages, like starting a phone call. Press one to watch it travel.',
+                  '確かめ合いは 3 回です。電話のかけ始めと同じです。押すと、その通信が動きます。',
+                )}
           </div>
-          {/* The three segments tied to the telephone phrases, in place — and
-              each is the button that plays that segment. */}
-          {/* Beside the diagram on a narrow screen, as three short buttons
-              in one row; what each one says is read in the list below. */}
+          {/* The segments tied to the telephone phrases, in place — and each
+              is the button that plays that segment: the handshake's three, or
+              after "Disconnect" the close's four. */}
+          {/* Beside the diagram on a narrow screen, as short buttons in one
+              row; what each one says is read in the list below. */}
           <LessonPinned order={1}>
             <div
               data-testid="tcp-handshake-gloss"
               style={
                 isNarrow
-                  ? { display: 'grid', gridTemplateColumns: 'repeat(3, minmax(0, 1fr))', gap: 6 }
+                  ? {
+                      display: 'grid',
+                      gridTemplateColumns: `repeat(${order.length}, minmax(0, 1fr))`,
+                      gap: 6,
+                    }
                   : { display: 'grid', gap: 4, margin: '6px 0' }
               }
             >
-              {HANDSHAKE_ORDER.map((segment, index) => {
+              {order.map((segment, index) => {
                 const active = shown === segment;
                 return (
                   <button
@@ -712,7 +777,7 @@ function TcpHandshakeDemoInner() {
                     type="button"
                     data-testid={`tcp-jump-${index + 1}`}
                     aria-pressed={active}
-                    disabled={!handshakeRecorded}
+                    disabled={state.traces.length === 0}
                     onClick={() => playSegment(index)}
                     style={{
                       textAlign: 'left',
@@ -723,7 +788,7 @@ function TcpHandshakeDemoInner() {
                       color: 'var(--netlab-text-primary)',
                       fontSize: 14,
                       fontWeight: active ? 700 : 400,
-                      cursor: handshakeRecorded ? 'pointer' : 'not-allowed',
+                      cursor: state.traces.length > 0 ? 'pointer' : 'not-allowed',
                     }}
                   >
                     {CIRCLED[index]} {SEGMENT_NAME[segment]}
@@ -748,7 +813,7 @@ function TcpHandshakeDemoInner() {
               data-testid="tcp-handshake-phrases"
               style={{ display: 'grid', gap: 2, margin: '6px 0' }}
             >
-              {HANDSHAKE_ORDER.map((segment, index) => (
+              {order.map((segment, index) => (
                 <div key={segment}>
                   {CIRCLED[index]} {SEGMENT_NAME[segment]}＝{phrase(segment)}
                   <span style={{ color: 'var(--netlab-text-secondary)', fontSize: 12 }}>
@@ -757,6 +822,14 @@ function TcpHandshakeDemoInner() {
                   </span>
                 </div>
               ))}
+            </div>
+          ) : null}
+          {closing ? (
+            <div data-testid="tcp-time-wait-why" style={{ marginBottom: 4 }}>
+              {t(
+                'Why the Client waits in TIME_WAIT after ③: if its last ACK (④) is lost, the Server sends its FIN again, and only a Client that is still waiting can answer it. The wait, twice the longest time a segment can live in the network (2 × MSL), also lets old segments of this connection die out before the same ports are used again.',
+                '③ のあと Client が TIME_WAIT で待つ理由：最後の ACK（④）が失われると、Server は FIN を送り直します。まだ待っている Client でなければ、それに答えられません。待つ時間はセグメントがネットワークで生きられる最長時間の 2 倍（2 × MSL）で、この接続の古いセグメントが消えてから同じポートを使えるようにする役目もあります。',
+              )}
             </div>
           ) : null}
           <div
@@ -828,14 +901,15 @@ function TcpHandshakeDemoInner() {
         <div style={{ display: 'flex', flexDirection: 'column', gap: 16, padding: 16 }}>
           <ConnectionStateCard nodeStates={nodeStates} started={state.traces.length > 0} />
           <StepControls continueAcrossTraces />
-          {/* The same ARP question and answer come up in all three messages,
-              on the lesson after the one that says an answer is remembered. */}
+          {/* Which messages ask ARP, as the recorded exchange does (REQ-472). */}
           {state.traces.length > 0 ? (
             <div
               data-testid="tcp-arp-note"
               style={{ color: 'var(--netlab-text-secondary)', fontSize: 12, lineHeight: 1.6 }}
             >
-              {t(tcpArpNote.en, tcpArpNote.ja)}
+              {closing
+                ? t(tcpTeardownArpNote.en, tcpTeardownArpNote.ja)
+                : t(tcpArpNote.en, tcpArpNote.ja)}
             </div>
           ) : null}
           <MoreDetail connected={connected} />

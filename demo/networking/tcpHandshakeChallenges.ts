@@ -59,8 +59,10 @@ export function tcpHandshakeLessonActions(
       const trace = engine.getState().traces[index];
       if (!trace) return;
       engine.selectTrace(trace.packetId);
-      engine.step();
+      // Playing before the first step, so the segment's first hop is never a
+      // paused, settled step the goals would judge (REQ-470).
       engine.play(PLAY_MS);
+      engine.step();
     },
   };
 }
@@ -70,6 +72,14 @@ export interface TcpHandshakeObservation {
   readonly traces: readonly PacketTrace[];
   readonly client: TcpState;
   readonly server: TcpState;
+  /**
+   * The step on screen is one the learner stopped on (REQ-470): a message is
+   * selected, at least one of its steps is shown, and it is not playing. The
+   * states a segment passes through while it plays, or while Start and
+   * Disconnect record the exchange (each recorded message is selected at its
+   * start as it is recorded), are not judged.
+   */
+  readonly settled: boolean;
   readonly labelOf: (nodeId: string) => string;
 }
 
@@ -82,6 +92,10 @@ export function tcpHandshakeObservation(
     traces: state.traces,
     client: ends.client,
     server: ends.server,
+    settled:
+      state.status !== 'running' &&
+      state.currentStep >= 0 &&
+      state.traces.some((trace) => trace.packetId === state.currentTraceId),
     labelOf: (nodeId) => labelOf(topology, nodeId),
   };
 }
@@ -94,6 +108,7 @@ interface HalfOpen {
 
 /** The Server holds the connection from the SYN, and the Client still waits for its answer. */
 function halfOpen(observation: TcpHandshakeObservation): HalfOpen | null {
+  if (!observation.settled) return null;
   const syn = observation.traces.find((trace) => trace.label === 'TCP SYN');
   if (!syn || !delivered(syn)) return null;
   return observation.client === 'SYN_SENT' && observation.server === 'SYN_RECEIVED'
@@ -109,7 +124,7 @@ interface ActiveClose {
 
 /** The Client has acknowledged the Server's FIN after closing first. */
 function clientWaits(observation: TcpHandshakeObservation): ActiveClose | null {
-  if (observation.client !== 'TIME_WAIT') return null;
+  if (!observation.settled || observation.client !== 'TIME_WAIT') return null;
   const fins = observation.traces.filter((trace) => trace.label === 'TCP FIN');
   const firstFin = fins[0];
   const lastFin = fins[fins.length - 1];

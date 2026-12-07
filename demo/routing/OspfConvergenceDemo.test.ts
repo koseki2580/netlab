@@ -2,7 +2,8 @@ import { describe, expect, it } from 'vitest';
 import type { PacketHop, PacketTrace } from '../../src/types/simulation';
 import { buildOspfConvergenceTopology } from '../../src/scenarios/ospf-convergence';
 import { routeComparison } from '../components/stateAtStep';
-import { probePath } from './OspfConvergenceDemo';
+import { addressOwner, probePath, probeRoutesUsed } from './OspfConvergenceDemo';
+import { simHarness } from '../networking/simHarness';
 import { ospfLinkCosts } from './OspfLinkCosts';
 
 function hop(step: number, nodeLabel: string, event: PacketHop['event']): PacketHop {
@@ -81,5 +82,32 @@ describe('which probe route the OSPF lesson calls current (TC-708)', () => {
 
   it('shows the down-link probe as current and the up-link one as previous', () => {
     expect(routeComparison([up, down], true)).toEqual({ current: down, previous: up });
+  });
+});
+
+describe('TC-3206: each router’s table marks the row the probe used; next hops name their router', () => {
+  const used = async (linkDown: boolean) => {
+    const harness = simHarness(buildOspfConvergenceTopology(linkDown));
+    const trace = await harness.engine.ping('c1', '10.4.0.10');
+    return probeRoutesUsed(trace).map((row) => `${row.label}: ${row.destination} → ${row.nextHop}`);
+  };
+
+  it('link up: R1, R2 and R4 used 10.4.0.0/24, R1 via 10.0.12.2; R3 none', async () => {
+    const rows = await used(false);
+    expect(rows[0]).toBe('R1: 10.4.0.0/24 → 10.0.12.2');
+    expect(rows.map((row) => row.split(':')[0])).toEqual(['R1', 'R2', 'R4']);
+  });
+
+  it('link down: R1 goes via 10.0.13.2 and R3 used the row', async () => {
+    const rows = await used(true);
+    expect(rows[0]).toBe('R1: 10.4.0.0/24 → 10.0.13.2');
+    expect(rows.map((row) => row.split(':')[0])).toEqual(['R1', 'R3', 'R4']);
+  });
+
+  it('names the router that owns a next-hop address', () => {
+    const topology = buildOspfConvergenceTopology(false);
+    expect(addressOwner(topology, '10.0.12.2')).toBe('R2');
+    expect(addressOwner(topology, '10.0.13.2')).toBe('R3');
+    expect(addressOwner(topology, 'direct')).toBeNull();
   });
 });

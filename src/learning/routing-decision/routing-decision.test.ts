@@ -2,7 +2,7 @@ import { describe, expect, it } from 'vitest';
 import { bestRoute } from '../../simulation/pipeline/dispatch/routingHelpers';
 import { prefixLength } from '../../utils/cidr';
 import { generateRouteProblem, generateRouteSet } from './generator';
-import { chosenRoute, expectedNextHop, gradeRoute } from './grader';
+import { chosenRoute, expectedNextHop, gradeRoute, routeRowMatches } from './grader';
 import type { RouteProblem } from './types';
 
 describe('generateRouteProblem', () => {
@@ -104,5 +104,59 @@ describe('gradeRoute', () => {
     expect(gradeRoute(problem, 'drop').correct).toBe(true);
     expect(gradeRoute(problem, 'none').correct).toBe(true);
     expect(gradeRoute(problem, '192.0.2.2').correct).toBe(false);
+  });
+});
+
+describe('TC-3200: the grade of every row says why the longest match wins', () => {
+  const route = (destination: string, nextHop: string) => ({
+    destination,
+    nextHop,
+    metric: 0,
+    protocol: 'static' as const,
+    adminDistance: 1,
+    nodeId: 'r1',
+  });
+  const problem: RouteProblem = {
+    id: 'why',
+    dstIp: '50.253.148.55',
+    routes: [
+      route('50.0.0.0/8', '192.0.2.222'),
+      route('50.253.0.0/16', '192.0.2.223'),
+      route('50.253.164.0/24', '192.0.2.224'),
+      route('0.0.0.0/0', '192.0.2.221'),
+    ],
+    prompt: 'which?',
+  };
+
+  it('marks each row as containing the destination or not, naming the octet that differs', () => {
+    expect(
+      routeRowMatches(problem.dstIp, problem.routes).map((row) => [
+        row.route.destination,
+        row.matches,
+        row.mismatch ?? null,
+      ]),
+    ).toEqual([
+      ['50.0.0.0/8', true, null],
+      ['50.253.0.0/16', true, null],
+      ['50.253.164.0/24', false, { octet: 3, routeValue: 164, destinationValue: 148 }],
+      ['0.0.0.0/0', true, null],
+    ]);
+  });
+
+  it('explains the pick with every row’s grade and the longest matching prefix', () => {
+    expect(gradeRoute(problem, '192.0.2.224').explanation).toBe(
+      'Which routes contain 50.253.148.55? 50.0.0.0/8 ✓, 50.253.0.0/16 ✓, ' +
+        '50.253.164.0/24 ✗ (3rd octet 164 ≠ 148), 0.0.0.0/0 ✓. ' +
+        'Longest matching prefix: /16 — 50.253.0.0/16 → 192.0.2.223.',
+    );
+  });
+
+  it('names the first differing octet when a shorter prefix already misses', () => {
+    const rows = routeRowMatches('51.253.164.9', problem.routes);
+    expect(rows.find((row) => row.route.destination === '50.253.164.0/24')?.mismatch).toEqual({
+      octet: 1,
+      routeValue: 50,
+      destinationValue: 51,
+    });
   });
 });

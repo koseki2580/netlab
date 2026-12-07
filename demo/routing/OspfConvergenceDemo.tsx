@@ -38,7 +38,12 @@ import {
   buildOspfConvergenceTopology,
   ospfConvergence,
 } from '../../src/scenarios/ospf-convergence';
-import { SimulationProvider, useSimulation } from '../../src/simulation/SimulationContext';
+import {
+  SimulationProvider,
+  useOptionalSimulation,
+  useSimulation,
+} from '../../src/simulation/SimulationContext';
+import { diagramNotesCss, diagramNotesLines } from '../exercises/ui/diagramNotes';
 import { readDemoEmbedParams } from '../embedParams';
 import { useShellChrome } from '../ShellChromeContext';
 import { useSandboxOrNull } from '../../src/sandbox/useSandbox';
@@ -47,6 +52,7 @@ import { LessonCanvas, LessonNote, LessonPanel, LessonSplit } from '../component
 import { useViewport } from '../../src/utils/useViewport';
 import { LinkCostsPanel } from './OspfLinkCosts';
 import { routeNextHops } from './routeDisplay';
+import { routesUsedToward, type RouteUsed } from './multiHopRoutesUsed';
 import { isNeighborLookupHop } from '../../src/types/simulation';
 import { LessonChallenges } from '../components/LessonChallenges';
 import {
@@ -105,6 +111,39 @@ export function probePath(trace: PacketTrace): string {
   return labels.join(' → ');
 }
 
+const OSPF_CANVAS_SCOPE = '[data-testid="netlab-canvas"]';
+
+/** C2's address: the probe's destination. */
+const PROBE_DESTINATION = '10.4.0.10';
+
+/** The route row each router used to forward the probe toward C2, in path order (REQ-488). */
+export function probeRoutesUsed(trace: PacketTrace): RouteUsed[] {
+  return routesUsedToward(trace, PROBE_DESTINATION);
+}
+
+/** The label of the device that has `ip` on one of its sides, or null ("direct", unknown). */
+export function addressOwner(topology: NetworkTopology, ip: string): string | null {
+  const owner = topology.nodes.find(
+    (node) =>
+      node.data.ip === ip || (node.data.interfaces ?? []).some((side) => side.ipAddress === ip),
+  );
+  return owner?.data.label ?? null;
+}
+
+/**
+ * A next hop as the tables write it: "direct", or the address and the router
+ * that has it ("10.0.12.2 (R2)"), so it can be found on the diagram (REQ-488).
+ */
+function useNextHopText(): (hop: string) => string {
+  const t = useT();
+  const { topology } = useNetlabContext();
+  return (hop) => {
+    if (hop === 'direct') return t('direct', '直結');
+    const owner = addressOwner(topology, hop);
+    return owner ? `${hop} (${owner})` : hop;
+  };
+}
+
 function RouteComparison({ runs, linkDown }: { runs: readonly ProbeRun[]; linkDown: boolean }) {
   const t = useT();
   const { current, previous } = routeComparison(runs, linkDown);
@@ -157,9 +196,18 @@ export function RouterTablesPanel({ beforeFailure }: { beforeFailure?: NetworkTo
     );
   }, [beforeFailure, routeTable]);
   const markId = (routerId: string) => `ospf-route-tab-changed-${routerId}`;
+  const nextHopText = useNextHopText();
   const [selected, setSelected] = useState<string | null>(null);
   const activeId = selected && routers.some((r) => r.id === selected) ? selected : routers[0]?.id;
   const routes = activeId ? (routeTable.get(activeId) ?? []) : [];
+  // The row the open tab's router used to forward the last probe (REQ-488).
+  const simulation = useOptionalSimulation()?.state ?? null;
+  const probe =
+    simulation?.traces.find((trace) => trace.packetId === simulation.currentTraceId) ??
+    simulation?.traces[0] ??
+    null;
+  const usedHere =
+    (probe && probeRoutesUsed(probe).find((row) => row.nodeId === activeId)?.destination) ?? null;
   const tabId = (routerId: string) => `ospf-route-tab-${routerId}`;
   // Arrow keys move between tabs, as in any tablist; Tab leaves it.
   const selectByKey = (event: React.KeyboardEvent, index: number) => {
@@ -289,21 +337,45 @@ export function RouterTablesPanel({ beforeFailure }: { beforeFailure?: NetworkTo
             </tr>
           </thead>
           <tbody>
-            {routes.map((route) => (
-              <tr
-                key={`${route.destination}-${route.nextHop}`}
-                data-testid={`ospf-route-row-${route.destination}`}
-                style={{ verticalAlign: 'top' }}
-              >
-                <td style={{ padding: '2px 4px' }}>{route.destination}</td>
-                <td style={{ padding: '2px 4px', color: 'var(--netlab-text-secondary)' }}>
-                  {routeNextHops(route).map((hop) => (
-                    <div key={hop}>{hop === 'direct' ? t('direct', '直結') : hop}</div>
-                  ))}
-                </td>
-                <td style={{ padding: '2px 4px', textAlign: 'right' }}>{route.metric}</td>
-              </tr>
-            ))}
+            {routes.map((route) => {
+              const used = route.destination === usedHere;
+              return (
+                <tr
+                  key={`${route.destination}-${route.nextHop}`}
+                  data-testid={`ospf-route-row-${route.destination}`}
+                  data-used={used ? 'true' : undefined}
+                  aria-current={used ? 'true' : undefined}
+                  style={{
+                    verticalAlign: 'top',
+                    ...(used
+                      ? {
+                          background:
+                            'color-mix(in srgb, var(--netlab-accent-green) 16%, transparent)',
+                          boxShadow: 'inset 3px 0 0 var(--netlab-accent-green)',
+                        }
+                      : {}),
+                  }}
+                >
+                  <td style={{ padding: '2px 4px' }}>
+                    {route.destination}
+                    {used && (
+                      <div
+                        data-testid="ospf-route-row-used"
+                        style={{ color: 'var(--netlab-accent-green)', fontWeight: 700 }}
+                      >
+                        {t('✓ used by the probe', '✓ プローブが使用')}
+                      </div>
+                    )}
+                  </td>
+                  <td style={{ padding: '2px 4px', color: 'var(--netlab-text-secondary)' }}>
+                    {routeNextHops(route).map((hop) => (
+                      <div key={hop}>{nextHopText(hop)}</div>
+                    ))}
+                  </td>
+                  <td style={{ padding: '2px 4px', textAlign: 'right' }}>{route.metric}</td>
+                </tr>
+              );
+            })}
           </tbody>
         </table>
       </div>
@@ -339,6 +411,7 @@ export function RouteSummaryPanel({
 }) {
   const t = useT();
   const { routeTable } = useNetlabContext();
+  const nextHopText = useNextHopText();
   const preferredRoute =
     routeTable
       .get('r1')
@@ -386,7 +459,8 @@ export function RouteSummaryPanel({
             {preferredRoute.destination}
           </div>
           <div>
-            {t('next-hop:', '次ホップ:')} {routeNextHops(preferredRoute).join(', ')}
+            {t('next-hop:', '次ホップ:')}{' '}
+            {routeNextHops(preferredRoute).map(nextHopText).join(', ')}
           </div>
           <div style={{ color: 'var(--netlab-text-secondary)' }}>
             {t('metric', 'メトリック')} {preferredRoute.metric} • {preferredRoute.protocol}/
@@ -770,6 +844,10 @@ function OspfConvergenceInner({
               style={{ flex: 1, position: 'relative', minHeight: 0 }}
               canvas={
                 <>
+                  {/* Each router's addresses under its box, with an arrow to the side
+                      each faces: the tables' next hops are found there (REQ-488). On a
+                      phone they are listed under the canvas instead. */}
+                  {!isNarrow && <style>{diagramNotesCss(topology, OSPF_CANVAS_SCOPE)}</style>}
                   <NetlabCanvas>
                     <DropEventOverlay />
                   </NetlabCanvas>
@@ -826,6 +904,21 @@ function OspfConvergenceInner({
                 </div>
               </LessonNote>
             </LessonCanvas>
+            {isNarrow && (
+              <div
+                data-testid="ospf-address-legend"
+                style={{
+                  padding: '6px 10px',
+                  fontFamily: 'monospace',
+                  fontSize: 12,
+                  color: 'var(--netlab-text-primary)',
+                }}
+              >
+                {diagramNotesLines(topology, locale).map((line) => (
+                  <div key={line}>{line}</div>
+                ))}
+              </div>
+            )}
             <PacketScrubTimeline ownKeyboard={false} />
             {/* The narrow canvas is too short for the brief's card, so there
                 it covers the note, the canvas and the scrubber together. */}

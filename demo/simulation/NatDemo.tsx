@@ -28,11 +28,14 @@ import { LessonChallenges } from '../components/LessonChallenges';
 import {
   NAT_HOME_NODE,
   NAT_INBOUND_PORTS,
+  NAT_INBOUND_SENDER_PORTS,
   natChallenges,
   natConnectionsSeen,
+  natInboundOutcome,
   natLessonActions,
   natObservation,
   type NatInboundPort,
+  type NatInboundSenderPort,
 } from '../networking/natChallenges';
 
 export { NAT_DEMO_TOPOLOGY };
@@ -107,6 +110,9 @@ function ActionButton({
 
 // An address and its port are one thing to read: 「203.0.113.1:1 / 024」 broke
 // in the middle of the number on a phone.
+/** The Internet Host's address, the sender of every send from outside. */
+const INTERNET_HOST = '198.51.100.10';
+
 const ADDRESS: CSSProperties = { whiteSpace: 'nowrap', fontFamily: 'monospace' };
 
 /**
@@ -228,11 +234,14 @@ function NatSharingTable() {
 function NatResult() {
   const t = useT();
   const { state } = useSimulation();
+  // The lesson's status is the last send's (REQ-480): after a reply or a send
+  // from outside this line was left standing, saying what an older send did.
+  const last = state.traces[state.traces.length - 1];
   const outbound = state.natTables
     .flatMap((table) => table.entries)
     .filter((entry) => entry.type === 'snat');
   const first = outbound[0];
-  if (!first) return null;
+  if (!first || !last?.packetId.startsWith('nat-snat')) return null;
   const machines = new Set(outbound.map((entry) => entry.insideLocalIp)).size;
   const ports = outbound.map((entry) => entry.insideGlobalPort).join(t(' and ', ' と '));
 
@@ -297,6 +306,36 @@ function NatReplyResult() {
   );
 }
 
+/**
+ * What became of a send from outside, in words (REQ-480). The trace only said
+ * "no-nat-entry", far down the page, and never showed the sender's port — the
+ * very thing that decides whether a row lets it in.
+ */
+function NatInboundResult() {
+  const t = useT();
+  const { state } = useSimulation();
+  const outcome = natInboundOutcome(state);
+  if (!outcome) return null;
+  const dropped = outcome.result === 'dropped';
+
+  return (
+    <div
+      data-testid="nat-inbound-result"
+      data-result={outcome.result}
+      role="status"
+      style={{
+        fontSize: 14,
+        fontWeight: 700,
+        lineHeight: 1.6,
+        color: dropped ? 'var(--netlab-accent-red)' : 'var(--netlab-accent-green)',
+      }}
+    >
+      {dropped ? '✕ ' : '✓ '}
+      {t(outcome.text.en, outcome.text.ja)}
+    </div>
+  );
+}
+
 function NatDemoInner() {
   const t = useT();
   const { sendPacket, state } = useSimulation();
@@ -307,6 +346,7 @@ function NatDemoInner() {
   const actions = natLessonActions(sendPacket);
   const connections = natConnectionsSeen(state);
   const [inboundPort, setInboundPort] = useState<NatInboundPort>(NAT_INBOUND_PORTS[0]);
+  const [senderPort, setSenderPort] = useState<NatInboundSenderPort>(NAT_INBOUND_SENDER_PORTS[0]);
   const outside = topology.nodes
     .find((node) => node.id === 'nat-router')
     ?.data.interfaces?.find((iface) => iface.nat === 'outside')?.ipAddress;
@@ -444,10 +484,10 @@ function NatDemoInner() {
               <ActionButton
                 testId="nat-send-inbound"
                 label={t(
-                  `▶ Send in from outside to ${outside}:${inboundPort}`,
-                  `▶ 外から ${outside}:${inboundPort} へ送る`,
+                  `▶ Send in from ${INTERNET_HOST}:${senderPort} to ${outside}:${inboundPort}`,
+                  `▶ 外の ${INTERNET_HOST}:${senderPort} から ${outside}:${inboundPort} へ送る`,
                 )}
-                onClick={() => void actions.sendInbound(inboundPort)}
+                onClick={() => void actions.sendInbound(inboundPort, senderPort)}
               />
             </div>
           </LessonPinned>
@@ -472,6 +512,36 @@ function NatDemoInner() {
                 ))}
               </select>
             </label>
+            <label
+              style={{
+                display: 'flex',
+                alignItems: 'center',
+                gap: 8,
+                flexWrap: 'wrap',
+                marginTop: 4,
+              }}
+            >
+              {t(
+                `Sender port at the Internet Host (${INTERNET_HOST}):`,
+                `Internet Host（${INTERNET_HOST}）の送り主ポート：`,
+              )}
+              <select
+                data-testid="nat-inbound-sender-port"
+                value={senderPort}
+                onChange={(event) =>
+                  setSenderPort(Number(event.target.value) as NatInboundSenderPort)
+                }
+                style={{ minHeight: 32, fontSize: 13 }}
+              >
+                {NAT_INBOUND_SENDER_PORTS.map((port) => (
+                  <option key={port} value={port}>
+                    {port === 80
+                      ? t('80 (its web service’s port)', '80（Web サービスのポート）')
+                      : t(`${port} (a new connection)`, `${port}（新しい接続）`)}
+                  </option>
+                ))}
+              </select>
+            </label>
             <div data-testid="nat-forwarding-rules" style={{ marginTop: 4 }}>
               {t('R-Edge’s port-forwarding settings:', 'R-Edge のポートフォワード設定：')}{' '}
               {forwarding.map((rule) => (
@@ -484,6 +554,7 @@ function NatDemoInner() {
 
           <NatResult />
           <NatReplyResult />
+          <NatInboundResult />
           {/* Shown from the start: the goals are there to plan the sends by. */}
           <LessonChallenges
             lessonId="nat"

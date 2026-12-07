@@ -79,7 +79,7 @@ test.describe('challenges need the table and the setting', () => {
     await expect(shared).toHaveAttribute('data-reached', 'false');
 
     await expect(page.getByTestId('nat-send-inbound')).toHaveText(
-      '▶ Send in from outside to 203.0.113.1:80',
+      '▶ Send in from 198.51.100.10:55000 to 203.0.113.1:80',
     );
     await page.getByTestId('nat-send-inbound').click();
     await expect(forward).toHaveAttribute('data-reached', 'false');

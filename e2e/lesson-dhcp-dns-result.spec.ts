@@ -13,16 +13,21 @@ test.use({ appLocale: 'ja', viewportPreset: 'desktop' });
 test('running DHCP and then DNS states the address given and the name resolved', async ({
   page,
   demoPage,
+  lessonPage,
 }) => {
   await demoPage.goto('/services/dhcp-dns');
   await expect(page.getByTestId(SEL.lesson.brief)).toBeVisible();
+  const lesson = lessonPage.using({ position: page.getByTestId('step-exchange-position') });
 
+  // Each result once its message has arrived on screen (REQ-476).
   await page.getByTestId('dhcp-run').click();
+  await lesson.stepToEnd();
   await expect(page.getByTestId('dhcp-result'), 'the lease is stated').toContainText(
     /\d+\.\d+\.\d+\.\d+/,
   );
 
   await page.getByTestId('dns-run').click();
+  await lesson.stepToEnd();
   const dns = page.getByTestId('dns-result');
   await expect(dns, 'the name and the address it became').toContainText('web.example.com');
   await expect(dns).toContainText('192.168.1.10');

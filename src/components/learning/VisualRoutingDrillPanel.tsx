@@ -1,13 +1,13 @@
 import { useCallback, useMemo, useState } from 'react';
 import { useI18n } from '../../i18n/useI18n';
-import { generateRouteProblem, gradeRoute } from '../../learning/routing-decision';
+import { generateRouteProblem, gradeRoute, routeRowMatches } from '../../learning/routing-decision';
 import type { RouteGradeResult } from '../../learning/routing-decision';
 import { nextHopFromNodeId, routeProblemTopology } from '../../learning/routing-decision/topology';
 import { NetlabCanvas } from '../NetlabCanvas';
 import { NetlabProvider } from '../NetlabProvider';
 import { arrangeForPhone, snakePositions } from '../../utils/phoneLayout';
 import { useViewport } from '../../utils/useViewport';
-import { routeExplanation, routePrompt } from './drillI18n';
+import { routeExplanation, routePrompt, routeRowCell } from './drillI18n';
 import {
   ConceptCallout,
   DrillFeedback,
@@ -112,9 +112,14 @@ export function VisualRoutingDrillPanel({ seed = Date.now() }: { seed?: number }
   }, [problem, t]);
   const localizedResult = useMemo(() => {
     if (!result) return null;
-    const { key, params } = routeExplanation(problem);
+    const { key, params } = routeExplanation(problem, t);
     return { ...result, explanation: t(key, params) };
   }, [problem, result, t]);
+  // After grading, each row says whether it contains the destination (REQ-485).
+  const rowGrades = useMemo(
+    () => (result ? routeRowMatches(problem.dstIp, problem.routes) : null),
+    [problem, result],
+  );
 
   if (done) {
     return (
@@ -215,15 +220,55 @@ export function VisualRoutingDrillPanel({ seed = Date.now() }: { seed?: number }
               <th scope="col" style={{ padding: '4px 8px' }}>
                 {t('learning.route.table.nextHop')}
               </th>
+              {rowGrades && (
+                <th scope="col" style={{ padding: '4px 8px' }}>
+                  {t('learning.route.table.match', { dst: problem.dstIp })}
+                </th>
+              )}
             </tr>
           </thead>
           <tbody>
-            {problem.routes.map((entry) => (
-              <tr key={entry.destination} style={{ borderTop: '1px solid var(--netlab-border)' }}>
-                <td style={{ padding: '4px 8px' }}>{entry.destination}</td>
-                <td style={{ padding: '4px 8px' }}>{entry.nextHop}</td>
-              </tr>
-            ))}
+            {problem.routes.map((entry, rowIndex) => {
+              const grade = rowGrades?.[rowIndex] ?? null;
+              const isWinner =
+                result !== null && grade !== null && entry.nextHop === result.expected;
+              return (
+                <tr
+                  key={entry.destination}
+                  data-testid="visual-routing-drill-row"
+                  {...(grade ? { 'data-route-match': grade.matches ? 'match' : 'no-match' } : {})}
+                  {...(isWinner ? { 'data-route-winner': 'true', 'aria-current': 'true' } : {})}
+                  style={{
+                    borderTop: '1px solid var(--netlab-border)',
+                    ...(isWinner
+                      ? {
+                          background:
+                            'color-mix(in srgb, var(--netlab-accent-green) 16%, transparent)',
+                          boxShadow: 'inset 3px 0 0 var(--netlab-accent-green)',
+                          fontWeight: 700,
+                        }
+                      : {}),
+                    ...(grade && !grade.matches ? { color: 'var(--netlab-text-secondary)' } : {}),
+                  }}
+                >
+                  <td style={{ padding: '4px 8px' }}>{entry.destination}</td>
+                  <td style={{ padding: '4px 8px' }}>{entry.nextHop}</td>
+                  {grade && (
+                    <td
+                      style={{
+                        padding: '4px 8px',
+                        color: grade.matches
+                          ? 'var(--netlab-accent-green)'
+                          : 'var(--netlab-accent-red)',
+                      }}
+                    >
+                      {routeRowCell(grade, t)}
+                      {isWinner ? ` — ${t('learning.route.row.winner')}` : ''}
+                    </td>
+                  )}
+                </tr>
+              );
+            })}
           </tbody>
         </table>
 
@@ -234,7 +279,7 @@ export function VisualRoutingDrillPanel({ seed = Date.now() }: { seed?: number }
           // choices for keyboard/SR users; hide the node/edge jumble.
           aria-hidden="true"
           style={{
-            height: 380,
+            height: 420,
             border: '1px solid var(--netlab-learning-surface-border)',
             borderRadius: 'var(--netlab-radius-md)',
             overflow: 'hidden',
@@ -254,7 +299,9 @@ export function VisualRoutingDrillPanel({ seed = Date.now() }: { seed?: number }
               minimap={false}
               controls={false}
               interactiveGraph={false}
-              fitViewPadding={0.3}
+              // Little padding: the names are drawn at the canvas's zoom, and a
+              // wide margin shrank them below reading size (REQ-486).
+              fitViewPadding={0.1}
               onNodeSelect={handleNodeSelect}
             />
           </NetlabProvider>

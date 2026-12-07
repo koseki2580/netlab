@@ -9,6 +9,7 @@ import { NAT_DEMO_TOPOLOGY } from '../simulation/natDemoTopology';
 import {
   natChallenges,
   natConnectionsSeen,
+  natInboundOutcome,
   natLessonActions,
   natObservation,
 } from './natChallenges';
@@ -172,5 +173,71 @@ describe('TC-3052: a packet from outside gets in only on the port R-Edge forward
     }
     await scene.sendInbound(8080);
     expect(scene.byId('forward-in').reached).toBe(true);
+  });
+});
+
+/** REQ-480 — a send from outside says who sent it and what R-Edge did with it. */
+describe('TC-3190: from a new port, a send to A’s reply port is dropped, and the outcome says why', () => {
+  it('names the sender, the row’s other side, and says dropped, in English and Japanese', async () => {
+    const scene = lesson();
+    await scene.sendFromA();
+    await scene.sendInbound(1024);
+    const trace = scene.harness.state().traces.slice(-1)[0]!;
+    expect(trace.status).toBe('dropped');
+    const outcome = natInboundOutcome(scene.harness.state())!;
+    expect(outcome.result).toBe('dropped');
+    expect(outcome.text.en).toContain('No row for 198.51.100.10:55000 → 203.0.113.1:1024');
+    expect(outcome.text.en).toContain('only lets in replies from 198.51.100.10:80');
+    expect(outcome.text.en).toContain('Dropped');
+    expect(outcome.text.ja).toContain('198.51.100.10:55000 → 203.0.113.1:1024');
+    expect(outcome.text.ja).toContain('198.51.100.10:80');
+    expect(outcome.text.ja).toContain('捨てました');
+  });
+});
+
+describe('TC-3191: from the port the row expects, the same send gets in as a reply', () => {
+  it('is delivered to Client A, put back to 192.168.1.10:54321, and does not count as forwarding', async () => {
+    const scene = lesson();
+    await scene.sendFromA();
+    await scene.sendInbound(1024, 80);
+    const trace = scene.harness.state().traces.slice(-1)[0]!;
+    expect(trace.status).toBe('delivered');
+    expect(trace.hops.slice(-1)[0]!.nodeId).toBe('client-1');
+    const outcome = natInboundOutcome(scene.harness.state())!;
+    expect(outcome.result).toBe('reply');
+    expect(outcome.text.en).toContain('198.51.100.10:80 → 203.0.113.1:1024');
+    expect(outcome.text.en).toContain('192.168.1.10:54321');
+    expect(outcome.text.en).toContain('Client A');
+    expect(outcome.text.ja).toContain('192.168.1.10:54321');
+    expect(scene.byId('forward-in').reached).toBe(false);
+  });
+});
+
+describe('TC-3192: with no row and no rule a send is dropped; on the forwarded port it is let in', () => {
+  it('to 80: no row and no forwarding rule; to 8080: let in by the rule', async () => {
+    const scene = lesson();
+    await scene.sendInbound(80);
+    const dropped = natInboundOutcome(scene.harness.state())!;
+    expect(dropped.result).toBe('dropped');
+    expect(dropped.text.en).toContain('No row for 198.51.100.10:55000 → 203.0.113.1:80');
+    expect(dropped.text.en).toContain('no port-forwarding rule for port 80');
+    expect(dropped.text.ja).toContain('ポートフォワード');
+    await scene.sendInbound(8080);
+    const forwarded = natInboundOutcome(scene.harness.state())!;
+    expect(forwarded.result).toBe('forwarded');
+    expect(forwarded.text.en).toContain('port-forwarding rule for port 8080');
+    expect(forwarded.text.en).toContain('192.168.1.10:80');
+    expect(forwarded.text.ja).toContain('192.168.1.10:80');
+  });
+});
+
+describe('TC-3193: the inbound trace is named by where it was addressed; only an inbound send has an outcome', () => {
+  it('is named TCP SYN to 203.0.113.1:1024, and a send out leaves no inbound outcome', async () => {
+    const scene = lesson();
+    expect(natInboundOutcome(scene.harness.state())).toBeNull();
+    await scene.sendInbound(1024);
+    expect(scene.harness.state().traces.slice(-1)[0]!.label).toBe('TCP SYN to 203.0.113.1:1024');
+    await scene.sendFromA();
+    expect(natInboundOutcome(scene.harness.state())).toBeNull();
   });
 });

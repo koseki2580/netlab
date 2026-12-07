@@ -1,7 +1,8 @@
 import type { RouteProblem } from '../../learning/routing-decision';
-import { chosenRoute } from '../../learning/routing-decision';
+import type { RouteRowMatch } from '../../learning/routing-decision';
+import { chosenRoute, routeRowMatches } from '../../learning/routing-decision';
 import type { SubnetFacts, SubnetProblem } from '../../learning/subnetting';
-import type { TranslatorParams } from '../../i18n/types';
+import type { TranslatorFn, TranslatorParams } from '../../i18n/types';
 
 /**
  * Single source for how the drill panels turn problems into translator
@@ -68,15 +69,56 @@ export function routePrompt(problem: RouteProblem): { key: string; params: Trans
   return { key: 'learning.route.prompt', params: { dst: problem.dstIp } };
 }
 
-export function routeExplanation(problem: RouteProblem): {
+/** Catalog key for an octet's name: "3rd octet" / "第 3 オクテット". */
+function octetKey(octet: 1 | 2 | 3 | 4): string {
+  return `learning.route.octet.${(['first', 'second', 'third', 'fourth'] as const)[octet - 1]}`;
+}
+
+/** One graded row as it reads in the drill's table: `✓ contains it` or `✗ 3rd octet 164 ≠ 148`. */
+export function routeRowCell(row: RouteRowMatch, t: TranslatorFn): string {
+  return row.mismatch
+    ? t('learning.route.row.missCell', {
+        octet: t(octetKey(row.mismatch.octet)),
+        routeValue: row.mismatch.routeValue,
+        destinationValue: row.mismatch.destinationValue,
+      })
+    : t('learning.route.row.matchCell');
+}
+
+/**
+ * The feedback for a routing question: every row's grade in table order, then
+ * the longest matching prefix (REQ-485). The rows are translated with `t`, so
+ * the en output equals the grader's English.
+ */
+export function routeExplanation(
+  problem: RouteProblem,
+  t: TranslatorFn,
+): {
   key: string;
   params: TranslatorParams;
 } {
   const winner = chosenRoute(problem.dstIp, problem.routes);
-  return winner
-    ? {
-        key: 'learning.route.explain.matched',
-        params: { destination: winner.destination, nextHop: winner.nextHop },
-      }
-    : { key: 'learning.route.explain.dropped', params: { dst: problem.dstIp } };
+  if (!winner) return { key: 'learning.route.explain.dropped', params: { dst: problem.dstIp } };
+  const rows = routeRowMatches(problem.dstIp, problem.routes)
+    .map((row) =>
+      row.mismatch
+        ? t('learning.route.row.miss', {
+            destination: row.route.destination,
+            octet: t(octetKey(row.mismatch.octet)),
+            routeValue: row.mismatch.routeValue,
+            destinationValue: row.mismatch.destinationValue,
+          })
+        : t('learning.route.row.match', { destination: row.route.destination }),
+    )
+    .join(t('learning.route.row.separator'));
+  return {
+    key: 'learning.route.explain.matched',
+    params: {
+      dst: problem.dstIp,
+      rows,
+      prefix: winner.destination.split('/')[1] ?? '',
+      destination: winner.destination,
+      nextHop: winner.nextHop,
+    },
+  };
 }

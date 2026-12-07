@@ -17,7 +17,14 @@ import { useViewport } from '../../src/utils/useViewport';
 import { SimulationProvider, useSimulation } from '../../src/simulation/SimulationContext';
 import type { NetworkTopology } from '../../src/types/topology';
 import DemoShell from '../DemoShell';
-import { atLastHop, dhcpClientNow, shownStep } from '../components/stateAtStep';
+import {
+  atLastHop,
+  dhcpClientNow,
+  reached,
+  shownStep,
+  type ShownStep,
+} from '../components/stateAtStep';
+import type { PacketTrace } from '../../src/types/simulation';
 import { LessonChallenges } from '../components/LessonChallenges';
 import {
   WEB_ADDRESS,
@@ -33,7 +40,7 @@ const TOPOLOGY: NetworkTopology = {
     {
       id: 'dhcp-client',
       type: 'client',
-      position: { x: 120, y: 160 },
+      position: { x: 120, y: 220 },
       data: {
         label: 'DHCP Client',
         role: 'client',
@@ -60,7 +67,7 @@ const TOPOLOGY: NetworkTopology = {
     {
       id: 'dhcp-server',
       type: 'server',
-      position: { x: 600, y: 80 },
+      position: { x: 560, y: 60 },
       data: {
         label: 'DHCP Server',
         role: 'server',
@@ -78,7 +85,7 @@ const TOPOLOGY: NetworkTopology = {
     {
       id: 'dns-server',
       type: 'server',
-      position: { x: 600, y: 220 },
+      position: { x: 720, y: 220 },
       data: {
         label: 'DNS Server',
         role: 'server',
@@ -92,7 +99,7 @@ const TOPOLOGY: NetworkTopology = {
     {
       id: 'web-server',
       type: 'server',
-      position: { x: 600, y: 360 },
+      position: { x: 560, y: 380 },
       data: {
         label: 'Web Server',
         role: 'server',
@@ -111,6 +118,8 @@ const TOPOLOGY: NetworkTopology = {
   routeTables: new Map(),
 };
 
+// Each server has a column or a row of its own: in one column at x 600, the
+// link from SW-1 to DHCP Server was drawn up through DNS Server's box.
 export const DHCP_DNS_DEMO_TOPOLOGY = TOPOLOGY;
 
 /**
@@ -151,6 +160,78 @@ export function leasedAddressCss(address: string): string {
     'position:absolute;top:100%;left:0;right:0;margin-top:3px;font-size:10px;' +
     'white-space:nowrap;color:var(--netlab-accent-green);}'
   );
+}
+
+/**
+ * Words beside each device that ignored a copy of the broadcast. Like the
+ * leased address, drawn by the lesson: the library draws no copy it did not
+ * follow while a step is on screen.
+ */
+export function ignoredCopiesCss(ignored: readonly { nodeId: string; text: string }[]): string {
+  return ignored
+    .map(
+      ({ nodeId, text }) =>
+        `[data-id="${nodeId.replace(/[^a-z0-9-]/gi, '')}"] [data-testid="topology-node"]::before{` +
+        `content:"${text.replace(/["\\\n{}<>]/g, '')}";` +
+        'position:absolute;left:100%;top:50%;transform:translateY(-50%);margin-left:6px;' +
+        'padding:2px 6px;border-radius:4px;font-size:10px;white-space:nowrap;' +
+        'color:var(--netlab-text-primary);background:var(--netlab-bg-elevated);' +
+        'border:1px solid var(--netlab-accent-yellow);pointer-events:none;}',
+    )
+    .join('');
+}
+
+/** A device that got a copy of a flooded DHCP message and threw it away, and why. */
+export interface IgnoredCopy {
+  readonly nodeId: string;
+  readonly why: 'not-a-server' | 'not-the-asker';
+}
+
+/**
+ * The devices that heard the DHCP message on screen and ignored it, read from
+ * the trace: the switch copies a broadcast out of every port, and the trace
+ * records each copy it did not follow. The copies arrive with the message, so
+ * they are marked once the step is past the switch, or when the whole journey
+ * is drawn (no step yet). A trace drew only the one link to the DHCP server,
+ * so the broadcast looked like a message to one device.
+ */
+export function broadcastIgnored({ trace, step }: ShownStep): IgnoredCopy[] {
+  if (!trace?.label?.startsWith('DHCP')) return [];
+  const flooded = trace.hops.findIndex((hop) => (hop.flood?.copies.length ?? 0) > 0);
+  if (flooded < 0 || (step >= 0 && !reached(flooded + 1, step))) return [];
+  const fromClient = trace.hops[0]?.nodeId === 'dhcp-client';
+  return trace.hops[flooded]!.flood!.copies.filter((copy) => copy.outcome === 'discarded').map(
+    (copy) => ({ nodeId: copy.toNodeId, why: fromClient ? 'not-a-server' : 'not-the-asker' }),
+  );
+}
+
+/**
+ * Whether the leased address may be shown at the step on screen. The engine
+ * runs all four messages when ① is pressed, so the lease is known at
+ * DISCOVER; it is shown only once the client is BOUND on screen (the ACK
+ * delivered), or while ②'s messages, which come after, are on screen.
+ */
+export function leaseOnScreen(shown: ShownStep, hasAddress: boolean): boolean {
+  if (!hasAddress) return false;
+  const label = shown.trace?.label;
+  if (!label?.startsWith('DHCP')) return true;
+  return dhcpClientNow(label, atLastHop(shown), 'leased').state === 'BOUND';
+}
+
+/**
+ * Whether DNS's answer may be shown at the step on screen: once DNS RESPONSE
+ * has been delivered, or a later message of the press is on screen. A press
+ * that sent no DNS message has its result at once.
+ */
+export function dnsAnswerOnScreen(
+  traces: readonly PacketTrace[],
+  shown: ShownStep,
+  lookedUp: boolean,
+): boolean {
+  if (!lookedUp || !shown.trace) return true;
+  const answer = traces.map((trace) => trace.label).lastIndexOf('DNS RESPONSE');
+  const at = traces.indexOf(shown.trace);
+  return at > answer || (at === answer && atLastHop(shown));
 }
 
 const CARD_STYLE: CSSProperties = {
@@ -199,6 +280,17 @@ function DhcpDnsDemoInner() {
   const clientNow = shownLabel?.startsWith('DHCP')
     ? dhcpClientNow(shownLabel, atLastHop(shown), lease?.assignedIp ?? null)
     : null;
+  // Each result once the message that produces it is on screen (REQ-476).
+  const leaseShown = leaseOnScreen(shown, hasAddress);
+  const answerShown = dnsAnswerOnScreen(state.traces, shown, story.lookedUp);
+  // Everyone on the LAN hears a broadcast; who ignored it (REQ-475).
+  const ignored = broadcastIgnored(shown);
+  const labelOf = (nodeId: string) =>
+    TOPOLOGY.nodes.find((node) => node.id === nodeId)?.data.label ?? nodeId;
+  const ignoredWhy = (why: IgnoredCopy['why']) =>
+    why === 'not-a-server'
+      ? t('ignored: not a DHCP server', '無視：DHCP サーバではない')
+      : t('ignored: not the one who asked', '無視：頼んだ本人ではない');
 
   // A client takes a fresh port for each connection it opens.
   const nextPort = useRef(49152);
@@ -234,7 +326,16 @@ function DhcpDnsDemoInner() {
       <LessonCanvas
         canvas={
           <>
-            {lease?.assignedIp ? <style>{leasedAddressCss(lease.assignedIp)}</style> : null}
+            {leaseShown && lease?.assignedIp ? (
+              <style>{leasedAddressCss(lease.assignedIp)}</style>
+            ) : null}
+            {ignored.length > 0 ? (
+              <style>
+                {ignoredCopiesCss(
+                  ignored.map(({ nodeId, why }) => ({ nodeId, text: `✕ ${ignoredWhy(why)}` })),
+                )}
+              </style>
+            ) : null}
             <NetlabCanvas />
           </>
         }
@@ -283,7 +384,7 @@ function DhcpDnsDemoInner() {
                       {node.data.label}: {node.data.ip}
                     </div>
                   ))}
-                {lease?.assignedIp ? (
+                {leaseShown && lease?.assignedIp ? (
                   <div style={{ color: 'var(--netlab-accent-green)' }}>
                     DHCP Client: {lease.assignedIp}
                   </div>
@@ -360,7 +461,15 @@ function DhcpDnsDemoInner() {
                         : t('no address.', '住所はありません。')}
                 </div>
               ) : null}
-              {hasAddress && lease ? (
+              {ignored.length > 0 ? (
+                <div data-testid="dhcp-broadcast" style={{ marginTop: 6 }}>
+                  {t(
+                    `Broadcast: everyone on the LAN hears it. SW-1 sent a copy out of every port, so ${ignored.map(({ nodeId }) => labelOf(nodeId)).join(' and ')} got one too, and ignored it (${ignoredWhy(ignored[0]!.why)}).`,
+                    `ブロードキャスト：同じ LAN の全員に届きます。SW-1 がすべてのポートへコピーを送るので、${ignored.map(({ nodeId }) => labelOf(nodeId)).join(' と ')} にも届き、無視されました（${ignoredWhy(ignored[0]!.why)}）。`,
+                  )}
+                </div>
+              ) : null}
+              {leaseShown && lease ? (
                 <div
                   data-testid="dhcp-result"
                   style={{ marginTop: 6, fontWeight: 700, color: 'var(--netlab-accent-green)' }}
@@ -375,6 +484,16 @@ function DhcpDnsDemoInner() {
                       '図の DHCP Client の下にも、緑の字で出ました。',
                     )}
                   </div>
+                </div>
+              ) : hasAddress ? (
+                <div
+                  data-testid="dhcp-result-pending"
+                  style={{ marginTop: 6, color: 'var(--netlab-text-secondary)' }}
+                >
+                  {t(
+                    'The address comes with the last message, ACK. Press "Next Step" to follow the four messages; the address shows here and under DHCP Client once the ACK has arrived.',
+                    '住所は最後のメッセージ ACK で届きます。「次のステップ」で 4 通を順に見てください。ACK が届くと、ここと図の DHCP Client の下に住所が出ます。',
+                  )}
                 </div>
               ) : (
                 // The canvas marks the client's link with ⚠ because the client
@@ -467,7 +586,18 @@ function DhcpDnsDemoInner() {
                 '人は web.example.com のような名前を使います。でも、パケットを送るには住所（IP アドレス）が要ります。DNS は「この名前の住所は？」に答えます。DNS が止まると、住所を直接入れれば開けますが、名前では開けません。',
               )}
             </div>
-            {resolved ? (
+            {resolved && !answerShown ? (
+              <div
+                data-testid="dns-result-pending"
+                style={{ marginTop: 6, color: 'var(--netlab-text-secondary)' }}
+              >
+                {t(
+                  'DNS\'s answer comes back in the second message, DNS RESPONSE. Press "Next Step" to follow it; the answer shows here once it has arrived.',
+                  'DNS の答えは 2 通目の DNS RESPONSE で返ってきます。「次のステップ」で追ってください。届くと、ここに答えが出ます。',
+                )}
+              </div>
+            ) : null}
+            {resolved && answerShown ? (
               <div
                 data-testid="dns-result"
                 style={{ marginTop: 6, fontWeight: 700, color: 'var(--netlab-accent-green)' }}

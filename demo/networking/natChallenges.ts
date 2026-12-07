@@ -78,6 +78,14 @@ export const NAT_INBOUND_PORTS = [80, 1024, 8080] as const;
 export type NatInboundPort = (typeof NAT_INBOUND_PORTS)[number];
 
 /**
+ * The Internet Host's port for a send from outside: 55000, a new connection,
+ * or 80, the port its web service answers from — the other side a row
+ * written by a send out to it remembers (REQ-480).
+ */
+export const NAT_INBOUND_SENDER_PORTS = [55000, 80] as const;
+export type NatInboundSenderPort = (typeof NAT_INBOUND_SENDER_PORTS)[number];
+
+/**
  * Every connection the Internet Host has seen, one per address and port it
  * saw (the latest send on each), in port order. A reply answers one of them:
  * the address and port the server saw, read from that send's trace by the rule
@@ -137,11 +145,24 @@ export function natLessonActions(sendPacket: (packet: InFlightPacket) => Promise
         ),
       );
     },
-    /** A new connection from outside, to the router's outside address on the port chosen. */
-    sendInbound: (port: NatInboundPort) =>
-      sendPacket(
-        makePacket('nat-dnat', 'server-1', 'client-1', '198.51.100.10', '203.0.113.1', 55000, port),
-      ),
+    /**
+     * A send from outside, to the router's outside address on the port chosen,
+     * from the sender port chosen. Named by where it is addressed: it is for
+     * the router to decide whether it gets inside at all (REQ-480).
+     */
+    sendInbound: (port: NatInboundPort, senderPort: NatInboundSenderPort = 55000) =>
+      sendPacket({
+        ...makePacket(
+          'nat-dnat',
+          'server-1',
+          'client-1',
+          '198.51.100.10',
+          '203.0.113.1',
+          senderPort,
+          port,
+        ),
+        label: `TCP SYN to 203.0.113.1:${port}`,
+      }),
   };
 }
 
@@ -263,4 +284,83 @@ export function natChallenges(observation: NatObservation): Challenge[] {
       },
     }),
   ];
+}
+
+/** What became of the learner's last send from outside, in plain words (REQ-480). */
+export interface NatInboundOutcome {
+  readonly result: 'dropped' | 'reply' | 'forwarded';
+  readonly text: { readonly en: string; readonly ja: string };
+}
+
+/**
+ * The last send, when it came from outside: who sent it, to where, and what
+ * R-Edge did — read from the engine's trace and table. Null after any other send.
+ */
+export function natInboundOutcome(state: SimulationState): NatInboundOutcome | null {
+  const trace = state.traces[state.traces.length - 1];
+  if (!trace?.packetId.startsWith('nat-dnat')) return null;
+  const sent = trace.hops[0];
+  if (!sent || sent.srcPort === undefined || sent.dstPort === undefined) return null;
+  const from = `${sent.srcIp}:${sent.srcPort}`;
+  const to = `${sent.dstIp}:${sent.dstPort}`;
+  const translation = translationOf(trace);
+  const home = homeName(translation?.postDstIp ?? '');
+
+  if (translation?.type === 'dnat') {
+    const inside = `${translation.postDstIp}:${translation.postDstPort}`;
+    return {
+      result: 'forwarded',
+      text: {
+        en: `${from} → ${to}: no one at home asked for it, but R-Edge has a port-forwarding rule for port ${sent.dstPort}. It rewrote the destination to ${inside} and handed it to ${home}.`,
+        ja: `${from} → ${to}：家の中のだれも頼んでいませんが、R-Edge にはポート ${sent.dstPort} のポートフォワードの決まりがあります。宛先を ${inside} に書き換え、${home} に渡しました。`,
+      },
+    };
+  }
+  if (translation) {
+    const inside = `${translation.postDstIp}:${translation.postDstPort}`;
+    return {
+      result: 'reply',
+      text: {
+        en: `${from} → ${to} matches the :${sent.dstPort} row: it comes from the other side that row remembers, so it counts as a reply. R-Edge put the destination back to ${inside} and handed it to ${home}.`,
+        ja: `${from} → ${to} は :${sent.dstPort} の行に合います。その行が覚えている相手から来たので、返事として扱われます。R-Edge は宛先を ${inside} に戻し、${home} に渡しました。`,
+      },
+    };
+  }
+
+  const last = trace.hops[trace.hops.length - 1];
+  const where = last?.nodeLabel ?? last?.nodeId ?? '';
+  if (last?.reason !== 'no-nat-entry') {
+    return {
+      result: 'dropped',
+      text: {
+        en: `${from} → ${to} was dropped at ${where} (${last?.reason ?? 'dropped'}).`,
+        ja: `${from} → ${to} は ${where} で捨てられました（${last?.reason ?? 'dropped'}）。`,
+      },
+    };
+  }
+  const row = state.natTables
+    .flatMap((table) => table.entries)
+    .find(
+      (entry) =>
+        entry.type === 'snat' &&
+        entry.insideGlobalIp === sent.dstIp &&
+        entry.insideGlobalPort === sent.dstPort,
+    );
+  if (row) {
+    const peer = `${row.outsidePeerIp}:${row.outsidePeerPort}`;
+    return {
+      result: 'dropped',
+      text: {
+        en: `No row for ${from} → ${to}. The :${sent.dstPort} row only lets in replies from ${peer}, and this comes from ${from}. Dropped at ${where}.`,
+        ja: `${from} → ${to} に合う行はありません。:${sent.dstPort} の行が中へ入れるのは ${peer} からの返事だけで、これは ${from} から来ています。${where} で捨てました。`,
+      },
+    };
+  }
+  return {
+    result: 'dropped',
+    text: {
+      en: `No row for ${from} → ${to}, and no port-forwarding rule for port ${sent.dstPort}. Dropped at ${where}.`,
+      ja: `${from} → ${to} に合う行はなく、ポート ${sent.dstPort} のポートフォワードの決まりもありません。${where} で捨てました。`,
+    },
+  };
 }

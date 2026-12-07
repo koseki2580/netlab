@@ -47,12 +47,16 @@ test('TC-623: the mark on the failing course step gives the missing way out as t
 test('TC-625, TC-626: the page is fetched over a connection opened after the name is looked up', async ({
   page,
   demoPage,
+  lessonPage,
 }) => {
   await atSize(page);
   await demoPage.goto('/services/dhcp-dns');
   await expect(page.getByTestId('dhcp-ack-note')).toContainText('TCP の ACK とは別');
 
   await page.getByTestId('dhcp-run').click();
+  // Each result once its message has arrived on screen (REQ-476).
+  const lesson = lessonPage.using({ position: page.getByTestId('step-exchange-position') });
+  await lesson.stepToEnd();
   const lease = page.getByTestId('dhcp-result');
   await expect(lease).toContainText('192.168.1.101');
   await expect(page.getByTestId('dhcp-result-where')).toContainText('DHCP Client の下');
@@ -67,6 +71,7 @@ test('TC-625, TC-626: the page is fetched over a connection opened after the nam
     .toContain('192.168.1.101');
 
   await page.getByTestId('dns-run').click();
+  await lesson.stepToEnd();
   await expect(page.getByTestId('dns-result')).toContainText('192.168.1.10');
   await expect(page.getByTestId('fetch-story-lookup')).toContainText('DNS QUERY');
   const handshake = page.getByTestId('fetch-handshake');

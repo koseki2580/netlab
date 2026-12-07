@@ -268,6 +268,7 @@ test('TC-359, TC-360: UDP is contrasted with TCP, says first that it went with n
 test('TC-361, TC-362: DHCP and DNS are two cards with their own ordered actions, and the ⚠ is explained', async ({
   page,
   demoPage,
+  lessonPage,
 }) => {
   await atSize(page);
   await demoPage.goto('/services/dhcp-dns');
@@ -285,6 +286,9 @@ test('TC-361, TC-362: DHCP and DNS are two cards with their own ordered actions,
   await expect(page.getByTestId('dhcp-warning-caption')).toContainText('まだ住所がない');
 
   await dhcp.click();
+  // Each result once its message has arrived on screen (REQ-476).
+  const lesson = lessonPage.using({ position: page.getByTestId('step-exchange-position') });
+  await lesson.stepToEnd();
   await expect(page.getByTestId('dhcp-result')).toContainText('外への出口');
   await expect(page.getByTestId('dhcp-warning-caption')).toHaveCount(0);
   await expect(dns).toBeEnabled();
@@ -292,6 +296,7 @@ test('TC-361, TC-362: DHCP and DNS are two cards with their own ordered actions,
   await expect(dhcp).toHaveAttribute('data-emphasised', 'no');
 
   await dns.click();
+  await lesson.stepToEnd();
   await expect(page.getByTestId('dns-result')).toContainText('192.168.1.10');
 });
 
@@ -308,7 +313,9 @@ test('TC-363: the NAT lesson is short, with the real-device detail folded away, 
   await expect(more).toContainText('Linux の MASQUERADE');
 
   await expect(page.getByTestId('nat-send-client-a')).toHaveText('▶ Client A から外へ送る');
-  await expect(page.getByTestId('nat-send-inbound')).toHaveText('▶ 外から 203.0.113.1:80 へ送る');
+  await expect(page.getByTestId('nat-send-inbound')).toHaveText(
+    '▶ 外の 198.51.100.10:55000 から 203.0.113.1:80 へ送る',
+  );
 
   await page.getByTestId('nat-send-client-a').click();
   await expect(page.getByTestId(T.bubble)).toContainText('家のみんなで 1 つの住所を共有');

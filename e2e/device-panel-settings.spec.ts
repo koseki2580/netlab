@@ -43,11 +43,14 @@ test('a static host shows its subnet mask and default gateway', async ({ page, d
 test('after DHCP runs, the client shows the mask the lease handed out', async ({
   page,
   demoPage,
+  lessonPage,
 }) => {
   await demoPage.goto('/services/dhcp-dns');
   await demoPage.dismissBrief();
 
   await page.getByTestId(T.dhcpRun).click();
+  // The lease is stated once the ACK has arrived on screen (REQ-476).
+  await lessonPage.using({ position: page.getByTestId('step-exchange-position') }).stepToEnd();
   await expect(page.getByTestId(T.dhcpResult)).toContainText(/\d+\.\d+\.\d+\.\d+/);
 
   const panel = await openNode(page, 'dhcp-client');

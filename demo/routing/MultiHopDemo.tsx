@@ -24,6 +24,11 @@ import { useNetlabContext } from '../../src/components/NetlabContext';
 import DemoShell from '../DemoShell';
 import { useT } from '../localeContext';
 import { tracerouteRows, type TracerouteRow } from './traceroute';
+import { routesUsedToward, type RouteUsed } from './multiHopRoutesUsed';
+import { diagramNoteRules } from '../course/courseDiagram';
+import type { DiagramNote } from '../course/courseSteps';
+import { isInSubnet } from '../../src/utils/cidr';
+import { useViewport } from '../../src/utils/useViewport';
 
 // ──────────────────────────────────────────────────────────────
 // Client → R1 → R2 → Server
@@ -107,7 +112,8 @@ const TOPOLOGY: NetworkTopology = {
           { destination: '172.16.0.0/30', nextHop: 'direct' },
           { destination: '203.0.113.0/24', nextHop: 'direct' },
           { destination: '10.0.0.0/24', nextHop: '172.16.0.1' },
-          { destination: '0.0.0.0/0', nextHop: '203.0.113.254' },
+          // No default route: it led to 203.0.113.254, which no device on the
+          // diagram has (REQ-487). R-2 is attached to every other network.
         ],
       },
     },
@@ -134,7 +140,49 @@ const TOPOLOGY: NetworkTopology = {
 
 export const MULTI_HOP_DEMO_TOPOLOGY = TOPOLOGY;
 
+const CANVAS_SCOPE = '[data-testid="netlab-canvas"]';
+
+/**
+ * Each router's address on each side, under the half of its box that faces
+ * that side's network (REQ-487): the route tables name 172.16.0.2 and
+ * 172.16.0.1, and a learner has to find them on the picture.
+ */
+function routerSideNotes(topology: NetworkTopology): DiagramNote[] {
+  const notes: DiagramNote[] = [];
+  for (const router of topology.nodes) {
+    if (router.data.role !== 'router') continue;
+    for (const side of router.data.interfaces ?? []) {
+      const cidr = `${side.ipAddress}/${side.prefixLength}`;
+      const peer = topology.nodes.find(
+        (node) =>
+          node.id !== router.id &&
+          [node.data.ip, ...(node.data.interfaces ?? []).map((other) => other.ipAddress)].some(
+            (ip) => typeof ip === 'string' && isInSubnet(ip, cidr),
+          ),
+      );
+      const left = peer !== undefined && peer.position.x < router.position.x;
+      notes.push({
+        nodeId: router.id,
+        place: left ? 'below-left' : 'below-right',
+        text: left ? `← ${side.ipAddress}` : `${side.ipAddress} →`,
+      });
+    }
+  }
+  return notes;
+}
+
+/** The same addresses as lines, one router each, for a screen too narrow to draw them. */
+function routerSideLines(topology: NetworkTopology): string[] {
+  const lines = new Map<string, string[]>();
+  for (const note of routerSideNotes(topology)) {
+    const label = topology.nodes.find((node) => node.id === note.nodeId)?.data.label ?? note.nodeId;
+    lines.set(label, [...(lines.get(label) ?? []), note.text]);
+  }
+  return [...lines].map(([label, sides]) => `${label}: ${sides.join(', ')}`);
+}
+
 export default function MultiHopDemo() {
+  const { isNarrow } = useViewport();
   return (
     <DemoShell
       title="Multi-Hop Routing"
@@ -143,10 +191,37 @@ export default function MultiHopDemo() {
       <NetlabProvider topology={TOPOLOGY}>
         <SimulationProvider>
           <LessonSplit>
-            <LessonCanvas canvas={<NetlabCanvas />}>
+            <LessonCanvas
+              canvas={
+                <>
+                  {/* On a phone the devices stand too close for the notes: they are listed in the panel. */}
+                  {!isNarrow && (
+                    <style>
+                      {diagramNoteRules(routerSideNotes(TOPOLOGY), CANVAS_SCOPE).join('\n')}
+                    </style>
+                  )}
+                  <NetlabCanvas />
+                </>
+              }
+            >
               <RouteTable />
             </LessonCanvas>
             <LessonPanel defaultWidth={380} maxWidth={640} style={PANEL_STYLE}>
+              {isNarrow && (
+                <div
+                  data-testid="multi-hop-address-legend"
+                  style={{
+                    ...LESSON_CARD,
+                    fontFamily: 'monospace',
+                    fontSize: 12,
+                    marginBottom: 12,
+                  }}
+                >
+                  {routerSideLines(TOPOLOGY).map((line) => (
+                    <div key={line}>{line}</div>
+                  ))}
+                </div>
+              )}
               <MultiHopTools />
             </LessonPanel>
           </LessonSplit>
@@ -200,16 +275,24 @@ function MultiHopTools() {
 function TtlPingPanel({ ping }: { ping: (ttl: number) => Promise<PacketTrace> }) {
   const t = useT();
   const answerText = useAnswerText();
-  const { isRecomputing } = useSimulation();
+  const { engine, isRecomputing } = useSimulation();
   const [ttl, setTtl] = useState(1);
-  const [answer, setAnswer] = useState<{ ttl: number; row: TracerouteRow } | null>(null);
+  const [answer, setAnswer] = useState<{
+    ttl: number;
+    row: TracerouteRow;
+    used: RouteUsed[];
+  } | null>(null);
   const [running, setRunning] = useState(false);
 
   const send = async () => {
     setRunning(true);
     try {
-      const [row] = tracerouteRows([await ping(ttl)], 'client-1');
-      setAnswer(row ? { ttl, row } : null);
+      const trace = await ping(ttl);
+      const [row] = tracerouteRows([trace], 'client-1');
+      const used = routesUsedToward(trace, SERVER_IP);
+      setAnswer(row ? { ttl, row, used } : null);
+      // The first router's row is marked to begin with.
+      if (used[0]) engine.selectHop(used[0].step);
     } finally {
       setRunning(false);
     }
@@ -261,6 +344,74 @@ function TtlPingPanel({ ping }: { ping: (ttl: number) => Promise<PacketTrace> })
           {`TTL ${answer.ttl}: ${answer.row.device ? `${answer.row.device} (${answer.row.address})` : '*'} — ${answerText(answer.row)}`}
         </p>
       ) : null}
+      {answer ? <RoutesUsed used={answer.used} firstDevice={answer.row.device} /> : null}
+    </div>
+  );
+}
+
+/**
+ * The route row each router used on the way to the Server, one button each;
+ * the chosen router's row is marked in the route table (REQ-487).
+ */
+function RoutesUsed({
+  used,
+  firstDevice,
+}: {
+  used: readonly RouteUsed[];
+  firstDevice: string | null;
+}) {
+  const t = useT();
+  const { engine, state } = useSimulation();
+  const selectedStep = state.selectedHop?.step ?? null;
+  if (used.length === 0) {
+    return (
+      <p
+        data-testid="ttl-ping-routes-none"
+        style={{ margin: '8px 0 0', fontSize: 12, color: 'var(--netlab-text-secondary)' }}
+      >
+        {t(
+          `${firstDevice ?? 'The first router'} looked up no route: the TTL ran out there before it forwarded the ping.`,
+          `${firstDevice ?? '最初のルータ'} は経路を引いていません。転送する前にそこで TTL が尽きました。`,
+        )}
+      </p>
+    );
+  }
+  return (
+    <div data-testid="ttl-ping-routes" style={{ marginTop: 8, display: 'grid', gap: 4 }}>
+      <div style={{ fontSize: 12, color: 'var(--netlab-text-secondary)' }}>
+        {t(
+          'The route row each router used — choose one to mark it in the route table:',
+          '各ルータが使った経路表の行 — 選ぶと経路表で印が付きます:',
+        )}
+      </div>
+      {used.map((row) => {
+        const hop = row.nextHop === 'direct' ? t('direct', '直結') : row.nextHop;
+        const pressed = selectedStep === row.step;
+        return (
+          <button
+            key={row.nodeId}
+            type="button"
+            data-testid={`ttl-ping-route-${row.nodeId}`}
+            aria-pressed={pressed}
+            onClick={() => engine.selectHop(row.step)}
+            style={{
+              ...LESSON_BUTTON,
+              justifySelf: 'start',
+              fontFamily: 'monospace',
+              fontSize: 12,
+              ...(pressed
+                ? { outline: '2px solid var(--netlab-accent-green)', outlineOffset: 2 }
+                : {}),
+            }}
+          >
+            {pressed ? '✓ ' : ''}
+            {t(
+              `${row.label} used ${row.destination} → ${hop}`,
+              `${row.label} は ${row.destination} → ${hop} の行を使用`,
+            )}
+          </button>
+        );
+      })}
     </div>
   );
 }

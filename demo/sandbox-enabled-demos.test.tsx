@@ -115,6 +115,7 @@ vi.mock('../src/components/NetlabContext', () => ({
 
 vi.mock('../src/simulation/SimulationContext', () => ({
   SimulationProvider: ({ children }: { children: React.ReactNode }) => <>{children}</>,
+  useOptionalSimulation: () => null,
   useSimulation: () => ({
     engine: {
       reset: vi.fn(),

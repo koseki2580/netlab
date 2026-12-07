@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import type { PacketHop, PacketTrace } from '../../src/types/simulation';
 import { handshakeNumbers } from '../components/stateAtStep';
-import { deriveNodeStates, shownHandshakeSegment } from './TcpHandshakeDemo';
+import { deriveNodeStates, shownHandshakeSegment, shownTeardownSegment } from './TcpHandshakeDemo';
 
 // Each segment is recorded like the lesson's: create, two ARP hops, a router
 // forward, then the delivery (hop index 4).
@@ -94,6 +94,30 @@ describe('TC-356: the diagram says the telephone phrase of the segment being sho
       segment('finack', 'TCP ACK', 'server-1', 'client-1'),
     ];
     expect(shownHandshakeSegment(teardown, 'finack', 4, 'done')).toBeNull();
+  });
+});
+
+describe('TC-3172: the close message being shown, named for the explainer and the speech bubble', () => {
+  const CLOSE = [
+    segment('fin1', 'TCP FIN', 'client-1', 'server-1'),
+    segment('ack1', 'TCP ACK', 'server-1', 'client-1'),
+    segment('fin2', 'TCP FIN', 'server-1', 'client-1'),
+    segment('ack2', 'TCP ACK', 'client-1', 'server-1'),
+  ];
+
+  it('names nothing before the first step of the close', () => {
+    expect(shownTeardownSegment(CLOSE, 'fin1', -1, 'paused')).toBeNull();
+  });
+
+  it('names FIN, ACK, FIN, ACK in turn as each is stepped into or played through', () => {
+    expect(shownTeardownSegment(CLOSE, 'fin1', 0, 'paused')).toBe('fin');
+    expect(shownTeardownSegment(CLOSE, 'ack1', 2, 'running')).toBe('fin-ack');
+    expect(shownTeardownSegment(CLOSE, 'fin2', 4, 'done')).toBe('server-fin');
+    expect(shownTeardownSegment(CLOSE, 'ack2', 4, 'done')).toBe('last-ack');
+  });
+
+  it('names nothing for a handshake message', () => {
+    expect(shownTeardownSegment(HANDSHAKE, 'ack', 4, 'done')).toBeNull();
   });
 });
 

@@ -247,7 +247,8 @@ test.describe('on a phone, with touch', () => {
     test('a tap on a device of the DHCP lesson opens its settings', async ({ page, demoPage }) => {
       await demoPage.goto('/services/dhcp-dns');
       await page.getByTestId('dhcp-run').tap();
-      await expect(page.getByTestId('dhcp-result')).toBeVisible();
+      // DHCP has run; its lease is stated once the ACK is stepped to (REQ-476).
+      await expect(page.getByTestId('dhcp-result-pending')).toBeVisible();
       await page.getByTestId('topology-node').first().tap();
       await expect(page.getByTestId('dp-host-setting-ip')).toContainText('192.168.1.');
     });

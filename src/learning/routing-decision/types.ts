@@ -16,3 +16,16 @@ export interface RouteGradeResult {
   /** A one-line "why" naming the winning route. */
   readonly explanation: string;
 }
+
+/** One routing-table row graded against a destination (the drill's "why"). */
+export interface RouteRowMatch {
+  readonly route: RouteEntry;
+  /** Whether the route's subnet contains the destination. */
+  readonly matches: boolean;
+  /** For a row that does not match: the first octet where they differ (1-based). */
+  readonly mismatch?: {
+    readonly octet: 1 | 2 | 3 | 4;
+    readonly routeValue: number;
+    readonly destinationValue: number;
+  };
+}

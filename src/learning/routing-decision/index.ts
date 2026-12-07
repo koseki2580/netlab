@@ -1,4 +1,4 @@
-export { chosenRoute, expectedNextHop, gradeRoute } from './grader';
+export { chosenRoute, expectedNextHop, gradeRoute, routeRowMatches } from './grader';
 export { generateRouteProblem, generateRouteSet } from './generator';
 export {
   DECIDING_ROUTER_ID,
@@ -6,4 +6,4 @@ export {
   nextHopNodeId,
   routeProblemTopology,
 } from './topology';
-export type { RouteProblem, RouteGradeResult } from './types';
+export type { RouteProblem, RouteGradeResult, RouteRowMatch } from './types';

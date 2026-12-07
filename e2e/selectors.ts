@@ -315,6 +315,7 @@ export const SEL = {
   /** The TCP handshake lesson's connection state. */
   tcp: {
     connect: 'tcp-connect',
+    disconnect: 'tcp-disconnect',
     clientState: 'tcp-client-state',
     teachingFlow: 'tcp-teaching-flow',
     serverState: 'tcp-server-state',

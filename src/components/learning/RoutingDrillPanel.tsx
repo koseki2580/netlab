@@ -67,7 +67,7 @@ export function RoutingDrillPanel({ seed = Date.now() }: { seed?: number }) {
   }, [problem, t]);
   const localizedResult = useMemo(() => {
     if (!result) return null;
-    const { key, params } = routeExplanation(problem);
+    const { key, params } = routeExplanation(problem, t);
     return { ...result, explanation: t(key, params) };
   }, [problem, result, t]);
 

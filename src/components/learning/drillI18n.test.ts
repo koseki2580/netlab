@@ -41,7 +41,7 @@ describe('drill i18n consistency', () => {
       const prompt = routePrompt(problem);
       expect(tEn(prompt.key, prompt.params)).toBe(problem.prompt);
 
-      const explain = routeExplanation(problem);
+      const explain = routeExplanation(problem, tEn);
       const graded = gradeRoute(problem, 'whatever');
       expect(tEn(explain.key, explain.params)).toBe(graded.explanation);
     }
@@ -59,7 +59,7 @@ describe('drill i18n consistency', () => {
       }
 
       const route = generateRouteProblem(0x70a57, seq);
-      for (const entry of [routePrompt(route), routeExplanation(route)]) {
+      for (const entry of [routePrompt(route), routeExplanation(route, tJa)]) {
         const text = tJa(entry.key, entry.params);
         expect(text).not.toBe(entry.key);
         expect(text).not.toBe(tEn(entry.key, entry.params));
