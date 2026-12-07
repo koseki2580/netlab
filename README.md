@@ -91,7 +91,8 @@ export default function App() {
   return (
     // The theme scope supplies the colours every component draws with.
     <NetlabThemeScope>
-      <div style={{ width: '100%', height: '100vh' }}>
+      {/* position: relative — RouteTable and AreaLegend are placed inside it */}
+      <div style={{ position: 'relative', width: '100%', height: '100vh' }}>
         <NetlabProvider topology={topology}>
           <NetlabCanvas />
           <RouteTable />
@@ -239,6 +240,20 @@ import '@koseki2580/netlab/layers/l3-network'; // Router / IP forwarding
 import '@koseki2580/netlab/layers/l4-transport'; // TCP/UDP
 import '@koseki2580/netlab/layers/l7-application'; // Client / Server nodes
 ```
+
+## CLI
+
+`netlab-run` runs a built-in scenario with an exported sandbox session and
+checks JSON assertions against it, writing TAP (default) or JSON. The exit code
+is the number of failed assertions.
+
+```bash
+npx netlab-run <scenario-id> <session.json> <assertions.json> [--tap|--json] [--verbose]
+# without installing the package first:
+npx -p @koseki2580/netlab netlab-run --help
+```
+
+Assertion kinds and output formats: [docs/cli/netlab-run.md](docs/cli/netlab-run.md).
 
 ## Design rules — two surfaces
 

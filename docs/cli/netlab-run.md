@@ -8,6 +8,10 @@
 npx netlab-run <scenario-id> <session.json> <assertions.json>
 ```
 
+`npx netlab-run` finds the command when `@koseki2580/netlab` is installed in
+the project. Without installing it, name the package:
+`npx -p @koseki2580/netlab netlab-run …`.
+
 Flags:
 
 - `--help`: print usage.
