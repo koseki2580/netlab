@@ -4,6 +4,18 @@ All notable changes to `@koseki2580/netlab` are recorded here. Versions follow
 [Semantic Versioning](https://semver.org/); while the version is `0.x`, a minor
 release may change the public API.
 
+## Unreleased
+
+- `NetlabCanvas`: when a router drops a packet and answers with an ICMP
+  error (Time Exceeded, Destination Unreachable, Fragmentation Needed), the
+  packet's journey now continues back to the sender with a bubble naming the
+  error, instead of stopping at the drop.
+- Packet timeline: drop rows give the reason in words (English and Japanese)
+  rather than codes such as `ttl-exceeded`.
+- `PacketHop.vlanTag` (optional): the 802.1Q VLAN ID a forwarded frame
+  carried when it left the device. The hop inspector shows it as an
+  "802.1Q tag" row and `PacketTimeline` marks tagged hops.
+
 ## 0.1.0 — first release
 
 - React components to draw a network topology and simulate it layer by layer:
