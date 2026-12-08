@@ -257,9 +257,40 @@ export function clearAttempt(store: AttemptStore | undefined, level: number): vo
   }
 }
 
-/** The address of a level of the test. */
+/**
+ * Each test level's stage, and which of that stage's tests it is (REQ-536).
+ * The levels are numbered in the order they were written (`examLevels.ts`);
+ * the stages own them in `stages.ts`, and TC-3303 keeps this table in step
+ * with that. It lives here so the lesson shell's way back needs no stage data.
+ */
+const STAGE_OF_LEVEL: ReadonlyMap<number, readonly [stage: number, part: number]> = new Map([
+  [5, [1, 1]],
+  [6, [2, 1]],
+  [7, [3, 1]],
+  [1, [4, 1]],
+  [2, [5, 1]],
+  [3, [6, 1]],
+  [4, [6, 2]],
+  [8, [7, 1]],
+]);
+
+/** The address of a level of the test: its stage, and its part when the stage has two (REQ-536). */
 export function examRoute(level: number): string {
-  return level === 1 ? '/course/exam' : `/course/exam/${level}`;
+  const found = STAGE_OF_LEVEL.get(level);
+  if (!found) return '/course/exam';
+  const [stage, part] = found;
+  return part === 1 ? `/course/exam/${stage}` : `/course/exam/${stage}/${part}`;
+}
+
+/**
+ * The level a test address opens: `/course/exam/<stage>[/<part>]`. The bare
+ * address, and one naming no stage's test, open level 1, the stage 4 test.
+ */
+export function examLevelFromRoute(stage: string | undefined, part = '1'): number {
+  for (const [level, [s, p]] of STAGE_OF_LEVEL) {
+    if (String(s) === stage && String(p) === part) return level;
+  }
+  return 1;
 }
 
 /** What the test adds to a lesson's address so the lesson can offer the way back. */

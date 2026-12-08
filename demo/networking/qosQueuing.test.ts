@@ -15,6 +15,7 @@ import {
   sentPerTick,
   shape,
   type Packet,
+  bucketLevelPerTick,
 } from './qosQueuing';
 
 const bitsIn = (departures: ReturnType<typeof police>['departures'], from: number, to: number) =>
@@ -113,5 +114,28 @@ describe('TC-1925: the 10 ms chart series add up to the packets', () => {
     // 12.5 packets per 10 ms: single ticks read 14.4 or 15.6, the 100 ms burst 15 Mbit/s.
     const burst = offeredPerTick(traffic).slice(0, 10);
     expect(burst.reduce((s, x) => s + x, 0) / 10).toBeCloseTo(15, 6);
+  });
+});
+
+describe('TC-3295: the bucket level per 10 ms explains why each burst starts at the full rate', () => {
+  it('policer: full (100 kbit) at the start, nearly empty 10 ms in, full again when the next burst starts', () => {
+    const levels = bucketLevelPerTick(police(customerTraffic()));
+    expect(levels).toHaveLength(200);
+    expect(levels[0]).toBe(BC_BITS / 1000);
+    // 12 packets (144 kbit) passed in the first 10 ms: 100 kbit in the bucket + 50 kbit refilled − 144.
+    expect(levels[1]).toBeCloseTo(6, 5);
+    expect(levels[40]).toBe(BC_BITS / 1000);
+    expect(Math.min(...levels)).toBeGreaterThanOrEqual(0);
+  });
+  it('shaper: the same full start, empty while its queue drains, full before the next burst', () => {
+    const levels = bucketLevelPerTick(shape(customerTraffic()));
+    expect(levels[0]).toBe(BC_BITS / 1000);
+    // While packets queue, it never holds more than one 12 kbit packet's worth.
+    expect(levels[1]!).toBeLessThanOrEqual(12);
+    expect(levels[10]!).toBeLessThanOrEqual(12);
+    expect(levels[40]).toBe(BC_BITS / 1000);
+  });
+  it('a deeper bucket starts fuller', () => {
+    expect(bucketLevelPerTick(police(customerTraffic(), CIR_BPS, 400_000))[0]).toBe(400);
   });
 });

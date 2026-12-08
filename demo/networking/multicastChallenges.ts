@@ -3,7 +3,8 @@
  * simulation engine did with the learner's last send — where each copy of the
  * group datagram went, and where it stopped — not by a model of the controls.
  */
-import type { Challenge } from '../components/LessonChallenges';
+import type { Bilingual, Challenge } from '../components/LessonChallenges';
+import type { DiagramNote } from '../course/courseSteps';
 import type { SimulationEngine } from '../../src/simulation/SimulationEngine';
 import type { InFlightPacket } from '../../src/types/packets';
 import {
@@ -132,6 +133,7 @@ export function multicastObservation(
 /** How the last send's datagram towards one receiver ended. */
 interface Copy {
   readonly receiver: string;
+  readonly packetId: string;
   readonly end: PacketHop;
   /** The switch port the copy went out of, if the switch sent it on. */
   readonly port: string | undefined;
@@ -169,7 +171,7 @@ function lastCopies(observation: MulticastObservation): Copy[] | null {
     const port = trace.hops.find(
       (hop) => hop.nodeId === MULTICAST_SWITCH && hop.event === 'forward',
     )?.egressInterfaceName;
-    return { receiver, end, port };
+    return { receiver, packetId: trace.packetId, end, port };
   });
   return copies.every((copy) => copy !== null) ? (copies as Copy[]) : null;
 }
@@ -260,4 +262,126 @@ export function multicastChallenges(observation: MulticastObservation): Challeng
       },
     }),
   ];
+}
+
+// ── What one send did, per receiver (REQ-516) ─────────────────────────────────
+
+/**
+ * How the last send ended for one VLAN 10 receiver:
+ * - `received`: delivered to it;
+ * - `kept-off`: IGMP snooping — SW1 sent no copy out of its port (not a failure);
+ * - `discarded`: the copy reached it and it threw it away, not being a member;
+ * - `stopped`: anything else, at `stoppedAt`.
+ */
+export type ReceiverOutcomeKind = 'received' | 'kept-off' | 'discarded' | 'stopped';
+
+export interface ReceiverOutcome {
+  readonly receiver: string;
+  readonly label: string;
+  /** The SW1 port the receiver is plugged into. */
+  readonly port: string;
+  readonly kind: ReceiverOutcomeKind;
+  readonly reason?: string;
+  readonly stoppedAt: string;
+  readonly packetId: string;
+}
+
+/** Each VLAN 10 receiver's outcome of the last send, or null before one (or after a lone re-send). */
+export function lastSendOutcomes(observation: MulticastObservation): ReceiverOutcome[] | null {
+  const copies = lastCopies(observation);
+  if (!copies) return null;
+  const { topology } = observation;
+  return copies.map((copy) => {
+    const kind: ReceiverOutcomeKind =
+      copy.end.event === 'deliver'
+        ? 'received'
+        : stoppedBySwitch(copy) && copy.end.reason === 'no-egress-in-vlan'
+          ? 'kept-off'
+          : copy.end.nodeId === copy.receiver && copy.end.reason === 'not-group-member'
+            ? 'discarded'
+            : 'stopped';
+    return {
+      receiver: copy.receiver,
+      label: labelOf(topology, copy.receiver),
+      port: portNameOf(topology, copy.receiver) ?? '',
+      kind,
+      ...(kind === 'received' || copy.end.reason === undefined ? {} : { reason: copy.end.reason }),
+      stoppedAt: labelOf(topology, copy.end.nodeId),
+      packetId: copy.packetId,
+    };
+  });
+}
+
+/** The trace the diagram should show after a send: a delivered copy's, if there is one. */
+export function traceToShow(outcomes: readonly ReceiverOutcome[] | null): string | null {
+  return outcomes?.find((o) => o.kind === 'received')?.packetId ?? null;
+}
+
+const shortName = (outcome: ReceiverOutcome) => outcome.label.replace(/^Receiver-/, '');
+
+/** The RESULT card: who got the send, never "dropped" for what snooping kept off. */
+export function multicastResult(outcomes: readonly ReceiverOutcome[] | null): Bilingual {
+  if (!outcomes) return { en: 'not sent', ja: '未送信' };
+  const got = outcomes.filter((o) => o.kind === 'received').map(shortName);
+  if (got.length === 0) return { en: 'none received', ja: '受信なし' };
+  return { en: `${got.join(', ')} received`, ja: `${got.join(', ')} が受信` };
+}
+
+/** One receiver's outcome as a sentence, for the panel. */
+export function multicastOutcomeLine(outcome: ReceiverOutcome): Bilingual {
+  const { label, port, reason } = outcome;
+  switch (outcome.kind) {
+    case 'received':
+      return {
+        en: `${label}: received (SW1 sent it out of ${port})`,
+        ja: `${label}: 受信（SW1 が ${port} から出した）`,
+      };
+    case 'kept-off':
+      return {
+        en: `${label}: not sent: SW1 kept it off ${port} (IGMP snooping: no member on that port, ${reason ?? ''})`,
+        ja: `${label}: 送られず: SW1 は ${port} に出さなかった（IGMP スヌーピング: そのポートに参加者なし、${reason ?? ''}）`,
+      };
+    case 'discarded':
+      return {
+        en: `${label}: reached, thrown away: not a member of ${MULTICAST_GROUP} (SW1 flooded it out of ${port}, ${reason ?? ''})`,
+        ja: `${label}: 届いたが捨てた: ${MULTICAST_GROUP} に参加していない（SW1 が ${port} にも流した、${reason ?? ''}）`,
+      };
+    default:
+      return {
+        en: `${label}: stopped at ${outcome.stoppedAt} (${reason ?? ''})`,
+        ja: `${label}: ${outcome.stoppedAt} で止まった（${reason ?? ''}）`,
+      };
+  }
+}
+
+const NOTE_WORDS: Record<ReceiverOutcomeKind, Bilingual> = {
+  received: { en: '✓ received', ja: '✓ 受信' },
+  'kept-off': { en: 'kept off by snooping', ja: 'スヌーピングで出さず' },
+  discarded: { en: 'thrown away: not a member', ja: '不参加なので捨てた' },
+  stopped: { en: 'stopped', ja: '止まった' },
+};
+
+/**
+ * Under each host: the SW1 port it is plugged into and that port's VLAN, so the
+ * port names the text uses are on the picture; under each receiver, after a
+ * send, how that send ended for it (REQ-516, REQ-517).
+ */
+export function multicastDiagramNotes(
+  topology: NetworkTopology,
+  outcomes: readonly ReceiverOutcome[] | null,
+  locale: 'en' | 'ja',
+): DiagramNote[] {
+  const notes: DiagramNote[] = [];
+  for (const node of topology.nodes) {
+    if (node.id === MULTICAST_SWITCH) continue;
+    const port = portNameOf(topology, node.id);
+    if (port === undefined) continue;
+    const lines = [
+      `${labelOf(topology, MULTICAST_SWITCH)} ${port} · VLAN ${accessVlanOf(topology, node.id) ?? 1}`,
+    ];
+    const outcome = outcomes?.find((o) => o.receiver === node.id);
+    if (outcome) lines.push(NOTE_WORDS[outcome.kind][locale]);
+    notes.push({ nodeId: node.id, place: 'below', text: lines.join('\n') });
+  }
+  return notes;
 }

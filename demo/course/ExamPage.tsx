@@ -8,6 +8,7 @@ import {
   NEW_ATTEMPT,
   clearAttempt,
   stopHref,
+  examLevelFromRoute,
   examRoute,
   loadAttempt,
   nextSeed,
@@ -693,8 +694,9 @@ function ExamBody({ level }: { level: ExamLevel }) {
 
 export default function ExamPage() {
   const [locale] = useState(readLearningLocale);
-  const params = useParams<{ level?: string }>();
-  const level = examLevel(Number(params.level ?? '1')) ?? EXAM_LEVEL_1;
+  // REQ-536: the address names the stage, `/course/exam/<stage>[/<part>]`.
+  const params = useParams<{ stage?: string; part?: string }>();
+  const level = examLevel(examLevelFromRoute(params.stage, params.part)) ?? EXAM_LEVEL_1;
   return (
     <DemoShell
       title={examStageName(level.level)[locale]}

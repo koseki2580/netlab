@@ -14,6 +14,7 @@ import { useT } from '../localeContext';
 import {
   BC_BITS,
   BUFFER_BYTES,
+  BURST_MBPS,
   CALLS,
   CIR_BPS,
   LINK_BPS,
@@ -21,6 +22,7 @@ import {
   ROGUE_MBPS,
   RUN_US,
   TICKS,
+  bucketLevelPerTick,
   customerTraffic,
   offeredPerTick,
   police,
@@ -212,6 +214,15 @@ function QosQueuingLesson() {
   const policedAt = useMemo(() => police(traffic, CIR_BPS, depthKbit * 1000), [traffic, depthKbit]);
   const shapedAt = useMemo(() => shape(traffic, CIR_BPS, depthKbit * 1000), [traffic, depthKbit]);
 
+  // REQ-534: the bucket behind the chart, for the view shown.
+  const viewed = view === 'police' ? policedAt : shapedAt;
+  const viewedColor =
+    view === 'police' ? 'var(--netlab-accent-orange)' : 'var(--netlab-accent-cyan)';
+  const bucketLevels = useMemo(() => bucketLevelPerTick(viewed), [viewed]);
+  const firstTickMbps = sentPerTick(viewed)[0] ?? 0;
+  // Dry: some packet found too few tokens (the policer dropped it, the shaper held it).
+  const runsDry = view === 'police' ? viewed.droppedPackets > 0 : viewed.maxDelayUs > 0;
+
   const [delayGuess, setDelayGuess] = useState<DelayGuess | null>(null);
   const [delayShown, setDelayShown] = useState(false);
   const [scheduler, setScheduler] = useState<Scheduler>('fifo');
@@ -285,8 +296,8 @@ function QosQueuingLesson() {
         </p>
         <p style={{ margin: '8px 0 0', lineHeight: 1.7 }} data-testid="qq-terms">
           {t(
-            'Token bucket: tokens drip into a bucket at a steady rate (the contracted rate), and a packet passes by spending as many tokens as its size. When there are not enough, a policer drops the packet and a shaper holds it until enough tokens have dripped in. The bucket’s depth (Bc) is the largest burst that can pass at once.',
-            'トークンバケット：バケツに一定の速さ（契約帯域）でトークンが貯まり、パケットは自分の大きさ分のトークンを使って通ります。足りないとき、ポリサーはパケットを捨て、シェーパーはトークンが貯まるまで待たせます。バケツの深さ（Bc）が、一度に通せるバーストの大きさです。',
+            'Token bucket: tokens drip into a bucket at a steady rate (the contracted rate), and a packet passes by spending as many tokens as its size. The bucket’s depth (Bc) is the largest burst that can pass at once.',
+            'トークンバケット：バケツに一定の速さ（契約帯域）でトークンが貯まり、パケットは自分の大きさ分のトークンを使って通ります。バケツの深さ（Bc）が、一度に通せるバーストの大きさです。',
           )}
         </p>
         <ul style={{ margin: '8px 0 0', paddingLeft: 20, lineHeight: 1.7 }}>
@@ -352,8 +363,8 @@ function QosQueuingLesson() {
           <>
             <Reveal right={conditionGuess === conditionTruth} testId="qq-condition-reveal">
               {t(
-                `The policer drops ${policed.droppedPackets} of ${policed.offeredPackets} packets and delays none; the shaper drops none and holds packets up to ${ms(shaped.maxDelayUs)}. Both send no faster than ${CIR_BPS / 1e6} Mbit/s after the bucket's first ${BC_BITS / 1000} kbit. A shaper needs a queue to do it; a policer has none. A TCP sender behind the policer would see the losses and slow down — here the load stays as offered.`,
-                `ポリサーは ${policed.offeredPackets} 個中 ${policed.droppedPackets} 個を捨て、遅らせるパケットはありません。シェーパーは 1 個も捨てず、最大 ${ms(shaped.maxDelayUs)} 待たせます。どちらもバケットの最初の ${BC_BITS / 1000} kbit を過ぎると ${CIR_BPS / 1e6} Mbit/s より速くは送りません。シェーパーにはそのためのキューが要り、ポリサーにはキューがありません。ポリサーの手前の TCP は損失を見て送信を緩めますが、ここでは送る量を変えていません。`,
+                `A policer drops a packet that finds too few tokens; a shaper holds it in a queue until enough have dripped in. The policer drops ${policed.droppedPackets} of ${policed.offeredPackets} packets and delays none; the shaper drops none and holds packets up to ${ms(shaped.maxDelayUs)}. Both send no faster than ${CIR_BPS / 1e6} Mbit/s after the bucket's first ${BC_BITS / 1000} kbit. A shaper needs a queue to do it; a policer has none. A TCP sender behind the policer would see the losses and slow down — here the load stays as offered.`,
+                `トークンが足りないパケットを、ポリサーは捨て、シェーパーはトークンが貯まるまでキューで待たせます。ポリサーは ${policed.offeredPackets} 個中 ${policed.droppedPackets} 個を捨て、遅らせるパケットはありません。シェーパーは 1 個も捨てず、最大 ${ms(shaped.maxDelayUs)} 待たせます。どちらもバケットの最初の ${BC_BITS / 1000} kbit を過ぎると ${CIR_BPS / 1e6} Mbit/s より速くは送りません。シェーパーにはそのためのキューが要り、ポリサーにはキューがありません。ポリサーの手前の TCP は損失を見て送信を緩めますが、ここでは送る量を変えていません。`,
               )}
             </Reveal>
             <div
@@ -417,12 +428,84 @@ function QosQueuingLesson() {
               series={[
                 { values: offered, color: 'var(--netlab-text-secondary)', dashed: true },
                 {
-                  values: sentPerTick(view === 'police' ? policedAt : shapedAt),
-                  color:
-                    view === 'police' ? 'var(--netlab-accent-orange)' : 'var(--netlab-accent-cyan)',
+                  values: sentPerTick(viewed),
+                  color: viewedColor,
                 },
               ]}
             />
+            <div
+              data-testid="qq-condition-legend"
+              style={{
+                display: 'flex',
+                gap: 14,
+                flexWrap: 'wrap',
+                fontSize: 12,
+                margin: '4px 0 8px',
+              }}
+            >
+              {[
+                {
+                  label: t('Offered (dashed)', '送られた量（破線）'),
+                  color: 'var(--netlab-text-secondary)',
+                  dashed: true,
+                },
+                {
+                  label:
+                    view === 'police'
+                      ? t('Policer output', 'ポリサーの出力')
+                      : t('Shaper output', 'シェーパーの出力'),
+                  color: viewedColor,
+                  dashed: false,
+                },
+                {
+                  label: t('Tokens in the bucket (chart below)', 'バケツのトークン（下のグラフ）'),
+                  color: 'var(--netlab-accent-green)',
+                  dashed: false,
+                },
+              ].map((item) => (
+                <span
+                  key={item.label}
+                  style={{ display: 'inline-flex', gap: 4, alignItems: 'center' }}
+                >
+                  <svg width={22} height={8} aria-hidden="true">
+                    <line
+                      x1={0}
+                      x2={22}
+                      y1={4}
+                      y2={4}
+                      stroke={item.color}
+                      strokeWidth={item.dashed ? 1 : 2}
+                      strokeDasharray={item.dashed ? '4 3' : undefined}
+                    />
+                  </svg>
+                  {item.label}
+                </span>
+              ))}
+            </div>
+            <TickChart
+              testId="qq-bucket-chart"
+              unit="kbit"
+              yMax={depthKbit}
+              label={t(
+                `Tokens in the ${view === 'police' ? 'policer' : 'shaper'}'s bucket at the start of each 10 ms`,
+                `${view === 'police' ? 'ポリサー' : 'シェーパー'}のバケツにあるトークン（10 ms ごとの始め）`,
+              )}
+              series={[{ values: bucketLevels, color: 'var(--netlab-accent-green)' }]}
+            />
+            <p
+              data-testid="qq-bucket-note"
+              style={{ margin: '4px 0 0', fontSize: 12, lineHeight: 1.7 }}
+            >
+              {runsDry
+                ? t(
+                    `The bucket starts full at ${depthKbit} kbit, so the first 10 ms of a burst pass at ${firstTickMbps.toFixed(1)} Mbit/s, nearly the offered ${BURST_MBPS}. Once it runs dry, only ${CIR_BPS / 1e6} Mbit/s of tokens drip in, and that is all that gets through until the burst ends and the bucket refills.`,
+                    `バケツは ${depthKbit} kbit の満タンで始まるので、バーストの最初の 10 ms は ${firstTickMbps.toFixed(1)} Mbit/s と、送られた ${BURST_MBPS} Mbit/s 近くで通ります。空になると、貯まるトークンは ${CIR_BPS / 1e6} Mbit/s 分だけで、バーストが終わってバケツが満ちるまで、通るのはそれだけです。`,
+                  )
+                : t(
+                    `The bucket starts full at ${depthKbit} kbit and never runs dry here, so every burst passes as it was sent.`,
+                    `バケツは ${depthKbit} kbit の満タンで始まり、ここでは空にならないので、どのバーストも送られたとおりに通ります。`,
+                  )}
+            </p>
             <Facts
               rows={[
                 [

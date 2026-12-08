@@ -7,9 +7,14 @@
 import { describe, expect, it } from 'vitest';
 import { MULTICAST_TOPOLOGY } from './MulticastDemo';
 import {
+  lastSendOutcomes,
   multicastChallenges,
+  multicastDiagramNotes,
   multicastLessonActions,
   multicastObservation,
+  multicastOutcomeLine,
+  multicastResult,
+  traceToShow,
   type MulticastReceiver,
 } from './multicastChallenges';
 import { simHarness } from './simHarness';
@@ -29,6 +34,7 @@ function lesson() {
     challenges,
     state: harness.state,
     toggleEdge: harness.toggleEdge,
+    observation: () => multicastObservation(harness.state(), harness.topology),
     byId: (id: string) => challenges().find((c) => c.id === id)!,
   };
 }
@@ -119,5 +125,83 @@ describe('TC-3076: a link toggle that re-sends only the last copy does not combi
     // A real send under the same state does reach it.
     await scene.send();
     expect(scene.byId('only-member').reached).toBe(true);
+  });
+});
+
+const outcomeOf = (scene: ReturnType<typeof lesson>) => {
+  const outcomes = lastSendOutcomes(scene.observation());
+  return outcomes?.map((o) => [o.receiver, o.kind, o.port, o.reason ?? null]) ?? null;
+};
+
+describe('TC-3260: each VLAN 10 receiver’s outcome of the last send, read from its trace', () => {
+  it('none before a send; nobody joined: both reached and thrown away as not members', async () => {
+    const scene = lesson();
+    expect(outcomeOf(scene)).toBeNull();
+    expect(multicastResult(null)).toEqual({ en: 'not sent', ja: '未送信' });
+    await scene.send();
+    expect(outcomeOf(scene)).toEqual([
+      ['receiver-a', 'discarded', 'fa0/2', 'not-group-member'],
+      ['receiver-b', 'discarded', 'fa0/3', 'not-group-member'],
+    ]);
+    const outcomes = lastSendOutcomes(scene.observation());
+    expect(multicastResult(outcomes)).toEqual({ en: 'none received', ja: '受信なし' });
+    expect(traceToShow(outcomes)).toBeNull();
+  });
+
+  it('A only: A received via fa0/2, SW1 kept B’s copy off fa0/3, and the trace to show is A’s', async () => {
+    const scene = lesson();
+    scene.setMembership(A, true);
+    await scene.send();
+    expect(outcomeOf(scene)).toEqual([
+      ['receiver-a', 'received', 'fa0/2', null],
+      ['receiver-b', 'kept-off', 'fa0/3', 'no-egress-in-vlan'],
+    ]);
+    const outcomes = lastSendOutcomes(scene.observation())!;
+    expect(multicastResult(outcomes)).toEqual({ en: 'A received', ja: 'A が受信' });
+    const toA = scene.state().traces.find((t) => t.dstNodeId === 'receiver-a')!;
+    expect(traceToShow(outcomes)).toBe(toA.packetId);
+    const lines = outcomes.map(multicastOutcomeLine);
+    expect(lines[0]!.en).toBe('Receiver-A: received (SW1 sent it out of fa0/2)');
+    expect(lines[1]!.en).toBe(
+      'Receiver-B: not sent: SW1 kept it off fa0/3 (IGMP snooping: no member on that port, no-egress-in-vlan)',
+    );
+    expect(lines[1]!.ja).toContain('fa0/3 に出さなかった');
+  });
+
+  it('A and B: both received', async () => {
+    const scene = lesson();
+    scene.setMembership(A, true);
+    scene.setMembership(B, true);
+    await scene.send();
+    expect(outcomeOf(scene)?.map(([, kind]) => kind)).toEqual(['received', 'received']);
+    expect(multicastResult(lastSendOutcomes(scene.observation()))?.en).toBe('A, B received');
+  });
+});
+
+describe('TC-3261: the diagram notes give each host its SW1 port and VLAN, and each receiver its outcome', () => {
+  const textOf = (notes: ReturnType<typeof multicastDiagramNotes>) =>
+    Object.fromEntries(notes.map((note) => [note.nodeId, note.text]));
+
+  it('before a send: the ports only', () => {
+    expect(textOf(multicastDiagramNotes(MULTICAST_TOPOLOGY, null, 'en'))).toEqual({
+      sender: 'SW1 fa0/1 · VLAN 10',
+      'receiver-a': 'SW1 fa0/2 · VLAN 10',
+      'receiver-b': 'SW1 fa0/3 · VLAN 10',
+      'receiver-c': 'SW1 fa0/4 · VLAN 20',
+    });
+  });
+
+  it('after a send with A joined: A received, B kept off by snooping, in each language', async () => {
+    const scene = lesson();
+    scene.setMembership(A, true);
+    await scene.send();
+    const outcomes = lastSendOutcomes(scene.observation());
+    const en = textOf(multicastDiagramNotes(MULTICAST_TOPOLOGY, outcomes, 'en'));
+    expect(en['receiver-a']).toBe('SW1 fa0/2 · VLAN 10\n✓ received');
+    expect(en['receiver-b']).toBe('SW1 fa0/3 · VLAN 10\nkept off by snooping');
+    expect(en['receiver-c']).toBe('SW1 fa0/4 · VLAN 20');
+    const ja = textOf(multicastDiagramNotes(MULTICAST_TOPOLOGY, outcomes, 'ja'));
+    expect(ja['receiver-a']).toBe('SW1 fa0/2 · VLAN 10\n✓ 受信');
+    expect(ja['receiver-b']).toBe('SW1 fa0/3 · VLAN 10\nスヌーピングで出さず');
   });
 });

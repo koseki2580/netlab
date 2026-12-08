@@ -78,8 +78,8 @@ export function http3RuleBreak(): RuleBreakSpec {
       ja: 'QUIC は各ストリームのバイトを、そのストリームの中でだけ順番どおりに渡します。あるストリームの穴が、ほかのストリームを止めることはありません（RFC 9000 §2.2）。',
     },
     question: {
-      en: `The four responses are sent one after another, streams 0, 4, 8 and 12, and a packet of stream ${lost} is lost. If the receiver kept one order for the whole connection instead, which requests would wait for the resend?`,
-      ja: `4 つの応答はストリーム 0・4・8・12 の順に続けて送られ、ストリーム ${lost} のパケットが 1 つ失われます。受け手が接続全体で 1 つの順番を守るとしたら、再送を待つのはどのリクエストでしょう？`,
+      en: `This question fixes the loss on stream ${lost}, whatever stream you chose above. The four responses are sent one after another, streams 0, 4, 8 and 12, and a packet of stream ${lost} is lost. If the receiver kept one order for the whole connection instead, which requests would wait for the resend?`,
+      ja: `この問いでは、上で選んだストリームにかかわらず、ロスをストリーム ${lost} に固定します。4 つの応答はストリーム 0・4・8・12 の順に続けて送られ、ストリーム ${lost} のパケットが 1 つ失われます。受け手が接続全体で 1 つの順番を守るとしたら、再送を待つのはどのリクエストでしょう？`,
     },
     options: [
       {

@@ -23,6 +23,12 @@ interface TcpCongestionPanelProps {
   readonly ssthreshByStep?: readonly TcpSsthreshSample[];
   /** Shown under the readout while its step is the one selected. */
   readonly notesByStep?: readonly TcpStepNote[];
+  /**
+   * The last step to show, while the trace is being played (REQ-522): the
+   * readout, slider, lines and events stop there; the axes stay those of the
+   * whole trace. Every step when absent.
+   */
+  readonly throughStep?: number;
 }
 
 /** The sender's state once every event of one step has happened. */
@@ -147,9 +153,13 @@ export const TcpCongestionPanel = memo(function TcpCongestionPanel({
   events,
   ssthreshByStep = NO_SSTHRESH,
   notesByStep,
+  throughStep,
 }: TcpCongestionPanelProps) {
   const { t } = useI18n();
-  const samples = useMemo(() => buildSamples(events, ssthreshByStep), [events, ssthreshByStep]);
+  const allSamples = useMemo(() => buildSamples(events, ssthreshByStep), [events, ssthreshByStep]);
+  const shown = (stepIndex: number) => throughStep === undefined || stepIndex <= throughStep;
+  const samples = allSamples.filter((sample) => shown(sample.stepIndex));
+  const allLastIndex = allSamples.length - 1;
   // The chosen step belongs to one run: a new trace opens on its final step.
   const [selection, setSelection] = useState<{
     readonly events: readonly TcpCongestionEvent[];
@@ -160,22 +170,24 @@ export const TcpCongestionPanel = memo(function TcpCongestionPanel({
     selection && selection.events === events ? Math.min(selection.index, lastIndex) : lastIndex;
   const selected = samples[selectedIndex] ?? null;
   const selectedNote = notesByStep?.find((note) => note.stepIndex === selected?.stepIndex);
-  const markerEvents = events.filter(
-    (event) =>
-      event.type === 'phase-change' ||
-      event.type === 'fast-retransmit' ||
-      event.type === 'rto-fire',
-  );
+  const markerEvents = events
+    .filter(
+      (event) =>
+        event.type === 'phase-change' ||
+        event.type === 'fast-retransmit' ||
+        event.type === 'rto-fire',
+    )
+    .filter((event) => shown(event.stepIndex));
 
-  const maxStep = Math.max(1, samples[lastIndex]?.stepIndex ?? 1);
+  const maxStep = Math.max(1, allSamples[allLastIndex]?.stepIndex ?? 1);
   const maxValue = Math.max(
     1,
-    ...samples.flatMap((sample) => [sample.cwnd, sample.inflight, sample.ssthresh ?? 0]),
+    ...allSamples.flatMap((sample) => [sample.cwnd, sample.inflight, sample.ssthresh ?? 0]),
   );
   const tickStep = niceStep(maxValue / 5);
   const top = Math.ceil(maxValue / tickStep) * tickStep;
   const yTicks = Array.from({ length: top / tickStep + 1 }, (_, index) => index * tickStep);
-  const xLabelEvery = Math.max(1, Math.ceil(samples.length / 14));
+  const xLabelEvery = Math.max(1, Math.ceil(allSamples.length / 14));
   const xOf = (step: number) => PAD_LEFT + (step / maxStep) * PLOT_WIDTH;
   const yOf = (bytes: number) => PAD_TOP + PLOT_HEIGHT - (bytes / top) * PLOT_HEIGHT;
   const line = (value: (sample: StepSample) => number) =>
@@ -252,7 +264,7 @@ export const TcpCongestionPanel = memo(function TcpCongestionPanel({
             <span style={{ color: 'var(--netlab-text-secondary)' }}>
               {t('simulation.tcp.stepOf', {
                 step: selected.stepIndex,
-                last: samples[lastIndex]?.stepIndex ?? 0,
+                last: allSamples[allLastIndex]?.stepIndex ?? 0,
               })}
             </span>
             <span style={{ color: PHASE_COLORS[selected.phase], fontWeight: 'bold' }}>
@@ -340,8 +352,8 @@ export const TcpCongestionPanel = memo(function TcpCongestionPanel({
                 </text>
               </g>
             ))}
-            {samples.map((sample, index) =>
-              index % xLabelEvery === 0 || index === lastIndex ? (
+            {allSamples.map((sample, index) =>
+              index % xLabelEvery === 0 || index === allLastIndex ? (
                 <text
                   key={`x-${sample.stepIndex}`}
                   x={xOf(sample.stepIndex)}

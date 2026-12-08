@@ -16,6 +16,8 @@ test('the congestion lesson works out ssthresh and cwnd at each loss event', asy
 }) => {
   await demoPage.goto('/simulation/tcp-congestion');
   await page.getByTestId(SEL.demo.tcpCongestionRun).click();
+  // The trace plays step by step (REQ-522); show every step at once.
+  await page.getByTestId('tcp-congestion-skip').click();
 
   const readout = page.getByTestId('tcp-congestion-readout');
   const working = page.getByTestId('tcp-congestion-working');

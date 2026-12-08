@@ -16,6 +16,7 @@ import { TerminalPanel } from '../terminal/TerminalPanel';
 import { ServerAppCard, type WwwMode } from './ServerAppCard';
 import { CAUSES, FAULTS, causeOf, type CauseId, type Fault } from './terminalFaults';
 import { MISSIONS, completedBy, type TerminalRun } from './terminalMissions';
+import { diagramNotesCss, diagramNotesLines } from '../exercises/ui/diagramNotes';
 
 const TOPOLOGY = terminalNetwork();
 
@@ -400,8 +401,12 @@ function FaultCard({
   );
 }
 
+const CANVAS_SCOPE = '[data-testid="netlab-canvas"]';
+
 export default function TerminalDemo() {
   const t = useT();
+  const locale = useGalleryLocale();
+  const { isNarrow } = useViewport();
   // `?fault=f2` opens with that fault: a link a teacher can hand out, and a fixed case for tests.
   const search = useLocation().search;
   const [faultIndex, setFaultIndex] = useState<number | null>(() => {
@@ -447,8 +452,27 @@ export default function TerminalDemo() {
       <NetlabProvider key={fault?.id ?? 'working'} topology={topology}>
         <SimulationProvider>
           <LessonSplit>
-            <LessonCanvas canvas={<NetlabCanvas />} />
+            <LessonCanvas
+              canvas={
+                <>
+                  {/* The router's addresses, which traceroute prints (REQ-512).
+                      On a phone they do not fit under the box: they are listed in the panel. */}
+                  {!isNarrow && <style>{diagramNotesCss(topology, CANVAS_SCOPE)}</style>}
+                  <NetlabCanvas />
+                </>
+              }
+            />
             <LessonPanel defaultWidth={520} maxWidth={760} style={PANEL_STYLE}>
+              {isNarrow && (
+                <div
+                  data-testid="terminal-address-legend"
+                  style={{ ...LESSON_CARD, fontFamily: 'monospace', fontSize: 13 }}
+                >
+                  {diagramNotesLines(topology, locale === 'ja' ? 'ja' : 'en').map((line) => (
+                    <div key={line}>{line}</div>
+                  ))}
+                </div>
+              )}
               <TerminalSide web={web} faults={faults} onCommand={onCommand} />
               <PacketTimeline />
             </LessonPanel>

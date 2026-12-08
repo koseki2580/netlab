@@ -95,8 +95,13 @@ export default function SimulatorMaxGraphInner({
   );
   // A drop whose words load on demand (REQ-350, REQ-353), unless the catalogue
   // in use names its own words for the reason (REQ-460).
-  const dropped = droppedReason(packet?.bubble);
-  const lazy = useLazyDropWords(dropped !== undefined && !has?.(ownDropKey(dropped)));
+  // A drop said at a stop on the way (REQ-510) counts as well.
+  const lazy = useLazyDropWords(
+    [packet?.bubble, ...(packet?.stops ?? []).flatMap((stop) => stop.bubbles)].some((bubble) => {
+      const dropped = droppedReason(bubble);
+      return dropped !== undefined && !has?.(ownDropKey(dropped));
+    }),
+  );
   const hostRef = useRef<HTMLDivElement>(null);
   const outlineHostRef = useRef<HTMLDivElement>(null);
   // The overview draws from the graph, so it has to go before the graph does.
@@ -343,7 +348,7 @@ export default function SimulatorMaxGraphInner({
           packet={packet}
           revision={viewRevision}
           label={t('simulation.packetStory.marker')}
-          wordsFor={(bubble) => t(bubble.key, bubble.params)}
+          wordsFor={(bubble) => bubbleText(bubble, { locale, t, has, lazy })}
           bubbleText={bubbleText(packet.bubble, { locale, t, has, lazy })}
         />
       ) : null}

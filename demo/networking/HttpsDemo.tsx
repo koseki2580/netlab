@@ -4,7 +4,13 @@ import { TlsOrchestrator, type TlsHandshakeRun } from '../../src/layers/l5-tls/T
 import DemoShell from '../DemoShell';
 import { useT } from '../localeContext';
 import { LessonChallenges } from '../components/LessonChallenges';
-import { LESSON_BUTTON_PLAIN, lessonChoice } from '../components/lessonStyles';
+import {
+  LESSON_BUTTON_PLAIN,
+  LESSON_CARD,
+  LESSON_LABEL,
+  lessonChoice,
+  predictionMark,
+} from '../components/lessonStyles';
 import {
   CLIENT_OFFERS,
   httpsChallenges,
@@ -14,6 +20,12 @@ import {
   type ClientOffer,
   type HttpsObservation,
 } from './httpsChallenges';
+import {
+  handshakeArrows,
+  readableByEavesdropper,
+  type EavesdropAnswer,
+  type HandshakeArrow,
+} from './httpsSequence';
 
 const PANEL_STYLE: CSSProperties = {
   background: 'var(--netlab-bg-panel)',
@@ -34,18 +46,138 @@ export default function HttpsDemo() {
   );
 }
 
+/** Read by a screen reader, not drawn: the arrow already shows the direction. */
+const VISUALLY_HIDDEN: CSSProperties = {
+  position: 'absolute',
+  width: 1,
+  height: 1,
+  overflow: 'hidden',
+  clip: 'rect(0 0 0 0)',
+  whiteSpace: 'nowrap',
+};
+
+const EAVESDROP_CHOICES: readonly EavesdropAnswer[] = ['none', 'hellos', 'all'];
+
+/** A small padlock, for the messages that travel encrypted. */
+function Lock({ label }: { label: string }) {
+  return (
+    <svg
+      role="img"
+      data-testid="https-lock"
+      aria-label={label}
+      width="12"
+      height="14"
+      viewBox="0 0 12 14"
+      style={{ flex: '0 0 auto', color: 'var(--netlab-accent-cyan)' }}
+    >
+      <title>{label}</title>
+      <rect x="1" y="6" width="10" height="8" rx="1.5" fill="currentColor" />
+      <path d="M3.5 6V4a2.5 2.5 0 0 1 5 0v2" fill="none" stroke="currentColor" strokeWidth="1.6" />
+    </svg>
+  );
+}
+
+function ArrowRow({ arrow, index }: { arrow: HandshakeArrow; index: number }) {
+  const t = useT();
+  const toServer = arrow.from === 'client';
+  const lockLabel = t('encrypted', '暗号化');
+  return (
+    <li
+      data-testid="https-arrow"
+      data-from={arrow.from}
+      data-encrypted={String(arrow.encrypted)}
+      style={{
+        listStyle: 'none',
+        display: 'grid',
+        gridTemplateColumns: '64px minmax(0, 1fr) 64px',
+      }}
+    >
+      <span style={{ borderRight: '2px solid var(--netlab-border-strong)' }} />
+      <div style={{ padding: '6px 8px' }}>
+        <div
+          style={{
+            display: 'flex',
+            alignItems: 'center',
+            gap: 6,
+            justifyContent: toServer ? 'flex-start' : 'flex-end',
+            fontSize: 13,
+            fontWeight: 700,
+          }}
+        >
+          <span style={{ color: 'var(--netlab-text-secondary)', fontWeight: 400 }}>
+            {index + 1}.
+          </span>
+          {arrow.encrypted ? <Lock label={lockLabel} /> : null}
+          <span data-testid="https-arrow-name">{t(arrow.name.en, arrow.name.ja)}</span>
+        </div>
+        <div
+          aria-hidden="true"
+          style={{
+            display: 'flex',
+            alignItems: 'center',
+            color: arrow.encrypted ? 'var(--netlab-accent-cyan)' : 'var(--netlab-text-primary)',
+            margin: '2px 0',
+          }}
+        >
+          {toServer ? null : <span style={{ fontSize: 12, lineHeight: 1 }}>◀</span>}
+          <span
+            style={{
+              flex: 1,
+              borderTop: arrow.encrypted ? '2px solid currentColor' : '2px dashed currentColor',
+            }}
+          />
+          {toServer ? <span style={{ fontSize: 12, lineHeight: 1 }}>▶</span> : null}
+        </div>
+        <div
+          style={{
+            fontSize: 12,
+            lineHeight: 1.6,
+            color: 'var(--netlab-text-secondary)',
+            textAlign: toServer ? 'left' : 'right',
+          }}
+        >
+          <span style={VISUALLY_HIDDEN}>
+            {toServer
+              ? t('Client to Server. ', 'クライアントからサーバへ。')
+              : t('Server to Client. ', 'サーバからクライアントへ。')}
+          </span>
+          {t(arrow.says.en, arrow.says.ja)}
+        </div>
+      </div>
+      <span style={{ borderLeft: '2px solid var(--netlab-border-strong)' }} />
+    </li>
+  );
+}
+
 function HttpsDemoInner() {
   const t = useT();
   const orchestrator = useMemo(() => new TlsOrchestrator(), []);
   const [run, setRun] = useState<TlsHandshakeRun | null>(null);
   const [offer, setOffer] = useState<ClientOffer>(CLIENT_OFFERS[0]);
   const [observation, setObservation] = useState<HttpsObservation | null>(null);
+  const [shown, setShown] = useState(0);
+  const [guess, setGuess] = useState<EavesdropAnswer | null>(null);
 
   const execute = async (serverAlpn: readonly string[]) => {
     const result = await orchestrator.runHandshake(httpsHandshakeOptions(offer, serverAlpn));
     setRun(result);
+    setShown(1);
     setObservation({ clientAlpn: offer, serverAlpn, annotations: result.annotations });
   };
+
+  const arrows = useMemo(() => handshakeArrows(run?.annotations ?? []), [run]);
+  const visible = arrows.slice(0, shown);
+  const allShown = arrows.length > 0 && shown >= arrows.length;
+  const answer = allShown ? readableByEavesdropper(arrows) : undefined;
+  const roundTrip = visible.filter((arrow) => arrow.firstRoundTrip);
+  const afterRoundTrip = visible.filter((arrow) => !arrow.firstRoundTrip);
+
+  const choiceLabel = (choice: EavesdropAnswer) =>
+    choice === 'none'
+      ? t('None: everything is encrypted', 'どれも読めない：すべて暗号化されている')
+      : choice === 'hellos'
+        ? t('Only ClientHello and ServerHello', 'ClientHello と ServerHello だけ')
+        : t('All of them', 'すべて読める');
 
   return (
     <main
@@ -133,37 +265,249 @@ function HttpsDemoInner() {
             {t('Force ALPN mismatch', 'ALPN をわざと食い違わせる')}
           </button>
         </div>
-        <ol
-          aria-label={t('TLS annotation sequence', 'TLS のやり取りの順序')}
-          data-testid="demo-trace-log"
-          style={{
-            display: 'grid',
-            gap: 6,
-            fontFamily: 'monospace',
-            fontSize: 13,
-            margin: 0,
-            paddingLeft: 22,
-          }}
-        >
-          {(run?.annotations ?? []).map((annotation, index) => (
-            <li key={`${annotation.kind}-${index}`}>
-              {annotation.kind}
-              {annotation.kind === 'tls:alert' ? ` (${annotation.description})` : ''}
-            </li>
-          ))}
-        </ol>
+        <div data-testid="https-sequence" style={{ ...LESSON_CARD, marginBottom: 12 }}>
+          <div
+            style={{
+              display: 'grid',
+              gridTemplateColumns: '64px minmax(0, 1fr) 64px',
+              fontWeight: 700,
+              fontSize: 13,
+              marginBottom: 4,
+            }}
+          >
+            <span data-testid="https-seq-col-client" style={{ textAlign: 'center' }}>
+              {t('Client', 'クライアント')}
+            </span>
+            <span />
+            <span data-testid="https-seq-col-server" style={{ textAlign: 'center' }}>
+              {t('Server', 'サーバ')}
+            </span>
+          </div>
+          {arrows.length === 0 ? (
+            <div
+              style={{
+                display: 'grid',
+                gridTemplateColumns: '64px minmax(0, 1fr) 64px',
+                minHeight: 120,
+              }}
+            >
+              <span style={{ borderRight: '2px solid var(--netlab-border-strong)' }} />
+              <p
+                data-testid="https-seq-empty"
+                style={{
+                  margin: 'auto',
+                  padding: '0 10px',
+                  fontSize: 12,
+                  lineHeight: 1.7,
+                  textAlign: 'center',
+                  color: 'var(--netlab-text-secondary)',
+                }}
+              >
+                {t(
+                  'Press "Run HTTPS handshake": each message will cross between Client and Server here, one at a time.',
+                  '「HTTPS のハンドシェイクを実行」を押すと、クライアントとサーバの間を行き来するメッセージが、ここに 1 つずつ現れます。',
+                )}
+              </p>
+              <span style={{ borderLeft: '2px solid var(--netlab-border-strong)' }} />
+            </div>
+          ) : (
+            <>
+              <div
+                data-testid="https-rtt"
+                style={{
+                  border: '1px dashed var(--netlab-accent-cyan)',
+                  borderRadius: 6,
+                  padding: '4px 0',
+                }}
+              >
+                <div style={{ ...LESSON_LABEL, margin: '0 8px 2px' }}>
+                  {t(
+                    '1 round trip (1-RTT): the ClientHello out, the server’s whole answer back',
+                    '1 往復（1-RTT）：ClientHello が行き、サーバの返事がまとめて戻る',
+                  )}
+                </div>
+                <ol
+                  aria-label={t('First round trip', '最初の往復')}
+                  style={{ margin: 0, padding: 0 }}
+                >
+                  {roundTrip.map((arrow, index) => (
+                    <ArrowRow key={`${arrow.kind}-${index}`} arrow={arrow} index={index} />
+                  ))}
+                </ol>
+              </div>
+              {afterRoundTrip.length > 0 ? (
+                <>
+                  <p style={{ fontSize: 12, lineHeight: 1.6, margin: '6px 8px' }}>
+                    {t(
+                      'After that one round trip the client already has the keys: it sends its Finished and its request together.',
+                      'この 1 往復で、クライアントはもう鍵を持っています。Finished とリクエストを続けて送ります。',
+                    )}
+                  </p>
+                  <ol
+                    start={roundTrip.length + 1}
+                    aria-label={t('After the round trip', '往復のあと')}
+                    style={{ margin: 0, padding: 0 }}
+                  >
+                    {afterRoundTrip.map((arrow, index) => (
+                      <ArrowRow
+                        key={`${arrow.kind}-after-${index}`}
+                        arrow={arrow}
+                        index={roundTrip.length + index}
+                      />
+                    ))}
+                  </ol>
+                </>
+              ) : null}
+              <div style={{ display: 'flex', gap: 8, alignItems: 'center', marginTop: 8 }}>
+                <span data-testid="https-step-count" style={{ fontSize: 12 }}>
+                  {t(`${shown} of ${arrows.length} messages`, `${arrows.length} 通中 ${shown} 通`)}
+                </span>
+                <button
+                  type="button"
+                  data-testid="https-next"
+                  disabled={allShown}
+                  onClick={() => setShown((value) => Math.min(value + 1, arrows.length))}
+                  style={LESSON_BUTTON_PLAIN}
+                >
+                  {t('Next message', '次のメッセージ')}
+                </button>
+                <button
+                  type="button"
+                  data-testid="https-show-all"
+                  disabled={allShown}
+                  onClick={() => setShown(arrows.length)}
+                  style={LESSON_BUTTON_PLAIN}
+                >
+                  {t('Show all', 'すべて表示')}
+                </button>
+              </div>
+            </>
+          )}
+          <div
+            data-testid="https-lock-legend"
+            style={{
+              display: 'flex',
+              flexWrap: 'wrap',
+              gap: 12,
+              alignItems: 'center',
+              fontSize: 12,
+              marginTop: 10,
+              color: 'var(--netlab-text-secondary)',
+            }}
+          >
+            <span style={{ display: 'inline-flex', gap: 6, alignItems: 'center' }}>
+              <Lock label={t('encrypted', '暗号化')} />
+              {t(
+                'Encrypted: on the wire only random-looking bytes',
+                '暗号化：通信路の上では意味の読めないバイト列',
+              )}
+            </span>
+            <span>
+              {t('No lock: anyone on the path can read it', '鍵マークなし：経路上の誰でも読める')}
+            </span>
+          </div>
+        </div>
         {observation !== null ? (
           <div style={{ marginTop: 14 }}>
             <LessonChallenges lessonId="https" challenges={httpsChallenges(observation)} />
           </div>
         ) : null}
       </section>
-      <aside>
-        <TlsHandshakeView
-          annotations={run?.annotations ?? []}
-          secrets={run?.secrets ?? []}
-          providerId="fake-deterministic"
-        />
+      <aside style={{ display: 'grid', gap: 12, alignContent: 'start' }}>
+        <div data-testid="https-eavesdrop" style={LESSON_CARD}>
+          <div style={LESSON_LABEL}>{t('Predict first', 'まず予想')}</div>
+          <p style={{ margin: '0 0 6px', fontSize: 13, lineHeight: 1.7 }}>
+            {t(
+              'Which messages can someone on the network read?',
+              'ネットワークの途中にいる人が読めるのは、どのメッセージ？',
+            )}
+          </p>
+          <div
+            role="radiogroup"
+            aria-label={t('Which messages can be read', '読めるメッセージ')}
+            style={{ display: 'grid', gap: 6 }}
+          >
+            {EAVESDROP_CHOICES.map((choice) => (
+              <button
+                key={choice}
+                type="button"
+                role="radio"
+                aria-checked={guess === choice}
+                data-testid={`https-guess-${choice}`}
+                disabled={answer !== undefined}
+                onClick={() => setGuess(choice)}
+                style={lessonChoice(guess === choice)}
+              >
+                {predictionMark(choice, guess, answer, answer !== undefined)}
+                {choiceLabel(choice)}
+              </button>
+            ))}
+          </div>
+          {answer !== undefined ? (
+            <p
+              data-testid="https-eavesdrop-answer"
+              data-right={guess === null ? 'none' : String(guess === answer)}
+              role="status"
+              style={{ margin: '8px 0 0', fontSize: 13, lineHeight: 1.7 }}
+            >
+              {guess !== null ? (
+                <strong>
+                  {guess === answer ? t('Right. ', '正解。') : t('Not quite. ', '不正解。')}
+                </strong>
+              ) : null}
+              {answer === 'hellos'
+                ? t(
+                    'Only ClientHello and ServerHello: they carry the key shares, the ALPN list the client offers and the cipher in the clear. From the two key shares both sides derive keys, so everything after them (the chosen ALPN, the certificate, both Finished and the HTTP request) is encrypted.',
+                    'ClientHello と ServerHello だけです。鍵の材料、クライアントが示す ALPN の一覧、暗号の方式はそのまま読めます。2 つの鍵の材料から両者が鍵を作るので、そのあと（選ばれた ALPN、証明書、両方の Finished、HTTP のリクエスト）はすべて暗号化されます。',
+                  )
+                : answer === 'all'
+                  ? t(
+                      'All of them: the server refused before any keys existed, so the ClientHello and the alert both travel in the clear.',
+                      'すべて読めます。サーバは鍵ができる前に断ったので、ClientHello も警告も暗号化されずに流れます。',
+                    )
+                  : t(
+                      'None of them: every message was encrypted.',
+                      'どれも読めません。すべて暗号化されていました。',
+                    )}
+            </p>
+          ) : (
+            <p style={{ margin: '8px 0 0', fontSize: 12, color: 'var(--netlab-text-secondary)' }}>
+              {t(
+                'The answer appears once every message of a run is on screen.',
+                '答えは、実行したメッセージがすべて表示されたときに出ます。',
+              )}
+            </p>
+          )}
+        </div>
+        <details data-testid="https-raw" style={LESSON_CARD}>
+          <summary data-testid="https-raw-summary" style={{ cursor: 'pointer', fontSize: 13 }}>
+            {t('Raw handshake fields', 'ハンドシェイクの生のフィールド')}
+          </summary>
+          <ol
+            aria-label={t('TLS annotation sequence', 'TLS のやり取りの順序')}
+            data-testid="demo-trace-log"
+            style={{
+              display: 'grid',
+              gap: 6,
+              fontFamily: 'monospace',
+              fontSize: 13,
+              margin: '10px 0',
+              paddingLeft: 22,
+            }}
+          >
+            {(run?.annotations ?? []).map((annotation, index) => (
+              <li key={`${annotation.kind}-${index}`}>
+                {annotation.kind}
+                {annotation.kind === 'tls:alert' ? ` (${annotation.description})` : ''}
+              </li>
+            ))}
+          </ol>
+          <TlsHandshakeView
+            annotations={run?.annotations ?? []}
+            secrets={run?.secrets ?? []}
+            providerId="fake-deterministic"
+          />
+        </details>
       </aside>
     </main>
   );

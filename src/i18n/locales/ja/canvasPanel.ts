@@ -52,5 +52,15 @@ export const canvasPanel: Catalog = {
     'ここで捨てられました：機器にネットワークの最初か最後のアドレスが付いています',
   'simulation.packetStory.dropNoReceiver':
     'ここで止まりました：全ポートへコピーしたが、受け取る機器がない',
+  'simulation.packetStory.dropNotGroupMember':
+    'ここでは受け取りません：この機器はグループに参加していません',
+  'simulation.packetStory.dropNoEgressInVlan':
+    'ここから先へは送られません：同じ VLAN で行くべき先につながるポートがありません',
+  'simulation.packetStory.icmpBackTimeExceeded':
+    '{{router}} が ICMP Time Exceeded（時間超過）を {{host}} に送り返しました',
+  'simulation.packetStory.icmpBackUnreachable':
+    '{{router}} が ICMP Destination Unreachable（到達不能）を {{host}} に送り返しました',
+  'simulation.packetStory.icmpBackFragNeeded':
+    '{{router}} が ICMP「断片化が必要」（この先の MTU {{mtu}}）を {{host}} に送り返しました',
   'simulation.packetStory.dropOther': 'ここでパケットが捨てられました',
 } as const;

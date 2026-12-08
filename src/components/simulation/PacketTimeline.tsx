@@ -1,5 +1,7 @@
 import { memo, useCallback, useEffect, useRef, useState } from 'react';
 import { useLazyDropWords } from './useLazyDropWords';
+import { ownDropKey } from '../engine/bubbleText';
+import { DROP_REASON_KEYS } from '../engine/packetStory';
 import { floodNote } from './floodWords';
 import { useNdpT } from './ndpWords';
 import type { TranslatorFn } from '../../i18n/types';
@@ -50,10 +52,23 @@ const EVENT_GLOSS_KEYS: Record<string, string> = {
   'ndp-advert': 'simulation.panelGloss.event.ndpAdvert',
 };
 
-function formatDropReason(reason: string | undefined): string | null {
+/**
+ * A drop's reason in the words the canvas says it in (REQ-511): the
+ * catalogue's own words for it, the words loaded on demand, or the packet
+ * story's; a reason with none keeps its code.
+ */
+function formatDropReason(
+  reason: string | undefined,
+  t: TranslatorFn,
+  has: ((key: string) => boolean) | undefined,
+  lazySaid: string | null,
+): string | null {
   if (!reason) return null;
-  if (reason === 'acl-deny') return 'ACL Deny';
-  return reason;
+  const own = ownDropKey(reason);
+  if (has?.(own)) return t(own);
+  if (lazySaid) return lazySaid;
+  const key = DROP_REASON_KEYS[reason];
+  return key ? t(key) : reason;
 }
 
 const LINK_REASON_KEYS: Record<string, string> = {
@@ -192,7 +207,7 @@ function formatHopAnnotation(
   }
 
   if (hop.event === 'drop') {
-    const reason = said ?? formatDropReason(hop.reason);
+    const reason = said;
     if (reason) {
       parts.push(reason);
     }
@@ -219,19 +234,17 @@ function HopRow({
   onClick: () => void;
   onEdit: (anchorElement: HTMLElement) => void;
 }) {
-  const { locale } = useI18n();
+  const { locale, has } = useI18n();
   const t = useNdpT();
   const color = EVENT_COLORS[hop.event] ?? 'var(--netlab-text-secondary)';
   const label = EVENT_LABELS[hop.event] ?? hop.event.toUpperCase();
   const glossKey = EVENT_GLOSS_KEYS[hop.event];
-  const dropReason = hop.event === 'drop' ? formatDropReason(hop.reason) : null;
   const arp = useLazyDropWords(hop.event === 'drop');
-  const annotation = formatHopAnnotation(
-    hop,
-    t,
-    locale,
-    arp?.dropWords(hop.reason, locale) ?? null,
-  );
+  const dropReason =
+    hop.event === 'drop'
+      ? formatDropReason(hop.reason, t, has, arp?.dropWords(hop.reason, locale) ?? null)
+      : null;
+  const annotation = formatHopAnnotation(hop, t, locale, dropReason);
 
   return (
     <div

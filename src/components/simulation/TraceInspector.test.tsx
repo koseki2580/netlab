@@ -512,7 +512,8 @@ describe('Trace Inspector components', () => {
       }),
     );
 
-    expect(html).toContain('title="ACL Deny"');
+    // In words since REQ-511 (TC-3253), as the canvas says it.
+    expect(html).toContain('title="Dropped here: an ACL rule refused it"');
   });
 
   it('HopInspector uses the secondary text token for section headers and routing table headers', () => {

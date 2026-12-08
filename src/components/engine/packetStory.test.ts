@@ -487,3 +487,121 @@ describe('a journey that shows the neighbour lookups (REQ-454)', () => {
     expect(packet?.stops[0]?.bubbles[0]?.nodeId).toBe('__cluster__left');
   });
 });
+
+/**
+ * The ICMP lesson's TTL 2 ping as the engine records it: R2 drops it and its
+ * Time Exceeded goes back to Host A, merged in after the drop.
+ */
+function icmpErrorTrace(drop: Partial<PacketHop>, reply: PacketHop[] | null = null): PacketTrace {
+  return {
+    packetId: 'ttl2',
+    srcNodeId: 'host-a',
+    dstNodeId: 'host-b',
+    status: 'dropped',
+    hops: [
+      hop(0, 'host-a', { event: 'create', nodeLabel: 'Host A', toNodeId: 'router-r1' }),
+      hop(1, 'router-r1', { nodeLabel: 'R1', fromNodeId: 'host-a', toNodeId: 'router-r2' }),
+      hop(2, 'router-r2', {
+        nodeLabel: 'R2',
+        event: 'drop',
+        fromNodeId: 'router-r1',
+        icmpGenerated: true,
+        ...drop,
+      }),
+      ...(reply ?? [
+        hop(3, 'router-r2', { nodeLabel: 'R2', event: 'create', toNodeId: 'router-r1' }),
+        hop(4, 'router-r1', { nodeLabel: 'R1', fromNodeId: 'router-r2', toNodeId: 'host-a' }),
+        hop(5, 'host-a', { nodeLabel: 'Host A', event: 'deliver', fromNodeId: 'router-r1' }),
+      ]),
+    ],
+  };
+}
+
+function said(story: ReturnType<typeof journeyOf>) {
+  return story?.stops.map((stop) => ({
+    at: story.route[stop.routeIndex],
+    said: stop.bubbles.map((bubble) => [bubble.kind, bubble.nodeId, bubble.key]),
+  }));
+}
+
+describe('a journey whose drop sent an ICMP error back (REQ-510)', () => {
+  it('TC-3250: goes on from the drop with the Time Exceeded, back to the sender', () => {
+    const story = journeyOf(icmpErrorTrace({ reason: 'ttl-exceeded' }), false);
+    expect(story?.route).toEqual(['host-a', 'router-r1', 'router-r2', 'router-r1', 'host-a']);
+    expect(story?.at).toBe('host-a');
+    expect(said(story)).toEqual([
+      { at: 'router-r2', said: [['drop', 'router-r2', 'simulation.packetStory.dropTtl']] },
+    ]);
+    expect(story?.bubble).toEqual({
+      kind: 'icmpError',
+      nodeId: 'host-a',
+      key: 'simulation.packetStory.icmpBackTimeExceeded',
+      params: { router: 'R2', host: 'Host A' },
+    });
+    // Told the same way on a canvas that shows the neighbour lookups.
+    expect(journeyOf(icmpErrorTrace({ reason: 'ttl-exceeded' }), true)?.route).toEqual(
+      story?.route,
+    );
+  });
+
+  it('TC-3251: names Destination Unreachable and fragmentation needed, and ends at a drop of the message itself', () => {
+    expect(journeyOf(icmpErrorTrace({ reason: 'no-route' }), false)?.bubble).toMatchObject({
+      kind: 'icmpError',
+      key: 'simulation.packetStory.icmpBackUnreachable',
+      params: { router: 'R2', host: 'Host A' },
+    });
+    expect(
+      journeyOf(icmpErrorTrace({ reason: 'fragmentation-needed', nextHopMtu: 1400 }), false)
+        ?.bubble,
+    ).toMatchObject({
+      kind: 'icmpError',
+      key: 'simulation.packetStory.icmpBackFragNeeded',
+      params: { router: 'R2', host: 'Host A', mtu: '1400' },
+    });
+    const lost = journeyOf(
+      icmpErrorTrace({ reason: 'ttl-exceeded' }, [
+        hop(3, 'router-r2', { nodeLabel: 'R2', event: 'create', toNodeId: 'router-r1' }),
+        hop(4, 'router-r1', { nodeLabel: 'R1', event: 'drop', reason: 'acl-deny' }),
+      ]),
+      false,
+    );
+    expect(lost?.route).toEqual(['host-a', 'router-r1', 'router-r2', 'router-r1']);
+    expect(lost?.bubble).toMatchObject({
+      kind: 'drop',
+      nodeId: 'router-r1',
+      key: 'simulation.packetStory.dropAcl',
+    });
+    expect(said(lost)).toEqual([
+      { at: 'router-r2', said: [['drop', 'router-r2', 'simulation.packetStory.dropTtl']] },
+    ]);
+  });
+
+  it('TC-3252: rests at a drop that no ICMP message follows, and shows a hop as before', () => {
+    const silent = icmpErrorTrace({ reason: 'acl-deny', icmpGenerated: false });
+    silent.hops = silent.hops.slice(0, 3);
+    const story = journeyOf(silent, false);
+    expect(story?.route).toEqual(['host-a', 'router-r1', 'router-r2']);
+    expect(story?.stops).toEqual([]);
+    expect(story?.bubble).toMatchObject({ kind: 'drop', nodeId: 'router-r2' });
+
+    // Something recorded after the drop that is not the dropping device's own message.
+    const other = icmpErrorTrace({ reason: 'ttl-exceeded' }, [
+      hop(3, 'host-b', { event: 'create', toNodeId: 'router-r2' }),
+      hop(4, 'router-r2', { event: 'deliver' }),
+    ]);
+    expect(journeyOf(other, false)?.route).toEqual(['host-a', 'router-r1', 'router-r2']);
+
+    const shown = packetStoryFrom({
+      traces: [icmpErrorTrace({ reason: 'ttl-exceeded' })],
+      currentTraceId: 'ttl2',
+      currentStep: 2,
+      selectedHop: null,
+    });
+    expect(shown).toMatchObject({
+      at: 'router-r2',
+      route: ['router-r1', 'router-r2'],
+      bubble: { kind: 'drop' },
+      stops: [],
+    });
+  });
+});

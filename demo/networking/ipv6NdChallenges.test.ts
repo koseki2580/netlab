@@ -4,7 +4,7 @@ import { lessonScenario, nudTimeline } from './ipv6Nd';
 import { ND_MACS, ipv6NdChallenges, type Ipv6NdChallengeState } from './ipv6NdChallenges';
 
 /** The lesson's controls when the lab first appears. */
-const INITIAL: Ipv6NdChallengeState = { bGone: true, step: 0, mac: ND_MACS[0], inUse: false };
+const INITIAL: Ipv6NdChallengeState = { bGone: true, step: 0, mac: ND_MACS[0] };
 
 const challenge = (state: Partial<Ipv6NdChallengeState>, id: string) =>
   ipv6NdChallenges({ ...INITIAL, ...state }).find((c) => c.id === id)!;
@@ -51,12 +51,14 @@ describe('TC-2974: the IPv6 ND challenges are reached only by settings the ND mo
     expect(challenge({ mac: ND_MACS[2] }, 'ul-bit-cleared').reached).toBe(false);
   });
 
-  it('3c:22:fb:7a:01:9c with the address taken probes ff02::1:ff7a:19c and finds the duplicate; free, or another MAC, does not', () => {
-    const reached = challenge({ mac: ND_MACS[2], inUse: true }, 'duplicate-at-group');
+  it('3c:22:fb:7a:01:9c, the address node C holds, probes ff02::1:ff7a:19c and finds the duplicate; another MAC does not', () => {
+    const reached = challenge({ mac: ND_MACS[2] }, 'duplicate-at-group');
     expect(reached.reached).toBe(true);
-    expect(reached.goal.en).toContain('ff02::1:ff7a:19c');
+    expect(reached.goal.en).toContain('node C');
+    expect(reached.goal.ja).toContain('ノード C');
+    expect(reached.why.en).toContain('ff02::1:ff7a:19c');
     expect(reached.why.en).toContain('7a:01:9c');
-    expect(challenge({ mac: ND_MACS[2], inUse: false }, 'duplicate-at-group').reached).toBe(false);
-    expect(challenge({ mac: ND_MACS[0], inUse: true }, 'duplicate-at-group').reached).toBe(false);
+    expect(challenge({ mac: ND_MACS[0] }, 'duplicate-at-group').reached).toBe(false);
+    expect(challenge({ mac: ND_MACS[1] }, 'duplicate-at-group').reached).toBe(false);
   });
 });

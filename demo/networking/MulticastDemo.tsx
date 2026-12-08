@@ -1,5 +1,6 @@
-import { useT } from '../localeContext';
-import { useEffect, useMemo, useRef, useState, type CSSProperties } from 'react';
+import { useGalleryLocale, useT } from '../localeContext';
+import { useEffect, useMemo, useState, type CSSProperties } from 'react';
+import { diagramNoteRules } from '../course/courseDiagram';
 import { NetlabCanvas } from '../../src/components/NetlabCanvas';
 import { NetlabProvider } from '../components/PhoneNetlabProvider';
 import { LessonCanvas, LessonNote, LessonPanel, LessonSplit } from '../components/LessonPanel';
@@ -15,9 +16,14 @@ import { LessonChallenges } from '../components/LessonChallenges';
 import {
   MULTICAST_GROUP,
   MULTICAST_PORT,
+  lastSendOutcomes,
   multicastChallenges,
+  multicastDiagramNotes,
   multicastLessonActions,
   multicastObservation,
+  multicastOutcomeLine,
+  multicastResult,
+  traceToShow,
 } from './multicastChallenges';
 
 const VLAN_10 = 10;
@@ -27,7 +33,7 @@ export const MULTICAST_TOPOLOGY: NetworkTopology = {
     {
       id: 'sender',
       type: 'client',
-      position: { x: 80, y: 200 },
+      position: { x: 160, y: 200 },
       data: {
         label: 'Sender',
         role: 'client',
@@ -83,7 +89,7 @@ export const MULTICAST_TOPOLOGY: NetworkTopology = {
     {
       id: 'receiver-a',
       type: 'client',
-      position: { x: 640, y: 80 },
+      position: { x: 360, y: 360 },
       data: {
         label: 'Receiver-A',
         role: 'client',
@@ -95,7 +101,7 @@ export const MULTICAST_TOPOLOGY: NetworkTopology = {
     {
       id: 'receiver-b',
       type: 'client',
-      position: { x: 640, y: 200 },
+      position: { x: 540, y: 360 },
       data: {
         label: 'Receiver-B',
         role: 'client',
@@ -107,7 +113,7 @@ export const MULTICAST_TOPOLOGY: NetworkTopology = {
     {
       id: 'receiver-c',
       type: 'client',
-      position: { x: 640, y: 340 },
+      position: { x: 720, y: 360 },
       data: {
         label: 'Receiver-C',
         role: 'client',
@@ -229,12 +235,17 @@ function dropGloss(reason: string | undefined): { en: string; ja: string } {
 
 /* ── Inner demo ─────────────────────────────────── */
 
+const CANVAS_SCOPE = '[data-testid="netlab-canvas"]';
+// The timeline's and the hop details' heights: enough for every row of one copy.
+const TRACE_PANE_HEIGHT = 320;
+const INSPECTOR_PANE_HEIGHT = 320;
+
 function MulticastDemoInner() {
   const t = useT();
+  const locale = useGalleryLocale();
   const { engine, sendPacket, state } = useSimulation();
   const { topology } = useNetlabContext();
   const [joined, setJoined] = useState<Set<string>>(new Set());
-  const didAutoSend = useRef(false);
 
   // The same sends, joins and leaves the challenge tests call.
   const actions = useMemo(() => multicastLessonActions(engine, sendPacket), [engine, sendPacket]);
@@ -253,11 +264,17 @@ function MulticastDemoInner() {
   // One datagram per VLAN-10 receiver, to trace the path to each.
   const sendMulticast = () => actions.send();
 
+  // Nothing is sent until the learner presses Send (REQ-515).
+  const observation = multicastObservation(state, topology);
+  const outcomes = lastSendOutcomes(observation);
+  const result = multicastResult(outcomes);
+  const received = outcomes?.some((o) => o.kind === 'received') ?? false;
+
+  // Once per send: show a delivered copy, not the last copy snooping kept off a port (REQ-516).
+  const deliveredId = traceToShow(outcomes);
   useEffect(() => {
-    if (didAutoSend.current || state.status !== 'idle') return;
-    didAutoSend.current = true;
-    void sendMulticast();
-  }, [state.status]);
+    if (deliveredId) engine.selectTrace(deliveredId);
+  }, [deliveredId, engine]);
 
   const activeTrace = state.currentTraceId
     ? (state.traces.find((t) => t.packetId === state.currentTraceId) ?? null)
@@ -267,7 +284,19 @@ function MulticastDemoInner() {
 
   return (
     <LessonSplit>
-      <LessonCanvas canvas={<NetlabCanvas />}>
+      <LessonCanvas
+        canvas={
+          <>
+            <style>
+              {diagramNoteRules(
+                multicastDiagramNotes(topology, outcomes, locale),
+                CANVAS_SCOPE,
+              ).join('\n')}
+            </style>
+            <NetlabCanvas />
+          </>
+        }
+      >
         <LessonNote
           style={{
             // Bottom-left, in the corner the diagram leaves empty: at the top it
@@ -311,9 +340,12 @@ function MulticastDemoInner() {
           borderLeft: '1px solid var(--netlab-bg-surface)',
         }}
       >
-        <div style={{ display: 'flex', flexDirection: 'column', height: '100%' }}>
+        {/* One column the sidebar scrolls: the controls and goals keep their height, and the
+            timeline and hop details below keep a readable one (REQ-516), as in the VLAN lesson. */}
+        <div style={{ display: 'flex', flexDirection: 'column', minHeight: '100%' }}>
           <div
             style={{
+              flexShrink: 0,
               padding: 12,
               borderBottom: '1px solid var(--netlab-bg-surface)',
               display: 'grid',
@@ -410,21 +442,15 @@ function MulticastDemoInner() {
                   {t('RESULT', '結果')}
                 </div>
                 <div
+                  data-testid="multicast-result"
                   style={{
                     marginTop: 4,
-                    color:
-                      lastHop?.event === 'drop'
-                        ? 'var(--netlab-accent-red)'
-                        : 'var(--netlab-accent-cyan)',
+                    color: received ? 'var(--netlab-accent-green)' : 'var(--netlab-text-secondary)',
                     fontFamily: 'monospace',
                     fontWeight: 700,
                   }}
                 >
-                  {activeTrace?.status === 'delivered'
-                    ? t('DELIVERED', '届いた')
-                    : activeTrace?.status === 'dropped'
-                      ? t('DROPPED', '落ちた')
-                      : (activeTrace?.status?.toUpperCase() ?? t('IDLE', '待機中'))}
+                  {t(result.en, result.ja)}
                 </div>
               </div>
             </div>
@@ -476,6 +502,40 @@ function MulticastDemoInner() {
               )}
             </button>
 
+            {outcomes ? (
+              <ul
+                aria-label={t('What the last send did', '直前の送信の結果')}
+                style={{
+                  margin: 0,
+                  padding: 0,
+                  listStyle: 'none',
+                  display: 'grid',
+                  gap: 4,
+                  fontSize: 11,
+                  fontFamily: 'monospace',
+                }}
+              >
+                {outcomes.map((outcome) => {
+                  const line = multicastOutcomeLine(outcome);
+                  return (
+                    <li
+                      key={outcome.receiver}
+                      data-testid={`multicast-outcome-${outcome.label.replace(/^Receiver-/, '').toLowerCase()}`}
+                      style={{
+                        color:
+                          outcome.kind === 'received'
+                            ? 'var(--netlab-accent-green)'
+                            : outcome.kind === 'stopped'
+                              ? 'var(--netlab-accent-orange)'
+                              : 'var(--netlab-text-secondary)',
+                      }}
+                    >
+                      {t(line.en, line.ja)}
+                    </li>
+                  );
+                })}
+              </ul>
+            ) : null}
             <div
               style={{
                 fontSize: 11,
@@ -483,7 +543,7 @@ function MulticastDemoInner() {
                 fontFamily: 'monospace',
               }}
             >
-              {lastHop?.event === 'drop'
+              {!outcomes && lastHop?.event === 'drop'
                 ? t(
                     `Dropped: ${dropGloss(lastHop.reason).en} (${lastHop.reason ?? ''})`,
                     `捨てられました：${dropGloss(lastHop.reason).ja}（${lastHop.reason ?? ''}）`,
@@ -497,8 +557,7 @@ function MulticastDemoInner() {
 
           <div
             style={{
-              flex: 1,
-              minHeight: 0,
+              flex: '1 0 auto',
               display: 'flex',
               flexDirection: 'column',
               gap: 12,
@@ -513,8 +572,8 @@ function MulticastDemoInner() {
             <TraceSummary />
             <div
               style={{
-                flex: 1,
-                minHeight: 0,
+                flex: `1 0 ${TRACE_PANE_HEIGHT}px`,
+                height: TRACE_PANE_HEIGHT,
                 background: 'var(--netlab-bg-panel)',
                 border: '1px solid var(--netlab-border-subtle)',
                 borderRadius: 8,
@@ -523,7 +582,7 @@ function MulticastDemoInner() {
             >
               <PacketTimeline />
             </div>
-            <div style={{ flex: 1, minHeight: 0 }}>
+            <div style={{ flex: `1 0 ${INSPECTOR_PANE_HEIGHT}px`, height: INSPECTOR_PANE_HEIGHT }}>
               <HopInspector />
             </div>
           </div>

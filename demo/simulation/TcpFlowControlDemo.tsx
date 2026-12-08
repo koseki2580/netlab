@@ -10,6 +10,7 @@ import { LessonChallenges } from '../components/LessonChallenges';
 import { tcpFlowControlChallenges } from '../networking/tcpFlowControlChallenges';
 import DemoShell from '../DemoShell';
 import { useT } from '../localeContext';
+import { useTraceWalk } from '../components/traceWalk';
 import {
   runFlow,
   SERVER_BUFFER,
@@ -23,6 +24,8 @@ import {
 
 const TOPOLOGY = tcpHandshake.topology;
 const SERVER_MSS = [1460, 1000, 536] as const;
+/** Time per hop while the run's segments play on the diagram (REQ-521). */
+const WALK_HOP_MS = 300;
 
 const CARD: CSSProperties = {
   padding: 14,
@@ -120,10 +123,13 @@ function Rows({
   rows,
   onChoose,
   chosen,
+  playing,
 }: {
   rows: readonly FlowRow[];
   onChoose: (row: FlowRow) => void;
   chosen: string | null;
+  /** The segments are still playing: a row cannot be picked yet. */
+  playing: boolean;
 }) {
   const t = useT();
   const name = useRowName();
@@ -179,6 +185,7 @@ function Rows({
                     type="button"
                     data-testid={`tcp-flow-pick-${index}`}
                     aria-pressed={row.packetId === chosen}
+                    disabled={playing}
                     onClick={() => onChoose(row)}
                     style={{
                       all: 'unset',
@@ -252,7 +259,8 @@ function ChosenSegment() {
 
 function FlowControlInner() {
   const t = useT();
-  const { engine } = useSimulation();
+  const { engine, state } = useSimulation();
+  const walk = useTraceWalk(WALK_HOP_MS);
   const [speed, setSpeed] = useState<ReaderSpeed>('stops');
   const [mss, setMss] = useState<number>(SERVER_MSS[1]);
   const [run, setRun] = useState<FlowRun | null>(null);
@@ -268,9 +276,19 @@ function FlowControlInner() {
   const start = async () => {
     setBusy(true);
     setChosen(null);
+    walk.finish();
     setRun(await runFlow(engine, TOPOLOGY, mss, speed));
+    walk.start();
     setBusy(false);
   };
+
+  // A segment's row, the settled options and the outcome appear once the
+  // diagram has delivered what produces them (REQ-521).
+  const delivered = new Set(state.traces.slice(0, walk.delivered).map((trace) => trace.packetId));
+  const shownRows = run?.rows.filter((row) => delivered.has(row.packetId)) ?? [];
+  const handshakeShown =
+    run !== null && run.rows.slice(0, 3).every((row) => delivered.has(row.packetId));
+  const done = run !== null && !walk.walking;
 
   const choose = (row: FlowRow) => {
     engine.selectTrace(row.packetId);
@@ -367,16 +385,48 @@ function FlowControlInner() {
             )}
           </button>
 
+          {run && walk.walking ? (
+            <div style={CARD} data-testid="tcp-flow-watching">
+              {t(
+                'Watch the diagram: each segment is listed below once it arrives.',
+                '図を見てください。セグメントは届いたときに下に並びます。',
+              )}
+              <button
+                type="button"
+                data-testid="tcp-flow-show-all"
+                onClick={walk.finish}
+                style={{
+                  display: 'block',
+                  marginTop: 8,
+                  minHeight: 44,
+                  padding: '8px 14px',
+                  borderRadius: 6,
+                  border: '1px solid var(--netlab-border)',
+                  background: 'var(--netlab-bg-primary)',
+                  color: 'var(--netlab-text-primary)',
+                  fontSize: 14,
+                  fontWeight: 700,
+                  cursor: 'pointer',
+                }}
+              >
+                {t('Show the rest now', '残りを今すぐ表示')}
+              </button>
+            </div>
+          ) : null}
           {run ? (
             <>
-              <Summary run={run} />
-              <LessonChallenges
-                lessonId="tcp-flow-control"
-                challenges={tcpFlowControlChallenges(run)}
-              />
-              <NegotiatedCard run={run} />
+              {done ? (
+                <>
+                  <Summary run={run} />
+                  <LessonChallenges
+                    lessonId="tcp-flow-control"
+                    challenges={tcpFlowControlChallenges(run)}
+                  />
+                </>
+              ) : null}
+              {handshakeShown ? <NegotiatedCard run={run} /> : null}
               <div style={CARD}>
-                <Rows rows={run.rows} onChoose={choose} chosen={chosen} />
+                <Rows rows={shownRows} onChoose={choose} chosen={chosen} playing={walk.walking} />
               </div>
               <ChosenSegment />
               <details data-testid="lesson-more" style={CARD}>

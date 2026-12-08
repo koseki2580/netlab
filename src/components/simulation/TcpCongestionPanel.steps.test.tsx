@@ -214,4 +214,22 @@ describe('TcpCongestionPanel on the lesson trace', () => {
     selectStep(11);
     expect(working()).toBeNull();
   });
+
+  // TC-3275 — while "Run trace" plays (REQ-522) the chart shows the steps up
+  // to the one being played, and nothing after it.
+  it('shows the steps only up to the one being played', () => {
+    act(() => {
+      root.render(<TcpCongestionPanel events={TRACE} ssthreshByStep={SSTHRESH} throughStep={5} />);
+    });
+    expect(readout()).toContain('Step 5 of 12');
+    const slider = container.querySelector<HTMLInputElement>('[data-testid="tcp-congestion-step"]');
+    expect(slider?.max).toBe('5');
+    expect(
+      container.querySelector('[data-testid="tcp-congestion-event-9-fast-retransmit"]'),
+    ).toBeNull();
+    expect(
+      container.querySelector('[data-testid="tcp-congestion-event-4-phase-change"]'),
+    ).not.toBeNull();
+    expect(linePoints('tcp-congestion-cwnd-line')).toHaveLength(6);
+  });
 });

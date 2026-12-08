@@ -1,4 +1,4 @@
-import { useState } from 'react';
+import { useEffect, useState } from 'react';
 import { NetlabCanvas } from '../../src/components/NetlabCanvas';
 import { dnsLabTopology } from '../../src/services/dnsFixture';
 import { SimulationProvider, useSimulation } from '../../src/simulation/SimulationContext';
@@ -21,6 +21,10 @@ import {
   type DnsResolutionObservation,
 } from './dnsResolutionChallenges';
 import { describeStep } from './dnsResolutionLesson';
+import { useTraceWalk } from '../components/traceWalk';
+
+/** Time per hop while a lookup's messages play on the diagram (REQ-520). */
+const WALK_HOP_MS = 400;
 
 const TOPOLOGY = dnsLabTopology();
 
@@ -41,16 +45,28 @@ const LOOKUPS = [
 
 function ResolutionPanel() {
   const t = useT();
-  const { engine, simulateDns, isRecomputing } = useSimulation();
+  const { engine, state, simulateDns, isRecomputing } = useSimulation();
   const [observation, setObservation] = useState<DnsResolutionObservation | null>(null);
+  // The lookup whose last message has arrived on the diagram: the challenges
+  // read it, so they change only once the walk is over (REQ-520).
+  const [settled, setSettled] = useState<DnsResolutionObservation | null>(null);
   const [busy, setBusy] = useState(false);
-  const steps = observation?.steps ?? null;
+  const walk = useTraceWalk(WALK_HOP_MS);
+  // A message is listed once it has been delivered on the diagram.
+  const delivered = new Set(state.traces.slice(0, walk.delivered).map((trace) => trace.packetId));
+  const steps = observation?.steps.filter((step) => delivered.has(step.packetId)) ?? null;
+  const done = observation !== null && !walk.walking;
+  useEffect(() => {
+    if (done) setSettled(observation);
+  }, [done, observation]);
 
   const run = async (client: string, name: string) => {
     setBusy(true);
     try {
+      walk.finish();
       await dnsResolutionLessonActions(engine, simulateDns).lookup(client, name);
       setObservation(dnsResolutionObservation(engine));
+      walk.start();
     } finally {
       setBusy(false);
     }
@@ -102,7 +118,25 @@ function ResolutionPanel() {
             ))}
           </ol>
         )}
-        {steps !== null ? (
+        {walk.walking ? (
+          <div data-testid="dns-watching" style={{ ...NOTE, marginTop: 6 }}>
+            {t(
+              'Watch the diagram: each message is listed here once it arrives.',
+              '図を見てください。メッセージは届いたときにここに並びます。',
+            )}
+          </div>
+        ) : null}
+        {walk.walking ? (
+          <button
+            type="button"
+            data-testid="dns-show-all"
+            style={{ ...LESSON_TEAL_BUTTON, marginTop: 6 }}
+            onClick={walk.finish}
+          >
+            {t('Show all messages now', 'すべてのメッセージを今すぐ表示')}
+          </button>
+        ) : null}
+        {steps !== null && done ? (
           <div data-testid="dns-step-count" style={{ ...NOTE, marginTop: 6 }}>
             {steps.length <= 2
               ? t(
@@ -122,11 +156,8 @@ function ResolutionPanel() {
           )}
         </div>
       </div>
-      {observation !== null ? (
-        <LessonChallenges
-          lessonId="dns-resolution"
-          challenges={dnsResolutionChallenges(observation)}
-        />
+      {settled !== null ? (
+        <LessonChallenges lessonId="dns-resolution" challenges={dnsResolutionChallenges(settled)} />
       ) : null}
     </>
   );

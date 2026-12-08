@@ -4,6 +4,7 @@ import {
   isNeighborLookupHop,
   packetLeg,
   type PacketHop,
+  type PacketTrace,
   type SimulationState,
 } from '../../types/simulation';
 import type { CanvasPacket, CanvasPacketSource } from './canvasEngine';
@@ -20,7 +21,7 @@ import type { CanvasPacket, CanvasPacketSource } from './canvasEngine';
  */
 
 /** Something that happened at a device, said in words rather than a code. */
-export type HopBubbleKind = 'arpRequest' | 'arpReply' | 'notForMe' | 'nat' | 'drop';
+export type HopBubbleKind = 'arpRequest' | 'arpReply' | 'notForMe' | 'nat' | 'drop' | 'icmpError';
 
 export interface HopBubble {
   kind: HopBubbleKind;
@@ -71,7 +72,7 @@ export interface StoryOptions {
 }
 
 /** Drop reasons, as the forwarding pipeline names them, to the words for them. */
-const DROP_REASON_KEYS: Readonly<Record<string, string>> = {
+export const DROP_REASON_KEYS: Readonly<Record<string, string>> = {
   'no-route': 'simulation.packetStory.dropNoRoute',
   'ttl-exceeded': 'simulation.packetStory.dropTtl',
   'ttl-expired': 'simulation.packetStory.dropTtl',
@@ -87,6 +88,8 @@ const DROP_REASON_KEYS: Readonly<Record<string, string>> = {
   'next-hop-off-link': 'simulation.packetStory.dropNextHopOffLink',
   'reserved-address': 'simulation.packetStory.dropReservedAddress',
   'no-receiver': 'simulation.packetStory.dropNoReceiver',
+  'not-group-member': 'simulation.packetStory.dropNotGroupMember',
+  'no-egress-in-vlan': 'simulation.packetStory.dropNoEgressInVlan',
 };
 
 const DROP_FALLBACK_KEY = 'simulation.packetStory.dropOther';
@@ -247,7 +250,8 @@ function journeyWithLookups(leg: readonly PacketHop[]): {
  * - A packet was sent and nobody has stepped yet — the beginner course, and
  *   lessons whose button sends at once: the packet travels the whole way and
  *   rests where it ended. What that journey is remembered for is said where it
- *   happened: a drop, else an address rewrite.
+ *   happened: a drop, else an address rewrite. A drop a router answered with
+ *   an ICMP error waits there, and the error goes back to the sender (REQ-510).
  */
 export function packetStoryFrom(
   state: StoryState,
@@ -270,11 +274,35 @@ export function packetStoryFrom(
   }
 
   const leg = packetLeg(trace);
-  const { route, stops } = showNeighborLookups
-    ? journeyWithLookups(leg)
-    : { route: plainRoute(leg), stops: [] };
+  const tell = (hops: readonly PacketHop[]) =>
+    showNeighborLookups ? journeyWithLookups(hops) : { route: plainRoute(hops), stops: [] };
+  const { route, stops } = tell(leg);
   const last = leg[leg.length - 1]!;
   if (route.length === 0) route.push(last.nodeId);
+  const reply = icmpErrorLeg(trace, leg);
+  if (reply) {
+    // The packet waits where it was dropped, then its ICMP error goes back (REQ-510).
+    const drop = bubbleForHop(last)!;
+    const dropAt = route.length - 1;
+    const waiting = stops[stops.length - 1];
+    if (waiting?.routeIndex === dropAt) waiting.bubbles.push(drop);
+    else stops.push({ routeIndex: dropAt, bubbles: [drop], copies: [] });
+    const back = tell(reply);
+    const at: number[] = [];
+    for (const id of back.route) {
+      pushNode(route, id);
+      at.push(route.length - 1);
+    }
+    for (const stop of back.stops) stops.push({ ...stop, routeIndex: at[stop.routeIndex]! });
+    const end = reply[reply.length - 1]!;
+    return {
+      id: `${trace.packetId}:journey`,
+      at: route[route.length - 1]!,
+      route,
+      bubble: end.event === 'drop' ? bubbleForHop(end) : icmpErrorBubble(last, end),
+      stops,
+    };
+  }
   const drop = last.event === 'drop' ? bubbleForHop(last) : null;
   const rewrite = trace.hops.find((candidate) => candidate.natTranslation);
   return {
@@ -283,6 +311,42 @@ export function packetStoryFrom(
     route,
     bubble: drop ?? (rewrite ? bubbleForHop(rewrite) : null),
     stops,
+  };
+}
+
+/**
+ * The ICMP error a router sent back about the packet it dropped (RFC 792), as
+ * the engine merges it in after the drop: hops that begin with the dropping
+ * device creating it. Null when the drop sent nothing back.
+ */
+function icmpErrorLeg(trace: PacketTrace, leg: readonly PacketHop[]): PacketHop[] | null {
+  const drop = leg[leg.length - 1];
+  if (drop?.event !== 'drop' || !drop.icmpGenerated) return null;
+  const rest = trace.hops.slice(leg.length);
+  const first = rest[0];
+  if (first?.event !== 'create' || first.nodeId !== drop.nodeId) return null;
+  return packetLeg({ hops: rest });
+}
+
+/** The ICMP message each reported drop sends back. */
+const ICMP_ERROR_KEYS: Readonly<Record<string, string>> = {
+  'ttl-exceeded': 'simulation.packetStory.icmpBackTimeExceeded',
+  'ttl-expired': 'simulation.packetStory.icmpBackTimeExceeded',
+  'fragmentation-needed': 'simulation.packetStory.icmpBackFragNeeded',
+};
+
+/** Where the ICMP error arrived: which message, from which router, to which device. */
+function icmpErrorBubble(drop: PacketHop, end: PacketHop): HopBubble {
+  const key = ICMP_ERROR_KEYS[drop.reason ?? ''] ?? 'simulation.packetStory.icmpBackUnreachable';
+  return {
+    kind: 'icmpError',
+    nodeId: end.nodeId,
+    key,
+    params: {
+      router: drop.nodeLabel,
+      host: end.nodeLabel,
+      ...(drop.nextHopMtu !== undefined ? { mtu: String(drop.nextHopMtu) } : {}),
+    },
   };
 }
 

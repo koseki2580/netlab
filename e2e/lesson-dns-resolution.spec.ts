@@ -10,6 +10,7 @@ test.describe('English', () => {
   test('the walk, the cache, and an unknown name', async ({ page, demoPage }) => {
     await demoPage.goto('/services/dns-resolution');
     await page.getByTestId('dns-lookup-first').click();
+    await page.getByTestId('dns-show-all').click();
     const steps = page.getByTestId('dns-steps');
     await expect(steps.getByRole('listitem')).toHaveCount(8);
     await expect(page.getByTestId('dns-step-2')).toHaveText(
@@ -20,15 +21,20 @@ test.describe('English', () => {
     await expect(page.getByTestId('dns-step-count')).toHaveText('The resolver asked 3 servers.');
 
     await page.getByTestId('dns-lookup-cached').click();
+
+    await page.getByTestId('dns-show-all').click();
     await expect(steps.getByRole('listitem')).toHaveCount(2);
     await expect(page.getByTestId('dns-step-2')).toContainText('Resolver → PC-B: answer');
     await expect(page.getByTestId('dns-step-count')).toContainText('answered from its cache');
 
     await page.getByTestId('dns-lookup-missing').click();
+
+    await page.getByTestId('dns-show-all').click();
     await expect(page.getByTestId('dns-steps').getByRole('listitem').last()).toHaveText(
       'Resolver → PC: NXDOMAIN: no such name (SOA example.com, keep for 60 s)',
     );
     await page.getByTestId('dns-lookup-missing-cached').click();
+    await page.getByTestId('dns-show-all').click();
     await expect(steps.getByRole('listitem')).toHaveCount(2);
     await expect(page.getByTestId('dns-step-2')).toContainText('NXDOMAIN');
   });
@@ -40,6 +46,7 @@ test.describe('Japanese', () => {
   test('the steps read in Japanese', async ({ page, demoPage }) => {
     await demoPage.goto('/services/dns-resolution');
     await page.getByTestId('dns-lookup-first').click();
+    await page.getByTestId('dns-show-all').click();
     await expect(page.getByTestId('dns-step-3')).toContainText('委任：com は');
     await expect(page.getByTestId('dns-step-count')).toHaveText(
       'リゾルバは 3 台のサーバーに聞きました。',
@@ -53,6 +60,7 @@ test.describe('phone', () => {
   test('the lesson fits a phone screen', async ({ page, demoPage }) => {
     await demoPage.goto('/services/dns-resolution');
     await page.getByTestId('dns-lookup-first').tap();
+    await page.getByTestId('dns-show-all').tap();
     await expect(page.getByTestId('dns-steps').getByRole('listitem')).toHaveCount(8);
     const overflow = await page.evaluate(
       () => document.documentElement.scrollWidth - document.documentElement.clientWidth,
@@ -71,6 +79,7 @@ test.describe('challenges', () => {
     await demoPage.goto('/services/dns-resolution');
     await expect(page.getByTestId('challenges')).toHaveCount(0);
     await page.getByTestId('dns-lookup-first').click();
+    await page.getByTestId('dns-show-all').click();
     await expect(page.getByTestId('dns-step-count')).toHaveText('The resolver asked 3 servers.');
 
     const first = page.getByTestId('challenge-one-server');
@@ -80,6 +89,8 @@ test.describe('challenges', () => {
     await expect(page.getByTestId('challenge-one-server-hint')).toBeVisible();
 
     await page.getByTestId('dns-lookup-missing').click();
+
+    await page.getByTestId('dns-show-all').click();
     await expect(page.getByTestId('dns-steps').getByRole('listitem')).toHaveCount(4);
     await expect(first).toHaveAttribute('data-reached', 'true');
     await expect(page.getByTestId('challenge-one-server-why')).toBeVisible();

@@ -68,6 +68,11 @@ export interface ConditionerResult {
   readonly maxQueueBytes: number;
   /** When the last delivered packet left, µs. */
   readonly lastDepartureUs: number;
+  /** The bucket's refill rate (bits/s) and depth (bits); it starts full. */
+  readonly bucketRateBps: number;
+  readonly bucketDepthBits: number;
+  /** Tokens (bits) left in the bucket after each packet was decided, in time order. */
+  readonly bucketLog: readonly { readonly t: number; readonly bits: number }[];
   /** Delivered packets, each with the time it left. */
   readonly departures: readonly {
     readonly t: number;
@@ -79,6 +84,9 @@ export interface ConditionerResult {
 const summarise = (
   packets: readonly Packet[],
   departures: ConditionerResult['departures'],
+  bucketRateBps: number,
+  bucketDepthBits: number,
+  bucketLog: ConditionerResult['bucketLog'],
 ): ConditionerResult => {
   let maxQueueBytes = 0;
   for (const p of packets) {
@@ -97,6 +105,9 @@ const summarise = (
     maxDelayUs: departures.reduce((m, d) => Math.max(m, d.left - d.t), 0),
     maxQueueBytes,
     lastDepartureUs: departures.reduce((m, d) => Math.max(m, d.left), 0),
+    bucketRateBps,
+    bucketDepthBits,
+    bucketLog,
     departures,
   };
 };
@@ -120,6 +131,9 @@ const bucket = (rateBps: number, depthBits: number) => {
       tokens -= bits;
       return true;
     },
+    get level() {
+      return tokens;
+    },
   };
 };
 
@@ -127,17 +141,20 @@ const bucket = (rateBps: number, depthBits: number) => {
 export function police(packets: readonly Packet[], rateBps = CIR_BPS, depthBits = BC_BITS) {
   const tokens = bucket(rateBps, depthBits);
   const departures: { t: number; left: number; bytes: number }[] = [];
+  const log: { t: number; bits: number }[] = [];
   for (const p of packets) {
     tokens.fillTo(p.t);
     if (tokens.take(p.bytes * 8)) departures.push({ t: p.t, left: p.t, bytes: p.bytes });
+    log.push({ t: p.t, bits: tokens.level });
   }
-  return summarise(packets, departures);
+  return summarise(packets, departures, rateBps, depthBits, log);
 }
 
 /** A shaper: packets wait in a queue, in order, until the bucket holds enough tokens to send them. */
 export function shape(packets: readonly Packet[], rateBps = CIR_BPS, depthBits = BC_BITS) {
   const tokens = bucket(rateBps, depthBits);
   const departures: { t: number; left: number; bytes: number }[] = [];
+  const log: { t: number; bits: number }[] = [];
   let free = 0;
   for (const p of packets) {
     let left = Math.max(p.t, free);
@@ -147,9 +164,10 @@ export function shape(packets: readonly Packet[], rateBps = CIR_BPS, depthBits =
     tokens.fillTo(left);
     tokens.take(p.bytes * 8);
     departures.push({ t: p.t, left, bytes: p.bytes });
+    log.push({ t: left, bits: tokens.level });
     free = left;
   }
-  return summarise(packets, departures);
+  return summarise(packets, departures, rateBps, depthBits, log);
 }
 
 /** Mbit/s sent in each 10 ms tick, for the chart. */
@@ -160,6 +178,27 @@ export const sentPerTick = (result: ConditionerResult) => {
     if (tick < TICKS) bits[tick] = (bits[tick] ?? 0) + d.bytes * 8;
   }
   return bits.map((b) => b / TICK_US);
+};
+
+/** kbit of tokens in the bucket at the start of each 10 ms tick. */
+export const bucketLevelPerTick = (result: ConditionerResult): number[] => {
+  const rate = result.bucketRateBps / 1_000_000;
+  const depth = result.bucketDepthBits;
+  const levels: number[] = [];
+  let at = 0;
+  let bits = depth;
+  let next = 0;
+  for (let tick = 0; tick < TICKS; tick += 1) {
+    const start = tick * TICK_US;
+    // The last decision before this instant (a packet at the instant itself
+    // has not spent its tokens yet), then the refill since.
+    while (next < result.bucketLog.length && result.bucketLog[next]!.t < start) {
+      ({ t: at, bits } = result.bucketLog[next]!);
+      next += 1;
+    }
+    levels.push(Math.min(depth, bits + rate * (start - at)) / 1000);
+  }
+  return levels;
 };
 
 /** Mbit/s offered in each 10 ms tick. */

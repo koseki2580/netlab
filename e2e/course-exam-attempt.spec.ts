@@ -256,7 +256,7 @@ test('TC-1356: the stage 1 test asks a new set after a failed attempt', async ({
   page,
   demoPage,
 }) => {
-  const route = '/course/exam/5?examSeed=4';
+  const route = '/course/exam/1?examSeed=4';
   const stage1 = examLevel(5)!;
   const first = drawQuestions(stage1, 4);
   const next = drawQuestions(
@@ -282,7 +282,7 @@ test('TC-1335: a stage test keeps a failed attempt’s answers to itself too', a
   page,
   demoPage,
 }) => {
-  await startExam(page, demoPage, '/course/exam/5');
+  await startExam(page, demoPage, '/course/exam/1');
   await answerAllNotLearnedAndMark(page);
   for (let n = 1; n <= 10; n += 1) {
     await expect(page.getByTestId(`exam-correct-answer-${n}`)).toHaveCount(0);
@@ -309,7 +309,7 @@ test('TC-1421: a reload, a new tab and "Start" still ask a new set after a fail'
   demoPage,
 }) => {
   // Kimura's report: after a fail, eight of the ten came back.
-  const route = '/course/exam/5?examSeed=4';
+  const route = '/course/exam/1?examSeed=4';
   const stage1 = examLevel(5)!;
   await startExam(page, demoPage, route);
   const first = await shownPrompts(page, stage1);
@@ -358,7 +358,7 @@ test('TC-1425: every missed topic is reviewed before another attempt, across a r
   page,
   demoPage,
 }) => {
-  const route = '/course/exam/5?examSeed=4';
+  const route = '/course/exam/1?examSeed=4';
   await startExam(page, demoPage, route);
   await answerAllNotLearnedAndMark(page);
   const topics = await reviewLinksByTopic(page);
@@ -404,7 +404,7 @@ test('TC-326: the attempt survives a reload and a visit to a lesson, until "try 
   await page.getByTestId('exam-missed-review-5').click();
   await expect(page).toHaveURL(/#\/networking\/arp/);
   await page.getByTestId('demo-shell-back-to-exam').click();
-  await expect(page).toHaveURL(/#\/course\/exam$/);
+  await expect(page).toHaveURL(/#\/course\/exam\/4$/);
   await expect(page.getByTestId('exam-score')).toHaveAttribute('data-score', '0');
   await expect(page.getByTestId('exam-score')).toBeInViewport();
   await expect(page.getByTestId('exam-option-4-x')).toBeChecked();
@@ -439,10 +439,10 @@ test('TC-327: a lesson opened from the test offers the way back to it', async ({
   await expect(page.getByTestId('demo-shell-back-to-exam')).toHaveCount(0);
 
   // From another level, the way back leads to that level.
-  await demoPage.goto('/course/exam/2');
+  await demoPage.goto('/course/exam/5');
   await page.getByTestId(`exam-path-${EXAM_LEVELS[1]!.path[0]!.id}`).click();
   await page.getByTestId('demo-shell-back-to-exam').click();
-  await expect(page).toHaveURL(/#\/course\/exam\/2$/);
+  await expect(page).toHaveURL(/#\/course\/exam\/5$/);
   await expect(page.getByTestId('exam-path')).toHaveAttribute('data-level', '2');
 });
 

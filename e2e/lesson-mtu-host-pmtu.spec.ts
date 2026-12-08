@@ -1,4 +1,5 @@
-import { expect, test, type Page } from './fixtures/harness';
+import type { Page } from '@playwright/test';
+import { expect, test } from './fixtures/harness';
 
 /**
  * REQ-495..499 — the MTU lesson's Host A acts on the path MTU it learned, its

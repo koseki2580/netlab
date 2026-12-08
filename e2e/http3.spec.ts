@@ -4,11 +4,11 @@ import { SEL } from './selectors';
 test('HTTP/3 demo keeps unaffected QUIC streams moving', async ({ page, demoPage }) => {
   await demoPage.goto('/networking/http3');
 
-  // h3 frame log lives inside the demo's trace region.
+  // The frame order lives inside the demo's trace region; it fills on Run.
   const traceLog = page.getByTestId(SEL.demo.traceLog).first();
-  await expect(traceLog).toContainText('h3:frame(SETTINGS)');
-
   await page.getByTestId(SEL.demo.h3StreamLossToggle).click();
+  await page.getByTestId('h3-run').click();
+  await expect(traceLog).toContainText('SETTINGS on the control stream');
   await expect(page.getByTestId(SEL.demo.h3Stream(4))).toContainText('stalled');
   await expect(page.getByTestId(SEL.demo.h3Stream(0))).toContainText('complete');
   await expect(page.getByTestId(SEL.demo.h3Stream(8))).toContainText('complete');
@@ -29,6 +29,8 @@ test('TC-2955: estimating, then losing a packet of stream 8 stalls only /c and r
   await page.getByTestId('challenge-stall-c-estimate-input').fill('8');
   await page.getByTestId('challenge-stall-c-estimate-set').click();
   await page.getByTestId('h3-lose-stream-8').click();
+  await expect(first).toHaveAttribute('data-reached', 'false');
+  await page.getByTestId('h3-run').click();
   await expect(page.getByTestId(SEL.demo.h3Stream(8))).toContainText('stalled');
   await expect(page.getByTestId(SEL.demo.h3Stream(4))).toContainText('complete');
 
@@ -46,6 +48,7 @@ test('TC-3025: with per-stream ordering off, a loss on stream 4 stalls 4, 8 and 
   await demoPage.goto('/networking/http3');
   // The learner's own choice, which must come back after the rule is restored.
   await page.getByTestId('h3-lose-stream-12').click();
+  await page.getByTestId('h3-run').click();
   const id = 'rulebreak-http3-per-stream-order';
   await expect(page.getByTestId(`${id}-toggle`)).toBeDisabled();
   await page.getByTestId(`${id}-guess-only-lost`).click();

@@ -10,6 +10,8 @@ import type { PcapRecord } from '../../src/utils/pcapSerializer';
 type T = (en: string, ja: string) => string;
 
 export interface DnsStep {
+  /** The trace that carried the message. */
+  readonly packetId: string;
   readonly from: string;
   readonly to: string;
   readonly message: DnsMessage;
@@ -31,7 +33,16 @@ export function dnsSteps(
   const label = (id: string) => topology.nodes.find((node) => node.id === id)?.data.label ?? id;
   return traces.flatMap((trace) => {
     const message = dnsOf(capture(trace.packetId)[0]);
-    return message ? [{ from: label(trace.srcNodeId), to: label(trace.dstNodeId), message }] : [];
+    return message
+      ? [
+          {
+            packetId: trace.packetId,
+            from: label(trace.srcNodeId),
+            to: label(trace.dstNodeId),
+            message,
+          },
+        ]
+      : [];
   });
 }
 

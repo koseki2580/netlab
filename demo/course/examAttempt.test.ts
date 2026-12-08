@@ -3,6 +3,7 @@ import {
   clearAttempt,
   examLevelFromSearch,
   examReturnSearch,
+  examLevelFromRoute,
   examRoute,
   loadAttempt,
   mayBegin,
@@ -16,6 +17,7 @@ import {
   seedFromSearch,
   type ExamAttempt,
 } from './examAttempt';
+import { STAGES, examStageName } from './stages';
 
 /** A store that behaves like `sessionStorage`, kept in memory. */
 function memoryStore() {
@@ -155,9 +157,28 @@ describe('the way back from a lesson to the test (TC-327)', () => {
     expect(examLevelFromSearch('?fromExam=two')).toBeUndefined();
   });
 
-  it('gives the address of each level of the test', () => {
-    expect(examRoute(1)).toBe('/course/exam');
-    expect(examRoute(3)).toBe('/course/exam/3');
+  // TC-3303 (REQ-536): a test's address names its stage, not its internal level number.
+  it('gives each test the address of its stage, which reads back to the same test', () => {
+    for (const stage of STAGES) {
+      const levels = stage.checkpoints.flatMap((c) => (c.kind === 'exam' ? [c.level] : []));
+      levels.forEach((level, index) => {
+        const route = examRoute(level);
+        expect(route).toBe(`/course/exam/${stage.number}${index === 0 ? '' : `/${index + 1}`}`);
+        const [stageParam, partParam] = route.split('/').slice(3);
+        expect(examLevelFromRoute(stageParam, partParam)).toBe(level);
+      });
+    }
+    expect(examRoute(1)).toBe('/course/exam/4');
+    expect(examRoute(4)).toBe('/course/exam/6/2');
+    expect(examStageName(examLevelFromRoute('4')).en).toBe('Stage 4 test');
+    expect(examStageName(examLevelFromRoute('6', '2')).en).toBe('Stage 6 test 2');
+  });
+
+  it('reads the bare address, and one naming no stage, as the stage 4 test', () => {
+    expect(examLevelFromRoute(undefined)).toBe(1);
+    expect(examLevelFromRoute('9')).toBe(1);
+    expect(examLevelFromRoute('6', '3')).toBe(1);
+    expect(examLevelFromRoute('x')).toBe(1);
   });
 });
 

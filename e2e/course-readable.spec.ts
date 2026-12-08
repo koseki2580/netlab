@@ -113,7 +113,7 @@ test('each step says its one idea first and keeps the detail closed', async ({
   const toExam = page.getByTestId(IDS.toExam);
   await expect(toExam).toHaveText('Level 1 のテストへ →');
   await toExam.click();
-  await expect(page).toHaveURL(/#\/course\/exam\/5$/);
+  await expect(page).toHaveURL(/#\/course\/exam\/1$/);
   await expect(page.getByTestId('exam-path')).toHaveAttribute('data-level', '5');
   await expect(page.getByTestId('exam-path')).toContainText('Level 1 のテスト');
 });

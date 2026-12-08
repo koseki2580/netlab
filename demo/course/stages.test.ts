@@ -8,6 +8,7 @@ import {
   OFF_PATH,
   STAGES,
   checkpointPassed,
+  checkpointPath,
   examLevelsInStageOrder,
   nextThing,
   stageFacts,
@@ -309,5 +310,22 @@ describe('the routing depth on the path', () => {
 
   it('no longer lists BGP in depth as coming soon', () => {
     expect(stage(6)?.comingSoon.map((topic) => topic.en)).not.toContain('BGP in depth');
+  });
+});
+
+// TC-3304 (REQ-536): a pass stored under the internal level number still counts; its link names the stage.
+describe('a stage 4 test passed before the stage addresses (TC-3304)', () => {
+  it('still counts as passed and links to /course/exam/4', () => {
+    const passed = stageFacts({
+      isCompleted: (id) => id === 'course:exam',
+      courseStepIds: [],
+      deviceAttempts: [],
+      packetAttempts: [],
+      examLevels: examLevelsInStageOrder(),
+    });
+    const stage4 = stageStatuses(passed).find((status) => status.number === 4)!;
+    const exam = stage4.checkpoints.find((entry) => entry.checkpoint.kind === 'exam')!;
+    expect(exam.passed).toBe(true);
+    expect(checkpointPath(exam.checkpoint)).toBe('/course/exam/4');
   });
 });

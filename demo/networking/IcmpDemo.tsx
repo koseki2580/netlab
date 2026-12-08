@@ -26,6 +26,8 @@ import {
   type IcmpOutcome,
 } from './icmpLesson';
 import { LessonChallenges } from '../components/LessonChallenges';
+import { useViewport } from '../../src/utils/useViewport';
+import { diagramNotesCss, diagramNotesLines } from '../exercises/ui/diagramNotes';
 import {
   ICMP_OWN_DESTINATIONS,
   ICMP_OWN_TTLS,
@@ -384,8 +386,12 @@ function IcmpChallengesCard({ ownSendId }: { ownSendId: string | null }) {
   );
 }
 
+const CANVAS_SCOPE = '[data-testid="netlab-canvas"]';
+
 function IcmpLesson() {
   const t = useT();
+  const locale = useGalleryLocale();
+  const { isNarrow } = useViewport();
   const topology = useMemo(() => TOPOLOGY, []);
   const [ownSendId, setOwnSendId] = useState<string | null>(null);
   return (
@@ -393,7 +399,16 @@ function IcmpLesson() {
       {/* The main-thread engine: the DF send reads its trace back at once. */}
       <SimulationProvider useMainThread>
         <LessonSplit>
-          <LessonCanvas canvas={<NetlabCanvas />} />
+          <LessonCanvas
+            canvas={
+              <>
+                {/* Each router's addresses, which the results and traceroute name (REQ-512).
+                    On a phone they do not fit under the boxes: they are listed in the panel. */}
+                {!isNarrow && <style>{diagramNotesCss(topology, CANVAS_SCOPE)}</style>}
+                <NetlabCanvas />
+              </>
+            }
+          />
           <LessonPanel defaultWidth={460} maxWidth={720} style={PANEL_STYLE}>
             <div style={LESSON_CARD}>
               <div style={LESSON_LABEL}>ICMP</div>
@@ -404,6 +419,16 @@ function IcmpLesson() {
                 )}
               </p>
             </div>
+            {isNarrow && (
+              <div
+                data-testid="icmp-address-legend"
+                style={{ ...LESSON_CARD, fontFamily: 'monospace', fontSize: 13 }}
+              >
+                {diagramNotesLines(topology, locale === 'ja' ? 'ja' : 'en').map((line) => (
+                  <div key={line}>{line}</div>
+                ))}
+              </div>
+            )}
             <IcmpSteps />
             <IcmpOwnSendCard onSent={setOwnSendId} />
             <IcmpChallengesCard ownSendId={ownSendId} />

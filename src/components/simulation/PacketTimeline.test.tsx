@@ -670,3 +670,67 @@ describe('PacketTimeline 802.1Q tag chip (TC-3212)', () => {
     expect(rows.map((row) => row.includes('タグ 10'))).toEqual([false, false, true, false]);
   });
 });
+
+// TC-3253: a drop row says its reason in words, not as its code (REQ-511).
+describe('PacketTimeline drop reasons in words (TC-3253)', () => {
+  const REASONS = ['ttl-exceeded', 'not-group-member', 'no-egress-in-vlan', 'made-up-code'];
+  const DROPS: PacketTrace[] = REASONS.map((reason, index) => ({
+    ...TRACE,
+    packetId: `pkt-drop-${index}`,
+    status: 'dropped',
+    hops: [{ ...TRACE_CREATE_HOP, event: 'drop', reason }],
+  }));
+
+  function dropRowIn(locale: 'en' | 'ja', trace: PacketTrace): string {
+    container = document.createElement('div');
+    document.body.appendChild(container);
+    root = createRoot(container);
+    act(() => {
+      root?.render(
+        <I18nProvider locale={locale}>
+          <NetlabContext.Provider
+            value={{
+              topology: TOPOLOGY,
+              routeTable: TOPOLOGY.routeTables,
+              areas: TOPOLOGY.areas,
+              hookEngine: new HookEngine(),
+            }}
+          >
+            <SimulationContext.Provider
+              value={makeSimulationContextValue({
+                state: makeState({ traces: [trace], currentTraceId: trace.packetId }),
+              })}
+            >
+              <PacketTimeline />
+            </SimulationContext.Provider>
+          </NetlabContext.Provider>
+        </I18nProvider>,
+      );
+    });
+    const text = container.querySelector('[data-testid="trace-hop"]')?.textContent ?? '';
+    act(() => root?.unmount());
+    root = null;
+    container.remove();
+    container = null;
+    return text;
+  }
+
+  it('says each known reason in English and Japanese, without its code', () => {
+    const [ttl, group, vlan] = DROPS;
+    expect(dropRowIn('en', ttl!)).toContain('its TTL (lifetime) ran out');
+    expect(dropRowIn('ja', ttl!)).toContain('TTL（寿命）が 0 になりました');
+    expect(dropRowIn('en', group!)).toContain('this device has not joined the group');
+    expect(dropRowIn('ja', group!)).toContain('この機器はグループに参加していません');
+    expect(dropRowIn('en', vlan!)).toContain('no port in its VLAN leads where it should go');
+    expect(dropRowIn('ja', vlan!)).toContain('同じ VLAN で行くべき先につながるポートがありません');
+    for (const [index, trace] of DROPS.slice(0, 3).entries()) {
+      for (const locale of ['en', 'ja'] as const) {
+        expect(dropRowIn(locale, trace)).not.toContain(REASONS[index]);
+      }
+    }
+  });
+
+  it('keeps the code of a reason it has no words for', () => {
+    expect(dropRowIn('en', DROPS[3]!)).toContain('made-up-code');
+  });
+});

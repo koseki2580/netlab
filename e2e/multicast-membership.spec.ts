@@ -23,7 +23,9 @@ test('a receiver that joins the group receives the multicast', async ({ page, de
 
   // Nobody has joined: the traffic reaches the receivers and they discard it,
   // which is what a host does with a group it is not a member of.
-  await expect(hops.filter({ hasText: 'not-group-member' }).first()).toBeVisible();
+  await page.getByTestId(SEL.multicast.send).click();
+  // (The row's reason may be the code or its words, so the drop is found by its event.)
+  await expect(hops.filter({ hasText: 'DROP' }).filter({ hasText: 'Receiver-B' })).toHaveCount(1);
 
   // The lesson sends one datagram per VLAN-10 receiver, so both must join
   // before the run is free of drops.
@@ -33,7 +35,7 @@ test('a receiver that joins the group receives the multicast', async ({ page, de
   await page.getByTestId(SEL.multicast.send).click();
 
   await expect(hops.filter({ hasText: 'DELIVER' }).first()).toBeVisible();
-  await expect(hops.filter({ hasText: 'not-group-member' })).toHaveCount(0);
+  await expect(hops.filter({ hasText: 'DROP' })).toHaveCount(0);
 });
 
 /** REQ-449 — the first challenge is reached by what the engine did: SW1 keeps B's copy off its port. */
@@ -42,7 +44,7 @@ test('TC-2893: after the first send, joining only A and sending reaches the firs
   demoPage,
 }) => {
   await demoPage.goto('/networking/multicast');
-  // The page sends once by itself when it opens.
+  // Nothing is sent until the learner presses Send (REQ-515).
   const first = page.getByTestId('challenge-only-member');
   await expect(first).toHaveAttribute('data-reached', 'false');
   await expect(page.getByTestId('challenge-only-member-hint')).toHaveCount(0);
@@ -64,8 +66,9 @@ test('TC-3077: sending to 224.1.2.3 shows no ARP question on the timeline', asyn
 }) => {
   await demoPage.goto('/networking/multicast');
   const hops = page.getByTestId(SEL.traceFilter.hop);
-  // The page sends once by itself when it opens.
-  await expect(hops.filter({ hasText: 'not-group-member' }).first()).toBeVisible();
+  await page.getByTestId(SEL.multicast.send).click();
+  // (The row's reason may be the code or its words, so the drop is found by its event.)
+  await expect(hops.filter({ hasText: 'DROP' }).filter({ hasText: 'Receiver-B' })).toHaveCount(1);
   await expect(hops.filter({ hasText: /ARP/ })).toHaveCount(0);
   // The timeline shows the last datagram, so both VLAN 10 receivers join.
   for (const label of ['a', 'b']) {

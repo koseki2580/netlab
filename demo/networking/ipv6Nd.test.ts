@@ -2,6 +2,7 @@
 import { describe, expect, it } from 'vitest';
 import {
   dad,
+  dadOnLink,
   eui64Steps,
   lessonScenario,
   nudTimeline,
@@ -10,6 +11,7 @@ import {
   stateSpans,
   type NdEvent,
 } from './ipv6Nd';
+import { ND_MACS, ND_NODE_C, ND_PREFIX } from './ipv6NdChallenges';
 
 const brief = (events: readonly NdEvent[]) =>
   events.map((event) => `${event.atMs} ${event.kind} ${event.state}`);
@@ -136,5 +138,50 @@ describe('TC-2078: SLAAC joins the /64 prefix and the interface ID', () => {
   });
   it('a prefix that is not /64 forms no address', () => {
     expect(slaacAddress('2001:db8:1::/56', '00:1a:2b:3c:4d:5e')).toBeNull();
+  });
+});
+
+describe('TC-3300 (REQ-535): DAD on the lesson’s link, where node C holds an address', () => {
+  it('node C holds the address 3c:22:fb:7a:01:9c builds', () => {
+    expect(ND_NODE_C.address).toBe('2001:db8:1:0:3e22:fbff:fe7a:19c');
+  });
+
+  it('the address of 3c:22:fb:7a:01:9c is probed at C’s group, C answers to all nodes, and it is duplicate', () => {
+    const outcome = dadOnLink(slaacAddress(ND_PREFIX, ND_MACS[2])!, [ND_NODE_C]);
+    expect(outcome.steps).toEqual([
+      {
+        atMs: 0,
+        kind: 'ns',
+        source: '::',
+        destination: 'ff02::1:ff7a:19c',
+        target: '2001:db8:1:0:3e22:fbff:fe7a:19c',
+      },
+      {
+        atMs: 0,
+        kind: 'na',
+        from: 'C',
+        source: '2001:db8:1:0:3e22:fbff:fe7a:19c',
+        destination: 'ff02::1',
+        target: '2001:db8:1:0:3e22:fbff:fe7a:19c',
+      },
+    ]);
+    expect(outcome.events[outcome.events.length - 1]).toEqual({ atMs: 0, state: 'duplicate' });
+    expect(outcome.usable).toBe(false);
+  });
+
+  it('the address of 00:1a:2b:3c:4d:5e gets no answer and is preferred after 1 s', () => {
+    const outcome = dadOnLink(slaacAddress(ND_PREFIX, ND_MACS[0])!, [ND_NODE_C]);
+    expect(outcome.steps).toEqual([
+      {
+        atMs: 0,
+        kind: 'ns',
+        source: '::',
+        destination: 'ff02::1:ff3c:4d5e',
+        target: '2001:db8:1:0:21a:2bff:fe3c:4d5e',
+      },
+      { atMs: 1000, kind: 'silence' },
+    ]);
+    expect(outcome.events[outcome.events.length - 1]).toEqual({ atMs: 1000, state: 'preferred' });
+    expect(outcome.usable).toBe(true);
   });
 });

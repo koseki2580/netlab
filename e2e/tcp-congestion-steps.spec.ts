@@ -15,6 +15,8 @@ test('the congestion lesson reads out cwnd and ssthresh at the step chosen', asy
 }) => {
   await demoPage.goto('/simulation/tcp-congestion');
   await page.getByTestId(SEL.demo.tcpCongestionRun).click();
+  // The trace plays step by step (REQ-522); show every step at once.
+  await page.getByTestId('tcp-congestion-skip').click();
 
   const readout = page.getByTestId('tcp-congestion-readout');
   const step = page.getByTestId('tcp-congestion-step');

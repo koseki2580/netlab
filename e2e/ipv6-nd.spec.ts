@@ -10,7 +10,7 @@ async function toLastEvent(page: Page) {
   await slider.fill((await slider.getAttribute('max')) ?? '0');
 }
 
-test('TC-2079: a stale entry for a vanished neighbour is probed three times and deleted at 48 s; SLAAC and DAD follow the controls', async ({
+test('TC-2079: a stale entry for a vanished neighbour is probed three times and deleted at 48 s; SLAAC follows the MAC; DAD is answered by node C only for the MAC that builds C’s address', async ({
   page,
   demoPage,
 }) => {
@@ -39,7 +39,9 @@ test('TC-2079: a stale entry for a vanished neighbour is probed three times and 
   );
   await expect(page.getByTestId('nd-dad-destination')).toHaveText('ff02::1:ff3c:4d5e');
   await expect(page.getByTestId('nd-dad')).toHaveAttribute('data-state', 'preferred');
-  await page.getByTestId('nd-in-use-yes').click();
+  // REQ-535: node C holds the address 3c:22:fb:7a:01:9c builds, so it answers the probe.
+  await page.getByTestId('nd-mac-3c22fb7a019c').click();
+  await expect(page.getByTestId('nd-dad-step-1')).toContainText('ノード C');
   await expect(page.getByTestId('nd-dad')).toHaveAttribute('data-usable', 'false');
   await page.getByTestId('nd-mac-02005e100001').click();
   await expect(page.getByTestId('nd-slaac')).toHaveAttribute(

@@ -1,4 +1,4 @@
-import { Fragment, useMemo, useState } from 'react';
+import { Fragment, useEffect, useMemo, useState } from 'react';
 import { NetlabCanvas } from '../../src/components/NetlabCanvas';
 import { NetlabProvider } from '../components/PhoneNetlabProvider';
 import {
@@ -8,6 +8,9 @@ import {
 import { TcpCongestionControl } from '../../src/layers/l4-transport/TcpCongestionControl';
 import { DeterministicLossInjector } from '../../src/layers/l4-transport/TcpLossInjector';
 import { tcpHandshake } from '../../src/scenarios';
+import { SimulationProvider, useSimulation } from '../../src/simulation/SimulationContext';
+import { EMPTY_FAILURE_STATE, type FailureState } from '../../src/types/failure';
+import type { InFlightPacket } from '../../src/types/packets';
 import type { TcpCongestionEvent, TcpCongestionState } from '../../src/types/tcp-congestion';
 import DemoShell from '../DemoShell';
 import { useT } from '../localeContext';
@@ -33,6 +36,8 @@ export interface CongestionRun {
   readonly ssthreshByStep: readonly TcpSsthreshSample[];
   /** The sender's numbers around each step that sets ssthresh or deflates cwnd. */
   readonly working: readonly CongestionWorking[];
+  /** The segments the network dropped, by sequence number. */
+  readonly lost: readonly number[];
 }
 
 /** What the sender held just before a step, and what it held after. */
@@ -80,6 +85,83 @@ export function congestionWorkingText(
     `ssthresh = max(in flight ÷ 2, 2 × MSS) = ${numbers}${unchanged ? ', so it does not change' : ''}. ${window}.`,
     `ssthresh = max(送信中 ÷ 2, 2 × MSS) = ${numbers}${unchanged ? ' で、変わりません' : ''}。${window}。`,
   );
+}
+
+/** One segment or ACK of the trace, as the diagram carries it (REQ-522). */
+export interface CongestionWirePacket {
+  readonly stepIndex: number;
+  readonly from: 'client' | 'server';
+  readonly kind: 'segment' | 'ack' | 'dup-ack' | 'fast-retransmit' | 'rto-resend';
+  /** The segment's sequence number, or the ACK's acknowledgement number. */
+  readonly number: number;
+  /** Dropped on the way: it stops at the Router. */
+  readonly lost: boolean;
+}
+
+/**
+ * What goes on the wire at each step, in step order. The trace is logged in
+ * the order the sender acted, which is not always step order (the step-6
+ * burst is logged between the duplicate ACKs), so it is sorted by step.
+ */
+export function congestionWire(run: CongestionRun): CongestionWirePacket[] {
+  const lost = new Set(run.lost);
+  const ordered = [...run.events].sort((a, b) => a.stepIndex - b.stepIndex);
+  return ordered.flatMap((event): CongestionWirePacket[] => {
+    const at = { stepIndex: event.stepIndex, lost: false };
+    switch (event.type) {
+      case 'segment-sent':
+        return [
+          { ...at, from: 'client', kind: 'segment', number: event.seq, lost: lost.has(event.seq) },
+        ];
+      case 'ack-received':
+        return [{ ...at, from: 'server', kind: 'ack', number: event.ackNo }];
+      case 'dup-ack':
+        return [{ ...at, from: 'server', kind: 'dup-ack', number: event.ackNo }];
+      case 'fast-retransmit':
+        return [{ ...at, from: 'client', kind: 'fast-retransmit', number: event.seq }];
+      case 'rto-fire':
+        return [{ ...at, from: 'client', kind: 'rto-resend', number: event.seq }];
+      default:
+        return [];
+    }
+  });
+}
+
+/** One packet of the wire, in words. */
+export function congestionWireText(
+  packet: CongestionWirePacket,
+  t: (en: string, ja: string) => string,
+): string {
+  const step = t(`Step ${packet.stepIndex}: `, `ステップ ${packet.stepIndex}：`);
+  const n = packet.number;
+  switch (packet.kind) {
+    case 'segment':
+      return (
+        step +
+        t(`Client sends segment ${n}`, `Client がセグメント ${n} を送る`) +
+        (packet.lost ? t(' — lost at the Router', ' — Router で失われる') : '')
+      );
+    case 'ack':
+      return step + t(`Server sends ACK ${n}`, `Server が ACK ${n} を送る`);
+    case 'dup-ack':
+      return step + t(`Server sends a duplicate ACK ${n}`, `Server が重複 ACK ${n} を送る`);
+    case 'fast-retransmit':
+      return (
+        step +
+        t(
+          `Client resends segment ${n} at once (fast retransmit)`,
+          `Client がセグメント ${n} をすぐ送り直す（高速再送）`,
+        )
+      );
+    case 'rto-resend':
+      return (
+        step +
+        t(
+          `The timer runs out; Client resends segment ${n}`,
+          `タイマーが切れ、Client がセグメント ${n} を送り直す`,
+        )
+      );
+  }
 }
 
 export function runCongestionScenario(): readonly TcpCongestionEvent[] {
@@ -154,6 +236,7 @@ export function runCongestionTrace(): CongestionRun {
       cwnd: after.cwnd,
     });
   };
+  const lost: number[] = [];
   const loss = new DeterministicLossInjector(new Map([[CONN_ID, [3001, 9001, 10001]]]), {
     oneShot: true,
   });
@@ -166,6 +249,7 @@ export function runCongestionTrace(): CongestionRun {
   for (const seq of [3001, 4001, 5001, 6001]) {
     control.onSegmentSent(seq, MSS, seq === 3001 ? 5 : 6);
     if (loss.shouldDropSegment(CONN_ID, seq)) {
+      lost.push(seq);
       continue;
     }
     const dupAckStep = seq === 4001 ? 7 : seq === 5001 ? 8 : 9;
@@ -190,7 +274,9 @@ export function runCongestionTrace(): CongestionRun {
   for (const seq of tail) {
     control.onSegmentSent(seq, MSS, 11);
   }
-  if (tail.every((seq) => loss.shouldDropSegment(CONN_ID, seq))) {
+  const tailLost = tail.filter((seq) => loss.shouldDropSegment(CONN_ID, seq));
+  lost.push(...tailLost);
+  if (tailLost.length === tail.length) {
     withWorking(
       12,
       'rto',
@@ -200,7 +286,7 @@ export function runCongestionTrace(): CongestionRun {
     recordSsthresh(12);
   }
 
-  return { events: [...control.events], ssthreshByStep, working };
+  return { events: [...control.events], ssthreshByStep, working, lost };
 }
 
 const GLOSSARY: readonly (readonly [string, string, string])[] = [
@@ -226,7 +312,69 @@ const GLOSSARY: readonly (readonly [string, string, string])[] = [
   ],
 ];
 
-function TopologyPanel() {
+const CLIENT = { id: 'client-1', ip: '10.0.1.10' };
+const SERVER = { id: 'server-1', ip: '10.0.2.10' };
+/**
+ * A lost segment is dropped at the Router, on its way out to the Server. Its
+ * interface towards the Server is taken down for that one send: a link taken
+ * down instead makes the Router report "no route" back to the Client in ICMP,
+ * which no congestion loss does.
+ */
+const LOSS_AT_ROUTER: FailureState = {
+  ...EMPTY_FAILURE_STATE,
+  downInterfaceIds: new Set(['router-1:eth1']),
+};
+/** How long each packet of the trace has on the diagram while "Run trace" plays. */
+const WIRE_MS = 1100;
+
+/** The trace's packet as a TCP segment the simulator can carry. */
+function wireFrame(packet: CongestionWirePacket): InFlightPacket {
+  const [src, dst] = packet.from === 'client' ? [CLIENT, SERVER] : [SERVER, CLIENT];
+  const fromClient = packet.from === 'client';
+  return {
+    id: `tcp-congestion-${packet.stepIndex}-${packet.kind}-${packet.number}`,
+    srcNodeId: src.id,
+    dstNodeId: dst.id,
+    frame: {
+      layer: 'L2',
+      srcMac: '00:00:00:00:00:01',
+      dstMac: '00:00:00:00:00:02',
+      etherType: 0x0800,
+      payload: {
+        layer: 'L3',
+        srcIp: src.ip,
+        dstIp: dst.ip,
+        ttl: 64,
+        protocol: 6,
+        payload: {
+          layer: 'L4',
+          srcPort: fromClient ? 12345 : 443,
+          dstPort: fromClient ? 443 : 12345,
+          seq: fromClient ? packet.number : 1,
+          ack: fromClient ? 1 : packet.number,
+          flags: { syn: false, ack: true, fin: false, rst: false, psh: fromClient, urg: false },
+          payload: { layer: 'raw', data: fromClient ? 'x'.repeat(MSS) : '' },
+        },
+      },
+    },
+    currentDeviceId: src.id,
+    ingressPortId: '',
+    path: [],
+    timestamp: 0,
+  };
+}
+
+/** Sends the packet on screen through the simulator, so the diagram carries it. */
+function WireSender({ packet }: { packet: CongestionWirePacket | null }) {
+  const { engine } = useSimulation();
+  useEffect(() => {
+    if (!packet) return;
+    void engine.send(wireFrame(packet), packet.lost ? LOSS_AT_ROUTER : EMPTY_FAILURE_STATE);
+  }, [engine, packet]);
+  return null;
+}
+
+function TopologyPanel({ packet }: { packet: CongestionWirePacket | null }) {
   const t = useT();
   return (
     <div
@@ -248,7 +396,10 @@ function TopologyPanel() {
       }}
     >
       <NetlabProvider defaultTopology={tcpHandshake.topology}>
-        <NetlabCanvas style={{ height: 240 }} />
+        <SimulationProvider useMainThread>
+          <WireSender packet={packet} />
+          <NetlabCanvas style={{ height: 240 }} />
+        </SimulationProvider>
       </NetlabProvider>
     </div>
   );
@@ -413,6 +564,19 @@ export function TcpCongestionDemoInner() {
   // at mount made the lesson's one button recompute an identical array — press
   // it and nothing on the screen changed.
   const [run, setRun] = useState<CongestionRun | null>(null);
+  // While "Run trace" plays (REQ-522): the packet of the trace on the wire.
+  // Null once every step is shown.
+  const [playhead, setPlayhead] = useState<number | null>(null);
+  const wire = useMemo(() => (run ? congestionWire(run) : []), [run]);
+  const onWire = playhead === null ? null : (wire[playhead] ?? null);
+  useEffect(() => {
+    if (playhead === null) return undefined;
+    const timer = setTimeout(
+      () => setPlayhead(playhead + 1 < wire.length ? playhead + 1 : null),
+      WIRE_MS,
+    );
+    return () => clearTimeout(timer);
+  }, [playhead, wire.length]);
   const [trySettings, setTrySettings] = useState<CongestionTrySettings>(TRY_DEFAULTS);
   const notesByStep = useMemo(
     () =>
@@ -434,7 +598,16 @@ export function TcpCongestionDemoInner() {
       }}
     >
       <div style={{ maxWidth: 980, margin: '0 auto' }}>
-        <TopologyPanel />
+        <TopologyPanel packet={onWire} />
+        {onWire ? (
+          <div
+            data-testid="tcp-congestion-wire"
+            aria-live="polite"
+            style={{ margin: '-6px 0 12px', fontFamily: 'monospace', fontSize: 13 }}
+          >
+            {congestionWireText(onWire, t)}
+          </div>
+        ) : null}
         <CongestionRules />
 
         <div style={{ display: 'flex', gap: 10, marginBottom: 12 }}>
@@ -442,7 +615,10 @@ export function TcpCongestionDemoInner() {
             type="button"
             data-testid="tcp-congestion-run"
             data-primary-action=""
-            onClick={() => setRun(runCongestionTrace())}
+            onClick={() => {
+              setRun(runCongestionTrace());
+              setPlayhead(0);
+            }}
             style={{
               border: '1px solid var(--netlab-accent-green)',
               borderRadius: 6,
@@ -459,7 +635,10 @@ export function TcpCongestionDemoInner() {
           <button
             type="button"
             data-testid="tcp-congestion-reset"
-            onClick={() => setRun(null)}
+            onClick={() => {
+              setRun(null);
+              setPlayhead(null);
+            }}
             style={{
               border: '1px solid var(--netlab-border-subtle)',
               borderRadius: 6,
@@ -472,12 +651,31 @@ export function TcpCongestionDemoInner() {
           >
             {t('Reset', 'リセット')}
           </button>
+          {onWire ? (
+            <button
+              type="button"
+              data-testid="tcp-congestion-skip"
+              onClick={() => setPlayhead(null)}
+              style={{
+                border: '1px solid var(--netlab-border-subtle)',
+                borderRadius: 6,
+                background: 'transparent',
+                color: 'var(--netlab-text-primary)',
+                padding: '8px 12px',
+                fontFamily: 'monospace',
+                cursor: 'pointer',
+              }}
+            >
+              {t('Show every step', 'すべてのステップを表示')}
+            </button>
+          ) : null}
         </div>
 
         <TcpCongestionPanel
           events={run?.events ?? NO_EVENTS}
           {...(run ? { ssthreshByStep: run.ssthreshByStep } : {})}
           {...(notesByStep ? { notesByStep } : {})}
+          {...(onWire ? { throughStep: onWire.stepIndex } : {})}
         />
 
         <dl

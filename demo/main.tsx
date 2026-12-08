@@ -64,7 +64,8 @@ function DemoRoutes() {
         <Route path="/" element={<Gallery />} />
         <Route path="/course" element={<CoursePage />} />
         <Route path="/course/exam" element={<ExamPage />} />
-        <Route path="/course/exam/:level" element={<ExamPage />} />
+        <Route path="/course/exam/:stage" element={<ExamPage />} />
+        <Route path="/course/exam/:stage/:part" element={<ExamPage />} />
         <Route path="/path" element={<PathPage />} />
         <Route path="/exercises" element={<ExerciseHub />} />
         <Route path="/exercises/level/:level" element={<LevelPage />} />

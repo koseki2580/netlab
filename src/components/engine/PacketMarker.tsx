@@ -43,6 +43,7 @@ const BUBBLE_ACCENT: Record<HopBubbleKind, string> = {
   notForMe: 'var(--netlab-text-secondary)',
   nat: 'var(--netlab-accent-purple)',
   drop: 'var(--netlab-accent-red)',
+  icmpError: 'var(--netlab-accent-orange)',
 };
 
 function stateOf(graph: Graph, id: string) {

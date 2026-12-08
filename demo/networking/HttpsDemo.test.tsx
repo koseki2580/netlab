@@ -36,4 +36,20 @@ describe('HttpsDemo', () => {
       expect(text).not.toMatch(/chosen in the ServerHello|ServerHello で決まる/);
     }
   });
+
+  it('draws Client and Server columns, the lock legend and the eavesdropper question before a run (TC-3284)', () => {
+    const html = renderToStaticMarkup(
+      <MemoryRouter>
+        <HttpsDemo />
+      </MemoryRouter>,
+    );
+
+    expect(html).toContain('data-testid="https-seq-col-client"');
+    expect(html).toContain('data-testid="https-seq-col-server"');
+    expect(html).toContain('data-testid="https-seq-empty"');
+    expect(html).toContain('data-testid="https-lock-legend"');
+    expect(html).toContain('Which messages can someone on the network read?');
+    // The raw codes are kept, but in a section that starts closed.
+    expect(html).toMatch(/<details[^>]*data-testid="https-raw"(?![^>]*\sopen)[^>]*>/);
+  });
 });

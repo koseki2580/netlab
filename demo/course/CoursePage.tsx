@@ -697,7 +697,7 @@ export default function CoursePage() {
               {/* The course is stage 1 of the path; its last button opens the stage 1
                   test, named as such (REQ-198). */}
               <a
-                href="#/course/exam/5"
+                href="#/course/exam/1"
                 data-testid="course-to-exam"
                 style={{ ...BUTTON, textDecoration: 'none', display: 'inline-block' }}
               >

@@ -100,7 +100,7 @@ test.describe('the learning path at 1440×900', () => {
     await expect(page.getByTestId(P.page)).not.toContainText(/Level \d/);
 
     // And on the test page.
-    await page.goto(`/#/course/exam/2?learnerId=${LEARNER}`);
+    await page.goto(`/#/course/exam/5?learnerId=${LEARNER}`);
     await expect(page.getByTestId('exam-level-2')).toHaveText('Stage 5 test');
     await expect(page.getByTestId('exam-level-3')).toHaveText('Stage 6 test 1');
     await expect(page.getByTestId('exam-path')).toContainText('Stage 5 test');
@@ -128,7 +128,7 @@ test.describe('the stage tests at 1440×900', () => {
     const next = page.getByTestId(P.next);
     await expect(next).toHaveAttribute('data-stage', '1');
     await expect(next).toHaveAttribute('data-kind', 'exam');
-    await expect(next).toHaveAttribute('href', /#\/course\/exam\/5$/);
+    await expect(next).toHaveAttribute('href', /#\/course\/exam\/1$/);
   });
 
   test('TC-966: with the course done, passing the stage 1 test passes stage 1', async ({
@@ -153,7 +153,7 @@ test.describe('the stage tests at 1440×900', () => {
       { learner: LEARNER, ids: COURSE_STEPS.map((step) => courseProgressId(step.id)) },
     );
     // A named seed fixes the ten the stage 1 test draws from its pool (REQ-194).
-    await page.goto(`/#/course/exam/5?learnerId=${LEARNER}&examSeed=3`);
+    await page.goto(`/#/course/exam/1?learnerId=${LEARNER}&examSeed=3`);
     // The tests are listed in the order of the stages: stage 1's comes first.
     const order = await page
       .getByTestId(/^exam-level-\d+$/)

@@ -16,17 +16,24 @@ import {
   MAX_UNICAST_SOLICIT,
   REACHABLE_TIME_MS,
   RETRANS_TIMER_MS,
-  dad,
+  dadOnLink,
   eui64Steps,
   lessonScenario,
   nudTimeline,
   slaacAddress,
   stateSpans,
   type AddressState,
+  type DadStep,
   type NdEvent,
   type NdState,
 } from './ipv6Nd';
-import { ND_MACS as MACS, ND_PREFIX as PREFIX, ipv6NdChallenges } from './ipv6NdChallenges';
+import {
+  ND_MACS as MACS,
+  ND_NODE_C as NODE_C,
+  ND_PREFIX as PREFIX,
+  ipv6NdChallenges,
+} from './ipv6NdChallenges';
+import { solicitedNodeAddress } from './ndp';
 import { ipv6NdRuleBreak, nudOutcome } from './ipv6NdRuleBreak';
 
 type Answer = 'drop-now' | 'resolve-again' | 'probe-later' | 'keeps-forever';
@@ -132,7 +139,6 @@ function Ipv6NdLesson() {
   const [bGone, setBGone] = useState(true);
   const [step, setStep] = useState(0);
   const [mac, setMac] = useState<(typeof MACS)[number]>(MACS[0]);
-  const [inUse, setInUse] = useState(false);
   // REQ-451: the story and step shown before NUD was turned off; null while it is on.
   const [beforeBreak, setBeforeBreak] = useState<{ bGone: boolean; step: number } | null>(null);
   const broken = beforeBreak !== null;
@@ -166,7 +172,9 @@ function Ipv6NdLesson() {
 
   const steps = eui64Steps(mac);
   const address = slaacAddress(PREFIX, mac)!;
-  const dadOutcome = dad(address, inUse);
+  // REQ-535: node C answers only when the picked MAC builds the address it holds.
+  const dadOutcome = dadOnLink(address, [NODE_C]);
+  const nodeCGroup = solicitedNodeAddress(NODE_C.address);
   const dadFinal = dadOutcome.events[dadOutcome.events.length - 1]!;
 
   const answerName = (answer: Answer) =>
@@ -222,6 +230,30 @@ function Ipv6NdLesson() {
       preferred: t('preferred (in use)', '優先（preferred、使用中）'),
       duplicate: t('duplicate (never used)', '重複（duplicate、使わない）'),
     })[state];
+  const dadStepName = (step: DadStep) => {
+    switch (step.kind) {
+      case 'ns':
+        return t(
+          `Neighbor Solicitation from :: to ${step.destination}, the solicited-node group of ${step.target}: does anyone hold ${step.target}?`,
+          `:: から ${step.destination} へ近隣要請（NS）。${step.target} の要請ノードマルチキャストのグループ宛てに「${step.target} を使っているノードはいますか？」と尋ねる`,
+        );
+      case 'na':
+        return t(
+          `Node ${step.from} holds ${step.target} and answers with a Neighbor Advertisement to ff02::1 (all nodes, because the question came from ::)`,
+          `ノード ${step.from} は ${step.target} を持っているので、ff02::1 宛ての近隣広告（NA）で答える（問い合わせの送信元が :: なので全ノード宛て）`,
+        );
+      case 'silence':
+        return dadOutcome.probe.destination === nodeCGroup
+          ? t(
+              `No answer within ${seconds(RETRANS_TIMER_MS)}: node C hears the probe, but its address is a different one`,
+              `${seconds(RETRANS_TIMER_MS)} 待っても応答なし。ノード C には届くが、C のアドレスは別のもの`,
+            )
+          : t(
+              `No answer within ${seconds(RETRANS_TIMER_MS)}: node C listens only to ${nodeCGroup}, so it never hears the probe, and nobody else holds the address`,
+              `${seconds(RETRANS_TIMER_MS)} 待っても応答なし。ノード C が聞いているのは ${nodeCGroup} だけなので問い合わせは届かず、ほかにこのアドレスを持つノードもいない`,
+            );
+    }
+  };
 
   return (
     <div
@@ -313,7 +345,7 @@ function Ipv6NdLesson() {
       {revealed ? (
         <LessonChallenges
           lessonId="ipv6-nd"
-          challenges={ipv6NdChallenges({ ...(beforeBreak ?? { bGone, step }), mac, inUse })}
+          challenges={ipv6NdChallenges({ ...(beforeBreak ?? { bGone, step }), mac })}
         />
       ) : null}
 
@@ -570,26 +602,34 @@ function Ipv6NdLesson() {
           </div>
           <p style={{ margin: '0 0 8px', lineHeight: 1.7 }}>
             {t(
-              `Before using ${address} the host checks that nobody else has it. Does another node on the link already use it?`,
-              `${address} を使う前に、ホストはほかに誰も使っていないかを確かめます。リンク上のほかのノードがすでにこのアドレスを使っていますか？`,
+              `Before using ${address}, the address built from the MAC picked above, the host checks that nobody else on the link has it. Another node is already there:`,
+              `上で選んだ MAC から作った ${address} を使う前に、ホストはリンク上のほかの誰も使っていないかを確かめます。リンクにはすでに別のノードがいます。`,
             )}
           </p>
-          <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap', marginBottom: 8 }}>
-            {[false, true].map((option) => (
-              <button
-                key={String(option)}
-                type="button"
-                role="tab"
-                aria-selected={inUse === option}
-                data-testid={`nd-in-use-${option ? 'yes' : 'no'}`}
-                onClick={() => setInUse(option)}
-                style={{ ...lessonChoice(inUse === option), minHeight: 44 }}
-              >
-                {inUse === option ? '✓ ' : ''}
-                {option ? t('Yes, another node has it', 'はい、使っている') : t('No', 'いいえ')}
-              </button>
+          <p
+            data-testid="nd-node-c"
+            style={{ margin: '0 0 8px', lineHeight: 1.7, fontFamily: 'monospace' }}
+          >
+            {t(
+              `Node C: ${NODE_C.address} (given by hand), listening to ${nodeCGroup}`,
+              `ノード C：${NODE_C.address}（手で設定）、${nodeCGroup} を聞いている`,
+            )}
+          </p>
+          <p style={{ margin: '0 0 8px', lineHeight: 1.7 }}>
+            {t(
+              'Change the MAC in the card above and watch what happens on the link:',
+              '上のカードで MAC を変えて、リンク上で何が起きるかを見てください。',
+            )}
+          </p>
+          <ol style={{ margin: '0 0 8px', paddingLeft: 20, lineHeight: 1.7 }}>
+            {dadOutcome.steps.map((step, index) => (
+              <li key={index} data-testid={`nd-dad-step-${index}`} data-kind={step.kind}>
+                <span style={{ fontFamily: 'monospace' }}>{seconds(step.atMs)}</span>
+                {': '}
+                {dadStepName(step)}
+              </li>
             ))}
-          </div>
+          </ol>
           <div style={{ overflowX: 'auto' }}>
             <table style={{ width: '100%', borderCollapse: 'collapse' }}>
               <tbody>
@@ -626,12 +666,12 @@ function Ipv6NdLesson() {
           >
             {dadOutcome.usable
               ? t(
-                  `No Neighbor Advertisement came back within ${seconds(RETRANS_TIMER_MS)}, so the address leaves the tentative state and is used.`,
-                  `${seconds(RETRANS_TIMER_MS)} 以内に近隣広告（NA）が返ってこなかったので、アドレスは仮の状態を抜けて使われ始めます。`,
+                  `No Neighbor Advertisement came back within ${seconds(RETRANS_TIMER_MS)}, so the address leaves the tentative state, becomes preferred and is used.`,
+                  `${seconds(RETRANS_TIMER_MS)} 以内に近隣広告（NA）が返ってこなかったので、アドレスは仮の状態を抜けて優先（preferred）になり、使われ始めます。`,
                 )
               : t(
-                  'The other node answers with a Neighbor Advertisement for the target, sent to all nodes (ff02::1) because the question came from ::. The address is marked duplicate and never used; the host logs an error. If the duplicate is a link-local address built from the hardware address, RFC 4862 says IPv6 on that interface should be turned off.',
-                  'ほかのノードがターゲットについて近隣広告（NA）で答えます。問い合わせの送信元が :: なので、答えは全ノード宛て（ff02::1）に送られます。アドレスは重複とされ、使われません。ホストはエラーを記録します。重複したのがハードウェアアドレスから作ったリンクローカルアドレスなら、RFC 4862 ではそのインタフェースの IPv6 を止めるべきとしています。',
+                  'Node C answers with a Neighbor Advertisement for the target, sent to all nodes (ff02::1) because the question came from ::. The new host’s address is marked duplicate and never used; the host logs an error. If the duplicate is a link-local address built from the hardware address, RFC 4862 says IPv6 on that interface should be turned off.',
+                  'ノード C がターゲットについて近隣広告（NA）で答えます。問い合わせの送信元が :: なので、答えは全ノード宛て（ff02::1）に送られます。新しいホストのアドレスは重複とされ、使われません。ホストはエラーを記録します。重複したのがハードウェアアドレスから作ったリンクローカルアドレスなら、RFC 4862 ではそのインタフェースの IPv6 を止めるべきとしています。',
                 )}
           </p>
           <p style={{ margin: '8px 0 0', fontSize: 13, color: 'var(--netlab-text-secondary)' }}>

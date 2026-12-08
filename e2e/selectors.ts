@@ -450,6 +450,10 @@ export const SEL = {
     /** Join or leave the group, per receiver, named by its label. */
     membership: (label: string) => `multicast-membership-${label.toLowerCase()}`,
     send: 'multicast-send',
+    /** The RESULT card's value: who got the last send, or "not sent". */
+    result: 'multicast-result',
+    /** One VLAN 10 receiver's outcome of the last send, named by its label. */
+    outcome: (label: string) => `multicast-outcome-${label.toLowerCase()}`,
   },
   /** The embed demo's simulated light-mode host page. */
   embed: {

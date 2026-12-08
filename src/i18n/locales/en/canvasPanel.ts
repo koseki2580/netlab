@@ -51,5 +51,15 @@ export const canvasPanel: Catalog = {
   'simulation.packetStory.dropReservedAddress':
     'Dropped here: a device has its network’s first or last address',
   'simulation.packetStory.dropNoReceiver': 'Dropped here: no device took its copies',
+  'simulation.packetStory.dropNotGroupMember':
+    'Not taken here: this device has not joined the group',
+  'simulation.packetStory.dropNoEgressInVlan':
+    'Not sent on here: no port in its VLAN leads where it should go',
+  'simulation.packetStory.icmpBackTimeExceeded':
+    '{{router}} sent ICMP Time Exceeded back to {{host}}',
+  'simulation.packetStory.icmpBackUnreachable':
+    '{{router}} sent ICMP Destination Unreachable back to {{host}}',
+  'simulation.packetStory.icmpBackFragNeeded':
+    '{{router}} sent ICMP “fragmentation needed” (next-hop MTU {{mtu}}) back to {{host}}',
   'simulation.packetStory.dropOther': 'The packet was dropped here',
 } as const;

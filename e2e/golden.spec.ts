@@ -46,9 +46,10 @@ test.describe('golden traces', () => {
     expect(anyHop(traces, (h) => h.event === 'deliver')).toBe(true);
   });
 
-  test('networking/multicast — multicast UDP traces present on mount', async ({ demoPage }) => {
+  test('networking/multicast — multicast UDP traces after Send', async ({ page, demoPage }) => {
     await demoPage.goto('/networking/multicast');
-    // MulticastDemo auto-sends on first idle tick via useEffect — no button click needed
+    // Nothing is sent on open (REQ-515): the learner presses Send.
+    await page.getByTestId(SEL.multicast.send).click();
     await demoPage.waitForTraceCount(1);
     const traces = await demoPage.traces();
     expect(traces.length).toBeGreaterThanOrEqual(1);

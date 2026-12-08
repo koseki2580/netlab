@@ -20,6 +20,10 @@ test('tcp congestion demo renders deterministic phase transitions', async ({ pag
   ).toBeVisible();
 
   await page.getByTestId(SEL.demo.tcpCongestionRun).click();
+
+  // The trace plays step by step (REQ-522); show every step at once.
+
+  await page.getByTestId('tcp-congestion-skip').click();
   await expect(page.getByTestId(SEL.demo.tcpCongestionChart)).toBeVisible();
   // The element existing IS the assertion: step 9 produced a fast retransmit.
   await expect(page.getByTestId(SEL.demo.tcpCongestionEvent(9, 'fast-retransmit'))).toBeVisible();
@@ -29,6 +33,10 @@ test('tcp congestion demo renders deterministic phase transitions', async ({ pag
   await expect(page.getByTestId(SEL.demo.tcpCongestionEmpty)).toBeVisible();
 
   await page.getByTestId(SEL.demo.tcpCongestionRun).click();
+
+  // The trace plays step by step (REQ-522); show every step at once.
+
+  await page.getByTestId('tcp-congestion-skip').click();
   await expect(page.getByTestId(SEL.demo.tcpCongestionEvent(9, 'fast-retransmit'))).toBeVisible();
 
   const results = await excludingCanvasInternals(new AxeBuilder({ page }))
@@ -49,6 +57,8 @@ test('TC-3139: a low ssthresh makes a round-3 loss time out, reaching the first 
   await demoPage.goto('/simulation/tcp-congestion');
   await expect(page.getByTestId('challenges')).toHaveCount(0);
   await page.getByTestId(SEL.demo.tcpCongestionRun).click();
+  // The trace plays step by step (REQ-522); show every step at once.
+  await page.getByTestId('tcp-congestion-skip').click();
 
   const first = page.getByTestId('challenge-late-timeout');
   await expect(first).toHaveAttribute('data-reached', 'false');

@@ -14,6 +14,13 @@ import type { PacketTrace } from '../../src/types/simulation';
 import type { NetworkTopology } from '../../src/types/topology';
 import DemoShell from '../DemoShell';
 import { stepTraceToEnd } from '../stepTraceToEnd';
+import {
+  requestHeaders as buildRequestHeaders,
+  requestText,
+  responseText,
+  serverResponse,
+  type HttpResponseSpec,
+} from './httpExchange';
 
 // ────────────────────────────────────────────────
 // Topology: Client → Router → Server (port 80)
@@ -191,53 +198,44 @@ function findTrace(engine: SimulationEngine, packetId: string): PacketTrace | un
 }
 
 // ────────────────────────────────────────────────
-// Server routes (simulated)
-// ────────────────────────────────────────────────
-
-function resolveServerResponse(
-  method: string,
-  url: string,
-  requestBody?: string,
-): { statusCode: number; reasonPhrase: string; body: string; headers: Record<string, string> } {
-  if (method === 'GET' && url === '/') {
-    return {
-      statusCode: 200,
-      reasonPhrase: 'OK',
-      body: 'Hello, netlab',
-      headers: { 'Content-Type': 'text/plain' },
-    };
-  }
-
-  const userMatch = url.match(/^\/users\/(.+)$/);
-  if (method === 'GET' && userMatch) {
-    return {
-      statusCode: 200,
-      reasonPhrase: 'OK',
-      body: JSON.stringify({ user: userMatch[1] }),
-      headers: { 'Content-Type': 'application/json' },
-    };
-  }
-
-  if (method === 'POST' && url === '/echo') {
-    return {
-      statusCode: 200,
-      reasonPhrase: 'OK',
-      body: requestBody ?? '',
-      headers: { 'Content-Type': 'text/plain' },
-    };
-  }
-
-  return {
-    statusCode: 404,
-    reasonPhrase: 'Not Found',
-    body: 'Not Found',
-    headers: { 'Content-Type': 'text/plain' },
-  };
-}
-
-// ────────────────────────────────────────────────
 // Inner component
 // ────────────────────────────────────────────────
+
+type Outcome = 'sending' | 'delivered' | 'dropped';
+
+/** One request and its answer, as far as the learner has stepped. */
+interface Exchange {
+  sessionId: string;
+  method: string;
+  url: string;
+  body?: string;
+  request: string;
+  requestOutcome: Outcome;
+  response?: HttpResponseSpec;
+  responseOutcome?: Outcome;
+}
+
+const MESSAGE_TEXT: CSSProperties = {
+  margin: '4px 0',
+  padding: '8px 10px',
+  background: 'var(--netlab-bg-primary)',
+  border: '1px solid var(--netlab-border)',
+  borderRadius: 6,
+  fontFamily: 'monospace',
+  fontSize: 11,
+  lineHeight: 1.5,
+  whiteSpace: 'pre-wrap',
+  overflowWrap: 'anywhere',
+  color: 'var(--netlab-text-primary)',
+};
+
+const HEADING: CSSProperties = { fontSize: 12, fontWeight: 700, margin: '8px 0 2px' };
+const NOTE: CSSProperties = {
+  fontSize: 11,
+  lineHeight: 1.6,
+  color: 'var(--netlab-text-secondary)',
+  margin: '2px 0',
+};
 
 function HttpDemoInner() {
   const t = useT();
@@ -245,25 +243,24 @@ function HttpDemoInner() {
   const { engine, sendPacket } = useSimulation();
   const { sessions, startSession, attachTrace, selectSession, clearSessions } = useSession();
   const [isSending, setIsSending] = useState(false);
-  const [lastResponseBody, setLastResponseBody] = useState<string | null>(null);
+  const [exchange, setExchange] = useState<Exchange | null>(null);
 
   const sessionCount = useMemo(() => sessions.length, [sessions]);
 
   const sendHttp = async (method: string, url: string, body?: string) => {
     if (isSending) return;
     setIsSending(true);
-    setLastResponseBody(null);
 
     const sessionId = makeSessionId();
-    const requestHeaders: Record<string, string> = {
-      Host: '10.0.0.10',
-      'User-Agent': 'netlab/0.1',
-      Connection: 'close',
-    };
-    if (body) {
-      requestHeaders['Content-Length'] = String(body.length);
-      requestHeaders['Content-Type'] = 'text/plain';
-    }
+    const headers = buildRequestHeaders(body);
+    setExchange({
+      sessionId,
+      method,
+      url,
+      ...(body !== undefined ? { body } : {}),
+      request: requestText(method, url, headers, body),
+      requestOutcome: 'sending',
+    });
 
     startSession(sessionId, {
       srcNodeId: 'client-1',
@@ -274,13 +271,12 @@ function HttpDemoInner() {
     selectSession(sessionId);
 
     try {
-      // --- Send request ---
       const requestPayload: HttpMessage = {
         layer: 'L7',
         httpVersion: 'HTTP/1.1',
         method: method as NonNullable<HttpMessage['method']>,
         url,
-        headers: requestHeaders,
+        headers,
         ...(body !== undefined ? { body } : {}),
       };
 
@@ -300,37 +296,37 @@ function HttpDemoInner() {
       if (requestTrace) {
         attachTrace(sessionId, requestTrace, 'request');
       }
+      const requestOutcome: Outcome =
+        requestTrace?.status === 'delivered' ? 'delivered' : 'dropped';
+      setExchange((current) =>
+        current?.sessionId === sessionId ? { ...current, requestOutcome } : current,
+      );
+    } finally {
+      setIsSending(false);
+    }
+  };
 
-      if (!requestTrace || requestTrace.status !== 'delivered') return;
+  // The server's answer is sent, and shown, only when the learner asks for it.
+  const answer = async () => {
+    if (isSending || !exchange || exchange.requestOutcome !== 'delivered' || exchange.response) {
+      return;
+    }
+    const { sessionId, method, url, body } = exchange;
+    const response = serverResponse(method, url, body);
+    setIsSending(true);
+    setExchange((current) =>
+      current?.sessionId === sessionId
+        ? { ...current, response, responseOutcome: 'sending' }
+        : current,
+    );
 
-      // --- Resolve server response ---
-      const response = resolveServerResponse(method, url, body);
-
-      // --- Update session with HTTP metadata ---
-      const session = sessions.find((s) => s.sessionId === sessionId) ?? { httpMeta: undefined };
-      if (!session.httpMeta) {
-        // Mutate the session to inject httpMeta (the session is already tracked)
-        const tracked = sessions.find((s) => s.sessionId === sessionId);
-        if (tracked) {
-          tracked.httpMeta = {
-            method,
-            path: url,
-            statusCode: response.statusCode,
-            requestHeaders,
-            responseHeaders: { ...response.headers, Server: 'netlab/0.1', Connection: 'close' },
-            responseBody: response.body,
-            ...(body !== undefined ? { requestBody: body } : {}),
-          };
-        }
-      }
-
-      // --- Send response ---
+    try {
       const responsePayload: HttpMessage = {
         layer: 'L7',
         httpVersion: 'HTTP/1.1',
         statusCode: response.statusCode,
         reasonPhrase: response.reasonPhrase,
-        headers: { ...response.headers, Server: 'netlab/0.1', Connection: 'close' },
+        headers: response.headers,
         body: response.body,
       };
 
@@ -350,8 +346,11 @@ function HttpDemoInner() {
       if (responseTrace) {
         attachTrace(sessionId, responseTrace, 'response');
       }
-
-      setLastResponseBody(response.body);
+      const responseOutcome: Outcome =
+        responseTrace?.status === 'delivered' ? 'delivered' : 'dropped';
+      setExchange((current) =>
+        current?.sessionId === sessionId ? { ...current, responseOutcome } : current,
+      );
     } finally {
       setIsSending(false);
     }
@@ -360,7 +359,21 @@ function HttpDemoInner() {
   const handleClear = () => {
     clearSessions();
     engine.reset();
-    setLastResponseBody(null);
+    setExchange(null);
+  };
+
+  const outcomeText = (outcome: Outcome, to: 'server' | 'client') => {
+    if (outcome === 'sending') return t('Sending…', '送信中…');
+    if (outcome === 'dropped') return t('Dropped on the way.', '途中で破棄されました。');
+    return to === 'server'
+      ? t(
+          'Sent through the Router and delivered to the Server.',
+          'ルータを通ってサーバに届きました。',
+        )
+      : t(
+          'Sent through the Router and delivered to the Client.',
+          'ルータを通ってクライアントに届きました。',
+        );
   };
 
   return (
@@ -415,37 +428,85 @@ function HttpDemoInner() {
             {t(sessionCount === 1 ? ' session' : ' sessions', ' 件のセッション')}
           </span>
         </LessonNote>
-
-        {lastResponseBody != null && (
-          <LessonNote
-            style={{
-              position: 'absolute',
-              bottom: 12,
-              left: 12,
-              right: 12,
-              maxHeight: 100,
-              overflow: 'auto',
-              background: 'var(--netlab-bg-primary)',
-              border: '1px solid var(--netlab-border)',
-              borderRadius: 6,
-              padding: '8px 12px',
-              fontFamily: 'monospace',
-              fontSize: 11,
-              color: 'var(--netlab-text-secondary)',
-            }}
-            tabIndex={0}
-          >
-            <span style={{ color: 'var(--netlab-text-secondary)', marginRight: 8 }}>Response:</span>
-            {lastResponseBody.length > 200
-              ? `${lastResponseBody.slice(0, 200)}…`
-              : lastResponseBody}
-          </LessonNote>
-        )}
       </LessonCanvas>
 
       <LessonPanel defaultWidth={340} minWidth={280} maxWidth={600}>
         <div style={{ display: 'flex', flexDirection: 'column', gap: 8, height: '100%' }}>
-          <div tabIndex={0} style={{ flex: '0 0 auto', maxHeight: '40%', overflow: 'auto' }}>
+          <section
+            tabIndex={0}
+            aria-label={t('The HTTP exchange', 'HTTP のやり取り')}
+            data-testid="http-exchange"
+            style={{ flex: '0 1 auto', maxHeight: '60%', overflow: 'auto', padding: '0 4px' }}
+          >
+            <p data-testid="http-not-simulated" style={NOTE}>
+              {t(
+                'What is simulated: the request and the response each travel as one TCP segment to or from port 80. Opening the TCP connection (SYN, SYN-ACK, ACK) and closing it (FIN) are not simulated in this lesson; the TCP handshake lesson shows them.',
+                'シミュレートしている範囲：リクエストとレスポンスは、それぞれ 1 つの TCP セグメントとしてポート 80 との間を運ばれます。TCP 接続を開く手順（SYN、SYN-ACK、ACK）と閉じる手順（FIN）は、このレッスンではシミュレートしていません。それらは TCP ハンドシェイクのレッスンで見られます。',
+              )}
+            </p>
+            {exchange === null ? (
+              <p style={NOTE}>
+                {t(
+                  'Press a request button. You will read the request the client writes, then let the server answer.',
+                  'リクエストのボタンを押してください。クライアントが書くリクエストを読み、そのあとサーバに答えさせます。',
+                )}
+              </p>
+            ) : (
+              <>
+                <div data-testid="http-request-heading" style={HEADING}>
+                  {t('1. Client → Server: the request', '1. クライアント → サーバ：リクエスト')}
+                </div>
+                <pre data-testid="http-request-text" style={MESSAGE_TEXT}>
+                  {exchange.request}
+                </pre>
+                <p data-testid="http-request-status" role="status" style={NOTE}>
+                  {outcomeText(exchange.requestOutcome, 'server')}
+                </p>
+                {exchange.requestOutcome === 'delivered' && !exchange.response ? (
+                  <button
+                    type="button"
+                    data-testid="http-answer"
+                    onClick={() => void answer()}
+                    disabled={isSending}
+                    style={isSending ? BUTTON_DISABLED : BUTTON_PRIMARY}
+                  >
+                    {t('Let the server answer', 'サーバに答えさせる')}
+                  </button>
+                ) : null}
+                {exchange.responseOutcome !== undefined ? (
+                  <>
+                    <div data-testid="http-response-heading" style={HEADING}>
+                      {t(
+                        '2. Server → Client: the response',
+                        '2. サーバ → クライアント：レスポンス',
+                      )}
+                    </div>
+                    {exchange.responseOutcome === 'delivered' && exchange.response ? (
+                      <pre data-testid="http-response-text" style={MESSAGE_TEXT}>
+                        {responseText(exchange.response)}
+                      </pre>
+                    ) : null}
+                    <p data-testid="http-response-status" role="status" style={NOTE}>
+                      {outcomeText(exchange.responseOutcome, 'client')}
+                    </p>
+                    {exchange.responseOutcome === 'delivered' ? (
+                      <p data-testid="http-close-note" style={NOTE}>
+                        {t(
+                          'Both messages say Connection: close: the server closes the TCP connection after this response, so a next request would open a new one. That close (FIN) is not simulated here.',
+                          'どちらのメッセージにも Connection: close があります。サーバはこのレスポンスのあと TCP 接続を閉じるので、次のリクエストは新しい接続を開きます。その切断（FIN）はここではシミュレートしていません。',
+                        )}
+                      </p>
+                    ) : null}
+                  </>
+                ) : null}
+              </>
+            )}
+          </section>
+          <div
+            tabIndex={0}
+            data-testid="http-sessions"
+            style={{ flex: '0 0 auto', maxHeight: '25%', overflow: 'auto' }}
+          >
             <SessionList />
           </div>
           <div tabIndex={0} style={{ flex: 1, minHeight: 0, overflow: 'auto' }}>
@@ -465,7 +526,7 @@ export default function HttpDemo() {
   return (
     <DemoShell
       title="HTTP/1.1 Request-Response"
-      desc="HTTP is a line-based protocol on top of TCP. Notice how one request uses one TCP connection when Connection: close is set."
+      desc="HTTP is a line-based protocol on top of TCP. Read the request line and headers the client sends, then let the server answer with a status line, headers and a body."
     >
       <NetlabProvider topology={TOPOLOGY}>
         <SimulationProvider>

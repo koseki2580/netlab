@@ -231,3 +231,60 @@ export function dad(address: string, alreadyInUse: boolean): DadOutcome {
     usable: !alreadyInUse,
   };
 }
+
+/** A node already on the link, holding an address. */
+export interface LinkNode {
+  readonly name: string;
+  readonly address: string;
+}
+
+/** One thing that happens on the link during DAD (REQ-535). */
+export type DadStep =
+  | {
+      readonly atMs: number;
+      readonly kind: 'ns';
+      readonly source: '::';
+      readonly destination: string;
+      readonly target: string;
+    }
+  | {
+      readonly atMs: number;
+      readonly kind: 'na';
+      /** The node that answers: the one that already holds the target. */
+      readonly from: string;
+      readonly source: string;
+      readonly destination: 'ff02::1';
+      readonly target: string;
+    }
+  | { readonly atMs: number; readonly kind: 'silence' };
+
+/**
+ * DAD for `address` on a link where `others` already hold addresses: the node
+ * holding the target answers the NS with an NA to all nodes (the NS came from
+ * ::, RFC 4861 §7.2.4); with no holder, RetransTimer passes with no answer.
+ */
+export function dadOnLink(
+  address: string,
+  others: readonly LinkNode[],
+): DadOutcome & { readonly steps: readonly DadStep[] } {
+  const target = canonicalizeIpv6(address);
+  const holder = others.find((node) => canonicalizeIpv6(node.address) === target);
+  const outcome = dad(target, holder !== undefined);
+  const ns: DadStep = { atMs: 0, kind: 'ns', ...outcome.probe };
+  return {
+    ...outcome,
+    steps: holder
+      ? [
+          ns,
+          {
+            atMs: 0,
+            kind: 'na',
+            from: holder.name,
+            source: target,
+            destination: 'ff02::1',
+            target,
+          },
+        ]
+      : [ns, { atMs: RETRANS_TIMER_MS, kind: 'silence' }],
+  };
+}

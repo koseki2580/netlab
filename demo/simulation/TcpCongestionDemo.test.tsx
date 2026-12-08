@@ -5,6 +5,8 @@ import { TcpCongestionPanel } from '../../src/components/simulation/TcpCongestio
 import { GalleryLocaleProvider, type GalleryLocale } from '../localeContext';
 import TcpCongestionDemo, {
   TcpCongestionDemoInner,
+  congestionWire,
+  congestionWireText,
   congestionWorkingText,
   runCongestionScenario,
   runCongestionTrace,
@@ -213,5 +215,48 @@ describe('the congestion lesson’s numbers (TC-1043)', () => {
     expect(run.ssthreshByStep.map((sample) => sample.ssthresh)).toEqual([
       4000, 4000, 4000, 2000, 2000,
     ]);
+  });
+});
+
+// TC-3274 — what "Run trace" puts on the diagram (REQ-522): each step's
+// segments and ACKs, in step order, the dropped ones marked lost.
+describe('TC-3274: the congestion lesson’s packets on the wire', () => {
+  const wire = congestionWire(runCongestionTrace());
+
+  it('lists 16 packets in step order, with every step from 1 to 12', () => {
+    expect(wire).toHaveLength(16);
+    const steps = wire.map((packet) => packet.stepIndex);
+    expect(steps).toEqual([...steps].sort((a, b) => a - b));
+    expect(new Set(steps)).toEqual(new Set([1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12]));
+  });
+
+  it('loses 3001, 9001 and 10001 on their first sending, and delivers the resends', () => {
+    expect(wire.filter((packet) => packet.lost).map((packet) => packet.number)).toEqual([
+      3001, 9001, 10001,
+    ]);
+    const resends = wire.filter((packet) => packet.kind !== 'segment' && packet.from === 'client');
+    expect(
+      resends.map((packet) => [packet.stepIndex, packet.kind, packet.number, packet.lost]),
+    ).toEqual([
+      [9, 'fast-retransmit', 3001, false],
+      [12, 'rto-resend', 9001, false],
+    ]);
+    expect(wire.filter((packet) => packet.kind === 'dup-ack').map((p) => p.stepIndex)).toEqual([
+      7, 8, 9,
+    ]);
+  });
+
+  it('says each packet in words, in English and Japanese', () => {
+    const t = (en: string) => en;
+    const ja = (_en: string, jaText: string) => jaText;
+    const lost = wire.find((packet) => packet.lost)!;
+    expect(congestionWireText(lost, t)).toBe(
+      'Step 5: Client sends segment 3001 — lost at the Router',
+    );
+    expect(congestionWireText(lost, ja)).toBe(
+      'ステップ 5：Client がセグメント 3001 を送る — Router で失われる',
+    );
+    const dup = wire.find((packet) => packet.kind === 'dup-ack')!;
+    expect(congestionWireText(dup, t)).toBe('Step 7: Server sends a duplicate ACK 3001');
   });
 });

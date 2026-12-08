@@ -89,3 +89,53 @@ describe('the NUD timeline reveals events only as the learner steps (TC-3230)', 
     });
   }
 });
+
+// TC-3301 (REQ-535): the learner causes the duplicate by picking the MAC whose address node C holds.
+describe('the DAD card is answered by node C only for C’s address (TC-3301)', () => {
+  for (const [locale, nodeC, ns, na, silence, duplicate, preferred] of [
+    [
+      'en',
+      'Node C',
+      'Neighbor Solicitation from :: to ff02::1:ff7a:19c',
+      'Node C holds 2001:db8:1:0:3e22:fbff:fe7a:19c and answers with a Neighbor Advertisement to ff02::1',
+      'No answer',
+      'duplicate',
+      'preferred',
+    ],
+    [
+      'ja',
+      'ノード C',
+      ':: から ff02::1:ff7a:19c へ近隣要請（NS）',
+      'ノード C は 2001:db8:1:0:3e22:fbff:fe7a:19c を持っているので、ff02::1 宛ての近隣広告（NA）で答える',
+      '応答なし',
+      '重複',
+      '優先',
+    ],
+  ] as const) {
+    it(`in ${locale}`, () => {
+      const el = mount(locale);
+      click(byId(el, 'nd-guess-drop-now'));
+      click(byId(el, 'nd-reveal-button'));
+      const card = byId(el, 'nd-dad-card')!;
+      expect(card.textContent).toContain(nodeC);
+      expect(byId(el, 'nd-node-c')!.textContent).toContain('2001:db8:1:0:3e22:fbff:fe7a:19c');
+      expect(card.querySelector('[data-testid^="nd-in-use"]')).toBeNull();
+
+      click(byId(el, 'nd-mac-3c22fb7a019c'));
+      const steps = () =>
+        [...card.querySelectorAll('[data-testid^="nd-dad-step-"]')].map((s) => s.textContent ?? '');
+      expect(steps()).toHaveLength(2);
+      expect(steps()[0]).toContain(ns);
+      expect(steps()[1]).toContain(na);
+      expect(byId(el, 'nd-dad')!.getAttribute('data-usable')).toBe('false');
+      expect(byId(el, 'nd-dad')!.textContent).toContain(duplicate);
+
+      click(byId(el, 'nd-mac-02005e100001'));
+      expect(steps()).toHaveLength(2);
+      expect(steps()[0]).toContain('ff02::1:ff10:1');
+      expect(steps()[1]).toContain(silence);
+      expect(byId(el, 'nd-dad')!.getAttribute('data-usable')).toBe('true');
+      expect(byId(el, 'nd-dad')!.textContent).toContain(preferred);
+    });
+  }
+});

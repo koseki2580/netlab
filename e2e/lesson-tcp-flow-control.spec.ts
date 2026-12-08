@@ -12,6 +12,7 @@ test.describe('English', () => {
     await demoPage.goto(PATH);
     await page.getByTestId('tcp-flow-speed-stops').check();
     await page.getByTestId('tcp-flow-run').click();
+    await page.getByTestId('tcp-flow-show-all').click();
 
     const summary = page.getByTestId('tcp-flow-summary');
     await expect(summary).toContainText('8000 of 8000 bytes arrived');
@@ -25,6 +26,7 @@ test.describe('English', () => {
     await demoPage.goto(PATH);
     await page.getByTestId('tcp-flow-speed-fast').check();
     await page.getByTestId('tcp-flow-run').click();
+    await page.getByTestId('tcp-flow-show-all').click();
     await expect(page.getByTestId('tcp-flow-never-stopped')).toBeVisible();
   });
 
@@ -32,6 +34,7 @@ test.describe('English', () => {
     await demoPage.goto(PATH);
     await page.getByTestId('tcp-flow-speed-stops').check();
     await page.getByTestId('tcp-flow-run').click();
+    await page.getByTestId('tcp-flow-show-all').click();
     await expect(page.getByTestId('tcp-flow-summary')).toBeVisible();
 
     const ack = page.getByTestId('tcp-flow-rows').locator('[data-kind="ack"]').nth(1);
@@ -46,6 +49,7 @@ test.describe('English', () => {
     await demoPage.goto(PATH);
     await page.getByTestId('tcp-flow-mss-1000').check();
     await page.getByTestId('tcp-flow-run').click();
+    await page.getByTestId('tcp-flow-show-all').click();
     await expect(page.getByTestId('tcp-negotiated-mss')).toContainText('1000 bytes');
     await expect(page.getByTestId('tcp-syn-options')).toContainText('MSS 1460');
     await expect(page.getByTestId('tcp-synack-options')).toContainText('MSS 1000');
@@ -80,6 +84,7 @@ test.describe('a challenge', () => {
     await demoPage.goto(PATH);
     await expect(page.getByTestId('challenges')).toHaveCount(0);
     await page.getByTestId('tcp-flow-run').click();
+    await page.getByTestId('tcp-flow-show-all').click();
 
     const first = page.getByTestId('challenge-several-updates');
     await expect(first).toHaveAttribute('data-reached', 'false');
@@ -89,6 +94,7 @@ test.describe('a challenge', () => {
 
     await page.getByTestId('tcp-flow-speed-slow').check();
     await page.getByTestId('tcp-flow-run').click();
+    await page.getByTestId('tcp-flow-show-all').click();
     await expect(page.getByTestId('tcp-flow-stopped')).toContainText('3 window updates');
     await expect(first).toHaveAttribute('data-reached', 'true');
     await expect(page.getByTestId('challenge-several-updates-why')).toBeVisible();
@@ -103,6 +109,7 @@ test.describe('Japanese', () => {
     await demoPage.goto(PATH);
     await expect(page.getByTestId('lesson-lead')).toContainText('まだ入る');
     await page.getByTestId('tcp-flow-run').click();
+    await page.getByTestId('tcp-flow-show-all').click();
     await expect(page.getByTestId('tcp-flow-delivered')).toContainText(
       '8000 バイトのうち 8000 バイトが届きました',
     );
@@ -119,6 +126,7 @@ test.describe('a phone', () => {
   }) => {
     await demoPage.goto(PATH);
     await page.getByTestId('tcp-flow-run').click();
+    await page.getByTestId('tcp-flow-show-all').click();
     await expect(page.getByTestId('tcp-flow-summary')).toBeVisible();
     const sideways = await page.evaluate(
       () => document.documentElement.scrollWidth > document.documentElement.clientWidth,
