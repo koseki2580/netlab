@@ -1,6 +1,6 @@
 {
   "name": "@koseki2580/netlab",
-  "version": "0.1.0",
+  "version": "0.2.0",
   "description": "Browser-based network visualization library with OSI layer simulation",
   "main": "dist/netlab.cjs.js",
   "module": "dist/netlab.es.js",

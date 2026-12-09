@@ -6,6 +6,12 @@ release may change the public API.
 
 ## Unreleased
 
+## 0.2.0
+
+Upgrade from 0.1.0: the simulation worker did not load in apps that installed
+0.1.0 (see the first entry). `packet:forward` handlers now receive the
+forwarding device as `fromNodeId`.
+
 - Fix: in an app that installed the package, the simulation worker never
   loaded — 0.1.0 started it from a root-absolute `/assets/worker.entry-*.js`
   that no consumer serves — and it was restarted without end, so every send
