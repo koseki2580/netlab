@@ -17,6 +17,7 @@ import { ProgressProvider } from '../src/progress';
 import { preloadLocale } from '../src/i18n/lazyLocales';
 import { ToastViewport } from '../src/components/ToastViewport';
 import Gallery from './Gallery';
+import { PageLoadBoundary } from './components/PageLoadBoundary';
 import { PageLoading } from './components/PageLoading';
 import { resolveLearnerId } from './hooks/localLearnerId';
 import { readLearningLocale } from './learning/learningLocale';
@@ -86,29 +87,31 @@ function DemoRoutes() {
 
   return (
     <ProgressProvider learnerId={learnerId}>
-      <Suspense fallback={<PageLoading />}>
-        <Routes>
-          <Route path="/" element={<Gallery />} />
-          <Route path="/course" element={<CoursePage />} />
-          <Route path="/course/exam" element={<ExamPage />} />
-          <Route path="/course/exam/:stage" element={<ExamPage />} />
-          <Route path="/course/exam/:stage/:part" element={<ExamPage />} />
-          <Route path="/path" element={<PathPage />} />
-          <Route path="/exercises" element={<ExerciseHub />} />
-          <Route path="/exercises/level/:level" element={<LevelPage />} />
-          <Route path="/exercises/do/:exerciseId" element={<ExercisePage />} />
-          <Route path="/exercises/placement" element={<PlacementPage />} />
-          <Route path="/exercises/report" element={<ReportPage />} />
-          <Route path="/exercises/packet" element={<PacketHub />} />
-          <Route path="/exercises/packet/level/:level" element={<PacketLevelPage />} />
-          <Route path="/exercises/packet/do/:exerciseId" element={<PacketExercisePage />} />
-          <Route path="/compare/:left/:right" element={<CompareDemo />} />
-          {LESSON_ROUTES.map(({ path, Page }) => (
-            <Route key={path} path={path} element={<Page />} />
-          ))}
-          <Route path="*" element={<Navigate to="/" replace />} />
-        </Routes>
-      </Suspense>
+      <PageLoadBoundary key={location.pathname}>
+        <Suspense fallback={<PageLoading />}>
+          <Routes>
+            <Route path="/" element={<Gallery />} />
+            <Route path="/course" element={<CoursePage />} />
+            <Route path="/course/exam" element={<ExamPage />} />
+            <Route path="/course/exam/:stage" element={<ExamPage />} />
+            <Route path="/course/exam/:stage/:part" element={<ExamPage />} />
+            <Route path="/path" element={<PathPage />} />
+            <Route path="/exercises" element={<ExerciseHub />} />
+            <Route path="/exercises/level/:level" element={<LevelPage />} />
+            <Route path="/exercises/do/:exerciseId" element={<ExercisePage />} />
+            <Route path="/exercises/placement" element={<PlacementPage />} />
+            <Route path="/exercises/report" element={<ReportPage />} />
+            <Route path="/exercises/packet" element={<PacketHub />} />
+            <Route path="/exercises/packet/level/:level" element={<PacketLevelPage />} />
+            <Route path="/exercises/packet/do/:exerciseId" element={<PacketExercisePage />} />
+            <Route path="/compare/:left/:right" element={<CompareDemo />} />
+            {LESSON_ROUTES.map(({ path, Page }) => (
+              <Route key={path} path={path} element={<Page />} />
+            ))}
+            <Route path="*" element={<Navigate to="/" replace />} />
+          </Routes>
+        </Suspense>
+      </PageLoadBoundary>
       <ToastViewport />
     </ProgressProvider>
   );

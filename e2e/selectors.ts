@@ -17,6 +17,9 @@
 export const SEL = {
   app: {
     root: 'netlab-root',
+    loadFailed: 'page-load-failed',
+    loadRetry: 'page-load-retry',
+    loadHome: 'page-load-home',
   },
   gallery: {
     heading: 'gallery-heading',

@@ -44,4 +44,22 @@ test.describe('demo pages load on demand (REQ-560..562)', () => {
     await expect(status).toContainText('Loading… / 読み込み中…');
     await expect(status).toBeVisible();
   });
+
+  // TC-3358
+  test('a lesson whose code cannot load says so and leads back to the gallery', async ({
+    page,
+  }) => {
+    // The network refuses the ARP lesson's own module, every time.
+    await page.route(/\/demo\/networking\/ArpDemo\.tsx|\/assets\/ArpDemo-[\w-]+\.js/, (route) =>
+      route.abort(),
+    );
+    await page.goto('/#/networking/arp');
+
+    const failed = page.getByTestId(SEL.app.loadFailed);
+    await expect(failed).toHaveAttribute('role', 'alert');
+    await expect(failed).toContainText('This page could not be loaded');
+    await expect(page.getByTestId(SEL.app.loadRetry)).toBeVisible();
+    await page.getByTestId(SEL.app.loadHome).click();
+    await expect(page.locator('a[href$="#/networking/arp"]').first()).toBeVisible();
+  });
 });

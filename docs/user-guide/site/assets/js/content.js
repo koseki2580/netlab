@@ -444,7 +444,7 @@ window.USER_GUIDE_CONTENT = {
                <p><strong>図が画面に収まらない</strong> — 右下の「全体」（英語表示では <code>fit</code>）を押すと全体が入ります。</p>
                <p><strong>言語が英語のまま</strong> — ギャラリー右上で「日本語」を選んでください。プロトコル名やアドレス、<code>DROP</code> などの記号は、そのまま英語で表示されます。</p>
                <p><strong>進み具合が保存されない</strong> — ブラウザのプライベートモードや、サイトデータを保存しない設定では記録できません。</p>
-               <p><strong>「ページを読み込んでいます…」と出る</strong> — レッスンや練習問題のページは、初めて開いたときにその分だけ読み込みます。回線が遅いとしばらく表示されます。開いたままのタブで新しい版が公開されていた場合は、一度だけ自動で再読み込みします。</p>`
+               <p><strong>「ページを読み込んでいます…」と出る</strong> — レッスンや練習問題のページは、初めて開いたときにその分だけ読み込みます。回線が遅いとしばらく表示されます。開いたままのタブで新しい版が公開されていた場合は、一度だけ自動で再読み込みします。それでも読み込めないときは「このページを読み込めませんでした」と表示されるので、「もう一度読み込む」を押すか、「ギャラリーへ戻る」から別のページを開いてください。</p>`
       }
     ]
   },
@@ -893,7 +893,7 @@ window.USER_GUIDE_CONTENT = {
                <p><strong>The diagram does not fit.</strong> Press <code>fit</code> at the bottom right.</p>
                <p><strong>Still in English.</strong> Choose 日本語 at the top right of the gallery. Protocol names, addresses and codes such as <code>DROP</code> stay in English either way.</p>
                <p><strong>Progress is not remembered.</strong> A private window, or a browser set not to keep site data, has nowhere to store it.</p>
-               <p><strong>"Loading the page…" shows for a while.</strong> A lesson or exercise page loads its code the first time you open it, which takes a moment on a slow connection. If a new version was published while the tab was open, the page reloads itself once.</p>`
+               <p><strong>"Loading the page…" shows for a while.</strong> A lesson or exercise page loads its code the first time you open it, which takes a moment on a slow connection. If a new version was published while the tab was open, the page reloads itself once. If it still cannot load, it says "This page could not be loaded": press "Try again", or "Back to the gallery" to open another page.</p>`
       }
     ]
   }
