@@ -6,6 +6,10 @@ release may change the public API.
 
 ## Unreleased
 
+- A simulation worker that loads but never answers its start (for example on
+  a very busy page) is now retried and then replaced by the main thread, as a
+  worker that fails to load is; before, every later request failed.
+
 ## 0.2.0
 
 Upgrade from 0.1.0: the simulation worker did not load in apps that installed

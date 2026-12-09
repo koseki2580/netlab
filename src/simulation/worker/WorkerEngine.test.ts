@@ -34,7 +34,7 @@ class SilentWorker implements WorkerLike {
   onerror: ((event: Event) => void) | null = null;
   onmessageerror: ((event: MessageEvent) => void) | null = null;
 
-  postMessage(): void {
+  postMessage(_message?: unknown): void {
     // Intentionally left silent for timeout coverage.
   }
 
@@ -115,12 +115,28 @@ describe('WorkerEngine', () => {
   });
 
   it('rejects requests that time out', async () => {
+    // Ready, then silent: a request after the seed is never answered. (A worker silent from the
+    // start counts as failing before it is ready: TC-3317.)
+    class SeedOnlyWorker extends SilentWorker {
+      override postMessage(message: unknown): void {
+        const { type, id } = message as { type?: string; id?: string };
+        if (type === 'seed') {
+          setTimeout(() =>
+            this.onmessage?.({
+              data: { type: 'ready', id },
+            } as MessageEvent<SimulationWorkerEvent>),
+          );
+        }
+      }
+    }
     const engine = new WorkerEngine(directTopology(), new HookEngine(), {
-      createWorker: () => new SilentWorker(),
-      timeoutMs: 5,
+      createWorker: () => new SeedOnlyWorker(),
+      timeoutMs: 20,
     });
 
-    await expect(engine.ready()).rejects.toThrow(/timed out/);
+    await engine.ready();
+    await expect(engine.ping('client-1', '203.0.113.10')).rejects.toThrow(/timed out/);
+    engine.dispose();
   });
 
   it('replays worker hook events through the main-thread hook engine', async () => {

@@ -51,6 +51,17 @@ class RuntimeWorker implements WorkerLike {
   }
 }
 
+/** A worker that loads but never answers, as one stalled by a busy page does. */
+class SilentWorker implements WorkerLike {
+  onmessage: ((event: MessageEvent<SimulationWorkerEvent>) => void) | null = null;
+  onerror: ((event: Event) => void) | null = null;
+  onmessageerror: ((event: MessageEvent) => void) | null = null;
+
+  postMessage(): void {}
+
+  terminate(): void {}
+}
+
 const ROUTER_IP = '10.0.0.1';
 
 afterEach(() => {
@@ -133,5 +144,35 @@ describe('a simulation worker that fails (REQ-542)', () => {
     expect(trace.status).toBe('delivered');
     expect(workers).toHaveLength(2);
     engine.dispose();
+  });
+
+  // TC-3317
+  it('that never answers its start counts as failing before it is ready', async () => {
+    const warn = vi.spyOn(console, 'warn').mockImplementation(() => undefined);
+    const unhandled: unknown[] = [];
+    const onUnhandled = (reason: unknown) => unhandled.push(reason);
+    process.on('unhandledRejection', onUnhandled);
+    let started = 0;
+    try {
+      const engine = new WorkerEngine(singleRouterTopology(), new HookEngine(), {
+        createWorker: () => {
+          started += 1;
+          return new SilentWorker();
+        },
+        timeoutMs: 20,
+      });
+
+      const trace = await engine.ping('client-1', ROUTER_IP);
+
+      expect(trace.status).toBe('delivered');
+      expect(started).toBe(4);
+      expect(warn).toHaveBeenCalledTimes(1);
+      expect(String(warn.mock.calls[0]?.[0])).toContain('did not answer');
+      await new Promise((done) => setTimeout(done, 0));
+      expect(unhandled).toEqual([]);
+      engine.dispose();
+    } finally {
+      process.off('unhandledRejection', onUnhandled);
+    }
   });
 });

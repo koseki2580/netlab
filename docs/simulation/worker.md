@@ -66,7 +66,7 @@ The worker never receives functions, DOM objects, React state, or `HookEngine` i
 
 ## Error Handling And Respawn
 
-`WorkerEngine` rejects the matching request when the worker posts an `error` event. If the worker crashes through `onerror` or `messageerror`, the facade (REQ-542):
+`WorkerEngine` rejects the matching request when the worker posts an `error` event. If the worker crashes through `onerror` or `messageerror`, or does not answer its seed within the request timeout (5 s by default; the hook then reports `reason: 'error'` and the warning says the worker did not answer), the facade (REQ-542):
 
 1. rejects commands that were in flight at crash time with `[netlab] simulation worker crashed: …`,
 2. terminates the old worker,

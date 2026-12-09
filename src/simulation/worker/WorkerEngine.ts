@@ -99,6 +99,9 @@ function resultError(message: string): Error {
 /** A failure the engine recovers from by starting another worker; it never fails readiness. */
 class WorkerCrashError extends Error {}
 
+/** A request the worker did not answer in time. */
+class WorkerTimeoutError extends Error {}
+
 interface Readiness {
   readonly promise: Promise<void>;
   readonly resolve: () => void;
@@ -541,7 +544,16 @@ export class WorkerEngine implements SimulationEnginePort {
       },
       (error: Error) => {
         // A crash is followed by another worker, whose seed settles readiness.
-        if (!(error instanceof WorkerCrashError)) readiness.reject(error);
+        if (error instanceof WorkerCrashError) return;
+        // A worker that never answers its seed has failed before it was ready, as one that
+        // crashed has: start another, then the main thread (REQ-542).
+        if (error instanceof WorkerTimeoutError && !this.onMainThread && !this.disposed) {
+          this.handleCrash('error', {
+            message: `the worker did not answer within ${this.timeoutMs} ms`,
+          } as ErrorEvent);
+          return;
+        }
+        readiness.reject(error);
       },
     );
   }
@@ -568,7 +580,7 @@ export class WorkerEngine implements SimulationEnginePort {
     return new Promise((resolve, reject) => {
       const timeout = setTimeout(() => {
         this.pending.delete(id);
-        reject(resultError(`request ${id} timed out`));
+        reject(new WorkerTimeoutError(resultError(`request ${id} timed out`).message));
       }, this.timeoutMs);
       this.pending.set(id, { resolve, reject, timeout, resolveOn });
       this.worker.postMessage({ ...command, id });
