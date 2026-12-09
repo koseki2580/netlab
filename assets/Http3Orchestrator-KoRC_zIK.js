@@ -1,0 +1,1 @@
+var e=class{runRequests(e,t={}){let n=e.map((e,n)=>{let r=BigInt(n)*4n;return{id:r,path:e,status:t.lostStreamId===r?`stalled`:`complete`}});return{selectedAlpn:`h3`,streams:n,annotations:[`h3:frame(SETTINGS)`,...n.flatMap(e=>[`h3:frame(HEADERS:${e.id})`,`h3:frame(DATA:${e.id})`])]}}};export{e as t};

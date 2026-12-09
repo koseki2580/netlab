@@ -1,0 +1,1 @@
+import{t as e}from"./NetlabError-W8WZnlel.js";function t(t,n=`value is undefined`){if(t===void 0)throw new e({code:`invariant/undefined-value`,message:n})}function n(t,n,r){let i=t[n];if(i===void 0)throw new e({code:`invariant/index-out-of-bounds`,message:`index ${n} out of bounds (length=${t.length})`,context:{index:n,length:t.length,...r??{}}});return i}export{n,t};

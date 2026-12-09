@@ -1,0 +1,1 @@
+var e=`224.0.0.1`,t=`224.0.0.2`;function n(e){let t=e.split(`.`);if(t.length!==4)return!1;let n=t[0];if(n===void 0)return!1;let r=parseInt(n,10);return r>=224&&r<=239}function r(e){if(!n(e))return!1;let t=e.split(`.`),r=t[0],i=t[1],a=t[2];return r===void 0||i===void 0||a===void 0?!1:r===`224`&&i===`0`&&a===`0`}export{n as i,t as n,r,e as t};

@@ -1,0 +1,1 @@
+import{a as e,n as t,t as n}from"./jsx-runtime-D57Vegw5.js";var r=e(t()),i=n(),a=(0,r.createContext)(()=>null);a.Provider;function o(e){return(0,i.jsx)(i.Fragment,{children:(0,r.useContext)(a)(e)})}export{o as t};

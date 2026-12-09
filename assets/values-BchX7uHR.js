@@ -1,0 +1,1 @@
+function e(e){return{c:+!!e.hasChecksum,k:+!!e.hasKey,s:+!!e.hasSequence,ver:e.version,protocolType:e.protocolType,...e.hasChecksum?{checksum:e.checksum??0}:{},...e.hasKey?{key:e.key??0}:{},...e.hasSequence?{sequence:e.sequence??0}:{}}}export{e as t};

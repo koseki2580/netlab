@@ -1,0 +1,1 @@
+function e(e=window.location.search){let t=new URLSearchParams(e),n=t.get(`embedMode`),r=n===`compact`||n===`minimal`?n:void 0,i=t.getAll(`parentOrigin`);return{...r===void 0?{}:{embedMode:r},...i.length>0?{parentOrigin:i}:{},embedded:r!==void 0}}export{e as t};

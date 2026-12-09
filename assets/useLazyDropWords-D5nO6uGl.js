@@ -1,0 +1,1 @@
+import{a as e,n as t}from"./jsx-runtime-D57Vegw5.js";import{t as n}from"./preload-helper-DxwS4UQo.js";var r=e(t()),i=null;function a(e){let[t,a]=(0,r.useState)(i);return(0,r.useEffect)(()=>{if(!e||i)return;let t=!0;return n(()=>import(`./lazyDropWords-BI6dpTiA.js`).then(e=>{i=e,t&&a(e)}),[]),()=>{t=!1}},[e]),t??i}export{a as t};

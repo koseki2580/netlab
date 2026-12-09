@@ -1,0 +1,1 @@
+var e=5e3,t=`[netlab] controlled topology with sandbox enabled requires sandboxControlMode; defaulting to sandbox-proposes.`;function n({hasControlledTopology:e,sandboxEnabled:n,sandboxControlMode:r,dev:i,warn:a=console.warn}){if(n){if(r!==void 0)return r;if(e)return i&&a(t),`sandbox-proposes`}}export{n,e as t};

@@ -3,7 +3,35 @@
   <head>
     <meta charset="UTF-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-    <title>netlab – Network Visualization Demo</title>
+    <title>netlab — learn networking by watching packets move | React library</title>
+    <meta
+      name="description"
+      content="Interactive networking lessons: send a packet and watch it cross switches, routers, NAT and DNS, from the cable up to HTTP. Also a React library (@koseki2580/netlab) you can embed."
+    />
+    <link rel="icon" type="image/svg+xml" href="/netlab/favicon.svg" />
+    <meta name="theme-color" content="#0f172a" />
+    <meta property="og:type" content="website" />
+    <meta property="og:site_name" content="netlab" />
+    <meta property="og:title" content="netlab — learn networking by watching packets move" />
+    <meta
+      property="og:description"
+      content="Interactive networking lessons: send a packet and watch it cross switches, routers, NAT and DNS, from the cable up to HTTP. Also a React library (@koseki2580/netlab) you can embed."
+    />
+    <meta property="og:url" content="https://koseki2580.github.io/netlab/" />
+    <meta property="og:image" content="https://koseki2580.github.io/netlab/og.png" />
+    <meta property="og:image:width" content="1200" />
+    <meta property="og:image:height" content="630" />
+    <meta
+      property="og:image:alt"
+      content="netlab: a packet moving from a host through a router to a server"
+    />
+    <meta name="twitter:card" content="summary_large_image" />
+    <meta name="twitter:title" content="netlab — learn networking by watching packets move" />
+    <meta
+      name="twitter:description"
+      content="Interactive networking lessons: send a packet and watch it cross switches, routers, NAT and DNS, from the cable up to HTTP. Also a React library (@koseki2580/netlab) you can embed."
+    />
+    <meta name="twitter:image" content="https://koseki2580.github.io/netlab/og.png" />
     <style>
       * {
         margin: 0;
@@ -35,51 +63,110 @@
         overflow: hidden;
       }
     </style>
-    <script type="module" crossorigin src="/netlab/assets/index-0nG27ea3.js"></script>
-    <link rel="modulepreload" crossorigin href="/netlab/assets/logger-BJnJJ3C7.js">
-    <link rel="modulepreload" crossorigin href="/netlab/assets/useI18n-CRAu_rr6.js">
-    <link rel="modulepreload" crossorigin href="/netlab/assets/preload-helper-CzhPFjLA.js">
-    <link rel="modulepreload" crossorigin href="/netlab/assets/useLazyDropWords-B_MCWZsl.js">
-    <link rel="modulepreload" crossorigin href="/netlab/assets/NetlabError-DtXOZJMH.js">
-    <link rel="modulepreload" crossorigin href="/netlab/assets/NodePorts-CPTB8h-x.js">
-    <link rel="modulepreload" crossorigin href="/netlab/assets/LazyPanelBoundary-B0BQSc1X.js">
-    <link rel="modulepreload" crossorigin href="/netlab/assets/ipv6-GEgTneIm.js">
-    <link rel="modulepreload" crossorigin href="/netlab/assets/cidr-avcs1do8.js">
-    <link rel="modulepreload" crossorigin href="/netlab/assets/_shared-CuHEaKYL.js">
-    <link rel="modulepreload" crossorigin href="/netlab/assets/udpPacketBuilder-rN2zUn7g.js">
-    <link rel="modulepreload" crossorigin href="/netlab/assets/wire-CATu7W2_.js">
-    <link rel="modulepreload" crossorigin href="/netlab/assets/identity-C44nIlea.js">
-    <link rel="modulepreload" crossorigin href="/netlab/assets/wire-3Ka22wb5.js">
-    <link rel="modulepreload" crossorigin href="/netlab/assets/identity-CEJ3OOnz.js">
-    <link rel="modulepreload" crossorigin href="/netlab/assets/identity-MAVXDtfn.js">
-    <link rel="modulepreload" crossorigin href="/netlab/assets/identity-BhXhtbh8.js">
-    <link rel="modulepreload" crossorigin href="/netlab/assets/identity-aSdHKOzb.js">
-    <link rel="modulepreload" crossorigin href="/netlab/assets/identity-DPWz-gEA.js">
-    <link rel="modulepreload" crossorigin href="/netlab/assets/identity-CHJNMidS.js">
-    <link rel="modulepreload" crossorigin href="/netlab/assets/packetLayout-DU_fBS-w.js">
-    <link rel="modulepreload" crossorigin href="/netlab/assets/routingHelpers-AAVgN0po.js">
-    <link rel="modulepreload" crossorigin href="/netlab/assets/floodCopies-DkA35Th6.js">
-    <link rel="modulepreload" crossorigin href="/netlab/assets/icmpv6-D6fKtjmg.js">
-    <link rel="modulepreload" crossorigin href="/netlab/assets/network-Dw-5quu0.js">
-    <link rel="modulepreload" crossorigin href="/netlab/assets/urlCodec-BrYxbVTx.js">
-    <link rel="modulepreload" crossorigin href="/netlab/assets/ProgressProvider-tUsGps4K.js">
-    <link rel="modulepreload" crossorigin href="/netlab/assets/records-DJYPdElN.js">
-    <link rel="modulepreload" crossorigin href="/netlab/assets/useSandbox-DLVp7IXu.js">
-    <link rel="modulepreload" crossorigin href="/netlab/assets/hostSettings-DybSffEn.js">
-    <link rel="modulepreload" crossorigin href="/netlab/assets/connectionValidator-BAxrTRj-.js">
-    <link rel="modulepreload" crossorigin href="/netlab/assets/route-Bsrs7ljn.js">
-    <link rel="modulepreload" crossorigin href="/netlab/assets/palette-Bk7ozlpY.js">
-    <link rel="modulepreload" crossorigin href="/netlab/assets/drillKit-Dm4u3UhC.js">
-    <link rel="modulepreload" crossorigin href="/netlab/assets/vlan-XfIYW5EM.js">
-    <link rel="modulepreload" crossorigin href="/netlab/assets/GreEncap-B72jzJdE.js">
-    <link rel="modulepreload" crossorigin href="/netlab/assets/VxlanEncap-DNW5yqzg.js">
-    <link rel="modulepreload" crossorigin href="/netlab/assets/values-C680sAj2.js">
-    <link rel="modulepreload" crossorigin href="/netlab/assets/DnsResolver-D7dhoakS.js">
-    <link rel="modulepreload" crossorigin href="/netlab/assets/simulation-B8XmZb0b.js">
-    <link rel="stylesheet" crossorigin href="/netlab/assets/route-BBFRDtT0.css">
-    <link rel="stylesheet" crossorigin href="/netlab/assets/index-DPjuO8M2.css">
+    <script type="module" crossorigin src="/netlab/assets/index-CTR5P-5c.js"></script>
+    <link rel="modulepreload" crossorigin href="/netlab/assets/jsx-runtime-D57Vegw5.js">
+    <link rel="modulepreload" crossorigin href="/netlab/assets/preload-helper-DxwS4UQo.js">
+    <link rel="modulepreload" crossorigin href="/netlab/assets/courseSteps-CNo26UJf.js">
+    <link rel="modulepreload" crossorigin href="/netlab/assets/logger-c8geE9VX.js">
+    <link rel="modulepreload" crossorigin href="/netlab/assets/useI18n-DGKGnN6U.js">
+    <link rel="modulepreload" crossorigin href="/netlab/assets/learningLocale-Bc4WwRBM.js">
+    <link rel="modulepreload" crossorigin href="/netlab/assets/react-dom-BwRedTVf.js">
+    <link rel="modulepreload" crossorigin href="/netlab/assets/NetlabError-W8WZnlel.js">
+    <link rel="modulepreload" crossorigin href="/netlab/assets/scenarios-BW4hdni2.js">
+    <link rel="modulepreload" crossorigin href="/netlab/assets/AudiencePill-Cbx_3emN.js">
+    <link rel="modulepreload" crossorigin href="/netlab/assets/NetlabUIContext-DdujhGcQ.js">
+    <link rel="modulepreload" crossorigin href="/netlab/assets/NodeGlyph-DwNyLvH4.js">
+    <link rel="modulepreload" crossorigin href="/netlab/assets/NodePorts-DVaYDbLI.js">
+    <link rel="modulepreload" crossorigin href="/netlab/assets/failure-CUtgxxoR.js">
+    <link rel="modulepreload" crossorigin href="/netlab/assets/wire-BLCb9MW7.js">
+    <link rel="modulepreload" crossorigin href="/netlab/assets/typedAccess-CId9rWz2.js">
+    <link rel="modulepreload" crossorigin href="/netlab/assets/ipv6-DfewcnBP.js">
+    <link rel="modulepreload" crossorigin href="/netlab/assets/wire-CrbBodID.js">
+    <link rel="modulepreload" crossorigin href="/netlab/assets/packetLayout-W1pRC9rt.js">
+    <link rel="modulepreload" crossorigin href="/netlab/assets/TcpConnectionTracker-B3I2LMxE.js">
+    <link rel="modulepreload" crossorigin href="/netlab/assets/vlan-D1AEhDXF.js">
+    <link rel="modulepreload" crossorigin href="/netlab/assets/cidr-DZxTer78.js">
+    <link rel="modulepreload" crossorigin href="/netlab/assets/logicalInterfaces-xHyDHWWN.js">
+    <link rel="modulepreload" crossorigin href="/netlab/assets/multicast-Cwz6saIj.js">
+    <link rel="modulepreload" crossorigin href="/netlab/assets/checksum-s3r5yqcL.js">
+    <link rel="modulepreload" crossorigin href="/netlab/assets/hashFlow-CUlLwpqD.js">
+    <link rel="modulepreload" crossorigin href="/netlab/assets/multicastMac-30YmERTu.js">
+    <link rel="modulepreload" crossorigin href="/netlab/assets/RouterForwarder-LF2kVQwN.js">
+    <link rel="modulepreload" crossorigin href="/netlab/assets/BridgeId-CM5TNd4g.js">
+    <link rel="modulepreload" crossorigin href="/netlab/assets/ProtocolRegistry-Q5LWZ9e2.js">
+    <link rel="modulepreload" crossorigin href="/netlab/assets/ProgressProvider-BtnKk15p.js">
+    <link rel="modulepreload" crossorigin href="/netlab/assets/graphBuilder-CxdVRB_J.js">
+    <link rel="modulepreload" crossorigin href="/netlab/assets/BgpProtocol-Dad4iLSd.js">
+    <link rel="modulepreload" crossorigin href="/netlab/assets/ConnectedProtocol-BcCdeu4-.js">
+    <link rel="modulepreload" crossorigin href="/netlab/assets/OspfProtocol-Cw9-PrVx.js">
+    <link rel="modulepreload" crossorigin href="/netlab/assets/OspfV3Protocol-BJCCon6R.js">
+    <link rel="modulepreload" crossorigin href="/netlab/assets/theme-BAB1s272.js">
+    <link rel="modulepreload" crossorigin href="/netlab/assets/tutorials-ChyELGSk.js">
+    <link rel="stylesheet" crossorigin href="/netlab/assets/index-Ck99Mnre.css">
   </head>
   <body>
-    <div id="root"></div>
+    <div id="root">
+      <!-- Shown until the app's first render replaces it, so a slow first load is not blank (REQ-561). -->
+      <style>
+        .nl-boot {
+          min-height: 100vh;
+          display: flex;
+          flex-direction: column;
+          align-items: center;
+          justify-content: center;
+          gap: 16px;
+          background: #f8fafc;
+          color: #334155;
+          font:
+            15px system-ui,
+            -apple-system,
+            'Segoe UI',
+            'Hiragino Sans',
+            'Noto Sans JP',
+            sans-serif;
+        }
+        .nl-boot-title {
+          font-size: 22px;
+          font-weight: 700;
+          letter-spacing: 0.02em;
+        }
+        .nl-boot-bars {
+          display: grid;
+          gap: 10px;
+          width: min(560px, 86vw);
+        }
+        .nl-boot-bars span {
+          display: block;
+          height: 56px;
+          border-radius: 10px;
+          background: #e2e8f0;
+          animation: nl-boot-pulse 1.4s ease-in-out infinite;
+        }
+        @keyframes nl-boot-pulse {
+          50% {
+            opacity: 0.5;
+          }
+        }
+        @media (prefers-color-scheme: dark) {
+          .nl-boot {
+            background: #0f172a;
+            color: #cbd5e1;
+          }
+          .nl-boot-bars span {
+            background: #1e293b;
+          }
+        }
+        @media (prefers-reduced-motion: reduce) {
+          .nl-boot-bars span {
+            animation: none;
+          }
+        }
+      </style>
+      <div class="nl-boot" role="status" aria-live="polite">
+        <div class="nl-boot-title">netlab</div>
+        <div class="nl-boot-bars" aria-hidden="true"><span></span><span></span><span></span></div>
+        <div>Loading… / 読み込み中…</div>
+      </div>
+    </div>
   </body>
 </html>

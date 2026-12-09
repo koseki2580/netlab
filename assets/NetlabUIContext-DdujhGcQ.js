@@ -1,0 +1,1 @@
+import{a as e,n as t}from"./jsx-runtime-D57Vegw5.js";import{t as n}from"./NetlabError-W8WZnlel.js";var r=e(t()),i=(0,r.createContext)(null);function a(){let e=(0,r.useContext)(i);if(!e)throw new n({code:`config/missing-provider`,message:`useNetlabUI must be used inside NetlabCanvas`});return e}export{a as n,i as t};

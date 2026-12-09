@@ -1,0 +1,1 @@
+function e(e,t){let n=[];for(let[r,i]of e.hops.entries()){if(i.dstIp!==t)continue;if(i.event===`deliver`||i.event===`drop`)break;let e=i.routingDecision?.winner;i.event!==`forward`||!e||n.push({nodeId:i.nodeId,label:i.nodeLabel,step:r,destination:e.destination,nextHop:e.nextHop})}return n}export{e as t};

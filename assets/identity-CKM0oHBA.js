@@ -1,0 +1,1 @@
+var e={id:`icmpv6`,name:{short:`ICMPv6`,en:`Internet Control Message Protocol for IPv6`,ja:`IPv6 用インターネット制御メッセージプロトコル`},layer:`L3`,numbers:{ipProtocol:58}};export{e as t};

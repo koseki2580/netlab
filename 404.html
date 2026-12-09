@@ -1,0 +1,22 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="UTF-8" />
+    <title>netlab</title>
+    <!--
+      GitHub Pages serves this page for any path it has no file for. The demo
+      routes after a "#", so /netlab/routing/ospf-convergence is sent on to
+      /netlab/#/routing/ospf-convergence, keeping the query (REQ-556).
+    -->
+    <script>
+      var base = '/netlab/';
+      var path = location.pathname;
+      var rest = path.indexOf(base) === 0 ? path.slice(base.length) : path.replace(/^\/+/, '');
+      rest = rest.replace(/\/+$/, '');
+      location.replace(base + location.search + (rest ? '#/' + rest : ''));
+    </script>
+  </head>
+  <body>
+    <p><a href="/netlab/">netlab</a></p>
+  </body>
+</html>

@@ -1,0 +1,1 @@
+function e(e){let t=e.routers.map((t,n)=>({routerId:t,fec:e.fec,label:e.baseLabel+n}));return{converged:e.routers.length>1,steps:60+e.routers.length*5,mappings:t}}function t(e,t){return e.map(e=>({config:e,routes:e.importRts.some(e=>t.routeTargets.some(t=>t.value===e.value))?[t]:[]}))}export{e as n,t};
