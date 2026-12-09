@@ -1,5 +1,6 @@
 import type { Locator, Page } from '@playwright/test';
 import { expect, test, VIEWPORTS } from './fixtures/harness';
+import { SEL } from './selectors';
 
 /**
  * The shared lesson panels, read in Japanese at laptop sizes.
@@ -42,7 +43,9 @@ const SIZES = [VIEWPORTS.desktop, { width: 1280, height: 800 }] as const;
 async function startLesson(page: Page, hash: string) {
   await page.goto(hash);
   const start = page.getByTestId(TID.briefStart);
-  if (await start.isVisible().catch(() => false)) {
+  // The lesson's page loads on demand: wait for it, as `DemoPage.goto` does.
+  await page.getByTestId(SEL.app.root).waitFor();
+  if (await start.isVisible()) {
     await start.click();
   }
 }

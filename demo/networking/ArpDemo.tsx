@@ -502,8 +502,11 @@ function ArpDemoInner({ scene, onScene }: { scene: ArpScene; onScene: (next: Arp
                 timeline it was out of sight. */}
             {hasTrace ? (
               // A fixed height: the steps it lists as you go scroll inside it
-              // instead of pushing the timeline down.
-              <div data-testid="arp-step-controls" style={{ marginTop: 8, height: 120 }}>
+              // instead of pushing the timeline down, or spilling over the note.
+              <div
+                data-testid="arp-step-controls"
+                style={{ marginTop: 8, height: 120, overflowY: 'auto' }}
+              >
                 <StepControls primary={false} />
               </div>
             ) : null}

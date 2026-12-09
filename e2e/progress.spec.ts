@@ -6,7 +6,9 @@ test(
   { tag: '@smoke' },
   async ({ page, galleryPage }) => {
     await page.goto('/#/?learnerId=learner-e2e');
-    await expect(page.getByTestId(SEL.gallery.heading)).toContainText('Demo gallery');
+    await expect(page.getByTestId(SEL.gallery.heading)).toContainText(
+      'Learn networking by watching real packets move',
+    );
 
     await page.evaluate(() => {
       window.localStorage.setItem(

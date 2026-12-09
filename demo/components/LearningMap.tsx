@@ -38,10 +38,13 @@ const STATE_GLYPH: Record<LearningStepState, string> = {
   locked: '◦',
 };
 
+/**
+ * An estimate, at the precision an estimate has (REQ-559): "~23h 57m left"
+ * read like a negative number and claimed minutes it cannot know.
+ */
 function formatRemaining(minutes: number): string {
-  const hrs = Math.floor(minutes / 60);
-  const mins = minutes % 60;
-  return (hrs ? `${hrs}h ` : '') + `${mins}m`;
+  if (minutes >= 60) return `about ${Math.round(minutes / 60)} h left`;
+  return `about ${Math.max(1, Math.round(minutes))} min left`;
 }
 
 /**
@@ -194,10 +197,7 @@ export function LearningMap({ map, onOpen, onResume, compact = false, note }: Le
             color: 'var(--netlab-text-secondary)',
           }}
         >
-          {t(
-            `~${formatRemaining(map.remainingMinutes)} left`,
-            formatRemainingJa(map.remainingMinutes),
-          )}
+          {t(formatRemaining(map.remainingMinutes), formatRemainingJa(map.remainingMinutes))}
           <div style={{ color: 'var(--netlab-text-muted)', marginTop: 2 }}>
             {t(
               `${map.totalCount - map.doneCount} scenarios · ${map.conceptsLeft} concepts left`,

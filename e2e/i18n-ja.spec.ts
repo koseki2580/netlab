@@ -6,12 +6,18 @@ test(
   { tag: '@smoke' },
   async ({ page, galleryPage }) => {
     await page.goto('/#/');
-    await expect(page.getByTestId(SEL.gallery.heading)).toContainText('Demo gallery');
+    await expect(page.getByTestId(SEL.gallery.heading)).toContainText(
+      'Learn networking by watching real packets move',
+    );
 
     await galleryPage.toggleJapaneseLocale();
-    await expect(page.getByTestId(SEL.gallery.heading)).toContainText('デモギャラリー');
+    await expect(page.getByTestId(SEL.gallery.heading)).toContainText(
+      'パケットの動きを見て、ネットワークを学ぶ',
+    );
 
     await page.reload();
-    await expect(page.getByTestId(SEL.gallery.heading)).toContainText('デモギャラリー');
+    await expect(page.getByTestId(SEL.gallery.heading)).toContainText(
+      'パケットの動きを見て、ネットワークを学ぶ',
+    );
   },
 );

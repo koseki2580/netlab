@@ -155,6 +155,8 @@ test.describe('the stage tests at 1440×900', () => {
     // A named seed fixes the ten the stage 1 test draws from its pool (REQ-194).
     await page.goto(`/#/course/exam/1?learnerId=${LEARNER}&examSeed=3`);
     // The tests are listed in the order of the stages: stage 1's comes first.
+    // The page loads on demand: wait for its list before reading the order.
+    await expect(page.getByTestId('exam-level-5')).toBeVisible();
     const order = await page
       .getByTestId(/^exam-level-\d+$/)
       .evaluateAll((links) => links.map((link) => link.getAttribute('data-testid')));

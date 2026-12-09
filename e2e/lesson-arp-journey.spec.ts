@@ -117,6 +117,34 @@ test.describe('the ARP lesson draws the question and the answer', () => {
     await expect(step).toBeVisible();
     await expect(step).toBeInViewport();
   });
+
+  test('TC-3360: the steps listed while stepping stay inside their card and do not cover the note below', async ({
+    page,
+    demoPage,
+  }) => {
+    await page.setViewportSize(VIEWPORTS.wide);
+    await demoPage.goto('/networking/arp');
+    await demoPage.dismissBrief();
+    await page.getByTestId(IDS.send).click();
+
+    const card = page.getByTestId(IDS.stepControls);
+    const step = card.getByTestId(IDS.step);
+    for (let i = 0; i < 6 && (await step.isEnabled()); i += 1) await step.click();
+
+    const note = await page.getByTestId('arp-remember-note').boundingBox();
+    if (!note) throw new Error('the note under the step card is not on screen');
+    // What is drawn of the steps ends where the card ends, above the note:
+    // a card that does not clip draws all of its content.
+    const visibleBottom = await card.evaluate((el) => {
+      const box = el.getBoundingClientRect();
+      return getComputedStyle(el).overflowY === 'visible'
+        ? Math.max(box.bottom, box.top + el.scrollHeight)
+        : box.bottom;
+    });
+    expect(visibleBottom).toBeLessThanOrEqual(note.y + 0.5);
+    // The step button is still reachable after the list has grown.
+    await expect(step).toBeVisible();
+  });
 });
 
 test.describe('the course draws the question and its copy', () => {

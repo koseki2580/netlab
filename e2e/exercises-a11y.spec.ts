@@ -58,9 +58,10 @@ async function sweep(page: Page) {
   expect(await violations(page), 'a level page with a record').toEqual(CLEAN);
 }
 
-/** TC-528 — in the dark theme the pages open in. */
+/** TC-528 — in the dark theme a dark system opens the pages in. */
 test('the exercise pages have no accessibility violations', async ({ page }) => {
   test.setTimeout(120_000);
+  await page.emulateMedia({ colorScheme: 'dark' });
   await page.setViewportSize(VIEWPORTS.wide);
   await sweep(page);
 });

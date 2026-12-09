@@ -711,6 +711,7 @@ export default function CoursePage() {
                   textDecoration: 'none',
                   display: 'inline-block',
                   background: 'var(--netlab-bg-surface)',
+                  color: 'var(--netlab-text-primary)',
                 }}
               >
                 {ui.toExercises}
@@ -723,6 +724,7 @@ export default function CoursePage() {
                   textDecoration: 'none',
                   display: 'inline-block',
                   background: 'var(--netlab-bg-surface)',
+                  color: 'var(--netlab-text-primary)',
                 }}
               >
                 {ui.toGallery}
@@ -731,7 +733,13 @@ export default function CoursePage() {
                 type="button"
                 data-testid="course-restart"
                 onClick={restart}
-                style={{ ...BUTTON, background: 'var(--netlab-bg-surface)' }}
+                // The button text is near-white for the blue buttons; on the
+                // surface it is the theme's text, or it vanishes in light.
+                style={{
+                  ...BUTTON,
+                  background: 'var(--netlab-bg-surface)',
+                  color: 'var(--netlab-text-primary)',
+                }}
               >
                 {ui.restart}
               </button>

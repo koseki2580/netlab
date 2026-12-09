@@ -59,7 +59,7 @@ export function FeaturedStrip({ intros }: FeaturedStripProps) {
             color: 'var(--netlab-text-primary)',
           }}
         >
-          {t('Start here', 'サンドボックスの案内')}
+          {t('Sandbox intros', 'サンドボックスの案内')}
         </span>
         <span
           style={{
@@ -164,7 +164,10 @@ export function FeaturedStrip({ intros }: FeaturedStripProps) {
                 borderRadius: 999,
                 background:
                   'color-mix(in srgb, var(--netlab-accent-cyan) 14%, var(--netlab-bg-surface))',
-                color: 'var(--netlab-accent-cyan)',
+                // The accent alone read 4.42:1 on its own tint in light mode;
+                // mixed toward the text colour it clears 4.5:1 in both themes.
+                color:
+                  'color-mix(in srgb, var(--netlab-accent-cyan) 70%, var(--netlab-text-primary))',
                 fontWeight: 700,
               }}
             >

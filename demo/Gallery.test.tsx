@@ -189,7 +189,7 @@ describe('demo chrome', () => {
   it('Gallery can render Japanese chrome from an initial locale', () => {
     const html = renderGallery({ initialLocale: 'ja' });
 
-    expect(html).toContain('デモギャラリー');
+    expect(html).toContain('パケットの動きを見て、ネットワークを学ぶ');
     expect(html).toContain('日本語');
     expect(html).toContain('言語');
   });
@@ -197,7 +197,7 @@ describe('demo chrome', () => {
   it('Gallery can start in dark mode', () => {
     const html = renderGallery({ initialThemeMode: 'dark' });
 
-    expect(html).toContain('Dark-mode demo index');
+    expect(html).toContain('data-testid="gallery-theme-dark" aria-pressed="true"');
   });
 
   it('Gallery filters demos from an initial query', () => {

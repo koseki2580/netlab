@@ -116,7 +116,7 @@ function actionLabel(state: TrackItemState, t: (en: string, ja: string) => strin
 export function RecommendedOrder({ items, onOpen }: RecommendedOrderProps) {
   const t = useT();
   return (
-    <div role="list" style={{ display: 'flex', flexDirection: 'column', gap: 8 }}>
+    <div style={{ display: 'flex', flexDirection: 'column', gap: 8 }}>
       <div
         style={{
           display: 'flex',
@@ -146,41 +146,45 @@ export function RecommendedOrder({ items, onOpen }: RecommendedOrderProps) {
           {t('click any demo to open it →', 'どれでも押すと開きます →')}
         </span>
       </div>
-      {items.map((it) => (
-        <Link
-          key={it.id}
-          role="listitem"
-          to={it.href}
-          onClick={(e) => {
-            if (!onOpen) return;
-            // Allow modifier-clicks to behave normally (open in new tab, etc.).
-            if (e.metaKey || e.ctrlKey || e.shiftKey || e.altKey || e.button !== 0) return;
-            onOpen(it.id, it.href);
-          }}
-          style={rowStyle(it.state)}
-        >
-          <div style={badgeStyle(it.state)}>{it.state === 'done' ? '✓' : it.step}</div>
-          <div style={{ minWidth: 0 }}>
-            <div style={{ fontSize: 14, fontWeight: 700, color: 'var(--netlab-text-primary)' }}>
-              {it.title}
-            </div>
-            <div
-              style={{
-                fontSize: 11,
-                color: 'var(--netlab-text-muted)',
-                fontFamily: 'ui-monospace, monospace',
-                marginTop: 2,
+      {/* The list holds only its items, and a link keeps its own role: an
+          <a role="listitem"> hid the link from assistive tech (REQ-559). */}
+      <div role="list" style={{ display: 'flex', flexDirection: 'column', gap: 8 }}>
+        {items.map((it) => (
+          <div key={it.id} role="listitem">
+            <Link
+              to={it.href}
+              onClick={(e) => {
+                if (!onOpen) return;
+                // Allow modifier-clicks to behave normally (open in new tab, etc.).
+                if (e.metaKey || e.ctrlKey || e.shiftKey || e.altKey || e.button !== 0) return;
+                onOpen(it.id, it.href);
               }}
+              style={rowStyle(it.state)}
             >
-              {it.desc} · ~{it.minutes}m
-            </div>
+              <div style={badgeStyle(it.state)}>{it.state === 'done' ? '✓' : it.step}</div>
+              <div style={{ minWidth: 0 }}>
+                <div style={{ fontSize: 14, fontWeight: 700, color: 'var(--netlab-text-primary)' }}>
+                  {it.title}
+                </div>
+                <div
+                  style={{
+                    fontSize: 11,
+                    color: 'var(--netlab-text-muted)',
+                    fontFamily: 'ui-monospace, monospace',
+                    marginTop: 2,
+                  }}
+                >
+                  {it.desc} · ~{it.minutes}m
+                </div>
+              </div>
+              <div style={{ display: 'flex', gap: 8, alignItems: 'center' }}>
+                <span style={statePillStyle(it.state)}>{it.state}</span>
+                <span style={actionStyle(it.state)}>{actionLabel(it.state, t)}</span>
+              </div>
+            </Link>
           </div>
-          <div style={{ display: 'flex', gap: 8, alignItems: 'center' }}>
-            <span style={statePillStyle(it.state)}>{it.state}</span>
-            <span style={actionStyle(it.state)}>{actionLabel(it.state, t)}</span>
-          </div>
-        </Link>
-      ))}
+        ))}
+      </div>
     </div>
   );
 }

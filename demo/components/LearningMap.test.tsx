@@ -64,7 +64,7 @@ describe('LearningMap', () => {
     render(<LearningMap map={MAP} />);
     const text = container?.textContent ?? '';
     expect(text).toContain('1 / 3 scenarios');
-    expect(text).toContain('~1h 15m left');
+    expect(text).toContain('about 1 h left');
     expect(text).toContain('1 concepts left');
   });
 
@@ -128,5 +128,16 @@ describe('LearningMap', () => {
       </GalleryLocaleProvider>,
     );
     expect(container?.textContent ?? '').toContain('のこり約 25 分');
+  });
+
+  it.each([
+    [1437, 'about 24 h left'],
+    [90, 'about 2 h left'],
+    [25, 'about 25 min left'],
+  ])('TC-3348 reads %i minutes left as an estimate: "%s"', (minutes, expected) => {
+    render(<LearningMap map={{ ...MAP, remainingMinutes: minutes }} />);
+    const text = container?.textContent ?? '';
+    expect(text).toContain(expected);
+    expect(text).not.toContain('~');
   });
 });

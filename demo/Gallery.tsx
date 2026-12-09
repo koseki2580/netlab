@@ -33,6 +33,8 @@ import './components/gallery.css';
 import { CATEGORY_LABELS_JA, DEMO_COPY_JA } from './galleryJa';
 import { LESSON_CATEGORIES, LESSONS, type Lesson } from './lessonManifest';
 import { GalleryLocaleProvider, useT } from './localeContext';
+import { readLearningLocale } from './learning/learningLocale';
+import { systemThemeMode } from './sitePreferences';
 import { LearningMap } from './components/LearningMap';
 import { useLearningMap, type LearningTrackInput } from './hooks/useLearningMap';
 import { DemoCard } from './components/DemoCard';
@@ -234,7 +236,7 @@ function usePersistedAxis(key: string, value: string): void {
 const GALLERY_COPY: Record<
   GalleryLocale,
   {
-    themeEyebrow: Record<GalleryThemeMode, string>;
+    eyebrow: string;
     title: string;
     body: string;
     localeLabel: string;
@@ -247,15 +249,20 @@ const GALLERY_COPY: Record<
     courseTitle: string;
     courseBody: string;
     courseCta: string;
+    devTitle: string;
+    devBody: string;
+    copy: string;
+    copied: string;
+    npm: string;
+    github: string;
+    apiDocs: string;
+    embed: string;
   }
 > = {
   en: {
-    themeEyebrow: {
-      light: 'Light-mode demo index',
-      dark: 'Dark-mode demo index',
-    },
-    title: 'Demo gallery',
-    body: 'Browse packet-level intros, protocol drills, and full-stack topologies without the flat single-surface look. Each track now has its own visual layer so you can scan by category before opening a demo.',
+    eyebrow: 'netlab · interactive network lessons',
+    title: 'Learn networking by watching real packets move',
+    body: 'Send a packet and follow it hop by hop through switches, routers, NAT and DNS, from the cable up to HTTP. Everything here is also a React library you can embed in your own pages.',
     localeLabel: 'Language',
     demos: 'demos',
     guidedIntros: 'guided intros',
@@ -267,14 +274,20 @@ const GALLERY_COPY: Record<
     courseBody:
       'Six small networks in order, one thing to do in each: a wire, a switch, why one network cannot reach another, and the router that joins them. About ten minutes.',
     courseCta: 'Start the course',
+    devTitle: 'For developers',
+    devBody:
+      'The simulator on this page is the npm package. Install it and render a topology in your own React app.',
+    copy: 'Copy',
+    copied: 'Copied',
+    npm: 'npm',
+    github: 'GitHub',
+    apiDocs: 'API reference',
+    embed: 'Embed it',
   },
   ja: {
-    themeEyebrow: {
-      light: 'はじめての方は下の入門コースから',
-      dark: 'はじめての方は下の入門コースから',
-    },
-    title: 'デモギャラリー',
-    body: 'パケット単位のイントロ、プロトコル演習、フルスタックのトポロジをカテゴリごとに見渡せます。デモを開く前に、学びたい領域をすばやく絞り込めます。',
+    eyebrow: 'netlab ・ 動かして学ぶネットワーク',
+    title: 'パケットの動きを見て、ネットワークを学ぶ',
+    body: 'パケットを送り、スイッチ、ルータ、NAT、DNS を 1 ホップずつ追いかけます。ケーブル 1 本から HTTP までを扱います。ここにあるものはすべて、自分のページに埋め込める React ライブラリでもあります。',
     localeLabel: '言語',
     demos: '件のデモ',
     guidedIntros: '件のガイド',
@@ -286,24 +299,29 @@ const GALLERY_COPY: Record<
     courseBody:
       '小さなネットワークを6つ、順番に見ていきます。各ステップでやることは1つだけです。ケーブル1本から始まり、スイッチ、ネットワークが違うと届かないこと、そしてそれをつなぐルータまで。10分ほどです。',
     courseCta: '入門コースを始める',
+    devTitle: '開発者の方へ',
+    devBody:
+      'このページのシミュレータは npm パッケージそのものです。インストールすると、自分の React アプリでトポロジを描けます。',
+    copy: 'コピー',
+    copied: 'コピーしました',
+    npm: 'npm',
+    github: 'GitHub',
+    apiDocs: 'API リファレンス',
+    embed: '埋め込みの例',
   },
 };
 
-function isGalleryLocale(value: string | null): value is GalleryLocale {
-  return value === 'en' || value === 'ja';
-}
+const INSTALL_COMMAND = 'npm i @koseki2580/netlab';
+const NPM_URL = 'https://www.npmjs.com/package/@koseki2580/netlab';
+const GITHUB_URL = 'https://github.com/koseki2580/netlab';
+const API_DOCS_URL = 'https://github.com/koseki2580/netlab#api-reference';
 
-function readStoredGalleryLocale(): GalleryLocale {
-  if (typeof window === 'undefined') {
-    return 'en';
-  }
-  try {
-    const value = window.localStorage.getItem(GALLERY_LOCALE_KEY);
-    return isGalleryLocale(value) ? value : 'en';
-  } catch {
-    return 'en';
-  }
-}
+/**
+ * The size past which a category is cut short on a phone, to its first six
+ * lessons (gallery.css) and a "Show all" button: hiding one or two cards behind
+ * a button saves nothing (REQ-559).
+ */
+const PHONE_COLLAPSE_OVER = 8;
 
 const SANDBOX_DEMO_ORDER = new Map(
   [
@@ -628,7 +646,7 @@ function LocaleToggle({
               key={option}
               type="button"
               aria-pressed={isActive}
-              data-testid={option === 'ja' ? 'gallery-locale-toggle-ja' : undefined}
+              data-testid={`gallery-locale-toggle-${option}`}
               onClick={() => onChange(option)}
               style={{
                 border: 'none',
@@ -688,9 +706,11 @@ function SectionHeader({
         }}
       />
       <div style={{ minWidth: 0 }}>
-        <div style={{ fontSize: 14, fontWeight: 700, color: 'var(--netlab-text-primary)' }}>
+        <h2
+          style={{ margin: 0, fontSize: 14, fontWeight: 700, color: 'var(--netlab-text-primary)' }}
+        >
           {title}
-        </div>
+        </h2>
         <div style={{ fontSize: 12, color: 'var(--netlab-text-secondary)', marginTop: 4 }}>
           {blurb}
         </div>
@@ -700,7 +720,9 @@ function SectionHeader({
           marginLeft: 'auto',
           fontSize: 11,
           color: 'var(--netlab-text-secondary)',
-          background: 'rgba(255, 255, 255, 0.72)',
+          // The theme's surface, not fixed white: on the dark theme a white
+          // pill under light text read 2.6:1.
+          background: 'var(--netlab-bg-surface)',
           border: '1px solid var(--netlab-border)',
           borderRadius: 'var(--netlab-radius-pill)',
           padding: '6px 10px',
@@ -714,9 +736,138 @@ function SectionHeader({
   );
 }
 
+/**
+ * The home page's word to developers (REQ-555): netlab is also the npm package
+ * the page is built from. It comes after the course card, which stays the
+ * learner's first call to action.
+ */
+function DeveloperStrip({
+  title,
+  body,
+  copyLabel,
+  copiedLabel,
+  links,
+}: {
+  title: string;
+  body: string;
+  copyLabel: string;
+  copiedLabel: string;
+  links: { id: string; label: string; href: string; external: boolean }[];
+}) {
+  const [copied, setCopied] = useState(false);
+  const copyCommand = async () => {
+    try {
+      await navigator.clipboard.writeText(INSTALL_COMMAND);
+      setCopied(true);
+    } catch {
+      // No clipboard (an insecure page, a refused permission): the command
+      // stays on screen to select by hand.
+    }
+  };
+  return (
+    <section
+      data-testid="gallery-dev-strip"
+      aria-labelledby="gallery-dev-strip-title"
+      style={{
+        marginTop: 12,
+        padding: '14px 18px',
+        display: 'flex',
+        flexWrap: 'wrap',
+        alignItems: 'center',
+        gap: '10px 18px',
+        borderRadius: 14,
+        border: '1px solid var(--netlab-learning-surface-border)',
+        background: 'var(--netlab-bg-surface)',
+        fontFamily: 'system-ui, -apple-system, "Segoe UI", sans-serif',
+      }}
+    >
+      <div style={{ minWidth: 0, flex: '1 1 260px' }}>
+        <h2
+          id="gallery-dev-strip-title"
+          style={{ margin: 0, fontSize: 13, fontWeight: 700, color: 'var(--netlab-text-primary)' }}
+        >
+          {title}
+        </h2>
+        <p style={{ margin: '4px 0 0', fontSize: 12, color: 'var(--netlab-text-secondary)' }}>
+          {body}
+        </p>
+      </div>
+      <div
+        style={{
+          display: 'inline-flex',
+          alignItems: 'center',
+          gap: 8,
+          padding: '4px 4px 4px 12px',
+          borderRadius: 10,
+          border: '1px solid var(--netlab-border)',
+          background: 'var(--netlab-bg-primary)',
+          maxWidth: '100%',
+        }}
+      >
+        <code
+          data-testid="gallery-install-command"
+          style={{
+            fontFamily: 'ui-monospace, monospace',
+            fontSize: 12,
+            color: 'var(--netlab-text-primary)',
+            overflowWrap: 'anywhere',
+          }}
+        >
+          {INSTALL_COMMAND}
+        </code>
+        <button
+          type="button"
+          className="nl-gallery-focusable"
+          data-testid="gallery-install-copy"
+          onClick={() => void copyCommand()}
+          style={{
+            minHeight: 28,
+            padding: '4px 10px',
+            borderRadius: 8,
+            border: '1px solid var(--netlab-border)',
+            background: 'var(--netlab-bg-surface)',
+            color: 'var(--netlab-text-primary)',
+            fontSize: 12,
+            fontWeight: 700,
+            cursor: 'pointer',
+          }}
+        >
+          {copied ? copiedLabel : copyLabel}
+        </button>
+        <span role="status" className="nl-gallery-sr-only">
+          {copied ? copiedLabel : ''}
+        </span>
+      </div>
+      <nav aria-label={title} style={{ display: 'flex', flexWrap: 'wrap', gap: '4px 14px' }}>
+        {links.map((link) => (
+          <a
+            key={link.href}
+            data-testid={`gallery-dev-link-${link.id}`}
+            href={link.href}
+            {...(link.external ? { target: '_blank', rel: 'noopener noreferrer' } : {})}
+            style={{
+              display: 'inline-flex',
+              alignItems: 'center',
+              minHeight: 28,
+              fontSize: 12,
+              fontWeight: 700,
+              // Cyan, not blue: the blue accent is the same in both themes and
+              // read 2.8:1 on the dark surface.
+              color: 'var(--netlab-accent-cyan)',
+            }}
+          >
+            {link.label}
+            {link.external ? ' ↗' : ' →'}
+          </a>
+        ))}
+      </nav>
+    </section>
+  );
+}
+
 export default function Gallery({
   initialQuery = '',
-  initialThemeMode = 'light',
+  initialThemeMode,
   initialActiveSectionId = 'featured',
   initialLocale,
   initialAudience = 'learner',
@@ -733,13 +884,18 @@ export default function Gallery({
   } = useGalleryFilters(initialQuery);
   const query = filters.q;
   const navigate = useNavigate();
+  // With nothing chosen, the browser's colour scheme decides, as it does for
+  // the lessons (REQ-557).
+  const [defaultThemeMode] = useState<GalleryThemeMode>(
+    () => initialThemeMode ?? systemThemeMode(),
+  );
   const [themeMode, setThemeMode] = useState<GalleryThemeMode>(() => {
     const fromUrl = readUrlParam('theme');
     if (fromUrl === 'dark' || fromUrl === 'light') return fromUrl;
     return readStoredAxis<GalleryThemeMode>(
       'netlab-theme-mode',
       (v): v is GalleryThemeMode => v === 'dark' || v === 'light',
-      initialThemeMode,
+      defaultThemeMode,
     );
   });
   const [palette, setPalette] = useState<NetlabPalette>(() => {
@@ -767,8 +923,11 @@ export default function Gallery({
   // On a phone the navigation is a drawer (see gallery.css): beside the
   // catalogue it took 248 of 390 pixels and left the cards a 94px column.
   const [menuOpen, setMenuOpen] = useState(false);
-  const [locale, setLocale] = useState<GalleryLocale>(
-    () => initialLocale ?? readStoredGalleryLocale(),
+  // A stored language, else the browser's (REQ-558).
+  const [locale, setLocale] = useState<GalleryLocale>(() => initialLocale ?? readLearningLocale());
+  // Categories whose every lesson is shown on a phone (REQ-559).
+  const [expandedCategories, setExpandedCategories] = useState<ReadonlySet<string>>(
+    () => new Set(),
   );
   const learningTracks = useMemo(() => buildLearningTracks(locale), [locale]);
   const learningMap = useLearningMap(learningTracks);
@@ -780,7 +939,7 @@ export default function Gallery({
   const t = (en: string, ja: string) => (locale === 'ja' ? ja : en);
 
   // Two-way bind theme axes to URL params for shareable links.
-  useUrlParamSync('theme', themeMode, { defaultValue: 'light' });
+  useUrlParamSync('theme', themeMode, { defaultValue: defaultThemeMode });
   useUrlParamSync('palette', palette, { defaultValue: 'studio' });
   useUrlParamSync('density', density, { defaultValue: 'standard' });
   useUrlParamSync('audience', audience, { defaultValue: 'learner' });
@@ -808,6 +967,12 @@ export default function Gallery({
   const chooseThemeMode = (mode: GalleryThemeMode) => {
     persistAxis('netlab-theme-mode', mode);
     setThemeMode(mode);
+  };
+  // Pressing a language is the choice that is remembered; the browser's
+  // language is only the default, so it is not stored on the way in.
+  const chooseLocale = (next: GalleryLocale) => {
+    persistAxis(GALLERY_LOCALE_KEY, next);
+    setLocale(next);
   };
   const handleSettingsChange = (next: GallerySettings) => {
     if (next.themeMode !== themeMode) chooseThemeMode(next.themeMode);
@@ -878,7 +1043,8 @@ export default function Gallery({
     if (showHeroStrip) {
       items.push({
         id: 'featured',
-        label: locale === 'ja' ? 'サンドボックスの案内' : 'Start here',
+        // Not "Start here": that is the course's call (REQ-559).
+        label: locale === 'ja' ? 'サンドボックスの案内' : 'Sandbox intros',
         color: 'var(--netlab-accent-yellow)',
         count: filteredIntros.length,
       });
@@ -897,15 +1063,10 @@ export default function Gallery({
   // Page order: the catalogue, beginner categories first, then the extras.
   const visibleSectionIds = [...browseItems, ...extraBrowseItems].map((item) => item.id);
 
+  // The page's language for screen readers and the browser follows the
+  // language shown, also after a switch (REQ-558).
   useEffect(() => {
-    if (typeof window === 'undefined') {
-      return;
-    }
-    try {
-      window.localStorage.setItem(GALLERY_LOCALE_KEY, locale);
-    } catch {
-      // Storage is optional for embedded/private contexts.
-    }
+    document.documentElement.lang = locale;
   }, [locale]);
 
   useEffect(() => {
@@ -980,6 +1141,11 @@ export default function Gallery({
     // Container-bound scroll (Q5): never bubbles to a host page / iframe.
     scrollToSection(mainRef.current, section ?? null);
   };
+
+  // A long category is cut short on a phone only while the whole catalogue is
+  // shown; a search or filter already shortens it (REQ-559).
+  const collapsible = (category: Category) =>
+    filtersEmpty && category.demos.length > PHONE_COLLAPSE_OVER;
 
   const totalDemoCount = CATEGORIES.reduce((count, category) => count + category.demos.length, 0);
   const noMatches = !filtersEmpty && allDemos.length === 0;
@@ -1106,7 +1272,7 @@ export default function Gallery({
                 <AudiencePill variant="learning" value={audience} onChange={setAudience} />
               </div>
               <ThemeModeToggle themeMode={themeMode} onChange={chooseThemeMode} />
-              <LocaleToggle locale={locale} label={copy.localeLabel} onChange={setLocale} />
+              <LocaleToggle locale={locale} label={copy.localeLabel} onChange={chooseLocale} />
               <SettingsPopover settings={settings} onChange={handleSettingsChange} />
             </div>
             <SearchBox
@@ -1148,7 +1314,7 @@ export default function Gallery({
                   marginBottom: 12,
                 }}
               >
-                {copy.themeEyebrow[themeMode]}
+                {copy.eyebrow}
               </div>
               <h1
                 data-testid="gallery-heading"
@@ -1214,7 +1380,9 @@ export default function Gallery({
                 fontWeight: 700,
                 letterSpacing: 0.8,
                 textTransform: 'uppercase',
-                color: 'var(--netlab-accent-blue)',
+                // Cyan: the blue accent is one colour in both themes and read
+                // 3.4:1 on the dark panel.
+                color: 'var(--netlab-accent-cyan)',
               }}
             >
               {copy.courseEyebrow}
@@ -1262,6 +1430,19 @@ export default function Gallery({
           >
             {t('The whole learning path: 7 stages →', '学習の道すじ（7 つの Level）→')}
           </a>
+
+          <DeveloperStrip
+            title={copy.devTitle}
+            body={copy.devBody}
+            copyLabel={copy.copy}
+            copiedLabel={copy.copied}
+            links={[
+              { id: 'npm', label: copy.npm, href: NPM_URL, external: true },
+              { id: 'github', label: copy.github, href: GITHUB_URL, external: true },
+              { id: 'api', label: copy.apiDocs, href: API_DOCS_URL, external: true },
+              { id: 'embed', label: copy.embed, href: '#/embed', external: false },
+            ]}
+          />
 
           <div style={{ marginTop: 20 }}>
             <LearningMap
@@ -1337,7 +1518,13 @@ export default function Gallery({
                     blurb={getSectionBlurb(cat.id, locale)}
                     count={cat.demos.length}
                   />
-                  <div style={CARD_GRID}>
+                  <div
+                    style={CARD_GRID}
+                    data-gallery-cards
+                    data-phone-collapsed={
+                      collapsible(cat) && !expandedCategories.has(cat.id) ? '' : undefined
+                    }
+                  >
                     {cat.demos.map((demo) => {
                       const tutorial = demo.scenarioId
                         ? tutorialRegistry.findByScenarioId(demo.scenarioId)
@@ -1360,6 +1547,18 @@ export default function Gallery({
                       );
                     })}
                   </div>
+                  {collapsible(cat) && !expandedCategories.has(cat.id) ? (
+                    <button
+                      type="button"
+                      className="nl-gallery-show-all nl-gallery-focusable"
+                      data-testid={`gallery-show-all-${cat.id}`}
+                      onClick={() =>
+                        setExpandedCategories((current) => new Set(current).add(cat.id))
+                      }
+                    >
+                      {t(`Show all ${cat.demos.length}`, `すべて表示（${cat.demos.length} 件）`)}
+                    </button>
+                  ) : null}
                 </section>
               );
             })}

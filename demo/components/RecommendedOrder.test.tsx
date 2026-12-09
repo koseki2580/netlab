@@ -92,7 +92,7 @@ describe('RecommendedOrder', () => {
         </MemoryRouter>,
       );
     });
-    const second = container?.querySelectorAll('[role="listitem"]')[1] as HTMLAnchorElement;
+    const second = container?.querySelectorAll('[role="listitem"] a')[1] as HTMLAnchorElement;
     act(() => {
       second.click();
     });

@@ -3,7 +3,35 @@
   <head>
     <meta charset="UTF-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-    <title>netlab – Network Visualization Demo</title>
+    <title>netlab — learn networking by watching packets move | React library</title>
+    <meta
+      name="description"
+      content="Interactive networking lessons: send a packet and watch it cross switches, routers, NAT and DNS, from the cable up to HTTP. Also a React library (@koseki2580/netlab) you can embed."
+    />
+    <link rel="icon" type="image/svg+xml" href="/favicon.svg" />
+    <meta name="theme-color" content="#0f172a" />
+    <meta property="og:type" content="website" />
+    <meta property="og:site_name" content="netlab" />
+    <meta property="og:title" content="netlab — learn networking by watching packets move" />
+    <meta
+      property="og:description"
+      content="Interactive networking lessons: send a packet and watch it cross switches, routers, NAT and DNS, from the cable up to HTTP. Also a React library (@koseki2580/netlab) you can embed."
+    />
+    <meta property="og:url" content="https://koseki2580.github.io/netlab/" />
+    <meta property="og:image" content="https://koseki2580.github.io/netlab/og.png" />
+    <meta property="og:image:width" content="1200" />
+    <meta property="og:image:height" content="630" />
+    <meta
+      property="og:image:alt"
+      content="netlab: a packet moving from a host through a router to a server"
+    />
+    <meta name="twitter:card" content="summary_large_image" />
+    <meta name="twitter:title" content="netlab — learn networking by watching packets move" />
+    <meta
+      name="twitter:description"
+      content="Interactive networking lessons: send a packet and watch it cross switches, routers, NAT and DNS, from the cable up to HTTP. Also a React library (@koseki2580/netlab) you can embed."
+    />
+    <meta name="twitter:image" content="https://koseki2580.github.io/netlab/og.png" />
     <style>
       * {
         margin: 0;
@@ -37,7 +65,69 @@
     </style>
   </head>
   <body>
-    <div id="root"></div>
+    <div id="root">
+      <!-- Shown until the app's first render replaces it, so a slow first load is not blank (REQ-561). -->
+      <style>
+        .nl-boot {
+          min-height: 100vh;
+          display: flex;
+          flex-direction: column;
+          align-items: center;
+          justify-content: center;
+          gap: 16px;
+          background: #f8fafc;
+          color: #334155;
+          font:
+            15px system-ui,
+            -apple-system,
+            'Segoe UI',
+            'Hiragino Sans',
+            'Noto Sans JP',
+            sans-serif;
+        }
+        .nl-boot-title {
+          font-size: 22px;
+          font-weight: 700;
+          letter-spacing: 0.02em;
+        }
+        .nl-boot-bars {
+          display: grid;
+          gap: 10px;
+          width: min(560px, 86vw);
+        }
+        .nl-boot-bars span {
+          display: block;
+          height: 56px;
+          border-radius: 10px;
+          background: #e2e8f0;
+          animation: nl-boot-pulse 1.4s ease-in-out infinite;
+        }
+        @keyframes nl-boot-pulse {
+          50% {
+            opacity: 0.5;
+          }
+        }
+        @media (prefers-color-scheme: dark) {
+          .nl-boot {
+            background: #0f172a;
+            color: #cbd5e1;
+          }
+          .nl-boot-bars span {
+            background: #1e293b;
+          }
+        }
+        @media (prefers-reduced-motion: reduce) {
+          .nl-boot-bars span {
+            animation: none;
+          }
+        }
+      </style>
+      <div class="nl-boot" role="status" aria-live="polite">
+        <div class="nl-boot-title">netlab</div>
+        <div class="nl-boot-bars" aria-hidden="true"><span></span><span></span><span></span></div>
+        <div>Loading… / 読み込み中…</div>
+      </div>
+    </div>
     <script type="module" src="/demo/main.tsx"></script>
   </body>
 </html>

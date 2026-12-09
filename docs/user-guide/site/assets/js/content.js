@@ -171,9 +171,11 @@ window.USER_GUIDE_CONTENT = {
         html: `<p>ギャラリーはレッスンの一覧です。左の列でカテゴリを選び、上の検索欄で名前・プロトコル・レイヤーから絞り込めます。</p>
                <ul>
                  <li><strong>むずかしさ</strong>（はじめて／慣れてきた／詳しく）とタグで絞り込めます。</li>
-                 <li><strong>言語</strong>は右上で切り替えます。一覧の見出しと説明、入門コース、レッスン内部の解説文、機器の詳細パネル、エディタまで日本語になります。プロトコル名・アドレス・機器名・パケットの項目名や <code>DROP</code> などの記号は、調べるときの手がかりなので英語のままです。</li>
-                 <li><strong>テーマ</strong>（ライト／ダーク）も右上で切り替えます。</li>
-                 <li><strong>これまでの進み具合</strong>に、終えた件数と「続きから」が出ます。</li>
+                 <li><strong>言語</strong>は、選ぶまではブラウザの言語に合わせます（日本語のブラウザなら日本語）。右上で切り替えると、その選択を覚えます。一覧の見出しと説明、入門コース、レッスン内部の解説文、機器の詳細パネル、エディタまで日本語になります。プロトコル名・アドレス・機器名・パケットの項目名や <code>DROP</code> などの記号は、調べるときの手がかりなので英語のままです。</li>
+                 <li><strong>テーマ</strong>（ライト／ダーク）も右上で切り替えます。選ぶまでは、ギャラリーもレッスンも OS のライト／ダークの設定に合わせます。選んだテーマは、ギャラリーとすべてのレッスンで使われます。</li>
+                 <li><strong>これまでの進み具合</strong>に、終えた件数と、のこりの目安（「のこり約 24 時間」など）と「続きから」が出ます。</li>
+                 <li>スマートフォンでは、レッスンが 9 件以上あるカテゴリは最初の 6 件だけを表示します。「すべて表示（N 件）」を押すと残りも出ます。</li>
+                 <li><strong>開発者の方へ</strong>の欄には、このシミュレータを自分の React アプリに入れるためのコマンド <code>npm i @koseki2580/netlab</code> と「コピー」ボタン、npm・GitHub・API リファレンス・埋め込みの例へのリンクがあります。</li>
                </ul>`
       },
       {
@@ -441,7 +443,8 @@ window.USER_GUIDE_CONTENT = {
         html: `<p><strong>パケットが届かない</strong> — タイムラインの DROP の行にある理由を見てください（行には言葉で書かれ、言葉のない理由だけ下のようなコードのまま出ます）。<code>no-route</code> は経路がない（ルータは送信元へ ICMP の到達不能を返し、DROP のあとの行に出ます）、<code>no-receiver</code> はスイッチがすべてのポートに写したが受け取る機器がなかった、<code>not-group-member</code> はそのグループに参加していない、<code>acl-deny</code> はフィルタで止められた、<code>next-hop-off-link</code> はルートの次のルータがそのルータのどのネットワークにもいない、<code>reserved-address</code> は機器にネットワークアドレスかブロードキャストアドレスが付いている、という意味です。レッスンによっては、それを見せることが目的です。</p>
                <p><strong>図が画面に収まらない</strong> — 右下の「全体」（英語表示では <code>fit</code>）を押すと全体が入ります。</p>
                <p><strong>言語が英語のまま</strong> — ギャラリー右上で「日本語」を選んでください。プロトコル名やアドレス、<code>DROP</code> などの記号は、そのまま英語で表示されます。</p>
-               <p><strong>進み具合が保存されない</strong> — ブラウザのプライベートモードや、サイトデータを保存しない設定では記録できません。</p>`
+               <p><strong>進み具合が保存されない</strong> — ブラウザのプライベートモードや、サイトデータを保存しない設定では記録できません。</p>
+               <p><strong>「ページを読み込んでいます…」と出る</strong> — レッスンや練習問題のページは、初めて開いたときにその分だけ読み込みます。回線が遅いとしばらく表示されます。開いたままのタブで新しい版が公開されていた場合は、一度だけ自動で再読み込みします。</p>`
       }
     ]
   },
@@ -617,9 +620,11 @@ window.USER_GUIDE_CONTENT = {
         html: `<p>The gallery lists the lessons. Pick a category on the left, or search by name, protocol or layer at the top.</p>
                <ul>
                  <li>Filter by <strong>difficulty</strong> (beginner, intermediate, advanced) and by tag.</li>
-                 <li><strong>Language</strong> is chosen top right. It changes the catalogue, the course, the lessons themselves, the device detail panel and the editor; protocol names, addresses, device names and codes such as <code>DROP</code> stay as they are.</li>
-                 <li><strong>Theme</strong> (light or dark) is chosen there too.</li>
-                 <li><strong>Your progress</strong> shows how many you have finished and offers to resume.</li>
+                 <li><strong>Language</strong> follows your browser until you choose one (a Japanese browser opens in Japanese); choosing at the top right is remembered. It changes the catalogue, the course, the lessons themselves, the device detail panel and the editor; protocol names, addresses, device names and codes such as <code>DROP</code> stay as they are.</li>
+                 <li><strong>Theme</strong> (light or dark) is chosen there too. Until you choose, the gallery and the lessons follow your system's light or dark setting; the theme you choose is used by the gallery and every lesson.</li>
+                 <li><strong>Your progress</strong> shows how many you have finished, about how long is left (for example “about 24 h left”), and offers to resume.</li>
+                 <li>On a phone, a category with more than eight lessons shows the first six; <strong>Show all N</strong> shows the rest.</li>
+                 <li><strong>For developers</strong> gives the command to add this simulator to your own React app, <code>npm i @koseki2580/netlab</code>, with a <strong>Copy</strong> button, and links to npm, GitHub, the API reference and the embedding example.</li>
                </ul>`
       },
       {
@@ -887,7 +892,8 @@ window.USER_GUIDE_CONTENT = {
         html: `<p><strong>The packet did not arrive.</strong> Read the reason on the DROP row of the timeline (it is said in words; only a reason with no words keeps a code like those below). <code>no-route</code> means there was no route to it (the router then sends the sender ICMP Destination Unreachable, in the rows after the drop), <code>no-receiver</code> means a switch copied it out of every port and no device took it, <code>not-group-member</code> means the host had not joined that multicast group, <code>acl-deny</code> means a filter stopped it, <code>next-hop-off-link</code> means a route names a next router on none of that router’s networks, <code>reserved-address</code> means a device has its subnet’s network or broadcast address. On some lessons, showing you that is the point.</p>
                <p><strong>The diagram does not fit.</strong> Press <code>fit</code> at the bottom right.</p>
                <p><strong>Still in English.</strong> Choose 日本語 at the top right of the gallery. Protocol names, addresses and codes such as <code>DROP</code> stay in English either way.</p>
-               <p><strong>Progress is not remembered.</strong> A private window, or a browser set not to keep site data, has nowhere to store it.</p>`
+               <p><strong>Progress is not remembered.</strong> A private window, or a browser set not to keep site data, has nowhere to store it.</p>
+               <p><strong>"Loading the page…" shows for a while.</strong> A lesson or exercise page loads its code the first time you open it, which takes a moment on a slow connection. If a new version was published while the tab was open, the page reloads itself once.</p>`
       }
     ]
   }

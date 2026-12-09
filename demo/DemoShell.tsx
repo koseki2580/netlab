@@ -24,6 +24,7 @@ import { ShellChromeProvider } from './ShellChromeContext';
 import { TouchHelpOverlay } from './components/TouchHelpOverlay';
 import { I18nProvider } from '../src/i18n/I18nProvider';
 import { readLearningLocale } from './learning/learningLocale';
+import { systemThemeMode } from './sitePreferences';
 import { DEMO_COPY_JA } from './galleryJa';
 import { LESSONS, SCENARIO_ROUTES, type Lesson } from './lessonManifest';
 import { GalleryLocaleProvider } from './localeContext';
@@ -46,8 +47,8 @@ const isE2e =
  * honour two of them, so a learner who chose Light got a dark lesson with no
  * way to tell whether the setting had been ignored or forgotten.
  *
- * Only what is actually stored is applied. A lesson opened by someone who never
- * expressed a preference keeps the dark it is designed as.
+ * Only what is actually stored is applied, except the theme: with none stored
+ * it follows the browser's colour scheme, the gallery's default too (REQ-557).
  */
 function readPersistedAxes(): {
   colorBlindSafe: NetlabCbSafe;
@@ -68,9 +69,12 @@ function readPersistedAxes(): {
     if (storage.getItem('nl_a11y_cbsafe') === 'on') colorBlindSafe = 'on';
     if (storage.getItem('nl_a11y_contrast') === 'more') contrast = 'more';
 
+    // A stored choice wins; with none, the browser's colour scheme decides, as
+    // it does in the gallery, so the two never disagree (REQ-557).
     const storedTheme = storage.getItem('netlab-theme-mode');
-    if (storedTheme === 'light') theme = NETLAB_LIGHT_THEME;
-    else if (storedTheme === 'dark') theme = NETLAB_DARK_THEME;
+    const themeMode =
+      storedTheme === 'light' || storedTheme === 'dark' ? storedTheme : systemThemeMode();
+    theme = themeMode === 'light' ? NETLAB_LIGHT_THEME : NETLAB_DARK_THEME;
 
     const storedPalette = storage.getItem('netlab-palette');
     if (storedPalette === 'studio' || storedPalette === 'academic') palette = storedPalette;

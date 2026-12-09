@@ -20,8 +20,9 @@ async function scan(page: import('@playwright/test').Page) {
   return results.violations;
 }
 
-/** TC-136 — the course is usable in the dark theme it opens in. */
+/** TC-136 — the course is usable in the dark theme a dark system opens it in. */
 test('the course has no accessibility violations', async ({ page, demoPage }) => {
+  await page.emulateMedia({ colorScheme: 'dark' });
   await page.addInitScript(() => {
     try {
       window.localStorage.removeItem('netlab-course-step');
@@ -61,26 +62,33 @@ test('the course has no accessibility violations in light', async ({ page, galle
  * TC-138 — the finished course is a page of its own, and the last thing a
  * beginner sees.
  */
-test('the finished course has no accessibility violations', async ({ page, demoPage }) => {
-  test.setTimeout(180_000);
-  await page.addInitScript(() => {
-    try {
-      window.localStorage.removeItem('netlab-course-step');
-    } catch {
-      /* a first visit has nothing stored anyway */
+for (const colorScheme of ['dark', 'light'] as const) {
+  test(`the finished course has no accessibility violations (${colorScheme})`, async ({
+    page,
+    demoPage,
+  }) => {
+    test.setTimeout(180_000);
+    // Both themes: with nothing stored the course follows the system (REQ-557).
+    await page.emulateMedia({ colorScheme });
+    await page.addInitScript(() => {
+      try {
+        window.localStorage.removeItem('netlab-course-step');
+      } catch {
+        /* a first visit has nothing stored anyway */
+      }
+    });
+    await demoPage.goto('/course');
+    await expect(page.getByTestId(SEL.course.title)).toBeVisible();
+
+    while ((await page.getByTestId(SEL.course.finished).count()) === 0) {
+      // The last step asks which row of the routing table the router will use (REQ-461).
+      const predict = page.getByTestId(SEL.course.guess('192.168.1.0/24'));
+      if ((await predict.count()) > 0) await predict.click();
+      await page.getByTestId(SEL.course.send).click();
+      await expect(page.getByTestId(SEL.course.next)).toBeVisible();
+      await page.getByTestId(SEL.course.next).click();
     }
+
+    expect(await scan(page)).toEqual([]);
   });
-  await demoPage.goto('/course');
-  await expect(page.getByTestId(SEL.course.title)).toBeVisible();
-
-  while ((await page.getByTestId(SEL.course.finished).count()) === 0) {
-    // The last step asks which row of the routing table the router will use (REQ-461).
-    const predict = page.getByTestId(SEL.course.guess('192.168.1.0/24'));
-    if ((await predict.count()) > 0) await predict.click();
-    await page.getByTestId(SEL.course.send).click();
-    await expect(page.getByTestId(SEL.course.next)).toBeVisible();
-    await page.getByTestId(SEL.course.next).click();
-  }
-
-  expect(await scan(page)).toEqual([]);
-});
+}

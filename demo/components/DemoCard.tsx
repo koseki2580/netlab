@@ -245,15 +245,17 @@ export function DemoCard({
           marginBottom: 8,
         }}
       >
-        <div
+        {/* A card title is a heading under its category's h2 (REQ-559). */}
+        <h3
           style={{
+            margin: 0,
             fontSize: 'var(--demo-card-title, 14px)',
             fontWeight: 700,
             color: 'var(--netlab-text-primary)',
           }}
         >
           {demo.title}
-        </div>
+        </h3>
 
         {(difficulty || layerTag || protoTags.length > 0) && (
           <div style={{ display: 'flex', flexWrap: 'wrap', gap: 4 }}>

@@ -13,9 +13,9 @@ test.use({ viewportPreset: 'wide' });
  * opened a lesson got a dark one, with no way to tell whether the setting had
  * been ignored or forgotten.
  *
- * The pair matters: a lesson opened without choosing anything must stay dark,
- * because that is what the lessons are designed as and a preference nobody
- * expressed is not a preference.
+ * The pair matters: a lesson opened without choosing anything follows the
+ * browser's colour scheme, as the gallery does (REQ-557), because a preference
+ * nobody expressed in the app is not one to record.
  */
 function lessonBackground(page: import('@playwright/test').Page) {
   return page.evaluate(() => {
@@ -30,13 +30,19 @@ function brightness(colour: string): number {
   return 0.2126 * r + 0.7152 * g + 0.0722 * b;
 }
 
-test('a lesson opened without choosing a theme stays dark', async ({ page, demoPage }) => {
+test('a lesson opened without choosing a theme follows the system', async ({ page, demoPage }) => {
+  await page.emulateMedia({ colorScheme: 'dark' });
   await demoPage.goto('/routing/client-server');
   await expect(page.getByTestId(SEL.canvas.node).first()).toBeVisible();
+  expect(brightness(await lessonBackground(page)), 'dark under a dark system').toBeLessThan(80);
 
-  expect(brightness(await lessonBackground(page)), 'the lesson is dark by default').toBeLessThan(
-    80,
-  );
+  await page.emulateMedia({ colorScheme: 'light' });
+  await page.reload();
+  await expect(page.getByTestId(SEL.canvas.node).first()).toBeVisible();
+  expect(
+    brightness(await settled(() => lessonBackground(page), { what: 'the background' })),
+    'light under a light system',
+  ).toBeGreaterThan(180);
 });
 
 test('a lesson follows the theme chosen in the gallery, either way', async ({
@@ -52,8 +58,9 @@ test('a lesson follows the theme chosen in the gallery, either way', async ({
     return brightness(await settled(() => lessonBackground(page), { what: 'the background' }));
   };
 
-  // Dark first: the gallery opens light, so this is the choice that proves the
-  // setting is being read rather than the default coinciding with it.
+  // Dark first: under Playwright's light colour scheme the gallery opens
+  // light, so this is the choice that proves the setting is being read rather
+  // than the default coinciding with it.
   expect(await chooseThenOpen('dark'), 'choosing Dark gives a dark lesson').toBeLessThan(80);
   expect(await chooseThenOpen('light'), 'choosing Light gives a light lesson').toBeGreaterThan(180);
 });
