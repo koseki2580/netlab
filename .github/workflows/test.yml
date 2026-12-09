@@ -11,7 +11,7 @@ permissions:
 
 jobs:
   test:
-    runs-on: ubuntu-latest
+    runs-on: ubuntu-24.04 # Playwright 1.59 does not support ubuntu-latest (26.04)
     env:
       FORCE_JAVASCRIPT_ACTIONS_TO_NODE24: true
 
@@ -110,7 +110,7 @@ jobs:
         run: npm audit --audit-level=high --omit=dev
 
   e2e:
-    runs-on: ubuntu-latest
+    runs-on: ubuntu-24.04 # Playwright 1.59 does not support ubuntu-latest (26.04)
     env:
       FORCE_JAVASCRIPT_ACTIONS_TO_NODE24: true
     steps:
