@@ -47,9 +47,13 @@ export default [
   eager({ path: 'dist/protocols/quic/index.js', limit: '3 kB' }),
   eager({ path: 'dist/protocols/http2/index.js', limit: '2 kB' }),
   eager({ path: 'dist/protocols/http3/index.js', limit: '2 kB' }),
-  // 46.5 kB once forward hops record their 802.1Q tag (REQ-490).
-  eager({ name: 'worker', path: 'dist/assets/worker.entry-*.js', limit: '46.5 kB' }),
-  eager({ name: 'ui:simulation-context', path: 'dist/sandbox-mode-*.mjs', limit: '66 kB' }),
+  // The simulation worker, inlined with the wire tiers it loads on first use (REQ-540): one chunk the
+  // entry imports only when an engine first starts a worker. 46.5 kB as a separate file before.
+  eager({ name: 'worker', path: 'dist/startSimulationWorker.inline-*.mjs', limit: '59 kB' }),
+  eager({ name: 'ui:simulation-context', path: 'dist/SimulationContext-*.mjs', limit: '66 kB' }),
+  // The canvas and what it imports statically: what a static diagram downloads besides the root
+  // entry (REQ-550). The sandbox, tutorials and assessments load in other chunks.
+  eager({ name: 'ui:canvas', path: 'dist/NetlabCanvas-*.mjs', limit: '48 kB' }),
   eager({ name: 'ui:node-ports', path: 'dist/NodePorts-*.mjs', limit: '3 kB' }),
   // The terminal's commands, loaded when one first runs (REQ-361). 7.5 kB after ss -l/-u/-a
   // (REQ-418) and curl's limits and escaping (REQ-419); still loaded only on the first command.

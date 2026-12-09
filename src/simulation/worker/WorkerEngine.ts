@@ -26,6 +26,8 @@ import {
   type SimulationWorkerResult,
 } from './protocol';
 import { INITIAL_SIMULATION_STATE } from './initialState';
+import { createDeferredWorker } from './deferredWorker';
+import { createInProcessWorker } from './inProcessWorker';
 
 export interface WorkerLike {
   onmessage: ((event: MessageEvent<SimulationWorkerEvent>) => void) | null;
@@ -74,14 +76,63 @@ function clone<T>(value: T): T {
   return structuredClone(value);
 }
 
+/**
+ * The worker's code is loaded on first use: in the library it is inlined in its own chunk (REQ-540),
+ * which the package entry does not load.
+ */
 function createDefaultWorker(): WorkerLike {
-  return new Worker(new URL('./worker.entry.ts', import.meta.url), {
-    type: 'module',
-  }) as unknown as WorkerLike;
+  return createDeferredWorker(async () => {
+    const { startSimulationWorker } = await import('./startSimulationWorker');
+    return startSimulationWorker() as unknown as WorkerLike;
+  });
 }
+
+/** How many times a worker that fails before it is ready is started again (REQ-542). */
+const MAX_RESPAWNS = 3;
+/** The first respawn's delay; each next one waits twice as long. */
+const RESPAWN_DELAY_MS = 100;
 
 function resultError(message: string): Error {
   return new Error(`[netlab] simulation worker ${message}`);
+}
+
+/** A failure the engine recovers from by starting another worker; it never fails readiness. */
+class WorkerCrashError extends Error {}
+
+interface Readiness {
+  readonly promise: Promise<void>;
+  readonly resolve: () => void;
+  readonly reject: (error: Error) => void;
+  settled: boolean;
+}
+
+function createReadiness(): Readiness {
+  let resolve!: () => void;
+  let reject!: (error: Error) => void;
+  const promise = new Promise<void>((done, fail) => {
+    resolve = done;
+    reject = fail;
+  });
+  // Nobody may be waiting yet; a failed start must not surface as an unhandled rejection.
+  promise.catch(() => undefined);
+  const readiness: Readiness = {
+    promise,
+    resolve: () => {
+      readiness.settled = true;
+      resolve();
+    },
+    reject: (error) => {
+      readiness.settled = true;
+      reject(error);
+    },
+    settled: false,
+  };
+  return readiness;
+}
+
+function failureMessage(event: Event | undefined): string | null {
+  const message = (event as ErrorEvent | undefined)?.message;
+  return typeof message === 'string' && message.length > 0 ? message : null;
 }
 
 function formatWorkerErrorDetail(detail: unknown): string {
@@ -104,7 +155,7 @@ export class WorkerEngine implements SimulationEnginePort {
   private runtime: SimulationRuntimeSnapshot = EMPTY_RUNTIME;
   private readonly topology: NetworkTopology;
   private readonly timeoutMs: number;
-  private readonly createWorker: () => WorkerLike;
+  private createWorker: () => WorkerLike;
   private readonly pending = new Map<string, PendingRequest>();
   private readonly listeners = new Set<(state: SimulationState) => void>();
   private playIntervalMs: number;
@@ -113,7 +164,11 @@ export class WorkerEngine implements SimulationEnginePort {
   private readonly traceDetailLevel: TraceDetailLevel;
   private readonly arpCache: ArpCacheMode | undefined;
   private disposed = false;
-  private readyPromise: Promise<void>;
+  private readiness: Readiness = createReadiness();
+  /** Failures since a worker was last ready (REQ-542). */
+  private failuresSinceReady = 0;
+  private onMainThread = false;
+  private respawnTimer: ReturnType<typeof setTimeout> | null = null;
 
   constructor(
     topology: NetworkTopology,
@@ -128,12 +183,11 @@ export class WorkerEngine implements SimulationEnginePort {
     this.timeoutMs = opts.timeoutMs ?? 5000;
     this.createWorker = opts.createWorker ?? createDefaultWorker;
     this.worker = this.createAndWireWorker();
-    this.readyPromise = this.seedWorker();
-    void this.readyPromise.catch(() => undefined);
+    this.seedWorker();
   }
 
   ready(): Promise<void> {
-    return this.readyPromise;
+    return this.readiness.promise;
   }
 
   getState(): SimulationState {
@@ -403,7 +457,7 @@ export class WorkerEngine implements SimulationEnginePort {
     multicastMac: string,
     portId: string,
   ): void {
-    void this.request({
+    this.ignoreFailure({
       type: 'multicastMembership',
       switchId,
       vlanId,
@@ -419,7 +473,7 @@ export class WorkerEngine implements SimulationEnginePort {
     multicastMac: string,
     portId: string,
   ): void {
-    void this.request({
+    this.ignoreFailure({
       type: 'multicastMembership',
       switchId,
       vlanId,
@@ -430,11 +484,11 @@ export class WorkerEngine implements SimulationEnginePort {
   }
 
   addJoinedGroup(nodeId: string, group: string): void {
-    void this.request({ type: 'joinGroup', nodeId, group, join: true });
+    this.ignoreFailure({ type: 'joinGroup', nodeId, group, join: true });
   }
 
   removeJoinedGroup(nodeId: string, group: string): void {
-    void this.request({ type: 'joinGroup', nodeId, group, join: false });
+    this.ignoreFailure({ type: 'joinGroup', nodeId, group, join: false });
   }
 
   dispose(): void {
@@ -443,6 +497,7 @@ export class WorkerEngine implements SimulationEnginePort {
     }
 
     this.disposed = true;
+    if (this.respawnTimer !== null) clearTimeout(this.respawnTimer);
     this.pending.forEach((pending) => {
       clearTimeout(pending.timeout);
       pending.reject(resultError('was disposed'));
@@ -455,14 +510,21 @@ export class WorkerEngine implements SimulationEnginePort {
 
   private createAndWireWorker(): WorkerLike {
     const worker = this.createWorker();
-    worker.onmessage = (event) => this.handleEvent(event.data);
-    worker.onerror = () => this.handleCrash('error');
-    worker.onmessageerror = () => this.handleCrash('messageerror');
+    worker.onmessage = (event) => {
+      if (this.worker === worker) this.handleEvent(event.data);
+    };
+    worker.onerror = (event) => {
+      if (this.worker === worker) this.handleCrash('error', event);
+    };
+    worker.onmessageerror = () => {
+      if (this.worker === worker) this.handleCrash('messageerror');
+    };
     return worker;
   }
 
-  private seedWorker(): Promise<void> {
-    return this.postCommand(
+  private seedWorker(): void {
+    const readiness = this.readiness;
+    this.postCommand(
       {
         type: 'seed',
         topology: this.topology,
@@ -472,12 +534,26 @@ export class WorkerEngine implements SimulationEnginePort {
         ...(this.arpCache !== undefined ? { arpCache: this.arpCache } : {}),
       },
       'ready',
-    ).then(() => undefined);
+    ).then(
+      () => {
+        this.failuresSinceReady = 0;
+        readiness.resolve();
+      },
+      (error: Error) => {
+        // A crash is followed by another worker, whose seed settles readiness.
+        if (!(error instanceof WorkerCrashError)) readiness.reject(error);
+      },
+    );
   }
 
   private async request(command: CommandBody): Promise<SimulationWorkerResult> {
-    await this.readyPromise;
+    await this.readiness.promise;
     return this.postCommand(command, 'result');
+  }
+
+  /** A command nobody awaits: its failure is not an unhandled rejection. */
+  private ignoreFailure(command: CommandBody): void {
+    this.request(command).catch(() => undefined);
   }
 
   private postCommand(
@@ -500,7 +576,7 @@ export class WorkerEngine implements SimulationEnginePort {
   }
 
   private fireAndForget(command: CommandBody): void {
-    void this.request(command)
+    this.request(command)
       .then(() => this.refreshPcapRecords())
       .catch(() => undefined);
   }
@@ -563,21 +639,62 @@ export class WorkerEngine implements SimulationEnginePort {
     pending.reject(error);
   }
 
-  private handleCrash(reason: 'error' | 'messageerror'): void {
+  /**
+   * Starts another worker, after a delay that doubles with each failure since a worker was last
+   * ready. A fourth failure in a row runs the worker's runtime on the main thread instead (REQ-542).
+   */
+  private handleCrash(reason: 'error' | 'messageerror', event?: Event): void {
     if (this.disposed) {
       return;
     }
 
+    const detail = failureMessage(event);
     this.pending.forEach((pending) => {
       clearTimeout(pending.timeout);
-      pending.reject(resultError(`crashed: ${reason}`));
+      pending.reject(
+        new WorkerCrashError(
+          `[netlab] simulation worker crashed: ${reason}${detail ? ` (${detail})` : ''}`,
+        ),
+      );
     });
     this.pending.clear();
     this.worker.terminate();
+    if (this.readiness.settled) {
+      this.readiness = createReadiness();
+    }
+
+    this.failuresSinceReady += 1;
+    if (this.onMainThread) {
+      this.readiness.reject(
+        resultError(`could not run on the main thread${detail ? `: ${detail}` : ''}`),
+      );
+      return;
+    }
+    if (this.failuresSinceReady > MAX_RESPAWNS) {
+      this.onMainThread = true;
+      console.warn(
+        `[netlab] the simulation worker could not start (${this.failuresSinceReady} attempts` +
+          `${detail ? `; last error: ${detail}` : ''}). The simulation now runs on the main thread. ` +
+          'Pass `useMainThread` to <SimulationProvider>, <TopologyEditor> or <NetlabApp> to skip the ' +
+          'worker, e.g. where a Content-Security-Policy blocks blob: workers.',
+      );
+      this.createWorker = createInProcessWorker;
+      this.respawn();
+      return;
+    }
+
+    const delay = RESPAWN_DELAY_MS * 2 ** (this.failuresSinceReady - 1);
+    this.respawnTimer = setTimeout(() => {
+      this.respawnTimer = null;
+      this.respawn();
+    }, delay);
+    void this.hookEngine.emit('sandbox:engine-respawned', { reason }).catch(() => undefined);
+  }
+
+  private respawn(): void {
+    if (this.disposed) return;
     this.worker = this.createAndWireWorker();
-    this.readyPromise = this.seedWorker();
-    void this.readyPromise.catch(() => undefined);
-    void this.hookEngine.emit('sandbox:engine-respawned', { reason });
+    this.seedWorker();
   }
 
   private async refreshPcapRecords(): Promise<void> {

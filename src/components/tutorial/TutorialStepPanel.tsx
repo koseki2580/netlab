@@ -3,7 +3,7 @@ import { useI18n } from '../../i18n/useI18n';
 import { useTutorialRunner } from '../../tutorials';
 
 const CARD_STYLE: CSSProperties = {
-  background: 'rgba(15, 23, 42, 0.96)',
+  background: 'var(--netlab-bg-elevated)',
   border: '1px solid var(--netlab-border)',
   borderRadius: 14,
   color: 'var(--netlab-text-primary)',
@@ -43,7 +43,10 @@ export function TutorialStepPanel() {
   if (state.status === 'exited') {
     return (
       <section data-testid="tutorial-step-panel" data-tutorial-status="exited" style={CARD_STYLE}>
-        <div id="netlab-tutorial-title" style={{ color: '#f8fafc', fontWeight: 700 }}>
+        <div
+          id="netlab-tutorial-title"
+          style={{ color: 'var(--netlab-text-primary)', fontWeight: 700 }}
+        >
           {tutorial.title}
         </div>
         <p style={{ ...MUTED_STYLE, margin: '8px 0 0' }}>{t('simulation.tutorial.dismissed')}</p>
@@ -84,7 +87,7 @@ export function TutorialStepPanel() {
           <button
             type="button"
             onClick={exit}
-            style={buttonStyle('var(--netlab-border)', '#f8fafc')}
+            style={buttonStyle('var(--netlab-bg-surface)', 'var(--netlab-text-primary)')}
           >
             {t('simulation.tutorial.dismiss')}
           </button>
@@ -131,7 +134,7 @@ export function TutorialStepPanel() {
           <button
             type="button"
             onClick={exit}
-            style={buttonStyle('var(--netlab-border)', '#f8fafc')}
+            style={buttonStyle('var(--netlab-bg-surface)', 'var(--netlab-text-primary)')}
           >
             {t('simulation.tutorial.close')}
           </button>
@@ -184,7 +187,11 @@ export function TutorialStepPanel() {
             {t('simulation.tutorial.restartSteps')}
           </button>
         ) : null}
-        <button type="button" onClick={exit} style={buttonStyle('var(--netlab-border)', '#f8fafc')}>
+        <button
+          type="button"
+          onClick={exit}
+          style={buttonStyle('var(--netlab-bg-surface)', 'var(--netlab-text-primary)')}
+        >
           {t('simulation.tutorial.exit')}
         </button>
       </div>

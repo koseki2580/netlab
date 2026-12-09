@@ -6,7 +6,7 @@ import { useSandboxIntro } from '../../sandbox/intro/useSandboxIntro';
 import { NetlabContext } from '../NetlabContext';
 
 const CARD_STYLE: CSSProperties = {
-  background: 'rgba(15, 23, 42, 0.96)',
+  background: 'var(--netlab-bg-elevated)',
   border: '1px solid var(--netlab-border)',
   borderRadius: 14,
   color: 'var(--netlab-text-primary)',
@@ -22,13 +22,13 @@ const MUTED_STYLE: CSSProperties = {
   lineHeight: 1.5,
 };
 
-function buttonStyle(background: string): CSSProperties {
+function buttonStyle(background: string, color = '#f8fafc'): CSSProperties {
   return {
     padding: '8px 12px',
     borderRadius: 8,
     border: '1px solid transparent',
     background,
-    color: '#f8fafc',
+    color,
     cursor: 'pointer',
     fontFamily: 'monospace',
     fontSize: 12,
@@ -136,7 +136,11 @@ export function SandboxIntroOverlay() {
               {t('sandbox.intro.restart')}
             </button>
           )}
-          <button type="button" onClick={intro.skip} style={buttonStyle('var(--netlab-border)')}>
+          <button
+            type="button"
+            onClick={intro.skip}
+            style={buttonStyle('var(--netlab-bg-surface)', 'var(--netlab-text-primary)')}
+          >
             {t('sandbox.intro.skip')}
           </button>
         </div>

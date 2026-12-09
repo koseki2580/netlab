@@ -75,7 +75,8 @@ const actEnvironment = globalThis as typeof globalThis & {
   IS_REACT_ACT_ENVIRONMENT?: boolean;
 };
 
-function render(ui: React.ReactElement) {
+// The canvas loads through `import()` (REQ-550): settle it before asserting.
+async function render(ui: React.ReactElement) {
   if (!container) {
     container = document.createElement('div');
     document.body.appendChild(container);
@@ -85,12 +86,12 @@ function render(ui: React.ReactElement) {
     root = createRoot(container);
   }
 
-  act(() => {
+  await act(async () => {
     root?.render(ui);
   });
 }
 
-function renderWithSandbox(mode: SandboxMode, children: ReactNode = <BeforeAfterView />) {
+async function renderWithSandbox(mode: SandboxMode, children: ReactNode = <BeforeAfterView />) {
   const runner = makeRunner(mode);
   const value: SandboxContextValue = {
     mode,
@@ -112,7 +113,7 @@ function renderWithSandbox(mode: SandboxMode, children: ReactNode = <BeforeAfter
     setDiffFilter: vi.fn(),
   };
 
-  render(<SandboxContext.Provider value={value}>{children}</SandboxContext.Provider>);
+  await render(<SandboxContext.Provider value={value}>{children}</SandboxContext.Provider>);
 
   return runner;
 }
@@ -138,35 +139,36 @@ afterEach(() => {
   vi.restoreAllMocks();
 });
 
+// TC-3333 (REQ-551): the canvas loads through import(); the view behaves as before.
 describe('BeforeAfterView', () => {
-  it('renders nothing in alpha mode', () => {
-    renderWithSandbox('alpha');
+  it('renders nothing in alpha mode', async () => {
+    await renderWithSandbox('alpha');
 
     expect(container?.querySelector('[data-testid="before-after-view"]')).toBeNull();
   });
 
-  it('renders two canvases in beta mode', () => {
-    renderWithSandbox('beta');
+  it('renders two canvases in beta mode', async () => {
+    await renderWithSandbox('beta');
 
     expect(container?.querySelectorAll('[data-testid="mock-canvas"]')).toHaveLength(2);
   });
 
-  it('unmounts the second canvas when rerendered in alpha mode', () => {
-    renderWithSandbox('beta');
-    renderWithSandbox('alpha');
+  it('unmounts the second canvas when rerendered in alpha mode', async () => {
+    await renderWithSandbox('beta');
+    await renderWithSandbox('alpha');
 
     expect(container?.querySelectorAll('[data-testid="mock-canvas"]')).toHaveLength(0);
   });
 
-  it('passes branch state through SimulationContext', () => {
-    renderWithSandbox('beta');
+  it('passes branch state through SimulationContext', async () => {
+    await renderWithSandbox('beta');
 
     const canvases = Array.from(container?.querySelectorAll('[data-testid="mock-canvas"]') ?? []);
     expect(canvases.map((canvas) => canvas.getAttribute('data-step'))).toEqual(['2', '2']);
   });
 
-  it('syncs viewport changes from either canvas', () => {
-    renderWithSandbox('beta');
+  it('syncs viewport changes from either canvas', async () => {
+    await renderWithSandbox('beta');
     const move = canvasState.moveHandlers[0];
     expect(move).toBeDefined();
     if (!move) return;

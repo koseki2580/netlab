@@ -1416,8 +1416,44 @@ describe('SimulationEngine hook emission', () => {
 
     expect(forwardSpy).toHaveBeenCalledOnce();
     const [ctx] = spyCall(forwardSpy);
-    expect(ctx.fromNodeId).toBe('client-1');
+    // The link router-1 sends it across (REQ-545), not where it came from.
+    expect(ctx.fromNodeId).toBe('router-1');
     expect(ctx.toNodeId).toBe('server-1');
+  });
+
+  it('TC-3321: reports each link crossed on a three-hop path, and nothing until playback steps', async () => {
+    const hookEngine = new HookEngine();
+    const engine = new SimulationEngine(routerSwitchHostTopology(), hookEngine);
+    const packet = () => makePacket('p1', 'client-1', 'server-1', '10.0.0.10', '203.0.113.10');
+    await warmUp(engine, packet());
+
+    const events: string[] = [];
+    hookEngine.on('packet:create', async (_ctx, next) => {
+      events.push('packet:create');
+      await next();
+    });
+    hookEngine.on('packet:forward', async (ctx, next) => {
+      events.push(`packet:forward ${ctx.fromNodeId}->${ctx.toNodeId}`);
+      await next();
+    });
+    hookEngine.on('packet:deliver', async (_ctx, next) => {
+      events.push('packet:deliver');
+      await next();
+    });
+
+    await engine.send(packet());
+    await Promise.resolve();
+    expect(events).toEqual([]);
+
+    while (engine.getState().status !== 'done') engine.step();
+    await Promise.resolve();
+
+    expect(events).toEqual([
+      'packet:create',
+      'packet:forward router-1->switch-1',
+      'packet:forward switch-1->server-1',
+      'packet:deliver',
+    ]);
   });
 
   it('emits packet:deliver on the deliver hop', async () => {

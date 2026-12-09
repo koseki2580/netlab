@@ -48,6 +48,9 @@ jobs:
       - name: Bundle isolation
         run: npm run build && npm run tree-shake:check
 
+      - name: Demo first-load budget
+        run: npm run build:demo && node scripts/demo-bundle-check.mjs dist-demo
+
       - name: Coverage
         run: npm run coverage
 
@@ -95,7 +98,11 @@ jobs:
         run: npm run tarball:check
         continue-on-error: true
 
-      # Blocking: the packed package must install and load as users load it.
+      # Blocking: the packed package must install and load as users load it, and a Vite app built
+      # on it must run the simulation worker in Chromium (REQ-541).
+      - name: Install Chromium for the consumer check
+        run: npx playwright install --with-deps chromium
+
       - name: Consumer install check
         run: npm run consumer:check
 

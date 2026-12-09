@@ -66,15 +66,20 @@ The worker never receives functions, DOM objects, React state, or `HookEngine` i
 
 ## Error Handling And Respawn
 
-`WorkerEngine` rejects the matching request when the worker posts an `error` event. If the worker crashes through `onerror` or `messageerror`, the facade:
+`WorkerEngine` rejects the matching request when the worker posts an `error` event. If the worker crashes through `onerror` or `messageerror`, the facade (REQ-542):
 
-1. terminates the old worker,
-2. creates a new worker,
-3. reseeds it from the latest confirmed topology, state, and play interval,
-4. rejects commands that were in flight at crash time, and
-5. emits the `sandbox:engine-respawned` hook on the main thread when available.
+1. rejects commands that were in flight at crash time with `[netlab] simulation worker crashed: …`,
+2. terminates the old worker,
+3. after 100, 200, then 400 ms (the delay doubles with each failure since a worker was last ready), creates a new worker and reseeds it from the latest confirmed topology, state, and play interval,
+4. emits the `sandbox:engine-respawned` hook on the main thread when available.
 
-The fallback engine has no respawn path because it runs in the current thread.
+Requests waiting for readiness keep waiting across respawns; they are not rejected. On the fourth failure in a row before any worker becomes ready, the engine logs one `console.warn` (the browser's error message, and that `useMainThread` skips the worker) and runs the worker's runtime on the main thread behind the same message protocol (`inProcessWorker.ts`); waiting requests then complete there. No crash surfaces as an unhandled rejection.
+
+## Loading the worker
+
+`WorkerEngine` loads the worker's code on first use (`startSimulationWorker.ts`, through a dynamic import). In this repository's dev server and demo build it is a separate, code-split module file (REQ-312). In the library build, `vite.config.ts` swaps in `startSimulationWorker.inline.ts`: the worker is bundled as one file (`codeSplitting: false`, `strictExecutionOrder: true`), inlined as a string into a lazily loaded chunk and started from a blob URL (REQ-540). A worker started from `new URL('./worker.entry.ts', import.meta.url)` had been emitted as `/assets/worker.entry-<hash>.js`, a root-absolute URL that a consumer's site does not serve, so every consumer's worker crashed. The server-app sandbox's worker is inlined the same way (`startSandboxWorker.ts`).
+
+A host whose Content-Security-Policy blocks `blob:` workers gets the main-thread fallback after the bounded respawns, or can skip the worker with `useMainThread` on `SimulationProvider`, `TopologyEditor` or `NetlabApp` (REQ-543).
 
 ## Sandbox Branches
 

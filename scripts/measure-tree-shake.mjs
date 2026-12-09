@@ -1,5 +1,6 @@
 #!/usr/bin/env node
 import { build } from 'esbuild';
+import { execFileSync } from 'node:child_process';
 import { mkdir, mkdtemp, readFile, rm, writeFile } from 'node:fs/promises';
 import { join } from 'node:path';
 
@@ -62,4 +63,21 @@ try {
   }
 } finally {
   await rm(tempDir, { recursive: true, force: true });
+}
+
+// A static diagram (NetlabProvider + NetlabCanvas) built by a Vite app against dist/ must not
+// download the tutorials, scenarios, assessments or sandbox up front (REQ-550, TC-3330, TC-3331).
+// Limit: measured 55.6 kB gzip (2026-12-08) + ~10 %.
+try {
+  execFileSync(
+    process.execPath,
+    [
+      'scripts/measure-consumer-bundle.mjs',
+      '--max-eager-gzip-kb=62',
+      '--forbid=observe-arp-request,basic-arp,assessment/missing-provider,sandbox:edit-applied',
+    ],
+    { stdio: 'inherit' },
+  );
+} catch {
+  process.exitCode = 1;
 }

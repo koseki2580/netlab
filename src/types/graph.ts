@@ -48,12 +48,15 @@ export interface GraphEdge<Data extends Record<string, unknown> = Record<string,
   source: string;
   target: string;
   /**
-   * Which interface the link leaves and enters by. This is a netlab concept —
-   * a router interface name — that the simulation reads; it is not a drawing
-   * instruction.
+   * Which interface of the `source` device the link is plugged into: the `id`
+   * (not the `name`) of one of its router `interfaces` or switch `ports`. The
+   * simulation reads it; it is not a drawing instruction. Leave it out on a
+   * host, and on a router whose interface the simulation can pick by subnet.
    */
   sourceHandle?: string | null;
+  /** The same for the `target` device: an interface or port `id`. */
   targetHandle?: string | null;
+  /** Free-form tag kept with the link. The canvas does not read it. */
   type?: string;
   data?: Data;
   /** The link is being shown with a packet travelling along it. */

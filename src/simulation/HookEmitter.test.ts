@@ -118,6 +118,32 @@ describe('HookEmitter.emitForHop', () => {
     });
   });
 
+  it('TC-3320: names the link the packet crosses — from the forwarding device to the next one', async () => {
+    const hookEngine = new HookEngine();
+    const emitter = new HookEmitter(hookEngine);
+    const seen: { fromNodeId: string; toNodeId: string }[] = [];
+    hookEngine.on('packet:forward', async (ctx, next) => {
+      seen.push({ fromNodeId: ctx.fromNodeId, toNodeId: ctx.toNodeId });
+      await next();
+    });
+
+    emitter.emitForHop(
+      {
+        ...baseHop(),
+        nodeId: 'r-1',
+        event: 'forward',
+        fromNodeId: 'sw-1',
+        toNodeId: 'srv-1',
+        activeEdgeId: EDGE_ID,
+      },
+      makePacket(),
+    );
+    await Promise.resolve();
+    await Promise.resolve();
+
+    expect(seen).toEqual([{ fromNodeId: 'r-1', toNodeId: 'srv-1' }]);
+  });
+
   it('falls back to activeEdgeId for egressPort when egressInterfaceId is absent', async () => {
     const hookEngine = new HookEngine();
     const emitter = new HookEmitter(hookEngine);

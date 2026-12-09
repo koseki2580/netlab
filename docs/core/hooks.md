@@ -2,16 +2,22 @@
 
 > **Status**: ✅ Implemented
 
-netlab provides a Koa-style middleware hook system that lets you observe and modify the simulation pipeline.
+netlab provides a Koa-style middleware hook system for observing the simulation.
+
+**When packet events fire.** `sendPacket` (and `engine.send`) computes a packet's whole trace up front
+and fires no packet hook. The `packet:*` hooks fire later, during playback: each time `step()` — or
+`play()`, which steps on a timer — moves onto a hop, the hook for that hop's event fires once with the
+packet as it was at that hop. Stepping back or selecting a hop fires nothing. The trace is already
+computed, so a handler observes; it cannot change where the packet goes.
 
 ## Hook Points
 
 | Hook Point                  | Trigger                                                 |
 | --------------------------- | ------------------------------------------------------- |
-| `packet:create`             | A new packet is created (e.g., from fetch())            |
-| `packet:forward`            | A packet moves from one device to another               |
-| `packet:deliver`            | A packet reaches its destination device                 |
-| `packet:drop`               | A packet is dropped (TTL=0, no route, etc.)             |
+| `packet:create`             | Playback reached the hop where the packet starts        |
+| `packet:forward`            | Playback reached a hop where a device sends it on       |
+| `packet:deliver`            | Playback reached the hop where it is delivered          |
+| `packet:drop`               | Playback reached the hop where it is dropped            |
 | `switch:learn`              | Reserved — not emitted by the built-in simulation       |
 | `router:lookup`             | Reserved — not emitted by the built-in simulation       |
 | `tcp:congestion`            | Reserved — not emitted by the built-in simulation       |
@@ -50,7 +56,7 @@ function MyComponent() {
   useEffect(() => {
     const unsubscribe = on('packet:forward', async (ctx, next) => {
       console.log(`Packet ${ctx.packet.id}: ${ctx.fromNodeId} → ${ctx.toNodeId}`);
-      await next(); // must call next() to continue the chain
+      await next(); // pass the event on to the next handler
     });
     return unsubscribe; // cleanup on unmount
   }, [on]);
@@ -125,6 +131,11 @@ If you construct a `SimulationEngine` yourself, pass it the `HookEngine` you reg
   decision: ForwardDecision;
 }
 ```
+
+`fromNodeId` → `toNodeId` is the link the packet crosses on this hop: `fromNodeId` is the device
+forwarding it and `toNodeId` the next device. On a path host-a → sw-1 → r-1 → srv-1 the events are
+host-a → sw-1, sw-1 → r-1 and r-1 → srv-1. (When host-a already knows its gateway's MAC, it sends in
+its `packet:create` hop and the first `packet:forward` is sw-1 → r-1.)
 
 ### `packet:deliver`
 
@@ -344,18 +355,9 @@ If you construct a `SimulationEngine` yourself, pass it the `HookEngine` you reg
 ## Middleware Chain Behavior
 
 - Handlers are called in registration order.
-- Each handler **must** call `next()` to continue to the next handler.
-- Omitting `next()` short-circuits: later handlers and the default behavior are skipped.
+- A handler calls `next()` to pass the event to the next handler; omitting it stops later handlers
+  from seeing the event.
 - Hooks are `async`; you can `await` inside them.
-
-```typescript
-// Short-circuit example: block all packets to a specific IP
-on('packet:forward', async (ctx, next) => {
-  const dstIp = ctx.packet.frame.payload.dstIp;
-  if (dstIp === '10.0.0.99') {
-    // do NOT call next() — packet is blocked
-    return;
-  }
-  await next();
-});
-```
+- The simulation does not wait for, or read anything back from, the chain: not calling `next()` does
+  not block a packet, and changing `ctx` does not change the trace. To make a device drop or route
+  differently, change the topology (an ACL, a route, a failed link) and send again.

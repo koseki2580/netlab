@@ -12,7 +12,8 @@ Browser-based network visualization library with OSI layer simulation, for React
 - Packet forwarding simulation with TTL handling and longest-prefix matching
 - Network area visualization (private/public subnets)
 - Extensible hook engine for observing packet events
-- Built-in controls: route table overlay, area legend
+- Built-in controls: simulation toolbar, packet timeline, route table overlay, area legend
+- A topology editor, English and Japanese UI, light and dark themes
 
 ## Installation
 
@@ -28,27 +29,22 @@ npm install react react-dom
 
 ## Quick Start
 
-Register the layer plugins you want to use, then wrap your topology in `NetlabProvider` and render `NetlabCanvas`.
+`NetlabApp` is the whole view in one component: canvas, simulation toolbar,
+packet timeline, route table and area legend. Register the layer plugins once,
+import the stylesheet, and give it a topology.
 
 ```tsx
-// 1. Register layer plugins (do this once at app entry point)
+// 1. Register layer plugins (once, at your app's entry point)
 import '@koseki2580/netlab/layers/l1-physical';
 import '@koseki2580/netlab/layers/l2-datalink';
 import '@koseki2580/netlab/layers/l3-network';
 import '@koseki2580/netlab/layers/l7-application';
-
-// 2. Import components and types
-import {
-  NetlabThemeScope,
-  NetlabProvider,
-  NetlabCanvas,
-  RouteTable,
-  AreaLegend,
-} from '@koseki2580/netlab';
 import '@koseki2580/netlab/netlab.css';
+
+import { NetlabApp } from '@koseki2580/netlab';
 import type { NetworkTopology } from '@koseki2580/netlab';
 
-// 3. Define your topology
+// 2. Define a topology: client — router — server
 const topology: NetworkTopology = {
   nodes: [
     {
@@ -73,21 +69,64 @@ const topology: NetworkTopology = {
             prefixLength: 24,
             macAddress: '00:00:00:01:00:00',
           },
-        ],
-        staticRoutes: [
-          { destination: '10.0.0.0/24', nextHop: 'direct' },
-          { destination: '0.0.0.0/0', nextHop: '203.0.113.1' },
+          {
+            id: 'eth1',
+            name: 'eth1',
+            ipAddress: '203.0.113.1',
+            prefixLength: 24,
+            macAddress: '00:00:00:01:00:01',
+          },
         ],
       },
     },
+    {
+      id: 'server-1',
+      type: 'server',
+      position: { x: 540, y: 170 },
+      data: { label: 'Server', role: 'server', layerId: 'l7', ip: '203.0.113.10' },
+    },
   ],
-  edges: [{ id: 'e1', source: 'client-1', target: 'router-1', type: 'smoothstep' }],
+  // sourceHandle / targetHandle name the router interface's `id`.
+  edges: [
+    { id: 'e1', source: 'client-1', target: 'router-1', targetHandle: 'eth0' },
+    { id: 'e2', source: 'router-1', target: 'server-1', sourceHandle: 'eth1' },
+  ],
   areas: [],
-  routeTables: new Map(),
+  routeTables: new Map(), // computed for you from the topology
 };
 
-// 4. Render
+// 3. Render. `simulation` adds the toolbar (Send Packet, play, step) and timeline.
 export default function App() {
+  return <NetlabApp topology={topology} simulation height={480} />;
+}
+```
+
+A host has no gateway setting: it sends off-subnet traffic to the router
+interface on its link (directly or through switches) whose subnet holds the
+host's `ip`. Each router's connected networks are routed automatically.
+
+`NetlabApp` props: `topology`, `width` (default `'100%'`), `height` (default
+`500`), `simulation`, `timeline`, `routeTable`, `areaLegend`, `theme`, `style`,
+`className`, and the sandbox props `sandboxEnabled`, `sandboxControlMode`,
+`embedMode`, `parentOrigin`.
+
+## Compose your own layout
+
+For control over the layout, use the pieces `NetlabApp` is made of.
+
+```tsx
+import {
+  NetlabThemeScope,
+  NetlabProvider,
+  NetlabCanvas,
+  RouteTable,
+  AreaLegend,
+} from '@koseki2580/netlab';
+import type { NetworkTopology } from '@koseki2580/netlab';
+
+declare const topology: NetworkTopology; // e.g. the Quick Start topology
+
+export function Diagram() {
   return (
     // The theme scope supplies the colours every component draws with.
     <NetlabThemeScope>
@@ -106,6 +145,154 @@ export default function App() {
 
 Without `NetlabThemeScope` the components render, but with no colours. `netlab.css`
 holds the link animations and panel resize handles.
+
+## Send a packet
+
+Wrap the canvas in `SimulationProvider`; `useSimulation()` then gives
+`sendPacket`. `buildPing` builds an ICMP echo request from a node to an IPv4
+address, so you do not assemble the Ethernet/IPv4/ICMP layers yourself.
+`SimulationControls` is the toolbar (play, pause, step, reset). Place it
+outside the `position: relative` canvas box, which holds the overlays such as
+`AreaLegend`.
+
+```tsx
+import {
+  NetlabThemeScope,
+  NetlabProvider,
+  NetlabCanvas,
+  SimulationProvider,
+  SimulationControls,
+  useSimulation,
+  buildPing,
+} from '@koseki2580/netlab';
+import type { NetworkTopology } from '@koseki2580/netlab';
+
+declare const topology: NetworkTopology; // e.g. the Quick Start topology
+
+function PingButton() {
+  const { sendPacket } = useSimulation();
+  return (
+    <button
+      onClick={() => sendPacket(buildPing({ topology, from: 'client-1', to: '203.0.113.10' }))}
+    >
+      Ping the server
+    </button>
+  );
+}
+
+export function Simulator() {
+  return (
+    <NetlabThemeScope>
+      <NetlabProvider topology={topology}>
+        <SimulationProvider>
+          <PingButton />
+          <SimulationControls />
+          <div style={{ position: 'relative', height: 480 }}>
+            <NetlabCanvas />
+          </div>
+        </SimulationProvider>
+      </NetlabProvider>
+    </NetlabThemeScope>
+  );
+}
+```
+
+`sendPacket` computes the packet's whole path at once; the canvas then plays it
+hop by hop as you press play or step. `buildPing` throws a `NetlabError`
+(`invariant/not-found`) for an unknown `from` node, and (`invariant/no-ip`) when
+it has no IPv4 address. `engine.ping(from, to)` from `useSimulation()` also
+sends the echo reply back.
+
+## Language
+
+The UI ships in English and Japanese. Set `locale` on `NetlabProvider`; the
+Japanese words load on demand.
+
+```tsx
+import { NetlabProvider, NetlabCanvas, I18nProvider, NetlabApp } from '@koseki2580/netlab';
+import type { NetworkTopology } from '@koseki2580/netlab';
+
+declare const topology: NetworkTopology;
+
+export function Japanese() {
+  return (
+    <NetlabProvider topology={topology} locale="ja">
+      <NetlabCanvas />
+    </NetlabProvider>
+  );
+}
+
+// NetlabApp follows an enclosing I18nProvider.
+export function JapaneseApp() {
+  return (
+    <I18nProvider locale="ja">
+      <NetlabApp topology={topology} />
+    </I18nProvider>
+  );
+}
+```
+
+## Theme
+
+The default theme is dark (`NETLAB_DARK_THEME`). Pass `NETLAB_LIGHT_THEME`, or
+your own partial theme, to `NetlabApp` or `NetlabThemeScope`; missing fields
+fall back to the dark theme. The canvas follows the scope's light or dark mode;
+`NetlabCanvas colorMode="light" | "dark"` overrides it.
+
+```tsx
+import {
+  NetlabApp,
+  NetlabThemeScope,
+  NetlabProvider,
+  NetlabCanvas,
+  NETLAB_LIGHT_THEME,
+} from '@koseki2580/netlab';
+import type { NetworkTopology } from '@koseki2580/netlab';
+
+declare const topology: NetworkTopology;
+
+export const LightApp = () => <NetlabApp topology={topology} theme={NETLAB_LIGHT_THEME} />;
+
+export const LightDiagram = () => (
+  <NetlabThemeScope theme={NETLAB_LIGHT_THEME}>
+    <div style={{ position: 'relative', height: 480 }}>
+      <NetlabProvider topology={topology}>
+        <NetlabCanvas />
+      </NetlabProvider>
+    </div>
+  </NetlabThemeScope>
+);
+```
+
+The theme is applied as `--netlab-*` CSS custom properties, which your own CSS
+can also override.
+
+## Editor
+
+`TopologyEditor` lets users place devices, draw links and run packets. Give it
+a sized box. `initialTopology` is read on mount; `onTopologyChange` is called
+after each change (not on mount).
+
+```tsx
+import '@koseki2580/netlab/layers/l1-physical';
+import '@koseki2580/netlab/layers/l2-datalink';
+import '@koseki2580/netlab/layers/l3-network';
+import '@koseki2580/netlab/layers/l7-application';
+import '@koseki2580/netlab/netlab.css';
+import { useState } from 'react';
+import { TopologyEditor } from '@koseki2580/netlab';
+import type { EditorTopology } from '@koseki2580/netlab';
+
+export function Editor() {
+  const [topology, setTopology] = useState<EditorTopology>({ nodes: [], edges: [] });
+  return (
+    <div style={{ height: 600 }}>
+      <TopologyEditor initialTopology={topology} onTopologyChange={setTopology} />
+      <p>{topology.nodes.length} devices</p>
+    </div>
+  );
+}
+```
 
 ## Network Areas
 
@@ -134,15 +321,18 @@ const topology: NetworkTopology = {
 
 ## Routing Protocols
 
-Register one or more routing protocols with the `ProtocolRegistry`. Routes are computed automatically when the topology changes.
+Importing `@koseki2580/netlab/layers/l3-network` registers the built-in
+protocols — connected, static, OSPF, OSPFv3, BGP and RIP — with
+`protocolRegistry`, and routes are recomputed whenever the topology changes.
+Call `protocolRegistry.register` only for a routing protocol of your own, or to
+put back one you removed:
 
-```tsx
+```ts
 import { protocolRegistry } from '@koseki2580/netlab';
-import { staticProtocol, ospfProtocol } from '@koseki2580/netlab/layers/l3-network';
+import { ospfProtocol } from '@koseki2580/netlab/layers/l3-network';
 
-// Register protocols at startup
-protocolRegistry.register(staticProtocol);
-protocolRegistry.register(ospfProtocol);
+protocolRegistry.unregister(ospfProtocol.name); // simulate without OSPF
+protocolRegistry.register(ospfProtocol); // and bring it back
 ```
 
 ### Static routes
@@ -150,9 +340,10 @@ protocolRegistry.register(ospfProtocol);
 Define routes directly on router nodes via `staticRoutes`:
 
 ```ts
-staticRoutes: [
-  { destination: '10.0.0.0/24', nextHop: 'direct' }, // connected network
-  { destination: '0.0.0.0/0', nextHop: '203.0.113.1' }, // default route
+import type { StaticRouteConfig } from '@koseki2580/netlab';
+
+const staticRoutes: StaticRouteConfig[] = [
+  { destination: '0.0.0.0/0', nextHop: '203.0.113.254' }, // default route
   { destination: '192.168.0.0/24', nextHop: '10.0.0.254', metric: 10 },
 ];
 ```
@@ -165,22 +356,28 @@ staticRoutes: [
 
 ## Hook Engine
 
-Observe or intercept packet events with `useNetlabHooks`. It returns the hook
-engine of the enclosing `NetlabProvider`, so the component must be rendered
-inside it. `on` keeps its identity across renders, so the effect subscribes once.
+Observe packet events with `useNetlabHooks`. It returns the hook engine of the
+enclosing `NetlabProvider`, so the component must be rendered inside it. `on`
+keeps its identity across renders, so the effect subscribes once.
+
+Packet events fire during playback, not on send: `sendPacket` computes the
+whole path at once, and each `step()` (or tick of `play()`) that moves onto a
+hop fires that hop's event. Handlers observe — the path is already decided, so
+they cannot change where the packet goes.
 
 ```tsx
 import { useNetlabHooks } from '@koseki2580/netlab';
 import { useEffect } from 'react';
 
-function PacketLogger() {
+export function PacketLogger() {
   const { on } = useNetlabHooks();
 
   useEffect(
     () =>
       on('packet:forward', async (ctx, next) => {
+        // The link crossed on this hop: the forwarding device → the next device.
         console.log(`Packet: ${ctx.fromNodeId} → ${ctx.toNodeId}`);
-        await next(); // continue forwarding
+        await next(); // let later handlers see the event too
       }),
     [on], // `on` returns the unsubscribe function, run on unmount
   );
@@ -189,8 +386,10 @@ function PacketLogger() {
 }
 
 // <NetlabProvider topology={topology}>
-//   <NetlabCanvas />
-//   <PacketLogger />
+//   <SimulationProvider>
+//     <NetlabCanvas />
+//     <PacketLogger />
+//   </SimulationProvider>
 // </NetlabProvider>
 ```
 
@@ -199,26 +398,31 @@ a separate engine that the provider does not emit packet events on.
 
 ### Available hook points
 
-| Hook             | Payload                                      |
-| ---------------- | -------------------------------------------- |
-| `packet:create`  | `{ packet, sourceNodeId }`                   |
-| `packet:forward` | `{ packet, fromNodeId, toNodeId, decision }` |
-| `packet:deliver` | `{ packet, destinationNodeId }`              |
-| `packet:drop`    | `{ packet, nodeId, reason }`                 |
+| Hook             | Fires when playback reaches…                    | Payload                                      |
+| ---------------- | ----------------------------------------------- | -------------------------------------------- |
+| `packet:create`  | the hop where the packet starts                 | `{ packet, sourceNodeId }`                   |
+| `packet:forward` | a hop where `fromNodeId` sends it to `toNodeId` | `{ packet, fromNodeId, toNodeId, decision }` |
+| `packet:deliver` | the hop where it is delivered                   | `{ packet, destinationNodeId }`              |
+| `packet:drop`    | the hop where it is dropped                     | `{ packet, nodeId, reason }`                 |
 
 The full list (switch, router, TCP, fetch and sandbox events) is in
-[docs/core/hooks.md](docs/core/hooks.md).
+[docs/core/hooks.md](https://github.com/koseki2580/netlab/blob/main/docs/core/hooks.md).
 
 ## API Reference
 
 ### Components
 
-| Component                         | Description                                |
-| --------------------------------- | ------------------------------------------ |
-| `<NetlabProvider topology={...}>` | State provider; wrap your canvas with this |
-| `<NetlabCanvas>`                  | maxGraph canvas with registered node types |
-| `<RouteTable>`                    | Overlay showing the current routing table  |
-| `<AreaLegend>`                    | Overlay showing network area colors        |
+| Component                         | Description                                                    |
+| --------------------------------- | -------------------------------------------------------------- |
+| `<NetlabApp topology={...}>`      | Ready-made view: provider, canvas, toolbar, timeline, overlays |
+| `<NetlabProvider topology={...}>` | State provider; wrap your canvas with this                     |
+| `<NetlabCanvas>`                  | maxGraph canvas with registered node types                     |
+| `<NetlabThemeScope>`              | Supplies the theme's colours to everything inside              |
+| `<SimulationProvider>`            | Packet simulation; enables `useSimulation()`                   |
+| `<SimulationControls>`            | Simulation toolbar: send, play, pause, step, reset             |
+| `<RouteTable>`                    | Overlay showing the current routing table                      |
+| `<AreaLegend>`                    | Overlay showing network area colors                            |
+| `<TopologyEditor>`                | Editor: place devices, draw links, run packets                 |
 
 ### Utilities
 
@@ -228,6 +432,9 @@ import { isInSubnet, parseCidr } from '@koseki2580/netlab';
 isInSubnet('10.0.0.5', '10.0.0.0/24'); // true
 parseCidr('10.0.0.0/24'); // { prefix: '10.0.0.0', length: 24 }
 ```
+
+`buildPing({ topology, from, to, ttl? })` builds a ping packet for `sendPacket`
+(see [Send a packet](#send-a-packet)).
 
 ## Layer Plugins
 
@@ -253,52 +460,13 @@ npx netlab-run <scenario-id> <session.json> <assertions.json> [--tap|--json] [--
 npx -p @koseki2580/netlab netlab-run --help
 ```
 
-Assertion kinds and output formats: [docs/cli/netlab-run.md](docs/cli/netlab-run.md).
-
-## Design rules — two surfaces
-
-netlab has two visual surfaces. **Pick one per component.**
-
-|                   | terminal-surface                       | learning-surface                         |
-| ----------------- | -------------------------------------- | ---------------------------------------- |
-| Purpose           | analyse · observe · debug              | introduce · teach · summarize            |
-| Used by           | Simulator, NodeDetailPanel, StatusLine | Gallery, PreFlightBrief, conclusion card |
-| Background        | flat                                   | radial wash                              |
-| Radius            | 4–8 px                                 | 8 / 16 / 24 px scale                     |
-| Shadow            | **none**                               | one resting shadow                       |
-| Backdrop blur     | **forbidden**                          | one hero / search glass strip            |
-| Type              | mono primary                           | sans primary, mono for metadata          |
-| Transition budget | 120 ms · 1 axis                        | 180 ms · 2 axes                          |
-| Audience          | pro                                    | learner-first; pro opts out via the pill |
-
-See [`docs/ui/theming.md`](docs/ui/theming.md#surfaces) for the token list. PRs
-that mix surfaces will be rejected — the boundary is enforced in code review.
-
-## Development
-
-```bash
-# Install dependencies
-npm install
-
-# Start demo dev server
-npm run dev
-
-# Run unit tests
-npm test
-
-# Type check
-npm run typecheck
-
-# Build library
-npm run build
-
-# Build demo (for GitHub Pages)
-npm run build:demo
-```
+Assertion kinds and output formats:
+[docs/cli/netlab-run.md](https://github.com/koseki2580/netlab/blob/main/docs/cli/netlab-run.md).
 
 ## Contributing
 
-See [CONTRIBUTING.md](CONTRIBUTING.md).
+Development setup and design rules are in
+[CONTRIBUTING.md](https://github.com/koseki2580/netlab/blob/main/CONTRIBUTING.md).
 
 ## License
 

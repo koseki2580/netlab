@@ -140,6 +140,7 @@ exports[`public API > exports the same names from . 1`] = `
   "buildJourneyTopology",
   "buildNeighborAdvertisement",
   "buildNeighborSolicitation",
+  "buildPing",
   "buildResilienceTopology",
   "buildRouterAdvertisement",
   "buildSandboxEmbedUrl",

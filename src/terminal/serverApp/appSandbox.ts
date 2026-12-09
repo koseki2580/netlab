@@ -11,6 +11,7 @@ import type {
   ServerAppFailure,
   ServerAppResult,
 } from './serverApp';
+import { startSandboxWorker } from './startSandboxWorker';
 
 /** The part of a Worker the sandbox uses; tests inject a fake. */
 export interface SandboxWorker {
@@ -48,9 +49,7 @@ export interface AppSandbox {
 
 function defaultWorker(): SandboxWorker {
   // A real Worker fits SandboxWorker at runtime; its DOM event types are just wider.
-  return new Worker(new URL('./sandbox.worker.ts', import.meta.url), {
-    type: 'module',
-  }) as unknown as SandboxWorker;
+  return startSandboxWorker() as unknown as SandboxWorker;
 }
 
 /** More stray or malformed messages than this from the worker stop the sandbox. */

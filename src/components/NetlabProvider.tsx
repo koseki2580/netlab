@@ -1,11 +1,10 @@
-import { useMemo, useRef, type ReactNode } from 'react';
+import { Suspense, lazy, useMemo, useRef, type ReactNode } from 'react';
 import { NetlabError } from '../errors';
 import { HookEngine } from '../hooks/HookEngine';
 import { I18nProvider } from '../i18n/I18nProvider';
 import { useI18n } from '../i18n/useI18n';
 import { computeStp } from '../layers/l2-datalink/stp/computeStp';
 import { protocolRegistry } from '../registry/ProtocolRegistry';
-import { SandboxNarrationRegion } from '../sandbox/narration/SandboxNarrationRegion';
 import { logger } from '../utils/logger';
 import type { NetlabEmbedMode, ParentOrigin } from '../embed/protocol';
 import type { NetworkTopology, TopologySnapshot } from '../types/topology';
@@ -19,6 +18,14 @@ import {
 import { CryptoContext } from '../crypto/CryptoContext';
 import { resolveProviderSync, type CryptoProviderSelection } from '../crypto/select';
 import { NetlabContext } from './NetlabContext';
+
+// Only a sandbox reads edits aloud, so its live region loads with the sandbox,
+// not with every provider (REQ-550).
+const SandboxNarrationRegion = lazy(() =>
+  import('../sandbox/narration/SandboxNarrationRegion').then((module) => ({
+    default: module.SandboxNarrationRegion,
+  })),
+);
 
 interface ControlledNetlabProviderProps {
   /**
@@ -232,7 +239,11 @@ export function NetlabProvider({
       <CryptoContext.Provider value={cryptoSelection}>
         <NetlabContext.Provider value={value}>
           {children}
-          {effectiveSandboxEnabled && <SandboxNarrationRegion hookEngine={hookEngine} />}
+          {effectiveSandboxEnabled && (
+            <Suspense fallback={null}>
+              <SandboxNarrationRegion hookEngine={hookEngine} />
+            </Suspense>
+          )}
         </NetlabContext.Provider>
       </CryptoContext.Provider>
     </I18nProvider>

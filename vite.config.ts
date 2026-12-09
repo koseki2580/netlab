@@ -1,7 +1,39 @@
 import react from '@vitejs/plugin-react';
 import { resolve } from 'path';
-import { defineConfig } from 'vite';
+import { defineConfig, type Plugin } from 'vite';
 import dts from 'vite-plugin-dts';
+
+/**
+ * Each worker the library starts, by the module that starts it from its own file (dev server, demo)
+ * and the module that starts it from inlined code (REQ-540).
+ */
+const INLINE_WORKER_STARTERS = new Map([
+  [
+    resolve(__dirname, 'src/simulation/worker/startSimulationWorker.ts'),
+    resolve(__dirname, 'src/simulation/worker/startSimulationWorker.inline.ts'),
+  ],
+  [
+    resolve(__dirname, 'src/terminal/serverApp/startSandboxWorker.ts'),
+    resolve(__dirname, 'src/terminal/serverApp/startSandboxWorker.inline.ts'),
+  ],
+]);
+
+/**
+ * In the library, every worker's code is inlined (REQ-540). A worker started from
+ * `new URL('./worker.js', import.meta.url)` was emitted as `/assets/worker-<hash>.js`, a root-absolute
+ * path a consumer's site does not serve, and no consumer bundler emitted it.
+ */
+function inlineWorkers(): Plugin {
+  return {
+    name: 'netlab:inline-workers',
+    enforce: 'pre',
+    async resolveId(source, importer, options) {
+      if (!/start\w+Worker$/.test(source)) return null;
+      const resolved = await this.resolve(source, importer, { ...options, skipSelf: true });
+      return (resolved && INLINE_WORKER_STARTERS.get(resolved.id)) ?? null;
+    },
+  };
+}
 
 /** Packages the library imports at run time: its dependencies and peer dependencies. */
 const EXTERNAL_PACKAGES = ['react', 'react-dom', 'zustand', '@maxgraph/core'];
@@ -10,6 +42,7 @@ export default defineConfig(({ command }) => {
   if (command === 'build') {
     return {
       plugins: [
+        inlineWorkers(),
         react(),
         dts({
           include: ['src'],
@@ -22,14 +55,25 @@ export default defineConfig(({ command }) => {
             'src/**/*.stories.tsx',
             'src/**/__tests__/**',
             'src/**/__properties__/**',
+            // Build-only modules, which reference Vite's client types.
+            'src/**/*.inline.ts',
           ],
           outDir: 'dist',
           insertTypesEntry: true,
         }),
       ],
-      // An ES-module worker can load a wire tier on first use (REQ-312).
-      worker: { format: 'es' as const },
+      // An ES-module worker (REQ-312), inlined as one file (REQ-540): a worker started from a blob URL
+      // cannot import chunks beside it, so the wire tiers it loads on first use are in that file.
+      // Strict execution order: without it, a module both imported statically and reached from a
+      // dynamic import was left uninitialised ("ArpBuilder is not a constructor"), because the
+      // eager importer's init call was dropped for a module the package marks side-effect free.
+      worker: {
+        format: 'es' as const,
+        rolldownOptions: { output: { codeSplitting: false, strictExecutionOrder: true } },
+      },
       build: {
+        // public/ holds the demo site's favicon, social image and 404 page; not the library's.
+        copyPublicDir: false,
         lib: {
           entry: {
             netlab: resolve(__dirname, 'src/index.ts'),

@@ -108,3 +108,27 @@ was split rather than raised: the data-centre and provider lesson decks (optical
 tsn) moved to a new `l2infra` chunk. `l2` is now 9.48 / 11.42 kB under its 13 / 15.7 kB limits;
 `l2infra` is 6.23 / 7.67 kB with limits 6.9 / 8.5 kB. Keys did not change, so saved review progress
 is unaffected.
+
+## A static diagram (REQ-550; measured 2026-12-08)
+
+`npm run tree-shake:check` also runs
+[`scripts/measure-consumer-bundle.mjs`](../../scripts/measure-consumer-bundle.mjs): it builds, with
+Vite, an app whose only netlab code is `NetlabProvider` + `NetlabCanvas` against `dist`, and counts the
+chunks its entry loads statically (React external). It fails above 62 kB gzip, or when those chunks
+hold a tutorial step id, a scenario id, an assessment error code or a sandbox hook name
+(`--forbid=...`). Run it alone, with `--top=20`, to see which `dist` chunks it downloads.
+
+| App                       | Eager (min / gzip)  | Lazy (min / gzip)    |
+| ------------------------- | ------------------- | -------------------- |
+| Before (0.1.x)            | 456.4 kB / 130.5 kB | 654.6 kB / 177.5 kB  |
+| After the split (REQ-550) | 186.7 kB / 55.6 kB  | 1144.3 kB / 320.3 kB |
+
+The library is built in shared chunks, one per set of entries (the root entry and each `import()`)
+that reach a module, and a consumer's bundler places a whole `dist` chunk eagerly as soon as one of its
+exports is needed up front. The canvas used to share a chunk with the sandbox, the tutorials and the
+assessments, because the sandbox's before/after view imported it; it now loads it through `import()`,
+so the canvas has its own chunk, `ui:canvas` (`dist/NetlabCanvas-*.mjs`, 43.7 kB, limit 48 kB). Any new
+static import from the learning surfaces (`LearningSurfacesInner` and what it reaches) into the canvas,
+or from the canvas into the sandbox (`SandboxContext.tsx` rather than `sandboxContextObject.ts`), puts
+them back in one chunk, and this check fails. `ui:simulation-context` now measures
+`dist/SimulationContext-*.mjs` (65.4 kB), the chunk the old `sandbox-mode-*` check measured.

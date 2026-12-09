@@ -1,5 +1,4 @@
 import {
-  createContext,
   useCallback,
   useContext,
   useEffect,
@@ -22,6 +21,7 @@ import type { TopologySnapshot } from '../types/topology';
 import { ProposesBridge } from '../controlled/ProposesBridge';
 import { TutorialPresenceContext } from '../tutorials/TutorialContext';
 import { BranchedSimulationEngine } from './BranchedSimulationEngine';
+import { SandboxContext } from './sandboxContextObject';
 import { EditSession } from './EditSession';
 import { fromEngine } from './SimulationSnapshot';
 import type { Edit } from './edits';
@@ -74,7 +74,7 @@ export interface SandboxContextValue {
   readonly setDiffFilter: (filter: SandboxDiffFilter) => void;
 }
 
-export const SandboxContext = createContext<SandboxContextValue | null>(null);
+export { SandboxContext, useSandbox } from './sandboxContextObject';
 
 function toTopologySnapshot(snapshot: SimulationSnapshot): TopologySnapshot {
   return {
@@ -505,16 +505,4 @@ export function SandboxProvider({
       </span>
     </SandboxContext.Provider>
   );
-}
-
-export function useSandbox(): SandboxContextValue {
-  const context = useContext(SandboxContext);
-  if (!context) {
-    throw new NetlabError({
-      code: 'sandbox/missing-provider',
-      message: '[netlab] useSandbox must be used within <SandboxProvider>',
-    });
-  }
-
-  return context;
 }

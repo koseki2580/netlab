@@ -27,7 +27,11 @@ export interface NetlabNodeData extends Record<string, unknown> {
   layerId: LayerId;
   /** Device kind, e.g. `'router'`, `'switch'`, `'client'`, `'server'`. The simulation treats `'router'` specially. */
   role: string;
-  /** IPv4 address of a host, without prefix length, e.g. `'10.0.0.10'`. */
+  /**
+   * IPv4 address of a host, without prefix length, e.g. `'10.0.0.10'`. A host
+   * has no gateway setting: off-subnet traffic goes to the router interface
+   * on its link (directly or through switches) whose subnet holds this address.
+   */
   ip?: string;
   /** IPv6 address of a host, without prefix length, e.g. `'2001:db8:1::10'`. */
   ipv6?: string;

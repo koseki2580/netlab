@@ -16,7 +16,9 @@ export class HookEmitter {
       case 'forward':
         void this.hookEngine.emit('packet:forward', {
           packet,
-          fromNodeId: hop.fromNodeId ?? hop.nodeId,
+          // The link the packet crosses: the device forwarding it to the next one.
+          // `hop.fromNodeId` is where it came from, the link before (REQ-545).
+          fromNodeId: hop.nodeId,
           toNodeId: hop.toNodeId ?? '',
           decision: {
             action: 'forward',

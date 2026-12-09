@@ -1,13 +1,18 @@
+import type { NetworkArea } from '../types/areas';
 import type { NetlabNode, NetlabEdge } from '../types/topology';
 
 /**
  * The canonical topology state managed by the editor.
- * Areas are excluded (out of scope for v1).
  * routeTables are excluded — computed by NetlabProvider.
  */
 export interface EditorTopology {
   nodes: NetlabNode[];
   edges: NetlabEdge[];
+  /**
+   * Areas, kept as given through every edit and reported back. The editor
+   * neither edits nor draws them.
+   */
+  areas?: NetworkArea[];
 }
 
 /** One snapshot in the undo/redo history stack. */

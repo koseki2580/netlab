@@ -4,7 +4,7 @@ import { useI18n } from '../i18n/useI18n';
 import type { LinkQosConfig, LinkShaperConfig } from '../types/link';
 import type { NetlabEdge } from '../types/topology';
 import { SimulationContext, type SimulationContextValue } from '../simulation/SimulationContext';
-import { SandboxContext } from '../sandbox/SandboxContext';
+import { SandboxContext } from '../sandbox/sandboxContextObject';
 
 const FIELD_STYLE: CSSProperties = {
   display: 'grid',

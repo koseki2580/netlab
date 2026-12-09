@@ -1,4 +1,4 @@
-import { useReducer, useCallback, useEffect, useMemo } from 'react';
+import { useReducer, useCallback, useEffect, useMemo, useRef } from 'react';
 import type { NetlabNode, NetlabEdge, NetlabNodeData } from '../../types/topology';
 import { assertDefined } from '../../utils';
 import type { EditorTopology, TopologyEditorState, HistoryEntry, PositionUpdate } from '../types';
@@ -115,16 +115,26 @@ export function useTopologyEditor(
 
   const [state, dispatch] = useReducer(editorReducer, initialTopology, makeInitialState);
 
-  // Notify parent of topology changes
+  // Tell the owner about each change of the topology — not the one it passed
+  // in (StrictMode runs mount effects twice), and not because the callback is
+  // a new function on a re-render (REQ-548).
+  const onTopologyChangeRef = useRef(onTopologyChange);
   useEffect(() => {
-    onTopologyChange?.(state.topology);
-  }, [state.topology, onTopologyChange]);
+    onTopologyChangeRef.current = onTopologyChange;
+  }, [onTopologyChange]);
+  const reportedTopologyRef = useRef(state.topology);
+  useEffect(() => {
+    if (reportedTopologyRef.current === state.topology) return;
+    reportedTopologyRef.current = state.topology;
+    onTopologyChangeRef.current?.(state.topology);
+  }, [state.topology]);
 
   const addNode = useCallback(
     (node: NetlabNode) => {
       dispatch({
         type: 'COMMIT',
         topology: {
+          ...state.topology,
           nodes: [...state.topology.nodes, node],
           edges: state.topology.edges,
         },
@@ -138,6 +148,7 @@ export function useTopologyEditor(
       dispatch({
         type: 'COMMIT',
         topology: {
+          ...state.topology,
           nodes: state.topology.nodes.filter((n) => n.id !== nodeId),
           edges: state.topology.edges.filter((e) => e.source !== nodeId && e.target !== nodeId),
         },
@@ -155,6 +166,7 @@ export function useTopologyEditor(
       dispatch({
         type: 'COMMIT',
         topology: {
+          ...state.topology,
           nodes: state.topology.nodes,
           edges: [...state.topology.edges, edge],
         },
@@ -168,6 +180,7 @@ export function useTopologyEditor(
       dispatch({
         type: 'COMMIT',
         topology: {
+          ...state.topology,
           nodes: state.topology.nodes,
           edges: state.topology.edges.filter((e) => e.id !== edgeId),
         },
@@ -181,6 +194,7 @@ export function useTopologyEditor(
       dispatch({
         type: 'COMMIT',
         topology: {
+          ...state.topology,
           nodes: state.topology.nodes.map((n) => {
             if (n.id !== nodeId) {
               return n;

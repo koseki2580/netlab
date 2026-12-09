@@ -1,5 +1,6 @@
 import { useContext } from 'react';
-import { SandboxContext, useSandbox, type SandboxContextValue } from './SandboxContext';
+import type { SandboxContextValue } from './SandboxContext';
+import { SandboxContext, useSandbox } from './sandboxContextObject';
 
 export { useSandbox };
 

@@ -1,4 +1,4 @@
-import { useMemo, useState } from 'react';
+import { Suspense, lazy, useMemo, useState } from 'react';
 import { useI18n } from '../../i18n';
 import { getSnapshotAt } from '../../sandbox/snapshots/getSnapshotAt';
 import type { NamedSnapshot } from '../../sandbox/snapshots/types';
@@ -7,7 +7,14 @@ import { useSandbox } from '../../sandbox/useSandbox';
 import { SimulationContext, type SimulationContextValue } from '../../simulation/SimulationContext';
 import type { SimulationEngine } from '../../simulation/SimulationEngine';
 import type { InFlightPacket } from '../../types/packets';
-import { NetlabCanvas, type NetlabViewport } from '../NetlabCanvas';
+import type { NetlabViewport } from '../NetlabCanvas';
+
+// Loaded through `import()` so the sandbox's chunk does not share one with the
+// canvas: an app that renders only a canvas then never downloads the sandbox
+// (REQ-550). The canvas module is already loaded by then, so this resolves at once.
+const NetlabCanvas = lazy(() =>
+  import('../NetlabCanvas').then((module) => ({ default: module.NetlabCanvas })),
+);
 
 function simulationValueFor(engine: SimulationEngine): SimulationContextValue {
   return {
@@ -66,6 +73,44 @@ export function BeforeAfterView({
     }
 
     return (
+      <Suspense fallback={null}>
+        <div
+          data-testid="before-after-view"
+          style={{
+            display: 'flex',
+            gap: 8,
+            height: '100%',
+            minHeight: 0,
+            background: 'var(--netlab-bg-primary)',
+          }}
+        >
+          <SimulationContext.Provider value={leftValue}>
+            <section
+              aria-label={`Snapshot ${snapshotPair.left.name}`}
+              style={{ flex: 1, minWidth: 0, position: 'relative', overflow: 'hidden' }}
+            >
+              <NetlabCanvas viewport={viewport} onViewportChange={setViewport} />
+            </section>
+          </SimulationContext.Provider>
+          <SimulationContext.Provider value={rightValue}>
+            <section
+              aria-label={`Snapshot ${snapshotPair.right.name}`}
+              style={{ flex: 1, minWidth: 0, position: 'relative', overflow: 'hidden' }}
+            >
+              <NetlabCanvas viewport={viewport} onViewportChange={setViewport} />
+            </section>
+          </SimulationContext.Provider>
+        </div>
+      </Suspense>
+    );
+  }
+
+  if (sandbox.mode !== 'beta' || !baselineValue) {
+    return null;
+  }
+
+  return (
+    <Suspense fallback={null}>
       <div
         data-testid="before-after-view"
         style={{
@@ -76,57 +121,23 @@ export function BeforeAfterView({
           background: 'var(--netlab-bg-primary)',
         }}
       >
-        <SimulationContext.Provider value={leftValue}>
+        <SimulationContext.Provider value={baselineValue}>
           <section
-            aria-label={`Snapshot ${snapshotPair.left.name}`}
+            aria-label={t('sandbox.edits.beforeAfter.baseline')}
             style={{ flex: 1, minWidth: 0, position: 'relative', overflow: 'hidden' }}
           >
             <NetlabCanvas viewport={viewport} onViewportChange={setViewport} />
           </section>
         </SimulationContext.Provider>
-        <SimulationContext.Provider value={rightValue}>
+        <SimulationContext.Provider value={whatIfValue}>
           <section
-            aria-label={`Snapshot ${snapshotPair.right.name}`}
+            aria-label={t('sandbox.edits.beforeAfter.whatIf')}
             style={{ flex: 1, minWidth: 0, position: 'relative', overflow: 'hidden' }}
           >
             <NetlabCanvas viewport={viewport} onViewportChange={setViewport} />
           </section>
         </SimulationContext.Provider>
       </div>
-    );
-  }
-
-  if (sandbox.mode !== 'beta' || !baselineValue) {
-    return null;
-  }
-
-  return (
-    <div
-      data-testid="before-after-view"
-      style={{
-        display: 'flex',
-        gap: 8,
-        height: '100%',
-        minHeight: 0,
-        background: 'var(--netlab-bg-primary)',
-      }}
-    >
-      <SimulationContext.Provider value={baselineValue}>
-        <section
-          aria-label={t('sandbox.edits.beforeAfter.baseline')}
-          style={{ flex: 1, minWidth: 0, position: 'relative', overflow: 'hidden' }}
-        >
-          <NetlabCanvas viewport={viewport} onViewportChange={setViewport} />
-        </section>
-      </SimulationContext.Provider>
-      <SimulationContext.Provider value={whatIfValue}>
-        <section
-          aria-label={t('sandbox.edits.beforeAfter.whatIf')}
-          style={{ flex: 1, minWidth: 0, position: 'relative', overflow: 'hidden' }}
-        >
-          <NetlabCanvas viewport={viewport} onViewportChange={setViewport} />
-        </section>
-      </SimulationContext.Provider>
-    </div>
+    </Suspense>
   );
 }

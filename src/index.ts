@@ -132,6 +132,8 @@ export type {
 
 // Simulation engine
 export { SimulationEngine } from './simulation/SimulationEngine';
+export { buildPing } from './simulation/buildPing';
+export type { BuildPingOptions } from './simulation/buildPing';
 
 // Simulation React integration
 export {

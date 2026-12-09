@@ -22,9 +22,17 @@ import type { EditorTopology } from '../types';
 
 /** Props of {@link TopologyEditor}. */
 export interface TopologyEditorProps {
-  /** Devices and links the editor starts with. Read on mount only; defaults to an empty topology. */
+  /**
+   * Devices, links and areas the editor starts with. Read on mount only;
+   * defaults to an empty topology. Areas are kept as given (the editor neither
+   * edits nor draws them) and are part of what `onTopologyChange` reports.
+   */
   initialTopology?: EditorTopology;
-  /** Called with the editor's topology once on mount and after every change (including undo/redo). */
+  /**
+   * Called with the editor's topology after every change (including undo/redo
+   * and moving a device). Not called on mount, nor when only this callback's
+   * identity changes.
+   */
   onTopologyChange?: (topology: EditorTopology) => void;
   /**
    * Scope the editor to these layers — `['l4']` mounts a transport-only
@@ -38,6 +46,12 @@ export interface TopologyEditorProps {
   style?: React.CSSProperties;
   /** CSS class for the editor's wrapper. */
   className?: string;
+  /**
+   * Run the simulation on the main thread instead of in a worker (default `false`). Use it where
+   * workers cannot start, e.g. under a Content-Security-Policy without `worker-src blob:`.
+   * Passed to the editor's own `SimulationProvider`.
+   */
+  useMainThread?: boolean;
 }
 
 /** Plain-language refusal per validator code; the validator's own text is English. */
@@ -84,9 +98,11 @@ const NOTE_STYLE: React.CSSProperties = {
 function TopologyEditorInner({
   layers,
   engine: Engine = MaxGraphEngine,
+  useMainThread = false,
 }: {
   layers?: readonly LayerId[];
   engine?: GraphEngine;
+  useMainThread?: boolean;
 }) {
   const {
     state,
@@ -203,7 +219,7 @@ function TopologyEditorInner({
     () => ({
       nodes: state.topology.nodes,
       edges: state.topology.edges,
-      areas: [],
+      areas: state.topology.areas ?? [],
       routeTables: new Map(),
     }),
     [state.topology],
@@ -221,7 +237,7 @@ function TopologyEditorInner({
 
   return (
     <NetlabProvider topology={netlabTopology}>
-      <SimulationProvider>
+      <SimulationProvider useMainThread={useMainThread}>
         {/* display: contents keeps the flex layout while giving the shortcut
             handler an element to ask "is focus inside the editor?". */}
         <div ref={rootRef} style={{ display: 'contents' }}>
@@ -358,6 +374,7 @@ export function TopologyEditor({
   engine,
   style,
   className,
+  useMainThread = false,
 }: TopologyEditorProps) {
   return (
     <TopologyEditorProvider
@@ -377,6 +394,7 @@ export function TopologyEditor({
         <TopologyEditorInner
           {...(layers !== undefined ? { layers } : {})}
           {...(engine !== undefined ? { engine } : {})}
+          useMainThread={useMainThread}
         />
       </NetlabThemeScope>
     </TopologyEditorProvider>

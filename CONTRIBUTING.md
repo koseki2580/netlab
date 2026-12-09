@@ -131,6 +131,38 @@ Use the [PR template](.github/PULL_REQUEST_TEMPLATE.md) when opening a PR. Befor
 
 ---
 
+## Design rules — two surfaces
+
+netlab has two visual surfaces. **Pick one per component.**
+
+|                   | terminal-surface                       | learning-surface                         |
+| ----------------- | -------------------------------------- | ---------------------------------------- |
+| Purpose           | analyse · observe · debug              | introduce · teach · summarize            |
+| Used by           | Simulator, NodeDetailPanel, StatusLine | Gallery, PreFlightBrief, conclusion card |
+| Background        | flat                                   | radial wash                              |
+| Radius            | 4–8 px                                 | 8 / 16 / 24 px scale                     |
+| Shadow            | **none**                               | one resting shadow                       |
+| Backdrop blur     | **forbidden**                          | one hero / search glass strip            |
+| Type              | mono primary                           | sans primary, mono for metadata          |
+| Transition budget | 120 ms · 1 axis                        | 180 ms · 2 axes                          |
+| Audience          | pro                                    | learner-first; pro opts out via the pill |
+
+See [`docs/ui/theming.md`](docs/ui/theming.md#surfaces) for the token list. PRs
+that mix surfaces will be rejected — the boundary is enforced in code review.
+
+---
+
+## README samples
+
+Every complete `ts`/`tsx` block in `README.md` is type-checked against the
+packed tarball by `npm run consumer:check` (run after `npm run build`). A block
+containing `// ...` is skipped, so keep samples complete; use
+`declare const topology: NetworkTopology;` for a value a sample does not build.
+Link to files the tarball does not ship (`docs/`, this file) with absolute
+`https://github.com/koseki2580/netlab/blob/main/...` URLs.
+
+---
+
 ## Adding a Layer Plugin
 
 Layer plugins register device visuals and optional forwarding behavior. Keep the

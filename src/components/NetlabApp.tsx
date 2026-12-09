@@ -65,6 +65,12 @@ export interface NetlabAppProps {
   embedMode?: NetlabEmbedMode;
   /** Allowed parent origins for sandbox child events. */
   parentOrigin?: ParentOrigin;
+  /**
+   * Run the simulation on the main thread instead of in a worker (default `false`). Use it where
+   * workers cannot start, e.g. under a Content-Security-Policy without `worker-src blob:`.
+   * Only meaningful when `simulation` is `true`.
+   */
+  useMainThread?: boolean;
 }
 
 // ─── Private sub-components ────────────────────────────────────────────────
@@ -153,6 +159,7 @@ export function NetlabApp({
   sandboxControlMode,
   embedMode,
   parentOrigin,
+  useMainThread = false,
 }: NetlabAppProps) {
   const hasRouters = topology.nodes.some((n) => n.data.role === 'router');
   const hasAreas = (topology.areas ?? []).length > 0;
@@ -194,7 +201,7 @@ export function NetlabApp({
     >
       <div style={containerStyle} className={className}>
         {simulation ? (
-          <SimulationProvider>
+          <SimulationProvider useMainThread={useMainThread}>
             <SimulationLayout {...flags} />
           </SimulationProvider>
         ) : (

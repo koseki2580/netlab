@@ -83,6 +83,10 @@ jobs:
       - name: Update npm
         run: npm install -g npm@^11.15.0
 
+      # The consumer check runs a Vite app on the package in Chromium (REQ-541).
+      - name: Install Chromium for the consumer check
+        run: npx playwright install --with-deps chromium
+
       # Run what prepublishOnly would, since staging is not documented to run it.
       - name: Build and check the package
         run: npm run build && npm run tarball:check && npm run consumer:check

@@ -133,8 +133,21 @@ it with React 18 into an empty project, and then:
   (a sample containing `// ...` is a fragment and is skipped);
 - runs each `bin` through `node_modules/.bin` and expects `--version` to print
   the package version.
+- before packing, checks that no built file starts a worker from a
+  root-absolute URL, that no worker file is left under `dist/assets/`, and that
+  the entry's eager closure does not hold the worker (REQ-540, TC-3310);
+- installs the tarball with React 18 and the repository's Vite into a second
+  project, a small app that renders `NetlabProvider`, `SimulationProvider` and
+  `NetlabCanvas` and sends a packet with `useSimulation().sendPacket`; in
+  headless Chromium (Playwright from this repository) it expects a worker to
+  start, the trace to be delivered and no `[netlab]` warning, under the Vite dev
+  server and under `vite build` + `vite preview` (REQ-541, TC-3311, TC-3312).
+  The worker once loaded from `/assets/worker.entry-<hash>.js`, which a
+  consumer's site does not serve: every consumer's packets failed while every
+  in-repo test passed.
 
-CI runs it as a blocking step. It needs network access for the dependencies.
+CI runs it as a blocking step. It needs network access for the dependencies
+and a Playwright Chromium (`npm run e2e:install`).
 
 ## Publishing
 

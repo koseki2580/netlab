@@ -332,6 +332,40 @@ describe('NetlabProvider', () => {
     });
   });
 
+  // TC-3332 (REQ-551): the sandbox's live region loads with the sandbox, and only with it.
+  describe('sandbox narration region', () => {
+    const region = () => container?.querySelector('[data-testid="sandbox-narration-region"]');
+
+    it('announces sandbox edits in a polite live region once the sandbox is on', async () => {
+      // The region is its own chunk; once it is in the module cache, one act() settles it.
+      await import('../sandbox/narration/SandboxNarrationRegion');
+      await act(async () => {
+        if (!container) {
+          container = document.createElement('div');
+          document.body.appendChild(container);
+        }
+        root ??= createRoot(container);
+        root.render(
+          <NetlabProvider
+            topology={makeTopology('R1')}
+            sandboxEnabled
+            sandboxControlMode="sandbox-owns"
+          >
+            <CaptureNetlab />
+          </NetlabProvider>,
+        );
+      });
+
+      expect(region()?.getAttribute('aria-live')).toBe('polite');
+    });
+
+    it('renders no live region without the sandbox', () => {
+      renderControlled(makeTopology('R1'));
+
+      expect(region()).toBeNull();
+    });
+  });
+
   describe('locale prop', () => {
     let i18n: I18nContextValue | null = null;
 
