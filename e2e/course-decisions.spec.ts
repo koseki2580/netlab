@@ -38,6 +38,8 @@ for (const [locale, viewport, words, caption] of [
     test('TC-3162: the packet stays at PC-A, which says why', async ({ page, demoPage }) => {
       await openStep(page, STEP_4);
       await demoPage.goto('/course');
+      // Step 4 asks where the packet stops before it is sent (REQ-586).
+      await page.getByTestId(SEL.course.predict('pc-a')).click();
       await page.getByTestId(SEL.course.send).click();
       await expect(page.getByTestId(SEL.course.outcome)).toBeVisible({ timeout: 20_000 });
       await expect(page.getByTestId('canvas-packet')).toHaveAttribute('data-at', 'pc-a');

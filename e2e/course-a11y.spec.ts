@@ -84,6 +84,11 @@ for (const colorScheme of ['dark', 'light'] as const) {
       // The last step asks which row of the routing table the router will use (REQ-461).
       const predict = page.getByTestId(SEL.course.guess('192.168.1.0/24'));
       if ((await predict.count()) > 0) await predict.click();
+      // Steps 3 and 4 ask what will happen first (REQ-586).
+      for (const choice of ['yes', 'pc-a']) {
+        const pick = page.getByTestId(SEL.course.predict(choice));
+        if ((await pick.count()) > 0) await pick.click();
+      }
       await page.getByTestId(SEL.course.send).click();
       await expect(page.getByTestId(SEL.course.next)).toBeVisible();
       await page.getByTestId(SEL.course.next).click();

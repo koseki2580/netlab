@@ -31,3 +31,165 @@
     transform: translateY(-2px);
   }
 }
+
+/*
+ * The parts of a lesson card (REQ-566). They were inline styles, set property
+ * by property on every one of a hundred cards; as classes they cost the page
+ * one rule each. The category's colour arrives as --demo-card-accent.
+ */
+.nl-demo-card__icon {
+  width: 36px;
+  height: 36px;
+  border-radius: 12px;
+  background: linear-gradient(
+    180deg,
+    color-mix(in srgb, var(--demo-card-accent) 14%, var(--netlab-bg-surface)) 0%,
+    color-mix(in srgb, var(--netlab-bg-surface) 90%, var(--netlab-bg-primary)) 100%
+  );
+  border: 1px solid color-mix(in srgb, var(--demo-card-accent) 18%, var(--netlab-border));
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  color: var(--demo-card-accent);
+  margin-bottom: 10px;
+  flex-shrink: 0;
+}
+
+.nl-demo-card__meta {
+  display: flex;
+  flex-direction: var(--demo-card-meta-dir, column);
+  align-items: var(--demo-card-meta-align, flex-start);
+  flex-wrap: wrap;
+  gap: 6px 10px;
+  margin-bottom: 8px;
+}
+
+.nl-demo-card__title {
+  margin: 0;
+  font-size: var(--demo-card-title, 14px);
+  font-weight: 700;
+  color: var(--netlab-text-primary);
+}
+
+.nl-demo-card__tags {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px;
+}
+
+/*
+ * Tag colours. An accent on its own tint fails WCAG AA, so each label mixes
+ * its accent 40% with the text colour, which darkens it in the light theme and
+ * lightens it in the dark one while keeping the hue.
+ */
+.nl-demo-card__tag {
+  display: inline-flex;
+  align-items: center;
+  border-radius: 4px;
+  background: color-mix(in srgb, var(--nl-tag) 12%, transparent);
+  color: color-mix(in srgb, var(--nl-tag) 40%, var(--netlab-text-primary));
+  font-size: 10px;
+  font-weight: 600;
+  padding: 2px 6px;
+}
+
+.nl-demo-card__tag--beginner {
+  --nl-tag: var(--netlab-accent-green);
+}
+
+.nl-demo-card__tag--intermediate {
+  --nl-tag: var(--netlab-accent-yellow);
+}
+
+.nl-demo-card__tag--advanced {
+  --nl-tag: var(--netlab-accent-red);
+}
+
+.nl-demo-card__tag--layer {
+  background: color-mix(in srgb, var(--netlab-accent-cyan) 10%, transparent);
+  color: color-mix(in srgb, var(--netlab-accent-cyan) 40%, var(--netlab-text-primary));
+}
+
+.nl-demo-card__tag--proto {
+  background: color-mix(in srgb, var(--netlab-text-primary) 10%, transparent);
+  color: var(--netlab-text-primary);
+}
+
+.nl-demo-card__desc {
+  color: var(--netlab-text-secondary);
+  font-size: var(--demo-card-desc, 12px);
+  line-height: 1.6;
+  flex: 1;
+  margin-bottom: 12px;
+}
+
+.nl-demo-card__foot {
+  border-top: 1px solid color-mix(in srgb, var(--demo-card-accent) 12%, var(--netlab-border));
+  padding-top: 12px;
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  font-size: 11px;
+  flex-wrap: wrap;
+}
+
+.nl-demo-card__or {
+  color: var(--netlab-text-muted);
+  font-size: 12px;
+}
+
+.nl-demo-card__action--category {
+  --nl-action: var(--demo-card-accent);
+}
+
+.nl-demo-card__action--blue {
+  --nl-action: var(--netlab-accent-blue);
+}
+
+.nl-demo-card__action--yellow {
+  --nl-action: var(--netlab-accent-yellow);
+}
+
+.nl-demo-card__action--cyan {
+  --nl-action: var(--netlab-accent-cyan);
+}
+
+.nl-demo-card__action--green {
+  --nl-action: var(--netlab-accent-green);
+}
+
+/* The one action a learner's card leads with: a filled button. */
+.nl-demo-card__primary {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  padding: 7px 14px;
+  border-radius: 999px;
+  background: color-mix(in srgb, var(--nl-action) 50%, var(--netlab-text-primary));
+  color: var(--netlab-bg-surface);
+  text-decoration: none;
+  font-weight: 700;
+  font-size: 13px;
+}
+
+/* A pro card's actions, all equal. */
+.nl-demo-card__chip {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  padding: 4px 8px;
+  border-radius: 999px;
+  background: color-mix(in srgb, var(--nl-action) 10%, var(--netlab-bg-surface));
+  border: 1px solid color-mix(in srgb, var(--nl-action) 20%, var(--netlab-border));
+  color: color-mix(in srgb, var(--nl-action) 40%, var(--netlab-text-primary));
+  text-decoration: none;
+  font-weight: 700;
+}
+
+/* Every other way into a lesson, for a learner: there, but quiet. */
+.nl-demo-card__quiet {
+  color: var(--netlab-text-secondary);
+  text-decoration: underline;
+  text-underline-offset: 2px;
+  font-size: 12px;
+}

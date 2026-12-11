@@ -1,7 +1,10 @@
-import { useState } from 'react';
+import { useEffect, useState } from 'react';
 import { NetlabProvider } from '../components/PhoneNetlabProvider';
 import { NetlabCanvas } from '../../src/components/NetlabCanvas';
 import { RouteTable } from '../../src/components/controls/RouteTable';
+import { HopInspector } from '../../src/components/simulation/HopInspector';
+import { PacketTimeline } from '../../src/components/simulation/PacketTimeline';
+import { usePacketInFlight } from '../../src/components/simulation/usePacketInFlight';
 import { SimulationProvider, useSimulation } from '../../src/simulation/SimulationContext';
 import type { PacketTrace } from '../../src/types/simulation';
 import type { NetworkTopology } from '../../src/types/topology';
@@ -258,21 +261,49 @@ function MultiHopTools() {
   const [lastSent, setLastSent] = useState<MultiHopSent | null>(null);
   // The same actions the challenge tests call; each reports the trace it produced.
   const actions = multiHopLessonActions(engine, setLastSent);
+  // What a send shows waits until its packet has been seen arriving (REQ-591).
+  const inFlight = usePacketInFlight(lastSent?.traceId ?? null);
   return (
     <div style={{ display: 'grid', gap: 12 }}>
-      <TraceroutePanel run={actions.traceroute} />
-      <TtlPingPanel ping={actions.ping} />
+      <TraceroutePanel run={actions.traceroute} inFlight={inFlight} />
+      <TtlPingPanel ping={actions.ping} inFlight={inFlight} />
       {/* Goals from the start; each is reached only by the trace the last send produced. */}
       <LessonChallenges
         lessonId="multi-hop"
+        pending={inFlight}
         challenges={multiHopChallenges(multiHopObservation(state, topology, lastSent))}
       />
+      {/* Each hop's TTL, and the chosen hop in full (REQ-592, REQ-593). */}
+      {state.traces.length > 0 && (
+        <div
+          data-testid="lesson-trace-timeline"
+          style={{
+            height: 320,
+            border: '1px solid var(--netlab-bg-surface)',
+            borderRadius: 10,
+            overflow: 'hidden',
+          }}
+        >
+          <PacketTimeline showTtl />
+        </div>
+      )}
+      {state.traces.length > 0 && (
+        <div data-testid="lesson-hop-details" style={{ overflowX: 'auto' }}>
+          <HopInspector />
+        </div>
+      )}
     </div>
   );
 }
 
 /** One ping from the client with the TTL the learner picks, and the answer it draws. */
-function TtlPingPanel({ ping }: { ping: (ttl: number) => Promise<PacketTrace> }) {
+function TtlPingPanel({
+  ping,
+  inFlight,
+}: {
+  ping: (ttl: number) => Promise<PacketTrace>;
+  inFlight: boolean;
+}) {
   const t = useT();
   const answerText = useAnswerText();
   const { engine, isRecomputing } = useSimulation();
@@ -283,6 +314,8 @@ function TtlPingPanel({ ping }: { ping: (ttl: number) => Promise<PacketTrace> })
     used: RouteUsed[];
   } | null>(null);
   const [running, setRunning] = useState(false);
+  /** The route row to mark once the ping has been seen arriving. */
+  const [toMark, setToMark] = useState<number | null>(null);
 
   const send = async () => {
     setRunning(true);
@@ -291,12 +324,20 @@ function TtlPingPanel({ ping }: { ping: (ttl: number) => Promise<PacketTrace> })
       const [row] = tracerouteRows([trace], 'client-1');
       const used = routesUsedToward(trace, SERVER_IP);
       setAnswer(row ? { ttl, row, used } : null);
-      // The first router's row is marked to begin with.
-      if (used[0]) engine.selectHop(used[0].step);
+      // The first router's row is marked to begin with, once the packet has
+      // travelled: marking it at once showed that hop instead of the journey.
+      setToMark(used[0]?.step ?? null);
     } finally {
       setRunning(false);
     }
   };
+
+  useEffect(() => {
+    if (inFlight || toMark === null) return;
+    engine.selectHop(toMark);
+    setToMark(null);
+  }, [engine, inFlight, toMark]);
+  const shown = answer && !inFlight ? answer : null;
 
   return (
     <div style={LESSON_CARD} data-testid="ttl-ping">
@@ -335,16 +376,21 @@ function TtlPingPanel({ ping }: { ping: (ttl: number) => Promise<PacketTrace> })
           {t(`ping Client → ${SERVER_IP}`, `Client から ${SERVER_IP} へ ping`)}
         </button>
       </div>
-      {answer ? (
+      {answer && inFlight ? (
+        <p data-testid="ttl-ping-sending" role="status" style={{ margin: '10px 0 0' }}>
+          {t('Sending… watch the diagram.', '送っています…図を見てください。')}
+        </p>
+      ) : null}
+      {shown ? (
         <p
           data-testid="ttl-ping-answer"
           role="status"
           style={{ margin: '10px 0 0', fontFamily: 'monospace', fontSize: 12 }}
         >
-          {`TTL ${answer.ttl}: ${answer.row.device ? `${answer.row.device} (${answer.row.address})` : '*'} — ${answerText(answer.row)}`}
+          {`TTL ${shown.ttl}: ${shown.row.device ? `${shown.row.device} (${shown.row.address})` : '*'} — ${answerText(shown.row)}`}
         </p>
       ) : null}
-      {answer ? <RoutesUsed used={answer.used} firstDevice={answer.row.device} /> : null}
+      {shown ? <RoutesUsed used={shown.used} firstDevice={shown.row.device} /> : null}
     </div>
   );
 }
@@ -417,7 +463,13 @@ function RoutesUsed({
 }
 
 /** Runs the simulator's traceroute from the client and prints one row per probe. */
-function TraceroutePanel({ run: traceroute }: { run: () => Promise<PacketTrace[]> }) {
+function TraceroutePanel({
+  run: traceroute,
+  inFlight,
+}: {
+  run: () => Promise<PacketTrace[]>;
+  inFlight: boolean;
+}) {
   const t = useT();
   const answerText = useAnswerText();
   const { isRecomputing } = useSimulation();
@@ -459,7 +511,12 @@ function TraceroutePanel({ run: traceroute }: { run: () => Promise<PacketTrace[]
       >
         {`traceroute Client → ${SERVER_IP}`}
       </button>
-      {rows ? (
+      {rows && inFlight ? (
+        <p data-testid="traceroute-sending" role="status" style={{ margin: '10px 0 0' }}>
+          {t('Sending… watch the diagram.', '送っています…図を見てください。')}
+        </p>
+      ) : null}
+      {rows && !inFlight ? (
         <ol
           data-testid="traceroute-rows"
           style={{

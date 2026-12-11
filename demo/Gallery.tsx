@@ -1011,8 +1011,14 @@ export default function Gallery({
     [],
   );
 
-  const allDemos = filteredCategories.flatMap((cat) => cat.demos);
-  const assessmentDemos = allDemos.filter((demo) => getAssessmentHref(demo) !== null);
+  const allDemos = useMemo(
+    () => filteredCategories.flatMap((cat) => cat.demos),
+    [filteredCategories],
+  );
+  const assessmentDemos = useMemo(
+    () => allDemos.filter((demo) => getAssessmentHref(demo) !== null),
+    [allDemos],
+  );
   const sandboxDemos = allDemos.filter((demo) => demo.sandboxReady).length;
   const filteredIntros = useMemo(() => {
     if (!normalizedQuery) {
@@ -1142,10 +1148,151 @@ export default function Gallery({
     scrollToSection(mainRef.current, section ?? null);
   };
 
-  // A long category is cut short on a phone only while the whole catalogue is
-  // shown; a search or filter already shortens it (REQ-559).
-  const collapsible = (category: Category) =>
-    filtersEmpty && category.demos.length > PHONE_COLLAPSE_OVER;
+  // The catalogue is the bulk of the page: a hundred cards. It is built only
+  // when what it shows changes, not when the page re-renders for something
+  // else — the section the reader has scrolled to, which changes as they
+  // scroll, used to re-render every card each time (REQ-567).
+  const categorySections = useMemo(() => {
+    const t = (en: string, ja: string) => (locale === 'ja' ? ja : en);
+    // A long category is cut short on a phone only while the whole catalogue
+    // is shown; a search or filter already shortens it (REQ-559).
+    const collapsible = (category: Category) =>
+      filtersEmpty && category.demos.length > PHONE_COLLAPSE_OVER;
+    return filteredCategories.map((cat) => {
+      if (TRACK_LANDING_IDS.has(cat.id)) {
+        return (
+          <CategoryLanding
+            key={cat.id}
+            trackId={cat.id}
+            title={cat.label}
+            blurb={getSectionBlurb(cat.id, locale)}
+            accent={cat.color}
+            demos={cat.demos.map(demoToLandingDemo)}
+          />
+        );
+      }
+      return (
+        <section
+          key={cat.id}
+          id={cat.id}
+          data-gallery-section={cat.id}
+          style={getSectionSurfaceStyle(cat.color)}
+        >
+          <SectionHeader
+            dot={cat.color}
+            title={cat.label}
+            blurb={getSectionBlurb(cat.id, locale)}
+            count={cat.demos.length}
+          />
+          <div
+            style={CARD_GRID}
+            data-gallery-cards
+            data-phone-collapsed={
+              collapsible(cat) && !expandedCategories.has(cat.id) ? '' : undefined
+            }
+          >
+            {cat.demos.map((demo) => {
+              const tutorial = demo.scenarioId
+                ? tutorialRegistry.findByScenarioId(demo.scenarioId)
+                : undefined;
+              return (
+                <DemoCard
+                  key={demo.path}
+                  demo={demo}
+                  category={cat}
+                  audience={audience}
+                  progressTargetId={progressTargetIdFor(demo)}
+                  tutorialHref={
+                    tutorial ? `?tutorial=${encodeURIComponent(tutorial.id)}#${demo.path}` : null
+                  }
+                  sandboxHref={getSandboxHref(demo)}
+                  assessmentHref={getAssessmentHref(demo)}
+                />
+              );
+            })}
+          </div>
+          {collapsible(cat) && !expandedCategories.has(cat.id) ? (
+            <button
+              type="button"
+              className="nl-gallery-show-all nl-gallery-focusable"
+              data-testid={`gallery-show-all-${cat.id}`}
+              onClick={() => setExpandedCategories((current) => new Set(current).add(cat.id))}
+            >
+              {t(`Show all ${cat.demos.length}`, `すべて表示（${cat.demos.length} 件）`)}
+            </button>
+          ) : null}
+        </section>
+      );
+    });
+  }, [audience, expandedCategories, filteredCategories, filtersEmpty, locale]);
+
+  const assessmentSection = useMemo(
+    () =>
+      assessmentDemos.length > 0 ? (
+        <section
+          id="assessments"
+          data-gallery-section="assessments"
+          style={getSectionSurfaceStyle('var(--netlab-accent-green)')}
+        >
+          <SectionHeader
+            dot="var(--netlab-accent-green)"
+            title={(locale === 'ja' ? CATEGORY_LABELS_JA.assessments : undefined) ?? 'Assessments'}
+            blurb={getSectionBlurb('assessments', locale)}
+            count={assessmentDemos.length}
+          />
+          <div style={CARD_GRID}>
+            {/* Not a lesson with a rubric but a set of its own: exercises
+                graded by running the learner's network. */}
+            <Link
+              to="/exercises"
+              data-testid="gallery-exercises-card"
+              className="nl-demo-card"
+              style={{
+                ['--demo-card-bg' as string]: 'var(--netlab-bg-surface)',
+                ['--demo-card-border' as string]: 'var(--netlab-accent-green)',
+                ['--demo-card-border-hover' as string]: 'var(--netlab-accent-green)',
+                display: 'grid',
+                gap: 6,
+                alignContent: 'start',
+                textDecoration: 'none',
+                color: 'var(--netlab-text-primary)',
+              }}
+            >
+              <strong style={{ fontSize: 15 }}>
+                {locale === 'ja' ? '実習問題' : 'Hands-on exercises'}
+              </strong>
+              <span style={{ fontSize: 13, color: 'var(--netlab-text-secondary)' }}>
+                {locale === 'ja'
+                  ? '設定を変えて、小さなネットワークを直します。4 つのレベルがあり、動くかどうかはシミュレータが確かめます。'
+                  : 'Fix a small network by changing its settings. Four levels; the simulator checks whether it works.'}
+              </span>
+            </Link>
+            {assessmentDemos.map((demo) => {
+              const cat = CATEGORIES.find((c) => c.demos.some((d) => d.path === demo.path))!;
+              const tutorial = demo.scenarioId
+                ? tutorialRegistry.findByScenarioId(demo.scenarioId)
+                : undefined;
+              return (
+                <DemoCard
+                  key={demo.path}
+                  demo={demo}
+                  category={cat}
+                  audience={audience}
+                  progressTargetId={progressTargetIdFor(demo)}
+                  tutorialHref={
+                    tutorial ? `?tutorial=${encodeURIComponent(tutorial.id)}#${demo.path}` : null
+                  }
+                  sandboxHref={getSandboxHref(demo)}
+                  assessmentHref={getAssessmentHref(demo)}
+                  compareHref={getCompareHref(demo)}
+                />
+              );
+            })}
+          </div>
+        </section>
+      ) : null,
+    [assessmentDemos, audience, locale],
+  );
 
   const totalDemoCount = CATEGORIES.reduce((count, category) => count + category.demos.length, 0);
   const noMatches = !filtersEmpty && allDemos.length === 0;
@@ -1492,76 +1639,7 @@ export default function Gallery({
               outline: 'none',
             }}
           >
-            {filteredCategories.map((cat) => {
-              if (TRACK_LANDING_IDS.has(cat.id)) {
-                return (
-                  <CategoryLanding
-                    key={cat.id}
-                    trackId={cat.id}
-                    title={cat.label}
-                    blurb={getSectionBlurb(cat.id, locale)}
-                    accent={cat.color}
-                    demos={cat.demos.map(demoToLandingDemo)}
-                  />
-                );
-              }
-              return (
-                <section
-                  key={cat.id}
-                  id={cat.id}
-                  data-gallery-section={cat.id}
-                  style={getSectionSurfaceStyle(cat.color)}
-                >
-                  <SectionHeader
-                    dot={cat.color}
-                    title={cat.label}
-                    blurb={getSectionBlurb(cat.id, locale)}
-                    count={cat.demos.length}
-                  />
-                  <div
-                    style={CARD_GRID}
-                    data-gallery-cards
-                    data-phone-collapsed={
-                      collapsible(cat) && !expandedCategories.has(cat.id) ? '' : undefined
-                    }
-                  >
-                    {cat.demos.map((demo) => {
-                      const tutorial = demo.scenarioId
-                        ? tutorialRegistry.findByScenarioId(demo.scenarioId)
-                        : undefined;
-                      return (
-                        <DemoCard
-                          key={demo.path}
-                          demo={demo}
-                          category={cat}
-                          audience={audience}
-                          progressTargetId={progressTargetIdFor(demo)}
-                          tutorialHref={
-                            tutorial
-                              ? `?tutorial=${encodeURIComponent(tutorial.id)}#${demo.path}`
-                              : null
-                          }
-                          sandboxHref={getSandboxHref(demo)}
-                          assessmentHref={getAssessmentHref(demo)}
-                        />
-                      );
-                    })}
-                  </div>
-                  {collapsible(cat) && !expandedCategories.has(cat.id) ? (
-                    <button
-                      type="button"
-                      className="nl-gallery-show-all nl-gallery-focusable"
-                      data-testid={`gallery-show-all-${cat.id}`}
-                      onClick={() =>
-                        setExpandedCategories((current) => new Set(current).add(cat.id))
-                      }
-                    >
-                      {t(`Show all ${cat.demos.length}`, `すべて表示（${cat.demos.length} 件）`)}
-                    </button>
-                  ) : null}
-                </section>
-              );
-            })}
+            {categorySections}
 
             {showHeroStrip && (
               <div data-gallery-section="featured">
@@ -1569,73 +1647,7 @@ export default function Gallery({
               </div>
             )}
 
-            {assessmentDemos.length > 0 && (
-              <section
-                id="assessments"
-                data-gallery-section="assessments"
-                style={getSectionSurfaceStyle('var(--netlab-accent-green)')}
-              >
-                <SectionHeader
-                  dot="var(--netlab-accent-green)"
-                  title={
-                    (locale === 'ja' ? CATEGORY_LABELS_JA.assessments : undefined) ?? 'Assessments'
-                  }
-                  blurb={getSectionBlurb('assessments', locale)}
-                  count={assessmentDemos.length}
-                />
-                <div style={CARD_GRID}>
-                  {/* Not a lesson with a rubric but a set of its own: exercises
-                      graded by running the learner's network. */}
-                  <Link
-                    to="/exercises"
-                    data-testid="gallery-exercises-card"
-                    className="nl-demo-card"
-                    style={{
-                      ['--demo-card-bg' as string]: 'var(--netlab-bg-surface)',
-                      ['--demo-card-border' as string]: 'var(--netlab-accent-green)',
-                      ['--demo-card-border-hover' as string]: 'var(--netlab-accent-green)',
-                      display: 'grid',
-                      gap: 6,
-                      alignContent: 'start',
-                      textDecoration: 'none',
-                      color: 'var(--netlab-text-primary)',
-                    }}
-                  >
-                    <strong style={{ fontSize: 15 }}>
-                      {locale === 'ja' ? '実習問題' : 'Hands-on exercises'}
-                    </strong>
-                    <span style={{ fontSize: 13, color: 'var(--netlab-text-secondary)' }}>
-                      {locale === 'ja'
-                        ? '設定を変えて、小さなネットワークを直します。4 つのレベルがあり、動くかどうかはシミュレータが確かめます。'
-                        : 'Fix a small network by changing its settings. Four levels; the simulator checks whether it works.'}
-                    </span>
-                  </Link>
-                  {assessmentDemos.map((demo) => {
-                    const cat = CATEGORIES.find((c) => c.demos.some((d) => d.path === demo.path))!;
-                    const tutorial = demo.scenarioId
-                      ? tutorialRegistry.findByScenarioId(demo.scenarioId)
-                      : undefined;
-                    return (
-                      <DemoCard
-                        key={demo.path}
-                        demo={demo}
-                        category={cat}
-                        audience={audience}
-                        progressTargetId={progressTargetIdFor(demo)}
-                        tutorialHref={
-                          tutorial
-                            ? `?tutorial=${encodeURIComponent(tutorial.id)}#${demo.path}`
-                            : null
-                        }
-                        sandboxHref={getSandboxHref(demo)}
-                        assessmentHref={getAssessmentHref(demo)}
-                        compareHref={getCompareHref(demo)}
-                      />
-                    );
-                  })}
-                </div>
-              </section>
-            )}
+            {assessmentSection}
 
             {noMatches && <GalleryEmptyState onClear={clearAll} />}
 

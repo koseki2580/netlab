@@ -82,7 +82,8 @@ test('TC-3254: a TTL 2 send stops at R2, and the Time Exceeded travels back to H
   const bubble = page.getByTestId(IDS.bubble);
   await expect(bubble).toHaveAttribute('data-kind', 'icmpError');
   await expect(bubble).toHaveAttribute('data-at', 'host-a');
-  await expect(bubble).toHaveText('R2 sent ICMP Time Exceeded back to Host A');
+  // The router is named with the address it sent the error from (REQ-592).
+  await expect(bubble).toHaveText('R2 (10.0.1.2) sent ICMP Time Exceeded back to Host A');
   // The timeline says the drop in words.
   const dropRow = page.locator(`[data-testid="${IDS.hop}"][data-event="drop"]`);
   await expect(dropRow).toContainText('its TTL (lifetime) ran out');
@@ -117,7 +118,9 @@ test('TC-3257: a traceroute probe that ran out of TTL is drawn coming back to th
   await page.getByTestId('trace-selector-chip').first().click();
   const bubble = page.getByTestId(IDS.bubble);
   await expect(bubble).toHaveAttribute('data-kind', 'icmpError');
-  await expect(bubble).toHaveText('router sent ICMP Time Exceeded back to client');
+  await expect(bubble).toHaveText(
+    /^router \(\d+\.\d+\.\d+\.\d+\) sent ICMP Time Exceeded back to client$/,
+  );
   await expect(page.getByTestId(IDS.packet)).toHaveAttribute('data-at', 'client');
   const dropRow = page.locator(`[data-testid="${IDS.hop}"][data-event="drop"]`);
   await expect(dropRow.first()).toContainText('its TTL (lifetime) ran out');
@@ -134,7 +137,7 @@ test.describe('in Japanese', () => {
     await sendTtl2(page);
     await journeyRecorded(page);
     await expect(page.getByTestId(IDS.bubble)).toHaveText(
-      'R2 が ICMP Time Exceeded（時間超過）を Host A に送り返しました',
+      'R2 (10.0.1.2) が ICMP Time Exceeded（時間超過）を Host A に送り返しました',
     );
   });
 });

@@ -33,6 +33,8 @@ test('TC-623: the mark on the failing course step gives the missing way out as t
   });
   await demoPage.goto('/course');
   await expect(page.getByTestId('course-title')).toContainText('つながっていない');
+  // Step 4 asks where the packet stops before it is sent (REQ-586).
+  await page.getByTestId('course-predict-pc-a').click();
   await page.getByTestId('course-send').click();
   const outcome = page.getByTestId('course-outcome');
   await expect(outcome).toHaveAttribute('data-tone', 'planned-failure');

@@ -67,6 +67,10 @@ test('each step says its one idea first and keeps the detail closed', async ({
     await expect(page.getByTestId(SEL.course.progress)).toContainText(String(index + 1));
     // The last step asks which row of the routing table the router will use (REQ-461).
     if (step.sends) await page.getByTestId(SEL.course.guess('192.168.1.0/24')).click();
+    // Steps 3 and 4 ask what will happen first (REQ-586).
+    if (step.predict) {
+      await page.getByTestId(SEL.course.predict(step.predict.choices[0]!.id)).click();
+    }
     await page.getByTestId(SEL.course.send).click();
 
     const outcome = page.getByTestId(SEL.course.outcome);
@@ -143,6 +147,9 @@ test.describe('on a phone', () => {
       if (COURSE_STEPS[index]?.sends) {
         await page.getByTestId(SEL.course.guess('192.168.1.0/24')).tap();
       }
+      // Steps 3 and 4 ask what will happen first (REQ-586).
+      const predict = COURSE_STEPS[index]?.predict;
+      if (predict) await page.getByTestId(SEL.course.predict(predict.choices[0]!.id)).tap();
       await expect(send, 'the one button needs no swipe').toBeInViewport({ ratio: 1 });
 
       // Note what the packet was doing at the moment the verdict appeared.

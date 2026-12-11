@@ -70,7 +70,6 @@ describe('what a course step says once its packet has run', () => {
       ['ホップ', /ルータを 1 台越える/, 2],
       ['MAC アドレス', /番号/, 3],
       ['ポート', /差し込み口（ポート）/, 3],
-      ['フレーム', /封筒/, 3],
       ['デフォルトゲートウェイ', /外への出口/, 5],
       ['経路表', /表/, 6],
     ];
@@ -80,6 +79,10 @@ describe('what a course step says once its packet has run', () => {
       expect(use!.stepIndex + 1, `${term} is first said in step ${stepNumber}`).toBe(stepNumber);
       expect(use!.sentence, `${term} is glossed where it is first said`).toMatch(gloss);
     }
+    // A frame is vocabulary the step can show without: it waits behind more,
+    // glossed there (REQ-588).
+    expect(firstUse('フレーム')).toBeNull();
+    expect(step('three-machines').copy.ja.more.join('')).toMatch(/封筒.*「\*\*フレーム\*\*」/);
     for (const target of COURSE_STEPS) {
       for (const locale of LOCALES) {
         for (const sentence of target.copy[locale].points) {

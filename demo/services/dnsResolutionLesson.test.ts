@@ -3,7 +3,7 @@ import { enrichTopology } from '../../src/cli/runtime';
 import { HookEngine } from '../../src/hooks/HookEngine';
 import { dnsLabTopology } from '../../src/services/dnsFixture';
 import { SimulationEngine } from '../../src/simulation/SimulationEngine';
-import { describeStep, dnsSteps } from './dnsResolutionLesson';
+import { describeStep, dnsSteps, stepTerms } from './dnsResolutionLesson';
 
 const en = (english: string) => english;
 const ja = (_english: string, japanese: string) => japanese;
@@ -47,6 +47,27 @@ describe('the DNS resolution lesson, read from the simulator', () => {
     const nxAgain = await lookup(engine, 'client-b', 'nope.example.com');
     expect(nxAgain).toHaveLength(2);
     expect(describeStep(nxAgain[1]!, en)).toMatch(/^Resolver → PC-B: NXDOMAIN/);
+    engine.dispose();
+  });
+});
+
+// TC-3430
+describe('the terms the lesson explains, each beside the message it first appears in', () => {
+  it('puts RD, glue, AA, TTL and NXDOMAIN on their first message of each lookup', async () => {
+    const engine = new SimulationEngine(enrichTopology(dnsLabTopology()), new HookEngine(), {
+      useMainThread: true,
+    });
+    const first = await lookup(engine, 'client', 'www.example.com');
+    expect(stepTerms(first)).toEqual([['rd'], [], ['glue'], [], [], [], ['aa', 'ttl'], []]);
+
+    const cached = await lookup(engine, 'client-b', 'www.example.com');
+    expect(stepTerms(cached)).toEqual([['rd'], ['ttl']]);
+
+    const nx = await lookup(engine, 'client', 'nope.example.com');
+    const terms = stepTerms(nx);
+    expect(terms[0]).toEqual(['rd']);
+    expect(terms[terms.length - 2]).toEqual(['nxdomain']);
+    expect(terms.flat().filter((term) => term === 'nxdomain')).toHaveLength(1);
     engine.dispose();
   });
 });

@@ -96,3 +96,81 @@ export function describeStep(step: DnsStep, t: T): string {
   }
   return head + t('no data of that type', 'その種類のデータはない');
 }
+
+/** A term the lesson explains beside the message where it first appears (REQ-599). */
+export type DnsTerm = 'rd' | 'glue' | 'aa' | 'ttl' | 'nxdomain';
+
+/** The terms one message shows, in the order they are read in its line. */
+function termsOf(message: DnsMessage): DnsTerm[] {
+  if (!message.isResponse) return ['rd'];
+  if (message.rcode === 3) return ['nxdomain'];
+  if (message.answers.length > 0) return message.authoritative === true ? ['aa', 'ttl'] : ['ttl'];
+  const referral = message.authority?.some((record) => record.type === 'NS') ?? false;
+  return referral && (message.additional ?? []).length > 0 ? ['glue'] : [];
+}
+
+/** For each step, the terms that appear in it for the first time in `steps`. */
+export function stepTerms(steps: readonly DnsStep[]): DnsTerm[][] {
+  const seen = new Set<DnsTerm>();
+  return steps.map((step) =>
+    termsOf(step.message).filter((term) => {
+      if (seen.has(term)) return false;
+      seen.add(term);
+      return true;
+    }),
+  );
+}
+
+/** What a term means, said where it first appears (REQ-599). */
+export function termText(term: DnsTerm, t: T): string {
+  switch (term) {
+    case 'rd':
+      return t(
+        'RD: "recursion desired". RD 1 asks "find it for me"; the resolver asks each server with RD 0, "just tell me what you know".',
+        'RD：「再帰を希望」の印。RD 1 は「代わりに探して」、リゾルバが各サーバーに聞くときは RD 0「知っていることだけ教えて」です。',
+      );
+    case 'glue':
+      return t(
+        'glue: the address of the server it refers you to, sent with the referral, so the resolver can ask it straight away.',
+        'グルー：回した先のサーバーのアドレス。委任といっしょに届くので、リゾルバはすぐそこへ聞けます。',
+      );
+    case 'aa':
+      return t(
+        'AA: "authoritative answer". This server holds the name\'s zone itself, so its answer is the source, not a copy.',
+        'AA：「権威ある回答」の印。このサーバーがその名前のゾーンを自分で持っているので、写しではなく元の答えです。',
+      );
+    case 'ttl':
+      return t(
+        'TTL: how many seconds the answer may be kept. The resolver keeps it that long; an answer from its cache shows the seconds left.',
+        'TTL：答えを覚えておいてよい秒数。リゾルバはその間覚えておき、キャッシュから答えるときは残りの秒数を示します。',
+      );
+    case 'nxdomain':
+      return t(
+        'NXDOMAIN: the name does not exist. SOA: the zone\'s record that says how long this "no" may be kept, too.',
+        'NXDOMAIN：その名前は存在しない、という答え。SOA：その「ない」も覚えておいてよい時間を示すゾーンの記録です。',
+      );
+  }
+}
+
+/** What a server did in the current lookup, for the note on its box (REQ-600). */
+export interface DnsServerNote {
+  /** The server's label, as the steps name it. */
+  readonly server: string;
+  readonly kind: 'referral' | 'answer' | 'nxdomain';
+  /** For a referral, the zone it sends the resolver on to. */
+  readonly zone?: string;
+}
+
+/** The reply of each server that `steps` show answering the resolver. */
+export function serverNotes(steps: readonly DnsStep[], resolver: string): DnsServerNote[] {
+  return steps
+    .filter((step) => step.message.isResponse && step.to === resolver)
+    .map((step): DnsServerNote => {
+      const { message } = step;
+      if (message.rcode === 3) return { server: step.from, kind: 'nxdomain' };
+      const ns = message.authority?.find((record) => record.type === 'NS');
+      // An answer, or "that name has no data of that type": either way, it knew.
+      if (message.answers.length > 0 || !ns) return { server: step.from, kind: 'answer' };
+      return { server: step.from, kind: 'referral', zone: ns.name };
+    });
+}

@@ -1,7 +1,9 @@
 import { useMemo, useState } from 'react';
 import { NetlabCanvas } from '../../src/components/NetlabCanvas';
 import { useNetlabContext } from '../../src/components/NetlabContext';
+import { HopInspector } from '../../src/components/simulation/HopInspector';
 import { PacketTimeline } from '../../src/components/simulation/PacketTimeline';
+import { useJourneyInFlight } from '../../src/components/simulation/usePacketInFlight';
 import { SimulationProvider, useSimulation } from '../../src/simulation/SimulationContext';
 import { LessonCanvas, LessonPanel, LessonSplit } from '../components/LessonPanel';
 import {
@@ -89,6 +91,9 @@ function IcmpSteps() {
   const [right, setRight] = useState<boolean[]>([]);
   const step = ICMP_CASES[index];
   const word = (kind: IcmpKind) => KIND_WORDS[kind][locale === 'ja' ? 1 : 0];
+  // The answer waits until the packet has been seen coming back (REQ-591).
+  const inFlight = useJourneyInFlight();
+  const revealed = outcome !== null && !inFlight;
 
   // The same action the challenge tests call.
   const actions = icmpLessonActions(engine, topology);
@@ -193,12 +198,12 @@ function IcmpSteps() {
               textAlign: 'left',
               // After the send, only options that are neither picked nor the answer step back,
               // in secondary text that still reads at 4.5:1 (REQ-424d, REQ-427).
-              ...(outcome !== null && guess !== kind && outcome.kind !== kind
+              ...(revealed && guess !== kind && outcome.kind !== kind
                 ? { color: 'var(--netlab-text-secondary)' }
                 : {}),
             }}
           >
-            {predictionMark(kind, guess, outcome?.kind, outcome !== null)}
+            {predictionMark(kind, guess, revealed ? outcome.kind : undefined, revealed)}
             {word(kind)}
           </button>
         ))}
@@ -213,6 +218,10 @@ function IcmpSteps() {
         >
           {guess ? t('Send it', '送ってみる') : t('Predict first', '先に予想を選んでください')}
         </button>
+      ) : !revealed ? (
+        <p data-testid="icmp-sending" role="status" style={{ margin: '10px 0 0', fontWeight: 700 }}>
+          {t('Sending… watch the diagram.', '送っています…図を見てください。')}
+        </p>
       ) : (
         <div
           data-testid="icmp-result"
@@ -276,6 +285,7 @@ function IcmpOwnSendCard({ onSent }: { onSent: (packetId: string | null) => void
   const [sending, setSending] = useState(false);
   const word = (kind: IcmpKind) => KIND_WORDS[kind][locale === 'ja' ? 1 : 0];
   const actions = icmpLessonActions(engine, topology);
+  const inFlight = useJourneyInFlight();
 
   const send = async () => {
     setSending(true);
@@ -358,7 +368,12 @@ function IcmpOwnSendCard({ onSent }: { onSent: (packetId: string | null) => void
       >
         {t('Send', '送る')}
       </button>
-      {outcome && (
+      {outcome && inFlight && (
+        <p data-testid="icmp-own-sending" role="status" style={{ margin: '8px 0 0' }}>
+          {t('Sending… watch the diagram.', '送っています…図を見てください。')}
+        </p>
+      )}
+      {outcome && !inFlight && (
         <p
           data-testid="icmp-own-result"
           data-kind={outcome.kind}
@@ -378,9 +393,11 @@ function IcmpOwnSendCard({ onSent }: { onSent: (packetId: string | null) => void
 function IcmpChallengesCard({ ownSendId }: { ownSendId: string | null }) {
   const { state } = useSimulation();
   const { topology } = useNetlabContext();
+  const inFlight = useJourneyInFlight();
   return (
     <LessonChallenges
       lessonId="icmp"
+      pending={inFlight}
       challenges={icmpChallenges(icmpObservation(state, topology, ownSendId))}
     />
   );
@@ -432,7 +449,21 @@ function IcmpLesson() {
             <IcmpSteps />
             <IcmpOwnSendCard onSent={setOwnSendId} />
             <IcmpChallengesCard ownSendId={ownSendId} />
-            <PacketTimeline />
+            {/* Each hop's TTL, and the chosen hop in full (REQ-592, REQ-593). */}
+            <div
+              data-testid="lesson-trace-timeline"
+              style={{
+                height: 320,
+                border: '1px solid var(--netlab-bg-surface)',
+                borderRadius: 10,
+                overflow: 'hidden',
+              }}
+            >
+              <PacketTimeline showTtl />
+            </div>
+            <div data-testid="lesson-hop-details" style={{ overflowX: 'auto' }}>
+              <HopInspector />
+            </div>
           </LessonPanel>
         </LessonSplit>
       </SimulationProvider>

@@ -23,6 +23,12 @@ function narrowColumnStep(columns: number): number {
   return columns <= 3 ? 150 : 115;
 }
 
+/** From how many columns a narrow screen draws the devices in two staggered rows. */
+const STAGGER_FROM = 5;
+/** Distance between neighbouring columns, and how far apart the two rows stand, when staggered. */
+const STAGGER_STEP = 72;
+const STAGGER_DROP = 110;
+
 /**
  * The step's network with its boxes named in the learner's language, and on a
  * narrow screen drawn closer together: the wide layout fitted to a phone drew
@@ -37,13 +43,23 @@ export function localizedTopology(
     (a, b) => a - b,
   );
   const columnStep = narrowColumnStep(columns.length);
+  // Five in a row fitted to a phone drew each address at about 6 px. Every
+  // other device steps up to a second row, so the columns can stand closer
+  // and the row still reads left to right (REQ-589). The switches go up: the
+  // cables then leave the PCs and the router from the top, clear of the
+  // addresses drawn under them.
+  const staggered = columns.length >= STAGGER_FROM;
+  const place = (x: number, y: number) => {
+    const column = columns.indexOf(x);
+    return staggered
+      ? { x: column * STAGGER_STEP, y: y + (column % 2 === 0 ? STAGGER_DROP : 0) }
+      : { x: column * columnStep, y };
+  };
   return {
     ...step.topology,
     nodes: step.topology.nodes.map((node) => ({
       ...node,
-      ...(narrow
-        ? { position: { x: columns.indexOf(node.position.x) * columnStep, y: node.position.y } }
-        : {}),
+      ...(narrow ? { position: place(node.position.x, node.position.y) } : {}),
       data: { ...node.data, label: deviceLabel(node.data.label, locale) },
     })),
   };

@@ -42,6 +42,8 @@ test.describe('English', () => {
     test.setTimeout(180_000);
     await demoPage.goto('/services/dns-resolution');
     const stops = await recordPacketStops(page);
+    // The lookups wait for a prediction (REQ-598).
+    await page.getByTestId('dns-guess-root').click();
     await page.getByTestId('dns-lookup-first').click();
 
     await expect(page.getByTestId('dns-watching')).toBeVisible();
@@ -116,6 +118,8 @@ test.describe('Japanese', () => {
     demoPage,
   }) => {
     await demoPage.goto('/services/dns-resolution');
+    // The lookups wait for a prediction (REQ-598).
+    await page.getByTestId('dns-guess-root').click();
     await page.getByTestId('dns-lookup-first').click();
     await expect(page.getByTestId('dns-watching')).toContainText('図を見てください');
     await expect(page.getByTestId('dns-show-all')).toHaveText('すべてのメッセージを今すぐ表示');

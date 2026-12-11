@@ -12,6 +12,7 @@ import { SEL } from './selectors';
 const IDS = {
   send: 'demo-primary-action',
   sendAgain: 'arp-send-again',
+  predictNo: 'arp-predict-no',
   stepControls: 'arp-step-controls',
   step: 'demo-step-action',
   routerTable: 'arp-table-router-1',
@@ -84,6 +85,8 @@ test.describe('the ARP lesson draws the question and the answer', () => {
 
     await startRecording(page);
     await page.getByTestId(IDS.sendAgain).click();
+    // The second send is predicted first (REQ-595).
+    await page.getByTestId(IDS.predictNo).click();
     const again = await journeyRecorded(page);
     expect(again.said).toEqual([]);
   });
@@ -165,6 +168,8 @@ test.describe('the course draws the question and its copy', () => {
     await expect(page.getByTestId(SEL.course.progress)).toContainText('3');
 
     await startRecording(page);
+    // Step 3 asks whether PC-C gets the packet before it is sent (REQ-586).
+    await page.getByTestId(SEL.course.predict('no')).click();
     await page.getByTestId(SEL.course.send).click();
     const first = await journeyRecorded(page);
     expect(first.copies).toEqual(['pc-c']);

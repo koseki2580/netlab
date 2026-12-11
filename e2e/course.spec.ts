@@ -10,10 +10,9 @@ import { SEL } from './selectors';
 async function walk(page: import('@playwright/test').Page) {
   for (const step of COURSE_STEPS) {
     await expect(page.getByTestId(SEL.course.title)).toBeVisible();
-    if (step.expect === 'drop') {
-      // A packet that is meant to fail says so before it is sent. Otherwise a
-      // beginner reads the failure as the tool being broken.
-      await expect(page.getByTestId(SEL.course.warning)).toBeVisible();
+    // Steps 3 and 4 ask what will happen before the send (REQ-586).
+    if (step.predict) {
+      await page.getByTestId(SEL.course.predict(step.predict.choices[0]!.id)).click();
     }
     // The last step asks which row of the routing table the router will use (REQ-461).
     if (step.sends) await page.getByTestId(SEL.course.guess('192.168.1.0/24')).click();

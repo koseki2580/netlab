@@ -358,3 +358,55 @@ export function CourseCaption({
     </div>
   );
 }
+
+/**
+ * The course's own language switch (REQ-585): the same two choices as the
+ * gallery's, stored under the same key by the page, so a learner who arrived
+ * in the wrong language does not have to go back to the gallery to change it.
+ */
+export function CourseLocaleToggle({
+  locale,
+  onChange,
+}: {
+  locale: CourseLocale;
+  onChange: (locale: CourseLocale) => void;
+}) {
+  return (
+    <span
+      role="group"
+      aria-label={locale === 'ja' ? '言語' : 'Language'}
+      data-testid="course-locale"
+      style={{ display: 'inline-flex', gap: 4, marginLeft: 'auto' }}
+    >
+      {(['en', 'ja'] as const).map((option) => (
+        <button
+          key={option}
+          type="button"
+          lang={option}
+          aria-pressed={locale === option}
+          data-testid={`course-locale-${option}`}
+          onClick={() => onChange(option)}
+          style={{
+            minHeight: 28,
+            minWidth: 28,
+            padding: '2px 8px',
+            borderRadius: 6,
+            border:
+              locale === option
+                ? '1px solid var(--netlab-accent-cyan)'
+                : '1px solid var(--netlab-border)',
+            background: locale === option ? 'var(--netlab-bg-elevated)' : 'none',
+            color:
+              locale === option ? 'var(--netlab-text-primary)' : 'var(--netlab-text-secondary)',
+            fontFamily: 'monospace',
+            fontSize: 12,
+            fontWeight: locale === option ? 700 : 400,
+            cursor: 'pointer',
+          }}
+        >
+          {option === 'en' ? 'en' : '日本語'}
+        </button>
+      ))}
+    </span>
+  );
+}

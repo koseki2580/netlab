@@ -1,4 +1,4 @@
-import { Fragment, useMemo, useState, type CSSProperties, type ReactNode } from 'react';
+import { useEffect, useMemo, useRef, useState, type CSSProperties, type ReactNode } from 'react';
 import { useGalleryLocale, useT } from '../localeContext';
 import DemoShell from '../DemoShell';
 import { NetlabProvider } from '../../src/components/NetlabProvider';
@@ -114,6 +114,8 @@ function ActionButton({
 const INTERNET_HOST = '198.51.100.10';
 
 const ADDRESS: CSSProperties = { whiteSpace: 'nowrap', fontFamily: 'monospace' };
+/** An address that may break only where a `<wbr>` allows, after its colon. */
+const WRAPPING_ADDRESS: CSSProperties = { ...ADDRESS, whiteSpace: 'normal' };
 
 /**
  * The router's translation table, in the words the lesson's text uses
@@ -125,6 +127,53 @@ function NatSharingTable() {
   const { isNarrow } = useViewport();
   const { state } = useSimulation();
   const entries = state.natTables.flatMap((table) => table.entries);
+  const fresh = useRowsAddedByLastSend(
+    state.traces[state.traces.length - 1]?.packetId,
+    entries.map((entry) => entry.id),
+  );
+  // On a phone the table scrolls with the panel: the row a send adds is
+  // brought into view, so the second send's row is not left under the fold.
+  const firstFresh = entries.find((entry) => fresh.has(entry.id))?.id;
+  const firstFreshRow = useRef<HTMLDivElement | null>(null);
+  useEffect(() => {
+    if (isNarrow && firstFresh) firstFreshRow.current?.scrollIntoView?.({ block: 'nearest' });
+  }, [isNarrow, firstFresh]);
+  // The rows the last send added: tinted, edged, and tagged in words (REQ-601).
+  const rowMark = (id: string): CSSProperties =>
+    fresh.has(id)
+      ? {
+          background: 'color-mix(in srgb, var(--netlab-accent-green) 14%, transparent)',
+          boxShadow: 'inset 3px 0 0 var(--netlab-accent-green)',
+          borderRadius: 4,
+        }
+      : {};
+  // In the wide grid the mark is drawn on each cell of the row, edged on the first.
+  const cellMark = (id: string, place: 'first' | 'middle' | 'last'): CSSProperties =>
+    fresh.has(id)
+      ? {
+          background: 'color-mix(in srgb, var(--netlab-accent-green) 14%, transparent)',
+          padding: '2px 12px 2px 0',
+          ...(place === 'first'
+            ? { boxShadow: 'inset 3px 0 0 var(--netlab-accent-green)', paddingLeft: 6 }
+            : {}),
+        }
+      : { padding: '2px 12px 2px 0', ...(place === 'first' ? { paddingLeft: 6 } : {}) };
+  const newTag = (id: string) =>
+    fresh.has(id) ? (
+      <span
+        data-testid="nat-row-new"
+        style={{
+          marginLeft: 6,
+          padding: '0 6px',
+          borderRadius: 999,
+          border: '1px solid var(--netlab-accent-green)',
+          fontWeight: 700,
+          whiteSpace: 'nowrap',
+        }}
+      >
+        {t('New', '追加')}
+      </span>
+    ) : null;
 
   const columns = [
     {
@@ -143,12 +192,14 @@ function NatSharingTable() {
   const grid: CSSProperties = {
     display: 'grid',
     gridTemplateColumns: 'repeat(3, minmax(0, auto)) auto',
-    gap: '4px 12px',
+    // No column gap: each cell pads its own right side, so a marked row is one band.
+    gap: '4px 0',
     alignItems: 'start',
   };
 
   return (
     <div
+      data-testid="nat-table"
       style={{
         background: 'var(--netlab-bg-panel)',
         border: '1px solid var(--netlab-border-subtle)',
@@ -159,7 +210,10 @@ function NatSharingTable() {
         lineHeight: 1.6,
       }}
     >
-      <div style={{ fontWeight: 700, color: 'var(--netlab-text-secondary)', marginBottom: 6 }}>
+      <div
+        data-testid="nat-table-heading"
+        style={{ fontWeight: 700, color: 'var(--netlab-text-secondary)', marginBottom: 6 }}
+      >
         {t(
           'Translation table (what the router R-Edge remembers)',
           '変換表（ルータ R-Edge が覚えている対応）',
@@ -177,12 +231,16 @@ function NatSharingTable() {
           {entries.map((entry) => (
             <div
               key={entry.id}
+              ref={entry.id === firstFresh ? firstFreshRow : undefined}
+              data-testid="nat-table-row"
+              data-new={fresh.has(entry.id) ? 'true' : 'false'}
               style={{
                 display: 'grid',
                 gridTemplateColumns: 'auto 1fr',
                 gap: '2px 10px',
-                paddingTop: 8,
+                padding: '8px 0 4px 8px',
                 borderTop: '1px solid var(--netlab-border-subtle)',
+                ...rowMark(entry.id),
               }}
             >
               <span style={{ color: 'var(--netlab-text-secondary)' }}>{columns[0]!.head}</span>
@@ -198,36 +256,84 @@ function NatSharingTable() {
                 {`${entry.outsidePeerIp}:${entry.outsidePeerPort}`}
               </span>
               <span style={{ color: 'var(--netlab-text-secondary)' }}>{columns[3]!.head}</span>
-              <span>{direction(entry.type)}</span>
+              <span>
+                {direction(entry.type)}
+                {newTag(entry.id)}
+              </span>
             </div>
           ))}
         </div>
       ) : (
         <div data-testid="nat-table-grid" style={grid}>
           {columns.map((column) => (
-            <span key={column.head} style={{ color: 'var(--netlab-text-secondary)' }}>
+            <span
+              key={column.head}
+              style={{ color: 'var(--netlab-text-secondary)', paddingRight: 12 }}
+            >
               <strong>{column.head}</strong>
               {column.hint ? <div style={{ fontSize: 11 }}>{column.hint}</div> : null}
             </span>
           ))}
           {entries.map((entry) => (
-            <Fragment key={entry.id}>
-              <span data-testid="nat-inside-local" style={ADDRESS}>
-                {`${entry.insideLocalIp}:${entry.insideLocalPort}`}
+            // One row of the grid: its cells stay the grid's own, so the
+            // columns are sized by every row; each cell carries the mark. An
+            // address may break after its colon, never inside a number: beside
+            // the diagram three of them did not fit and ran into each other.
+            <div
+              key={entry.id}
+              data-testid="nat-table-row"
+              data-new={fresh.has(entry.id) ? 'true' : 'false'}
+              style={{ display: 'contents' }}
+            >
+              <span
+                data-testid="nat-inside-local"
+                style={{ ...WRAPPING_ADDRESS, ...cellMark(entry.id, 'first') }}
+              >
+                {entry.insideLocalIp}:
+                <wbr />
+                {entry.insideLocalPort}
               </span>
-              <span data-testid="nat-inside-global" style={{ ...ADDRESS, fontWeight: 700 }}>
-                {`${entry.insideGlobalIp}:${entry.insideGlobalPort}`}
+              <span
+                data-testid="nat-inside-global"
+                style={{ ...WRAPPING_ADDRESS, fontWeight: 700, ...cellMark(entry.id, 'middle') }}
+              >
+                {entry.insideGlobalIp}:
+                <wbr />
+                {entry.insideGlobalPort}
               </span>
-              <span data-testid="nat-outside-peer" style={ADDRESS}>
-                {`${entry.outsidePeerIp}:${entry.outsidePeerPort}`}
+              <span
+                data-testid="nat-outside-peer"
+                style={{ ...WRAPPING_ADDRESS, ...cellMark(entry.id, 'middle') }}
+              >
+                {entry.outsidePeerIp}:
+                <wbr />
+                {entry.outsidePeerPort}
               </span>
-              <span style={{ whiteSpace: 'nowrap' }}>{direction(entry.type)}</span>
-            </Fragment>
+              <span style={{ whiteSpace: 'nowrap', ...cellMark(entry.id, 'last') }}>
+                {direction(entry.type)}
+                {newTag(entry.id)}
+              </span>
+            </div>
           ))}
         </div>
       )}
     </div>
   );
+}
+
+/**
+ * The ids of the rows that appeared since the send before the last one: the
+ * rows the last send added. A send that adds none (a reply) marks none.
+ */
+function useRowsAddedByLastSend(lastSend: string | undefined, ids: readonly string[]) {
+  const key = ids.join(' ');
+  // What the table held while each of the last two sends was the latest.
+  const [seen, setSeen] = useState({ send: lastSend, before: '', now: key });
+  if (seen.send !== lastSend) setSeen({ send: lastSend, before: seen.now, now: key });
+  else if (seen.now !== key) setSeen({ ...seen, now: key });
+  if (lastSend === undefined) return new Set<string>();
+  const before = new Set(seen.send === lastSend ? seen.before.split(' ') : seen.now.split(' '));
+  return new Set(ids.filter((id) => !before.has(id)));
 }
 
 /** What the table now shows, said in one line with the purpose first. */
@@ -338,6 +444,7 @@ function NatInboundResult() {
 
 function NatDemoInner() {
   const t = useT();
+  const { isNarrow } = useViewport();
   const { sendPacket, state } = useSimulation();
   const { topology } = useNetlabContext();
   // The same sends the challenge tests make. A reply answers one connection
@@ -378,6 +485,9 @@ function NatDemoInner() {
             padding: 12,
           }}
         >
+          {/* On a phone the buttons are pinned above this panel: the table is
+              the first thing under them (REQ-601). */}
+          {isNarrow ? <NatSharingTable /> : null}
           <div
             data-testid="lesson-brief"
             style={{
@@ -491,6 +601,8 @@ function NatDemoInner() {
               />
             </div>
           </LessonPinned>
+          {/* Right under the buttons that fill it (REQ-601). */}
+          {isNarrow ? null : <NatSharingTable />}
           {/* The router's setting, as it is configured: which port it opens,
               and to where. What that does is for the learner to find out. */}
           <div
@@ -560,8 +672,6 @@ function NatDemoInner() {
             lessonId="nat"
             challenges={natChallenges(natObservation(state, topology))}
           />
-
-          <NatSharingTable />
 
           <div
             style={{

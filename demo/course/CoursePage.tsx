@@ -15,6 +15,7 @@ import DemoShell from '../DemoShell';
 import {
   CARD,
   CourseCaption,
+  CourseLocaleToggle,
   CourseRouteTable,
   Emphasis,
   StepResult,
@@ -24,6 +25,9 @@ import {
 import { diagramCss, labelOf, localizedTopology } from './courseDiagram';
 import { COURSE_STEPS, courseProgressId, type CourseLocale, type CourseStep } from './courseSteps';
 import { usePacketTravel } from './usePacketTravel';
+import { CourseMacTable } from './CourseMacTable';
+import { predictionAnswer } from './coursePredict';
+import { readLearningLocale } from '../learning/learningLocale';
 import { examLevelFromSearch } from './examAttempt';
 import { lessonChoice, predictionMark } from '../components/lessonStyles';
 import { packetEnd, packetLeg } from '../../src/types/simulation';
@@ -48,7 +52,7 @@ interface CourseUiCopy {
   readonly toExercises: string;
   readonly toGallery: string;
   readonly restart: string;
-  readonly expectFail: string;
+  readonly skipPredict: string;
   readonly whichWay: string;
   readonly whichRow: string;
   readonly predictFirst: string;
@@ -75,7 +79,7 @@ const UI_COPY: Record<CourseLocale, CourseUiCopy> = {
     toExercises: 'Try hands-on exercises',
     toGallery: 'Open the gallery',
     restart: 'Start over',
-    expectFail: 'This packet is meant to fail.',
+    skipPredict: 'Skip, just send',
     whichWay: 'Which way to send',
     whichRow: 'Which row will the router use?',
     predictFirst: 'Predict first',
@@ -100,7 +104,7 @@ const UI_COPY: Record<CourseLocale, CourseUiCopy> = {
     toExercises: '実習問題をやってみる',
     toGallery: 'ギャラリーを開く',
     restart: 'もう一度はじめから',
-    expectFail: 'このパケットは失敗する例です。',
+    skipPredict: '予想せずに送る',
     whichWay: '送る向き',
     whichRow: 'ルータはどの行を使うでしょう？',
     predictFirst: '先に予想を選んでください',
@@ -132,12 +136,12 @@ const COURSE_CATALOG = {
   ja: { ...ja, ...COURSE_MARK_WORDS.ja },
 };
 
-function readLocale(): CourseLocale {
-  if (typeof window === 'undefined') return 'en';
+/** Stores the learner's language where the gallery and the lessons read it (REQ-585). */
+function storeLocale(locale: CourseLocale): void {
   try {
-    return window.localStorage.getItem(LOCALE_KEY) === 'ja' ? 'ja' : 'en';
+    window.localStorage.setItem(LOCALE_KEY, locale);
   } catch {
-    return 'en';
+    /* without storage the choice holds for this visit */
   }
 }
 
@@ -164,12 +168,19 @@ const BUTTON: CSSProperties = {
   position: 'relative',
 };
 
-/** The id of the device drawn furthest left on the step's diagram. */
-function leftmostNode(step: CourseStep): string {
-  return step.topology.nodes.reduce((left, node) =>
-    node.position.x < left.position.x ? node : left,
-  ).id;
-}
+/**
+ * Room kept free at the top of the canvas for a bubble over a device of the top
+ * row. The canvas frames the drawing clear of anything marked
+ * `data-canvas-overlay`, so a bubble stays inside the canvas instead of rising
+ * over the line above it (REQ-589).
+ */
+const BUBBLE_HEADROOM = 40;
+
+/**
+ * The share of a phone's height the diagram keeps. At 38% the addresses of a
+ * five-device step were drawn about 6 px tall (REQ-589).
+ */
+const NARROW_DIAGRAM_SHARE = '44%';
 
 /** A row of prediction or direction choices. */
 const CHOICES: CSSProperties = { display: 'flex', flexWrap: 'wrap', gap: 8, flexShrink: 0 };
@@ -239,6 +250,7 @@ function StepStage({
   onArrived,
   onAdvance,
   onBack,
+  onLocale,
 }: {
   step: CourseStep;
   index: number;
@@ -247,6 +259,7 @@ function StepStage({
   onArrived: () => void;
   onAdvance: () => void;
   onBack: () => void;
+  onLocale: (locale: CourseLocale) => void;
 }) {
   const { sendPacket, state } = useSimulation();
   const ui = UI_COPY[locale];
@@ -259,6 +272,13 @@ function StepStage({
   const diagramRef = useRef<HTMLDivElement | null>(null);
   const panelRef = useRef<HTMLElement | null>(null);
   const outcomeRef = useRef<HTMLDivElement | null>(null);
+  const sendRef = useRef<HTMLButtonElement | null>(null);
+  // On a phone the choices push the send button below the panel's fold: once
+  // one is made, the button it unlocks is brought into view, inside the panel.
+  const revealSend = () =>
+    requestAnimationFrame(() => {
+      if (panelRef.current && sendRef.current) revealInPanel(panelRef.current, sendRef.current);
+    });
 
   // A step that offers two ways to send asks, before each send, which row of
   // the routing table the router will use (REQ-461).
@@ -272,6 +292,10 @@ function StepStage({
     setWayIndex(choice);
     setGuess(null);
   };
+  // Steps 3 and 4 ask what will happen before the one send (REQ-586): a choice,
+  // or `skip` for a learner who would rather just send.
+  const predict = step.predict;
+  const [pick, setPick] = useState<string | null>(null);
 
   const send = useCallback(async () => {
     const source = step.topology.nodes.find((node) => node.id === way.from);
@@ -347,6 +371,21 @@ function StepStage({
   const revealed = phase === 'arrived' && (!predicts || sentWay === wayIndex);
   // While a packet is on its way the choices hold still: it answers the one made.
   const moving = sending || phase === 'travelling';
+  // The prediction is about the first send, and is judged by it.
+  const firstTrace = state.traces[0];
+  const predictAnswer = useMemo(
+    () => (firstTrace ? predictionAnswer(step, firstTrace) : null),
+    [firstTrace, step],
+  );
+  const waitingForPick = predict !== undefined && pick === null && !sent;
+  const holdSend = (predicts && guess === null) || waitingForPick;
+  // A later send that asked nothing went differently from the first: say so first (REQ-588).
+  const again =
+    body.again !== undefined &&
+    state.traces.length > 1 &&
+    phase === 'arrived' &&
+    lastTrace !== undefined &&
+    !lastTrace.hops.some((hop) => hop.event === 'arp-request');
   const usedDestination = revealed
     ? (lastTrace?.hops.find((hop) => hop.routingDecision?.winner)?.routingDecision?.winner
         ?.destination ?? null)
@@ -373,16 +412,12 @@ function StepStage({
           flexDirection: 'column',
           // On a narrow screen, a fixed share of it that never scrolls:
           // whatever the panel below does, the network stays where it was.
-          ...(isNarrow ? { flex: '0 0 38%', minHeight: 220 } : { flex: 1, minHeight: 0 }),
+          ...(isNarrow
+            ? { flex: `0 0 ${NARROW_DIAGRAM_SHARE}`, minHeight: 220 }
+            : { flex: 1, minHeight: 0 }),
         }}
       >
         <style>{diagramCss(step)}</style>
-        {/* A bubble is centred over its device; over the leftmost one it ran off
-            the diagram's left edge, cutting off the start of what PC-A says on
-            step 4. There it starts just left of the device instead. */}
-        <style>
-          {`[data-course-diagram] [data-testid="canvas-hop-bubble"][data-at="${leftmostNode(step)}"]{transform:translate(-12%,-100%) !important}`}
-        </style>
         {/* On a phone the zoom buttons lay over the address of the machine the
             text points at, and this diagram is already fitted to its box. */}
         {isNarrow ? (
@@ -398,9 +433,31 @@ function StepStage({
           at={labelOf(step, lastHop?.nodeId ?? way.to, locale)}
           locale={locale}
         />
-        <div style={{ flex: 1, position: 'relative', minHeight: 0 }}>
+        <div data-testid="course-canvas" style={{ flex: 1, position: 'relative', minHeight: 0 }}>
+          <div
+            aria-hidden="true"
+            data-canvas-overlay=""
+            style={{
+              position: 'absolute',
+              top: 0,
+              left: 0,
+              right: 0,
+              height: BUBBLE_HEADROOM,
+              pointerEvents: 'none',
+            }}
+          />
           <NetlabCanvas showNeighborLookups />
         </div>
+        {step.macTable ? (
+          <CourseMacTable
+            step={step}
+            traces={state.traces}
+            diagram={diagramRef}
+            phase={phase}
+            locale={locale}
+            narrow={isNarrow}
+          />
+        ) : null}
       </div>
       <aside
         ref={panelRef}
@@ -425,16 +482,21 @@ function StepStage({
             color: 'var(--netlab-text-secondary)',
             fontFamily: 'monospace',
             fontSize: 12,
+            display: 'flex',
+            alignItems: 'center',
+            flexWrap: 'wrap',
+            gap: 8,
           }}
         >
-          {ui.step} {index + 1} {ui.of} {COURSE_STEPS.length}
+          <span>
+            {ui.step} {index + 1} {ui.of} {COURSE_STEPS.length}
+          </span>
           {index > 0 ? (
             <button
               type="button"
               data-testid="course-back"
               onClick={onBack}
               style={{
-                marginLeft: 12,
                 background: 'none',
                 border: '1px solid var(--netlab-border)',
                 borderRadius: 6,
@@ -448,6 +510,7 @@ function StepStage({
               {ui.back}
             </button>
           ) : null}
+          <CourseLocaleToggle locale={locale} onChange={onLocale} />
         </div>
         <h2 data-testid="course-title" style={{ margin: 0, fontSize: 20 }}>
           {body.title}
@@ -500,7 +563,10 @@ function StepStage({
                 role="radio"
                 aria-checked={guess === row.destination}
                 disabled={revealed || moving}
-                onClick={() => setGuess(row.destination)}
+                onClick={() => {
+                  setGuess(row.destination);
+                  revealSend();
+                }}
                 style={lessonChoice(guess === row.destination)}
               >
                 {predictionMark(row.destination, guess, usedDestination ?? undefined, revealed)}
@@ -509,26 +575,48 @@ function StepStage({
             ))}
           </div>
         ) : null}
-        {step.expect === 'drop' && !sent ? (
-          <p
-            data-testid="course-warning"
-            style={{ color: 'var(--netlab-accent-orange)', margin: 0 }}
-          >
-            {ui.expectFail}
-          </p>
+        {predict ? (
+          <div role="radiogroup" aria-labelledby="course-predict-question" style={CHOICES}>
+            <p
+              id="course-predict-question"
+              data-testid="course-predict-question"
+              style={{ margin: 0, width: '100%', fontWeight: 700 }}
+            >
+              {predict.question[locale]}
+            </p>
+            {predict.choices.map((choice) => (
+              <button
+                key={choice.id}
+                type="button"
+                data-testid={`course-predict-${choice.id}`}
+                role="radio"
+                aria-checked={pick === choice.id}
+                disabled={sent || moving}
+                onClick={() => {
+                  setPick(choice.id);
+                  revealSend();
+                }}
+                style={lessonChoice(pick === choice.id)}
+              >
+                {predictionMark(choice.id, pick, predictAnswer ?? undefined, finished)}
+                {choice.label[locale]}
+              </button>
+            ))}
+          </div>
         ) : null}
         <button
+          ref={sendRef}
           type="button"
           data-testid="course-send"
-          disabled={predicts && guess === null}
+          disabled={holdSend}
           onClick={() => void send()}
           style={{
             ...BUTTON,
             flexShrink: 0,
-            ...(predicts && guess === null ? SEND_WAITING : {}),
+            ...(holdSend ? SEND_WAITING : {}),
           }}
         >
-          {predicts && guess === null
+          {holdSend
             ? ui.predictFirst
             : sending || phase === 'travelling'
               ? ui.sending
@@ -536,6 +624,30 @@ function StepStage({
                 ? ui.again
                 : ui.send}
         </button>
+        {waitingForPick ? (
+          <button
+            type="button"
+            data-testid="course-predict-skip"
+            onClick={() => {
+              setPick('skip');
+              void send();
+            }}
+            style={{
+              alignSelf: 'flex-start',
+              minHeight: 32,
+              padding: '4px 10px',
+              background: 'none',
+              border: '1px solid var(--netlab-border)',
+              borderRadius: 6,
+              color: 'var(--netlab-text-secondary)',
+              cursor: 'pointer',
+              fontFamily: 'monospace',
+              fontSize: 12,
+            }}
+          >
+            {ui.skipPredict}
+          </button>
+        ) : null}
         {finished && lastHop ? (
           <div ref={outcomeRef} style={{ flexShrink: 0 }}>
             {/* The table the result speaks of has scrolled above the fold by
@@ -558,6 +670,31 @@ function StepStage({
                 style={{ margin: '0 0 8px', fontWeight: 700 }}
               >
                 {guess === usedDestination ? ui.asPredicted : ui.notPredicted}
+              </p>
+            ) : null}
+            {predict && pick !== null && pick !== 'skip' && predictAnswer !== null ? (
+              <p
+                data-testid="course-prediction-verdict"
+                data-right={String(pick === predictAnswer)}
+                role="status"
+                style={{ margin: '0 0 8px', fontWeight: 700 }}
+              >
+                {pick === predictAnswer ? ui.asPredicted : ui.notPredicted}
+              </p>
+            ) : null}
+            {again ? (
+              <p
+                data-testid="course-again"
+                role="status"
+                style={{
+                  ...CARD,
+                  margin: '0 0 8px',
+                  lineHeight: 1.7,
+                  fontWeight: 700,
+                  borderColor: 'var(--netlab-accent-cyan)',
+                }}
+              >
+                {body.again}
               </p>
             ) : null}
             <StepResult
@@ -612,16 +749,16 @@ export default function CoursePage() {
   // than beside it: a fixed 380px side column leaves a phone barely a hundred
   // pixels of network to look at.
   const { isNarrow } = useViewport();
-  const [locale, setLocale] = useState<CourseLocale>(readLocale);
+  const [locale, setLocale] = useState<CourseLocale>(readLearningLocale);
   const [index, setIndex] = useState<number>(readStoredStep);
   const [finished, setFinished] = useState(false);
   const ui = UI_COPY[locale];
   const step = COURSE_STEPS[index];
 
-  // The gallery owns the language choice; the course follows it, including
-  // when another tab changes it.
+  // A stored language, else the browser's, as in the gallery; another tab's
+  // choice is followed too (REQ-585).
   useEffect(() => {
-    const sync = () => setLocale(readLocale());
+    const sync = () => setLocale(readLearningLocale());
     window.addEventListener('storage', sync);
     return () => window.removeEventListener('storage', sync);
   }, []);
@@ -664,6 +801,11 @@ export default function CoursePage() {
     setIndex(index - 1);
   }, [index]);
 
+  const chooseLocale = useCallback((next: CourseLocale) => {
+    storeLocale(next);
+    setLocale(next);
+  }, []);
+
   const restart = useCallback(() => {
     setFinished(false);
     setIndex(0);
@@ -678,10 +820,14 @@ export default function CoursePage() {
 
   if (finished || !step || !topology) {
     return (
-      <DemoShell title={ui.shellTitle} desc={ui.shellDesc}>
+      // The shell reads the language when it mounts, so a new language mounts it again.
+      <DemoShell key={locale} title={ui.shellTitle} desc={ui.shellDesc}>
         <div style={{ padding: isNarrow ? 16 : 32, maxWidth: 640 }}>
           <div data-testid="course-finished" style={CARD}>
-            <h2 style={{ margin: 0, fontSize: 20 }}>{ui.finishTitle}</h2>
+            <div style={{ display: 'flex', alignItems: 'center', gap: 8 }}>
+              <h2 style={{ margin: 0, fontSize: 20 }}>{ui.finishTitle}</h2>
+              <CourseLocaleToggle locale={locale} onChange={chooseLocale} />
+            </div>
             <p style={{ lineHeight: 1.8 }}>{ui.finishBody}</p>
             <div
               data-testid="course-finish-actions"
@@ -751,7 +897,7 @@ export default function CoursePage() {
   }
 
   return (
-    <DemoShell title={ui.shellTitle} desc={ui.shellDesc}>
+    <DemoShell key={locale} title={ui.shellTitle} desc={ui.shellDesc}>
       <div
         style={{
           display: 'flex',
@@ -778,6 +924,7 @@ export default function CoursePage() {
                 onArrived={record}
                 onAdvance={advance}
                 onBack={goBack}
+                onLocale={chooseLocale}
               />
             </SimulationProvider>
           </I18nProvider>

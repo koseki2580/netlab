@@ -1,10 +1,3 @@
-// Register layer plugins before any component renders (side-effect imports)
-import '../src/layers/l1-physical/index';
-import '../src/layers/l2-datalink/index';
-import '../src/layers/l3-network/index';
-import '../src/layers/l4-transport/index';
-import '../src/layers/l7-application/index';
-
 // Flow-v1 shared keyframes (page-fade-in / dp-slide-in / hint-pulse / orbit).
 import '../src/components/animations.css';
 // P5 — 44px hit-area expanders for CommandBar / NavRail icon buttons.
@@ -24,27 +17,39 @@ import { readLearningLocale } from './learning/learningLocale';
 import { LESSONS, type Lesson } from './lessonManifest';
 import { recoverFromStaleChunks } from './preloadRecovery';
 
+// The simulation engine's layer plugins are not part of the home page: the
+// gallery draws no network, and they were most of the modules its first load
+// waited for (REQ-566). Every other page simulates, so it renders only once
+// they are registered; they are fetched alongside the page's own code.
+let layers: Promise<unknown> | undefined;
+const loadLayers = () => (layers ??= import('./registerLayers'));
+
+/** A page loaded on first visit, rendered once the engine's layers are registered. */
+function page<T extends ComponentType>(load: () => Promise<{ default: T }>) {
+  return lazy(() => Promise.all([load(), loadLayers()]).then(([module]) => module));
+}
+
 // Only the gallery (the home page) is in the entry. Every other page's code
 // loads when its route is first opened, so a phone on a slow network does not
 // download ~120 lessons to show the catalogue.
-const CoursePage = lazy(() => import('./course/CoursePage'));
-const ExamPage = lazy(() => import('./course/ExamPage'));
-const PathPage = lazy(() => import('./course/PathPage'));
-const ExerciseHub = lazy(() => import('./exercises/ExerciseHub'));
-const ExercisePage = lazy(() => import('./exercises/ExercisePage'));
-const LevelPage = lazy(() => import('./exercises/LevelPage'));
-const PlacementPage = lazy(() => import('./exercises/PlacementPage'));
-const ReportPage = lazy(() => import('./exercises/ReportPage'));
-const PacketHub = lazy(() =>
+const CoursePage = page(() => import('./course/CoursePage'));
+const ExamPage = page(() => import('./course/ExamPage'));
+const PathPage = page(() => import('./course/PathPage'));
+const ExerciseHub = page(() => import('./exercises/ExerciseHub'));
+const ExercisePage = page(() => import('./exercises/ExercisePage'));
+const LevelPage = page(() => import('./exercises/LevelPage'));
+const PlacementPage = page(() => import('./exercises/PlacementPage'));
+const ReportPage = page(() => import('./exercises/ReportPage'));
+const PacketHub = page(() =>
   import('./exercises/packet/PacketPages').then((m) => ({ default: m.PacketHub })),
 );
-const PacketLevelPage = lazy(() =>
+const PacketLevelPage = page(() =>
   import('./exercises/packet/PacketPages').then((m) => ({ default: m.PacketLevelPage })),
 );
-const PacketExercisePage = lazy(() =>
+const PacketExercisePage = page(() =>
   import('./exercises/packet/PacketPages').then((m) => ({ default: m.PacketExercisePage })),
 );
-const CompareDemo = lazy(() => import('./compare/CompareDemo'));
+const CompareDemo = page(() => import('./compare/CompareDemo'));
 
 /** Every lesson's page, found by the module the manifest names for it and loaded on first visit. */
 const PAGES = import.meta.glob<{ default: ComponentType }>('./*/*Demo.tsx');
@@ -52,7 +57,7 @@ const PAGES = import.meta.glob<{ default: ComponentType }>('./*/*Demo.tsx');
 function pageOf(lesson: Lesson): ComponentType {
   const load = PAGES[`${lesson.module}.tsx`];
   if (!load) throw new Error(`No page for the lesson at ${lesson.path}`);
-  return lazy(load);
+  return page(load);
 }
 
 const LESSON_ROUTES = (LESSONS as readonly Lesson[]).map((lesson) => ({

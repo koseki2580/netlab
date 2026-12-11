@@ -9,6 +9,8 @@ test.describe('English', () => {
 
   test('the walk, the cache, and an unknown name', async ({ page, demoPage }) => {
     await demoPage.goto('/services/dns-resolution');
+    // The lookups wait for a prediction (REQ-598).
+    await page.getByTestId('dns-guess-root').click();
     await page.getByTestId('dns-lookup-first').click();
     await page.getByTestId('dns-show-all').click();
     const steps = page.getByTestId('dns-steps');
@@ -45,6 +47,8 @@ test.describe('Japanese', () => {
 
   test('the steps read in Japanese', async ({ page, demoPage }) => {
     await demoPage.goto('/services/dns-resolution');
+    // The lookups wait for a prediction (REQ-598).
+    await page.getByTestId('dns-guess-root').click();
     await page.getByTestId('dns-lookup-first').click();
     await page.getByTestId('dns-show-all').click();
     await expect(page.getByTestId('dns-step-3')).toContainText('委任：com は');
@@ -59,6 +63,8 @@ test.describe('phone', () => {
 
   test('the lesson fits a phone screen', async ({ page, demoPage }) => {
     await demoPage.goto('/services/dns-resolution');
+    // The lookups wait for a prediction (REQ-598).
+    await page.getByTestId('dns-guess-root').tap();
     await page.getByTestId('dns-lookup-first').tap();
     await page.getByTestId('dns-show-all').tap();
     await expect(page.getByTestId('dns-steps').getByRole('listitem')).toHaveCount(8);
@@ -78,6 +84,8 @@ test.describe('challenges', () => {
   }) => {
     await demoPage.goto('/services/dns-resolution');
     await expect(page.getByTestId('challenges')).toHaveCount(0);
+    // The lookups wait for a prediction (REQ-598).
+    await page.getByTestId('dns-guess-root').click();
     await page.getByTestId('dns-lookup-first').click();
     await page.getByTestId('dns-show-all').click();
     await expect(page.getByTestId('dns-step-count')).toHaveText('The resolver asked 3 servers.');

@@ -53,13 +53,18 @@ describe('the getting-started course', () => {
     }
   });
 
-  /** TC-121 — at least one step teaches a failure, and says so beforehand. */
-  it('includes a step whose packet is meant to fail', () => {
+  /**
+   * TC-121 — at least one step teaches a failure. Amended by REQ-586: it asks
+   * where the packet stops instead of announcing the failure, which left the
+   * learner nothing to find out.
+   */
+  it('includes a step whose packet is meant to fail, and asks where it stops', () => {
     const failing = COURSE_STEPS.filter((step) => step.expect === 'drop');
     expect(failing.length).toBeGreaterThan(0);
     for (const step of failing) {
-      expect(step.copy.ja.task).toMatch(/失敗/);
-      expect(step.copy.en.task).toMatch(/fail/i);
+      expect(step.predict?.judge.kind).toBe('ends-at');
+      expect(step.copy.ja.task).not.toMatch(/失敗/);
+      expect(step.copy.en.task).not.toMatch(/fail/i);
     }
   });
 });

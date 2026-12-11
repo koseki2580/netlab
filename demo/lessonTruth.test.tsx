@@ -74,8 +74,11 @@ describe('a hop is a router crossed (TC-1380, TC-1381)', () => {
 describe('the course says what its picture does not draw (TC-1382, TC-1383)', () => {
   // Amended by REQ-454: the picture draws the question and its copy, and the points say so.
   it('TC-1382: step 3 says in its points that the question and its copy are drawn', () => {
-    expect(step('three-machines').copy.en.points[0]).toMatch(/PC-A’s question goes to PC-B/);
-    expect(step('three-machines').copy.ja.points[0]).toContain('PC-A の問い合わせが PC-B へ向かい');
+    // Reworded by REQ-586 (shorter step 3): the question, and its copy at PC-C, are still named.
+    expect(step('three-machines').copy.en.points[0]).toMatch(/PC-A’s question went first/);
+    expect(step('three-machines').copy.en.points[0]).toMatch(/PC-C got a copy/);
+    expect(step('three-machines').copy.ja.points[0]).toContain('PC-A の問い合わせが流れ');
+    expect(step('three-machines').copy.ja.points[0]).toContain('PC-C に写しが届いて');
     expect(step('three-machines').copy.en.points[0]).not.toMatch(/does not draw/);
     expect(step('three-machines').copy.ja.points[0]).not.toContain('描いていません');
   });

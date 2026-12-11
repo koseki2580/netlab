@@ -25,6 +25,27 @@ export interface CourseCopy {
    * toggle that starts closed.
    */
   readonly more: readonly string[];
+  /**
+   * Said first when a later send of the step went differently from the first,
+   * as step 3's second send asks nothing (REQ-588).
+   */
+  readonly again?: string;
+}
+
+/**
+ * A prediction asked before the send (REQ-586). The right choice is read from
+ * the run, never written down: `ends-at` is the device where the packet ended,
+ * `reaches` is whether the packet itself reached that device (`yes` / `no`).
+ */
+export interface CoursePrediction {
+  readonly question: Record<CourseLocale, string>;
+  readonly choices: readonly {
+    readonly id: string;
+    readonly label: Record<CourseLocale, string>;
+  }[];
+  readonly judge:
+    | { readonly kind: 'ends-at' }
+    | { readonly kind: 'reaches'; readonly nodeId: string };
 }
 
 /**
@@ -50,6 +71,9 @@ export interface CourseStep {
    */
   readonly sends?: readonly { readonly from: string; readonly to: string }[];
   readonly notes?: readonly DiagramNote[];
+  readonly predict?: CoursePrediction;
+  /** The switch whose MAC table the step draws under its box (REQ-587). */
+  readonly macTable?: { readonly switchId: string };
   readonly copy: Record<CourseLocale, CourseCopy>;
 }
 
@@ -239,9 +263,11 @@ export const COURSE_STEPS: readonly CourseStep[] = [
         host('pc-c', 'PC-C', '10.0.0.13', 'aa:00:00:00:00:03', 690, 300),
       ],
       [
-        { id: 'e1', source: 'pc-a', target: 'sw', type: 'smoothstep' },
-        { id: 'e2', source: 'sw', target: 'pc-b', type: 'smoothstep' },
-        { id: 'e3', source: 'sw', target: 'pc-c', type: 'smoothstep' },
+        // Each cable names the switch port it plugs into, so the MAC table
+        // under the switch can say which port it learned (REQ-587).
+        { id: 'e1', source: 'pc-a', target: 'sw', targetHandle: 'p0', type: 'smoothstep' },
+        { id: 'e2', source: 'sw', sourceHandle: 'p1', target: 'pc-b', type: 'smoothstep' },
+        { id: 'e3', source: 'sw', sourceHandle: 'p2', target: 'pc-c', type: 'smoothstep' },
       ],
     ),
     from: 'pc-a',
@@ -253,42 +279,55 @@ export const COURSE_STEPS: readonly CourseStep[] = [
       { nodeId: 'pc-b', place: 'below', text: 'MAC aa:00:00:00:00:02' },
       { nodeId: 'pc-c', place: 'below', text: 'MAC aa:00:00:00:00:03' },
     ],
+    macTable: { switchId: 'sw' },
+    predict: {
+      question: { en: 'Will the packet reach PC-C too?', ja: 'パケットは PC-C にも届く？' },
+      choices: [
+        { id: 'yes', label: { en: 'Yes, PC-C too', ja: 'PC-C にも届く' } },
+        { id: 'no', label: { en: 'No, PC-B only', ja: 'PC-B にだけ届く' } },
+      ],
+      judge: { kind: 'reaches', nodeId: 'pc-c' },
+    },
     copy: {
       en: {
         title: 'A third machine',
         goal: 'Now three machines share one switch, and only one of them is the destination.',
-        task: 'Send from PC-A to PC-B, and watch where the packet goes.',
+        task: 'Send from PC-A to PC-B, and watch where the packet goes and what the switch writes in its table.',
         headline: 'Once a switch knows where a machine is, it sends to that one only.',
         points: [
-          'The packet reached only PC-B. On the first send, watch what comes before it: PC-A’s question goes to PC-B, and at the same moment PC-C receives a copy of a question, which it throws away because it is not for it (“Not for me”). PC-B’s answer comes back, and only then does the packet go.',
-          'Besides its IP address, every machine has a second number of its own, its **MAC address**. In the picture it is the line starting "MAC" under each PC.',
-          'The three lines leaving the switch end in its three sockets for cables, called **ports**.',
-          'Before sending, PC-A asked which machine has PC-B’s address. This switch has just started, so it sent that question out of every port except the one it came in on, and PC-B’s answer taught it the way.',
-          'On the cable, a packet travels inside an envelope with the MAC addresses written on it. That envelope is called a **frame**.',
+          'The packet reached only PC-B. On the first send PC-A’s question went first: PC-C got a copy of a question and threw it away as not for it (“Not for me”), and the answer comes back before the packet goes.',
+          'Besides its IP address, every machine has a second number of its own, its **MAC address**: the line starting "MAC" under each PC.',
+          'This switch had just started, so it sent the question out of every port, and PC-B’s answer taught it the way. Its MAC table on the picture shows what it learned.',
         ],
         more: [
-          'The switch learns as it goes: each time a frame comes in, it notes the sender’s MAC address against the port the frame came in on.',
+          'The three lines leaving the switch end in its three sockets for cables, called **ports**: port 1 leads to PC-A, port 2 to PC-B, port 3 to PC-C.',
+          'On the cable, a packet travels inside an envelope with the MAC addresses written on it. That envelope is called a **frame**.',
+          'The switch learns as it goes: each time a frame comes in, it notes the sender’s MAC address against the port the frame came in on. Those pairs are its MAC table.',
           'If you send again, PC-A remembers the reply and does not ask, so no question is drawn, and the switch sends down the one cable to PC-B.',
           'That question is called ARP. The ARP lesson lets you go through it one step at a time.',
         ],
+        again:
+          'This time: no question, and no copy to PC-C. PC-A remembered PC-B’s MAC address, and the switch already knew PC-B is on port 2.',
       },
       ja: {
         title: '3台目をつなぐ',
         goal: '3台が1台のスイッチにつながっています。宛先はそのうち1台だけです。',
-        task: 'PC-A から PC-B へ送って、どこを通るか見てみましょう。',
+        task: 'PC-A から PC-B へ送って、どこを通るか、スイッチが表に何を書くか見てみましょう。',
         headline: 'スイッチは場所を覚えると、宛先の1台にだけ流します。',
         points: [
-          'パケットは PC-B にだけ届きます。1回目はその前に、PC-A の問い合わせが PC-B へ向かい、PC-C に写しが届いて「自分宛てではないので捨てます」。',
-          '機器には IP アドレスのほかに、もう1つ「**MAC アドレス**」という番号が付いています。図では、各 PC の下の「MAC」で始まる行です。',
-          'スイッチから出ている3本の線の付け根が、ケーブルの**差し込み口（ポート）**です。',
-          'PC-A は送る前に、PC-B の番号の持ち主を尋ねました。動き始めたばかりのスイッチは、その問いを入ってきた口以外の全部の差し込み口に流し、PC-B の返事で道を覚えました。',
-          'ケーブルの上では、パケットは MAC アドレスを書いた封筒に入って運ばれます。この封筒を「**フレーム**」と呼びます。',
+          'パケットは PC-B にだけ届きます。1回目はその前に PC-A の問い合わせが流れ、PC-C に写しが届いて「自分宛てではないので捨てます」。',
+          '機器には IP アドレスのほかに、もう1つ「**MAC アドレス**」という番号があります。図の各 PC の下の「MAC」の行です。',
+          '動き始めたばかりのスイッチは、問い合わせを全部の差し込み口（ポート）に流し、PC-B の返事で道を覚えました。図の MAC テーブルがそれです。',
         ],
         more: [
-          'スイッチは、フレームを受け取るたびに「送り主の MAC アドレス」と「入ってきた差し込み口」を組にして覚えていきます。',
+          'スイッチから出ている3本の線の付け根が、ケーブルの**差し込み口（ポート）**です。ポート1は PC-A、ポート2は PC-B、ポート3は PC-C につながっています。',
+          'ケーブルの上では、パケットは MAC アドレスを書いた封筒に入って運ばれます。この封筒を「**フレーム**」と呼びます。',
+          'スイッチは、フレームを受け取るたびに「送り主の MAC アドレス」と「入ってきた差し込み口」を組にして覚えていきます。この組の一覧が MAC テーブルです。',
           'もう一度送ると、PC-A は答えを覚えているので尋ねず、問い合わせは描かれません。スイッチも PC-B につながる1本にだけ流します。',
           'この問い合わせを ARP と呼びます。ARP のレッスンでは、これを1ステップずつ見られます。',
         ],
+        again:
+          '今回は問い合わせなし・PC-C に写しなし。PC-A は PC-B の MAC アドレスを覚えていて、スイッチも PC-B がポート2の先にいると知っていました。',
       },
     },
   },
@@ -313,11 +352,25 @@ export const COURSE_STEPS: readonly CourseStep[] = [
     from: 'pc-a',
     to: 'pc-d',
     expect: 'drop',
+    // Asked, not announced: a learner who is told it fails has nothing to find out (REQ-586).
+    predict: {
+      question: {
+        en: 'Does it reach PC-D? If it stops, where?',
+        ja: 'PC-D に届く？止まるならどこ？',
+      },
+      choices: [
+        { id: 'pc-a', label: { en: 'Stops at PC-A', ja: 'PC-A で止まる' } },
+        { id: 'sw-left', label: { en: 'Stops at Switch-1', ja: 'スイッチ1 で止まる' } },
+        { id: 'sw-right', label: { en: 'Stops at Switch-2', ja: 'スイッチ2 で止まる' } },
+        { id: 'pc-d', label: { en: 'Reaches PC-D', ja: 'PC-D に届く' } },
+      ],
+      judge: { kind: 'ends-at' },
+    },
     copy: {
       en: {
         title: 'Two networks, not joined',
         goal: 'PC-A is on the 10.0.0 network, PC-D is on the 192.168.1 network, and nothing connects the two switches.',
-        task: 'Send a packet to PC-D. It is meant to fail: watch where it stops.',
+        task: 'Send a packet to PC-D. First predict how far it gets, then watch where it ends.',
         headline: 'Across two networks, switches alone cannot deliver.',
         points: [
           'PC-A’s address starts 10.0.0 and PC-D’s starts 192.168.1. The first three numbers differ, so these are different networks.',
@@ -334,7 +387,7 @@ export const COURSE_STEPS: readonly CourseStep[] = [
       ja: {
         title: '2つのネットワーク、つながっていない',
         goal: 'PC-A は 10.0.0 のネットワーク、PC-D は 192.168.1 のネットワークにいます。2台のスイッチの間は何もつながっていません。',
-        task: 'PC-D へ送ってみましょう。これは失敗する例です。パケットがどこで止まるか見てみましょう。',
+        task: 'PC-D へ送ってみましょう。先にどこまで行くか予想してから、パケットがどこで終わるか見てみましょう。',
         headline: 'ネットワークが違うと、スイッチだけでは届きません。',
         points: [
           'PC-A の住所は 10.0.0 で、PC-D の住所は 192.168.1 で始まります。最初の3つの数が違うので、別のネットワークです。',

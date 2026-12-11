@@ -122,6 +122,7 @@ export function LessonChallenges({
   lessonId,
   challenges,
   foldOn,
+  pending = false,
 }: {
   lessonId: string;
   challenges: readonly Challenge[];
@@ -131,6 +132,11 @@ export function LessonChallenges({
    * challenge the send newly reaches opens again as usual.
    */
   foldOn?: number;
+  /**
+   * The send the challenges are read from is still travelling on the diagram:
+   * nothing it reaches is ticked until the learner has seen it arrive (REQ-591).
+   */
+  pending?: boolean;
 }) {
   const t = useT();
   const [remembered, setRemembered] = useState<Reached>(() => readReached(lessonId));
@@ -157,7 +163,7 @@ export function LessonChallenges({
     setFolded({});
   }, [foldOn]);
   const counts = (challenge: Challenge) =>
-    challenge.reached && (!challenge.estimate || challenge.id in estimates);
+    !pending && challenge.reached && (!challenge.estimate || challenge.id in estimates);
 
   // Keep each newly reached challenge with the explanation of the setting that reached it.
   const newlyReached = challenges.filter(

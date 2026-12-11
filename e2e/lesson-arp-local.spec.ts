@@ -55,7 +55,9 @@ test.describe('challenges', () => {
     // Sending again from scratch still asks.
     await page.getByTestId('demo-primary-action').click();
     await expect(first).toHaveAttribute('data-reached', 'false');
+    // The second send is predicted first (REQ-595).
     await page.getByTestId('arp-send-again').click();
+    await page.getByTestId('arp-predict-no').click();
     await expect(first).toHaveAttribute('data-reached', 'true');
     await expect(page.getByTestId('challenge-no-question-why')).toContainText(
       '10.0.0.1 → 00:00:00:01:00:00',

@@ -175,3 +175,48 @@ describe('lesson challenges (REQ-449)', () => {
     expect(window.localStorage.getItem(`netlab-challenges-${LESSON}`)).toBeNull();
   });
 });
+
+describe('TC-3414: a goal the last send reaches waits while that send is still travelling (REQ-591)', () => {
+  const ID = 'pending-lesson';
+  const goal: Challenge = {
+    id: 'g',
+    goal: { en: 'Reach it.', ja: '達成してください。' },
+    hint: { en: 'Send.', ja: '送ります。' },
+    reached: true,
+    why: { en: 'Because.', ja: 'だから。' },
+  };
+  let root: Root | null = null;
+  let container: HTMLDivElement | null = null;
+
+  afterEach(() => {
+    act(() => root?.unmount());
+    container?.remove();
+    window.localStorage.removeItem(`netlab-challenges-${ID}`);
+  });
+
+  it('is neither ticked nor saved while pending, and is once pending ends', () => {
+    container = document.createElement('div');
+    document.body.appendChild(container);
+    root = createRoot(container);
+    const render = (pending: boolean) =>
+      act(() =>
+        root!.render(
+          <GalleryLocaleProvider locale="en">
+            <LessonChallenges lessonId={ID} challenges={[goal]} pending={pending} />
+          </GalleryLocaleProvider>,
+        ),
+      );
+    const item = () => container!.querySelector('[data-testid="challenge-g"]')!;
+
+    render(true);
+    expect(item().getAttribute('data-reached')).toBe('false');
+    expect(container.querySelector('[data-testid="challenges-count"]')?.textContent).toBe(
+      '0 / 1 reached',
+    );
+    expect(window.localStorage.getItem(`netlab-challenges-${ID}`)).toBeNull();
+
+    render(false);
+    expect(item().getAttribute('data-reached')).toBe('true');
+    expect(window.localStorage.getItem(`netlab-challenges-${ID}`)).not.toBeNull();
+  });
+});

@@ -14,6 +14,7 @@ import {
 } from '../../src/components/ResizableSidebar';
 import { hopReadout, traceOutcome } from '../../src/components/simulation/traceWords';
 import { useNdpT } from '../../src/components/simulation/ndpWords';
+import { useJourneyInFlight } from '../../src/components/simulation/usePacketInFlight';
 import { useSimulation } from '../../src/simulation/SimulationContext';
 import { useViewport } from '../../src/utils/useViewport';
 import { arrangeForPhone } from './phoneLayout';
@@ -313,6 +314,8 @@ export function LessonStepBar({
   const t = useNdpT();
   const { engine, state } = useSimulation();
   const { status, currentStep, traces, currentTraceId } = state;
+  // The outcome waits until the packet has been seen arriving (REQ-591).
+  const sending = useJourneyInFlight();
   if (!pin?.actions) return null;
   const index = traces.findIndex((candidate) => candidate.packetId === currentTraceId);
   const trace = index >= 0 ? traces[index] : traces[traces.length - 1];
@@ -355,7 +358,11 @@ export function LessonStepBar({
           color: 'var(--netlab-text-primary)',
         }}
       >
-        {currentStep >= 0 ? hopReadout(trace, currentStep, t) : traceOutcome(trace, t)}
+        {currentStep >= 0
+          ? hopReadout(trace, currentStep, t)
+          : sending
+            ? t('simulation.steps.sending')
+            : traceOutcome(trace, t)}
       </div>
     </LessonPinned>
   );

@@ -22,7 +22,12 @@ export const SEL = {
     loadHome: 'page-load-home',
   },
   gallery: {
+    root: 'gallery-root',
     heading: 'gallery-heading',
+    /** One lesson card, and the links it leads with. */
+    card: 'gallery-card',
+    cardOpen: 'gallery-card-open',
+    compareLink: 'gallery-compare-link',
     progressSection: 'gallery-progress-section',
     localeToggleJa: 'gallery-locale-toggle-ja',
     localeToggleEn: 'gallery-locale-toggle-en',
@@ -262,6 +267,10 @@ export const SEL = {
     node: 'topology-node',
     /** The dot that travels the links while a trace is played. */
     packet: 'canvas-packet',
+    /** The address drawn under a host. */
+    nodeIp: 'topology-node-ip',
+    /** A sentence said at a stop on the packet's way: a question, an answer, "not for me". */
+    stopBubble: 'canvas-stop-bubble',
     areaCluster: 'area-cluster',
     /** The bottom-left legend naming each area and its prefix. */
     areaLegend: 'area-legend',
@@ -341,7 +350,6 @@ export const SEL = {
     title: 'course-title',
     goal: 'course-goal',
     task: 'course-task',
-    warning: 'course-warning',
     send: 'course-send',
     outcome: 'course-outcome',
     next: 'course-next',
@@ -351,6 +359,23 @@ export const SEL = {
     way: (from: string, to: string) => `course-way-${from}-${to}`,
     guess: (destination: string) => `course-guess-${destination}`,
     verdict: 'course-prediction-verdict',
+    /** The language switch in the step's panel and on the finish card (REQ-585). */
+    locale: (locale: 'en' | 'ja') => `course-locale-${locale}`,
+    /** Steps 3 and 4: the prediction asked before the send, and the way past it (REQ-586). */
+    predictQuestion: 'course-predict-question',
+    predict: (choice: string) => `course-predict-${choice}`,
+    predictSkip: 'course-predict-skip',
+    /** Step 3: the switch's MAC table under its box and its rows (REQ-587). */
+    macTable: 'course-mac-table',
+    macRow: 'course-mac-row',
+    /** Step 3: what a later send did differently (REQ-588). */
+    again: 'course-again',
+    caption: 'course-caption',
+    diagram: 'course-diagram',
+    canvas: 'course-canvas',
+    panel: 'course-panel',
+    headline: 'course-headline',
+    points: 'course-points',
   },
   /** Hands-on exercises: the hub, a level, one exercise, placement and the record. */
   exercises: {
@@ -497,6 +522,64 @@ export const SEL = {
     tagChip: 'trace-hop-vlan-tag',
     hopInspector: 'hop-inspector',
     noAnswer: 'challenge-no-answer',
+  },
+  /** The DNS resolution lesson's prediction, message terms and pinned layout (REQ-597..600). */
+  dnsLesson: {
+    intro: 'dns-intro',
+    guess: (server: 'root' | 'com' | 'example') => `dns-guess-${server}`,
+    predictFirst: 'dns-predict-first',
+    predictResult: 'dns-predict-result',
+    lookup: (id: 'first' | 'cached' | 'missing' | 'missing-cached') => `dns-lookup-${id}`,
+    steps: 'dns-steps',
+    step: (n: number) => `dns-step-${n}`,
+    term: (term: 'rd' | 'glue' | 'aa' | 'ttl' | 'nxdomain') => `dns-term-${term}`,
+    showAll: 'dns-show-all',
+    stepCount: 'dns-step-count',
+    /** The pinned lesson's diagram and the action bar under it, on a phone. */
+    diagram: 'lesson-diagram',
+    actions: 'lesson-actions',
+  },
+  /** The NAT lesson's sends and translation table (REQ-601). */
+  natLesson: {
+    sendA: 'nat-send-client-a',
+    sendB: 'nat-send-client-b',
+    reply: (port: number) => `nat-send-reply-${port}`,
+    table: 'nat-table',
+    tableHeading: 'nat-table-heading',
+    row: 'nat-table-row',
+    rowNew: 'nat-row-new',
+    replyResult: 'nat-reply-result',
+  },
+  /** Lessons that show the packet before the verdict, with TTLs and the ARP second send (REQ-590..596). */
+  packetFirst: {
+    packet: 'canvas-packet',
+    hopBubble: 'canvas-hop-bubble',
+    stepStatus: 'lesson-step-status',
+    step: 'lesson-step',
+    arpSend: 'demo-primary-action',
+    arpSendAgain: 'arp-send-again',
+    arpPredict: 'arp-predict',
+    arpPredictYes: 'arp-predict-yes',
+    arpPredictNo: 'arp-predict-no',
+    arpPredictResult: 'arp-predict-result',
+    arpChange: 'arp-change',
+    stepAction: 'demo-step-action',
+    challenges: 'challenges-count',
+    icmpOwnDst: (ip: string) => `icmp-own-dst-${ip}`,
+    icmpOwnTtl: (ttl: number) => `icmp-own-ttl-${ttl}`,
+    icmpOwnSend: 'icmp-own-send',
+    icmpOwnSending: 'icmp-own-sending',
+    icmpOwnResult: 'icmp-own-result',
+    ttlUp: 'ttl-ping-up',
+    ttlSend: 'ttl-ping-send',
+    ttlSending: 'ttl-ping-sending',
+    ttlAnswer: 'ttl-ping-answer',
+    ttlRoute: (nodeId: string) => `ttl-ping-route-${nodeId}`,
+    hop: 'trace-hop',
+    hopTtl: 'trace-hop-ttl',
+    hopInspector: 'hop-inspector',
+    natSendB: 'nat-send-client-b',
+    natReply: (port: number) => `nat-send-reply-${port}`,
   },
 } as const;
 

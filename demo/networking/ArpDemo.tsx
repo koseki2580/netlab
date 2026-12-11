@@ -20,6 +20,7 @@ import { PacketTimeline } from '../../src/components/simulation/PacketTimeline';
 import { PacketViewerPanel } from '../../src/components/simulation/PacketViewer';
 import { SimulationOverlayDock } from '../../src/components/simulation/SimulationOverlayDock';
 import { StepControls } from '../../src/components/simulation/StepControls';
+import { useJourneyInFlight } from '../../src/components/simulation/usePacketInFlight';
 import { I18nProvider } from '../../src/i18n/I18nProvider';
 import { en } from '../../src/i18n/locales/en';
 import { ja } from '../../src/i18n/locales/ja';
@@ -51,6 +52,27 @@ const LEAD_STYLE: CSSProperties = {
   fontWeight: 700,
   lineHeight: 1.6,
   margin: '2px 0 6px',
+};
+
+const PROMINENT_BUTTON: CSSProperties = {
+  padding: '10px 16px',
+  borderRadius: 8,
+  border: '1px solid #0f766e',
+  background: '#115e59',
+  color: '#ecfeff',
+  cursor: 'pointer',
+  fontSize: 15,
+  fontWeight: 700,
+};
+
+const SECONDARY_BUTTON: CSSProperties = {
+  minHeight: 44,
+  padding: '6px 12px',
+  borderRadius: 8,
+  border: '1px solid var(--netlab-border)',
+  background: 'var(--netlab-bg-surface)',
+  color: 'var(--netlab-text-primary)',
+  cursor: 'pointer',
 };
 
 const DETAIL_STYLE: CSSProperties = {
@@ -238,7 +260,9 @@ function ArpDiffCard() {
   const { topology } = useNetlabContext();
   const { trace, step, finalTables } = useArpStep();
   const router = topology.nodes.find((n) => n.data.role === 'router');
-  if (!trace || !router) return null;
+  // Only while a step is shown: with none it said "before the first step … 0"
+  // beside tables that listed what the send left (REQ-594).
+  if (!trace || !router || step < 0) return null;
   const table = arpTablesAtStep(trace, finalTables, step)[router.id] ?? {};
   const learned = arpLearnedAt(trace, step).filter((line) => line.nodeId === router.id);
   const name = router.data.label ?? router.id;
@@ -248,9 +272,7 @@ function ArpDiffCard() {
         {t('ARP over time', 'ARP の変化')} · {name}
       </div>
       <div style={{ ...DETAIL_STYLE, fontFamily: 'monospace' }}>
-        {step < 0
-          ? t('Before the first step.', '最初のステップの前です。')
-          : t(`At step ${step + 1}:`, `ステップ ${step + 1}：`)}{' '}
+        {t(`At step ${step + 1}:`, `ステップ ${step + 1}：`)}{' '}
         {learned.length > 0
           ? learned.map((line) => (
               <span key={line.ip} style={{ color: 'var(--netlab-accent-green)' }}>
@@ -284,6 +306,21 @@ function ArpDemoInner({ scene, onScene }: { scene: ArpScene; onScene: (next: Arp
   // "▶ Send" starts over; "Send again, keeping the tables" keeps what each
   // device learned. The same actions the challenge tests call.
   const { send: sendPing, sendAgain: sendAgainKeeping } = arpLessonActions(engine, scene);
+  const sending = useJourneyInFlight();
+  // The second send is predicted first (REQ-595): will a device ask again?
+  const [asking, setAsking] = useState(false);
+  const [prediction, setPrediction] = useState<{ asks: boolean } | null>(null);
+  const sendKeepingPredicted = async (asks: boolean) => {
+    setAsking(false);
+    setPrediction(null);
+    await sendAgainKeeping();
+    setPrediction({ asks });
+  };
+  // The send just made is the trace on screen.
+  const predicted = prediction
+    ? state.traces.find((candidate) => candidate.packetId === state.currentTraceId)
+    : undefined;
+  const askedAgain = predicted?.hops.some((hop) => hop.event === 'arp-request') ?? false;
 
   return (
     <LessonSplit pinned>
@@ -414,27 +451,89 @@ function ArpDemoInner({ scene, onScene }: { scene: ArpScene; onScene: (next: Arp
           )}
           <div style={CARD_STYLE}>
             <div style={LESSON_LABEL}>{t('Controls', '操作')}</div>
-            <LessonPinned>
-              <button
-                type="button"
-                data-testid="demo-primary-action"
-                onClick={() => void sendPing()}
-                style={{
-                  padding: '10px 16px',
-                  borderRadius: 8,
-                  border: '1px solid #0f766e',
-                  background: '#115e59',
-                  color: '#ecfeff',
-                  cursor: 'pointer',
-                  fontSize: 15,
-                  fontWeight: 700,
-                }}
+            {/* The two sends side by side, so the timeline stays in view. */}
+            <div style={{ display: 'flex', flexWrap: 'wrap', gap: 8, alignItems: 'center' }}>
+              {hasTrace ? (
+                <LessonPinned order={0}>
+                  <button
+                    type="button"
+                    data-testid="arp-send-again"
+                    aria-expanded={asking}
+                    onClick={() => setAsking((open) => !open)}
+                    style={PROMINENT_BUTTON}
+                  >
+                    {t('▶ Send again, keeping what they learned', '▶ もう一度送る（覚えたまま）')}
+                  </button>
+                </LessonPinned>
+              ) : null}
+              <LessonPinned order={1} half={hasTrace}>
+                <button
+                  type="button"
+                  data-testid="demo-primary-action"
+                  onClick={() => {
+                    setPrediction(null);
+                    setAsking(false);
+                    void sendPing();
+                  }}
+                  style={hasTrace ? SECONDARY_BUTTON : PROMINENT_BUTTON}
+                >
+                  {hasTrace
+                    ? t('Clear the tables and send', 'テーブルを空にして送る')
+                    : local
+                      ? t('▶ Send from Client to Printer', '▶ Client から Printer へ送ってみる')
+                      : t('▶ Send from Client to Server', '▶ Client から Server へ送ってみる')}
+                </button>
+              </LessonPinned>
+            </div>
+            {hasTrace && asking ? (
+              <div data-testid="arp-predict" style={{ ...DETAIL_STYLE, marginTop: 8 }}>
+                <div style={{ fontWeight: 700 }}>
+                  {t(
+                    'First predict: will the ARP question appear the second time?',
+                    '先に予想：2回目も ARP の質問は出る？',
+                  )}
+                </div>
+                <div style={{ display: 'flex', gap: 8, marginTop: 6 }}>
+                  {(
+                    [
+                      [true, t('Yes, it asks again', '出る（また聞く）')],
+                      [false, t('No, nobody asks', '出ない（だれも聞かない）')],
+                    ] as const
+                  ).map(([asks, label]) => (
+                    <button
+                      key={String(asks)}
+                      type="button"
+                      data-testid={`arp-predict-${asks ? 'yes' : 'no'}`}
+                      onClick={() => void sendKeepingPredicted(asks)}
+                      style={SECONDARY_BUTTON}
+                    >
+                      {label}
+                    </button>
+                  ))}
+                </div>
+              </div>
+            ) : null}
+            {prediction && predicted && !sending ? (
+              <div
+                data-testid="arp-predict-result"
+                data-right={String(prediction.asks === askedAgain)}
+                role="status"
+                style={{ ...DETAIL_STYLE, marginTop: 8, fontWeight: 700 }}
               >
-                {local
-                  ? t('▶ Send from Client to Printer', '▶ Client から Printer へ送ってみる')
-                  : t('▶ Send from Client to Server', '▶ Client から Server へ送ってみる')}
-              </button>
-            </LessonPinned>
+                {prediction.asks === askedAgain
+                  ? t('As you predicted. ', '予想どおりです。')
+                  : t('Not what you predicted. ', '予想とちがいました。')}
+                {askedAgain
+                  ? t(
+                      'A device asked again: something it needed was not in its table.',
+                      'また聞いた機器があります。必要な対応が表になかったからです。',
+                    )
+                  : t(
+                      'Nobody asked: each device kept the answer from the first send in its ARP table.',
+                      'だれも聞きませんでした。各機器が 1 回目の答えを ARP テーブルに覚えていたからです。',
+                    )}
+              </div>
+            ) : null}
             <div
               role="group"
               aria-label={t('Scene', '場面')}
@@ -475,25 +574,6 @@ function ArpDemoInner({ scene, onScene }: { scene: ArpScene; onScene: (next: Arp
                 '「届きますか？」と確かめる短い通信（ping）と、その返事を送ります。図では、先に ARP の質問と答えが吹き出し付きで行き来します。',
               )}
             </div>
-            {hasTrace ? (
-              <button
-                type="button"
-                data-testid="arp-send-again"
-                onClick={() => void sendAgainKeeping()}
-                style={{
-                  minHeight: 44,
-                  marginTop: 8,
-                  padding: '6px 12px',
-                  borderRadius: 8,
-                  border: '1px solid var(--netlab-border)',
-                  background: 'var(--netlab-bg-surface)',
-                  color: 'var(--netlab-text-primary)',
-                  cursor: 'pointer',
-                }}
-              >
-                {t('▶ Send again, keeping the tables', '▶ 覚えたまま、もう一度送る')}
-              </button>
-            ) : null}
             {/* What the two buttons do to the tables, said once under the
                 button that is pressed again. What a device then does with a
                 kept answer is for the learner to see (the challenge's why). */}
@@ -516,8 +596,8 @@ function ArpDemoInner({ scene, onScene }: { scene: ArpScene; onScene: (next: Arp
                 style={{ ...DETAIL_STYLE, marginTop: 6, color: 'var(--netlab-text-primary)' }}
               >
                 {t(
-                  'The first button empties every device’s ARP table before it sends; "Send again, keeping the tables" sends without emptying them. What each device learned is in "ARP tables" below.',
-                  '最初のボタンは、送る前にすべての機器の ARP テーブルを空にするので、毎回まっさらな状態から送ります。「覚えたまま、もう一度送る」は、テーブルを空にせずに送ります。各機器が覚えた内容は、下の「ARP テーブル」に出ています。',
+                  '"Clear the tables and send" empties every ARP table first; "Send again" keeps them. What each device learned is in "ARP tables" below.',
+                  '「テーブルを空にして送る」は、送る前にすべての機器の ARP テーブルを空にするので、毎回まっさらな状態から送ります。「もう一度送る（覚えたまま）」は、テーブルを空にせずに送ります。各機器が覚えた内容は、下の「ARP テーブル」に出ています。',
                 )}
               </div>
             ) : null}
@@ -539,6 +619,7 @@ function ArpDemoInner({ scene, onScene }: { scene: ArpScene; onScene: (next: Arp
               Shown from the start: the goals are there to plan the sends by. */}
           <LessonChallenges
             lessonId="arp"
+            pending={sending}
             challenges={arpChallenges(arpObservation(state, topology))}
           />
           {isNarrow && hasTrace && <PacketViewerPanel />}
