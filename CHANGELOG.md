@@ -6,6 +6,11 @@ release may change the public API.
 
 ## Unreleased
 
+## 0.3.0
+
+Next.js App Router pages can render `NetlabApp` without `dynamic(..., { ssr: false })`;
+register the layers in a `'use client'` module (README, "Next.js and server rendering").
+
 - Fix: `next build` failed with "document is not defined" when a Next.js App
   Router page rendered `NetlabApp`, and any streaming server render threw the
   same. On a server the canvas now renders its empty box (toolbar and panels
