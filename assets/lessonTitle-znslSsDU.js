@@ -1,1 +1,0 @@
-import{i as e}from"./learningLocale-Bc4WwRBM.js";import{t}from"./examLevels-fug__2bk.js";function n(n){for(let e of t){let t=e.path.find(e=>e.path===n);if(t)return t.title}return{en:`Lesson ${n}`,ja:e[n]?.title??`レッスン`}}export{n as t};

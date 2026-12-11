@@ -1,0 +1,1 @@
+import{c as e,s as t}from"./addressView-BzqWcvpB.js";import{n,t as r}from"./RouterForwarder-cvYoHYfp.js";t.getForwarder(`l2`)||e({layerId:`l2`,nodeTypes:{},deviceRoles:[`switch`],forwarder:(e,t)=>new n(e,t)}),t.getForwarder(`l3`)||e({layerId:`l3`,nodeTypes:{},deviceRoles:[`router`],forwarder:(e,t)=>new r(e,t)});
