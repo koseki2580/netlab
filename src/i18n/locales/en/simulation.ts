@@ -33,6 +33,8 @@ export const simulation: Catalog = {
   'simulation.steps.reset': '⟳ Reset',
   'simulation.steps.statusDone': 'Reached the end. ⟳ starts over.',
   'simulation.steps.readout': 'Step {{current}} of {{total}}: {{node}} ({{event}})',
+  'simulation.steps.deliveredRoundTrip': 'Reached {{target}}; the reply came back to {{node}}.',
+  'simulation.steps.sending': 'Sending…',
   'simulation.steps.delivered': 'Delivered: it ended at {{node}}.',
   'simulation.steps.dropped': 'Dropped at {{node}}: {{reason}}.',
   'simulation.event.create': 'created',

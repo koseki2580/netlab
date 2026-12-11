@@ -3,7 +3,15 @@
 // and works out what to draw (`canvasViewModel`).
 import type { GraphNodeTypes as NodeTypes } from '../types/graph';
 import './edges.css';
-import { useCallback, useContext, useEffect, useMemo, useRef, useState } from 'react';
+import {
+  useCallback,
+  useContext,
+  useEffect,
+  useLayoutEffect,
+  useMemo,
+  useRef,
+  useState,
+} from 'react';
 
 import { AreaBackground } from '../areas/AreaBackground';
 import { interactionProfile } from '../editor/engine/types';
@@ -13,14 +21,18 @@ import { areasToNodes } from '../areas/AreaRegistry';
 import { AREA_CLUSTER_NODE_TYPE, type AreaClusterNodeData } from '../areas/areaLod';
 import { AreaClusterNode } from './AreaClusterNode';
 import { layerRegistry } from '../registry/LayerRegistry';
+import { NETLAB_DARK_THEME, NETLAB_LIGHT_THEME, themeToVars } from '../theme';
 import { useSandboxOrNull } from '../sandbox/useSandbox';
 import { useOptionalFailure } from '../simulation/FailureContext';
 import { SimulationContext } from '../simulation/SimulationContext';
 import type { NetlabEdge, NetlabNode, TopologySnapshot } from '../types/topology';
+import { isDevelopment } from '../utils/isDevelopment';
+import { logger } from '../utils/logger';
 import type { NetlabColorMode } from '../utils/themeUtils';
 import { lodView, neighboursOf, styleEdges, styleNodes } from './canvasViewModel';
 import { useNetlabContext } from './NetlabContext';
 import { NetlabThemeScopeContext } from './NetlabThemeScope';
+import { ThemeVarsSetContext } from './themeVarsContext';
 import { NetlabUIContext } from './NetlabUIContext';
 import { NodeDetailPanel } from './NodeDetailPanel';
 import { useNodeDetailDock } from './NodeDetailPanel/useNodeDetailDock';
@@ -29,6 +41,33 @@ import { useCanvasTopology } from './useCanvasTopology';
 const AREA_NODE_TYPE: NodeTypes = {
   'netlab-area': AreaBackground as NodeTypes[string],
 };
+
+/** Height a canvas takes when its parent gives it none (REQ-576). */
+const FALLBACK_HEIGHT_PX = 400;
+let warnedZeroHeight = false;
+
+/**
+ * Whether the canvas box, laid out, measured 0 px high on mount: its parent has
+ * no height, and a canvas that fills it would be invisible. A hidden canvas
+ * (`display: none`, no client rects) is left alone.
+ */
+function useCollapsedHeight(ref: React.RefObject<HTMLDivElement | null>): boolean {
+  const [collapsed, setCollapsed] = useState(false);
+  useLayoutEffect(() => {
+    const box = ref.current;
+    if (!box || box.getClientRects().length === 0) return;
+    if (box.getBoundingClientRect().height > 0) return;
+    setCollapsed(true);
+    if (isDevelopment() && !warnedZeroHeight) {
+      warnedZeroHeight = true;
+      logger.warn(
+        `NetlabCanvas measured 0 px high, so it is shown ${FALLBACK_HEIGHT_PX} px high. ` +
+          'NetlabCanvas fills its parent: give the parent a height.',
+      );
+    }
+  }, [ref]);
+  return collapsed;
+}
 
 /** Tracks `prefers-reduced-motion: reduce`, updating live if the OS setting changes (M6). */
 function usePrefersReducedMotion(): boolean {
@@ -180,7 +219,19 @@ export function NetlabCanvas({
     (currentTraceId ? simCtx?.state.traceColors[currentTraceId] : null) ??
     'var(--netlab-accent-cyan)';
   const themeScope = useContext(NetlabThemeScopeContext);
+  const themeVarsSet = useContext(ThemeVarsSetContext);
   const resolvedColorMode = colorMode ?? themeScope?.colorMode ?? 'dark';
+  // Outside a theme scope nothing sets the colours the devices draw with, and
+  // they came out as black boxes with invisible icons (REQ-577).
+  const fallbackThemeVars = useMemo(
+    () =>
+      themeScope || themeVarsSet
+        ? undefined
+        : themeToVars(resolvedColorMode === 'light' ? NETLAB_LIGHT_THEME : NETLAB_DARK_THEME),
+    [themeScope, themeVarsSet, resolvedColorMode],
+  );
+  const wrapperRef = useRef<HTMLDivElement | null>(null);
+  const collapsed = useCollapsedHeight(wrapperRef);
 
   // Optional: read failure state for visual styling
   const failureCtx = useOptionalFailure();
@@ -362,9 +413,11 @@ export function NetlabCanvas({
         // through this rather than the graph library's generated classes, so a
         // change of engine does not invalidate them.
         data-testid="netlab-canvas"
+        ref={wrapperRef}
         style={{
+          ...fallbackThemeVars,
           width: '100%',
-          height: '100%',
+          height: collapsed ? FALLBACK_HEIGHT_PX : '100%',
           position: 'relative',
           ...style,
         }}

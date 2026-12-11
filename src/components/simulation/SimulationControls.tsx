@@ -6,6 +6,7 @@ import { useNetlabContext } from '../NetlabContext';
 import { usePlayback } from './playback';
 import { NARROW_CSS, hopReadout, traceOutcome } from './traceWords';
 import { useNdpT } from './ndpWords';
+import { useJourneyInFlight } from './usePacketInFlight';
 
 function buildDefaultPacket(topology: NetworkTopology): InFlightPacket | null {
   const client = topology.nodes.find((n) => n.data.role === 'client');
@@ -106,6 +107,8 @@ export function SimulationControls({ showSend = true }: SimulationControlsProps 
   const { topology } = useNetlabContext();
   const { engine, state, sendPacket } = useSimulation();
   const playback = usePlayback();
+  // The verdict waits until the packet has been seen arriving (REQ-591).
+  const sending = useJourneyInFlight();
   const { status, highlightMode } = state;
 
   const handleSend = async () => {
@@ -233,7 +236,9 @@ export function SimulationControls({ showSend = true }: SimulationControlsProps 
             ? t('simulation.controls.statusIdle')
             : t('simulation.controls.statusIdleLessonButtons')
           : state.currentStep < 0
-            ? `${traceOutcome(trace, t)} ${t('simulation.controls.statusLoaded')}`.trim()
+            ? sending
+              ? t('simulation.steps.sending')
+              : `${traceOutcome(trace, t)} ${t('simulation.controls.statusLoaded')}`.trim()
             : status === 'done'
               ? traceOutcome(trace, t) || hopReadout(trace, state.currentStep, t)
               : hopReadout(trace, state.currentStep, t)}

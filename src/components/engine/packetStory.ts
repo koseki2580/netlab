@@ -94,6 +94,11 @@ export const DROP_REASON_KEYS: Readonly<Record<string, string>> = {
 
 const DROP_FALLBACK_KEY = 'simulation.packetStory.dropOther';
 
+/** An address with its port, when the packet has one. */
+function endpoint(ip: string, port: number | undefined): string {
+  return typeof port === 'number' && port > 0 ? `${ip}:${port}` : ip;
+}
+
 /** The sentence a hop earns on the diagram, or null when there is nothing to say. */
 export function bubbleForHop(hop: PacketHop): HopBubble | null {
   const at = { nodeId: hop.nodeId };
@@ -108,18 +113,29 @@ export function bubbleForHop(hop: PacketHop): HopBubble | null {
   }
   const nat = hop.natTranslation;
   if (nat) {
-    return nat.type === 'snat'
+    // Said for the field that changed, not the translation's type: the reply a
+    // source NAT puts back has its destination restored (REQ-590).
+    const srcChanged = nat.preSrcIp !== nat.postSrcIp || nat.preSrcPort !== nat.postSrcPort;
+    const dstChanged = nat.preDstIp !== nat.postDstIp || nat.preDstPort !== nat.postDstPort;
+    const source = srcChanged !== dstChanged ? srcChanged : nat.type === 'snat';
+    return source
       ? {
           kind: 'nat',
           ...at,
           key: 'simulation.packetStory.natSource',
-          params: { from: nat.preSrcIp, to: nat.postSrcIp },
+          params: {
+            from: endpoint(nat.preSrcIp, nat.preSrcPort),
+            to: endpoint(nat.postSrcIp, nat.postSrcPort),
+          },
         }
       : {
           kind: 'nat',
           ...at,
           key: 'simulation.packetStory.natDestination',
-          params: { from: nat.preDstIp, to: nat.postDstIp },
+          params: {
+            from: endpoint(nat.preDstIp, nat.preDstPort),
+            to: endpoint(nat.postDstIp, nat.postDstPort),
+          },
         };
   }
   const arp = hop.arpFrame?.payload;
@@ -299,7 +315,7 @@ export function packetStoryFrom(
       id: `${trace.packetId}:journey`,
       at: route[route.length - 1]!,
       route,
-      bubble: end.event === 'drop' ? bubbleForHop(end) : icmpErrorBubble(last, end),
+      bubble: end.event === 'drop' ? bubbleForHop(end) : icmpErrorBubble(last, reply[0]!, end),
       stops,
     };
   }
@@ -335,15 +351,18 @@ const ICMP_ERROR_KEYS: Readonly<Record<string, string>> = {
   'fragmentation-needed': 'simulation.packetStory.icmpBackFragNeeded',
 };
 
-/** Where the ICMP error arrived: which message, from which router, to which device. */
-function icmpErrorBubble(drop: PacketHop, end: PacketHop): HopBubble {
+/**
+ * Where the ICMP error arrived: which message, from which router (with the
+ * address it sent the error from, REQ-592), to which device.
+ */
+function icmpErrorBubble(drop: PacketHop, sent: PacketHop, end: PacketHop): HopBubble {
   const key = ICMP_ERROR_KEYS[drop.reason ?? ''] ?? 'simulation.packetStory.icmpBackUnreachable';
   return {
     kind: 'icmpError',
     nodeId: end.nodeId,
     key,
     params: {
-      router: drop.nodeLabel,
+      router: sent.srcIp ? `${drop.nodeLabel} (${sent.srcIp})` : drop.nodeLabel,
       host: end.nodeLabel,
       ...(drop.nextHopMtu !== undefined ? { mtu: String(drop.nextHopMtu) } : {}),
     },

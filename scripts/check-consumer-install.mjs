@@ -16,9 +16,14 @@
  * (REQ-540, TC-3310): the worker once loaded from `/assets/…`, which a
  * consumer's site does not serve.
  *
+ * It also checks what a server-rendering framework needs (REQ-570..572): the
+ * package and layer entries start with `'use client'` (TC-3374), `NetlabApp`
+ * streams in Node from the installed package (TC-3373), and the CommonJS
+ * entries load in either order (TC-3375).
+ *
  * Run after `npm run build`. Needs network access for the dependencies.
  */
-import { execFileSync, spawn } from 'node:child_process';
+import { execFileSync, spawn, spawnSync } from 'node:child_process';
 import { globSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
@@ -70,6 +75,102 @@ function checkWorkerUrls() {
   if (holders.length === 0) failures.push(`no built file holds the worker (marker "${marker}")`);
   if (offenders.length + workerFiles.length + eager.length === 0 && holders.length > 0) {
     console.log(`  ok   worker inlined, loaded on demand (${holders.join(', ')})`);
+  }
+}
+
+/**
+ * TC-3374: the package and layer entries are client modules, so a React Server
+ * Component can import them; the protocol and locale entries are not, so a
+ * server can call them (REQ-571).
+ */
+function checkUseClient() {
+  const before = failures.length;
+  const entries = Object.entries(pkg.exports).filter(([key]) => !/\.(css|json)$/.test(key));
+  for (const [key, target] of entries) {
+    const client = key === '.' || key.startsWith('./layers/');
+    for (const file of [target.import, target.require]) {
+      const head = readFileSync(join(repo, file), 'utf8').trimStart();
+      const marked = /^(['"])use client\1;?/.test(head);
+      if (marked !== client) {
+        failures.push(`${file} ${client ? 'does not start' : 'starts'} with 'use client'`);
+      }
+    }
+  }
+  if (failures.length === before) {
+    console.log(`  ok   'use client' on the package and layer entries only`);
+  }
+}
+
+/** TC-3373: `NetlabApp` streams in Node from the installed package (REQ-570). */
+const SSR_SOURCE = `
+import '${pkg.name}/layers/l1-physical';
+import '${pkg.name}/layers/l2-datalink';
+import '${pkg.name}/layers/l3-network';
+import '${pkg.name}/layers/l7-application';
+import { createElement } from 'react';
+import { renderToPipeableStream } from 'react-dom/server';
+import { Writable } from 'node:stream';
+import { NetlabApp } from '${pkg.name}';
+
+const topology = {
+  nodes: [
+    { id: 'client-1', type: 'client', position: { x: 60, y: 120 },
+      data: { label: 'Client', role: 'client', layerId: 'l7', ip: '10.0.0.10' } },
+    { id: 'server-1', type: 'server', position: { x: 360, y: 120 },
+      data: { label: 'Server', role: 'server', layerId: 'l7', ip: '10.0.0.20' } },
+  ],
+  edges: [{ id: 'e1', source: 'client-1', target: 'server-1' }],
+  areas: [],
+  routeTables: new Map(),
+};
+
+const errors = [];
+let html = '';
+const sink = new Writable({ write(chunk, _encoding, done) { html += chunk; done(); } });
+sink.on('finish', () => {
+  if (errors.length > 0) { console.error(errors.join(' | ')); process.exit(1); }
+  if (!html.includes('data-testid="netlab-canvas"')) { console.error('no canvas host in the markup'); process.exit(1); }
+  console.log(html.length);
+});
+// onAllReady: every lazy part resolved, as a framework prerendering a page waits for.
+const stream = renderToPipeableStream(createElement(NetlabApp, { topology, simulation: true }), {
+  onAllReady: () => stream.pipe(sink),
+  onShellError: (error) => { console.error(String(error)); process.exit(1); },
+  onError: (error) => { errors.push(String(error)); },
+});
+`;
+
+/** TC-3375: a layer entry and the package load in either order under `require` (REQ-572). */
+const REQUIRE_ORDERS = [
+  [`${pkg.name}/layers/l1-physical`, pkg.name],
+  [pkg.name, `${pkg.name}/layers/l1-physical`],
+];
+
+function checkServerUse(app) {
+  writeFileSync(join(app, 'ssr.mjs'), SSR_SOURCE);
+  try {
+    const bytes = run('node', [join(app, 'ssr.mjs')], app).trim();
+    console.log(`  ok   NetlabApp streams in Node (${bytes} bytes of markup)`);
+  } catch (error) {
+    failures.push(`server render: ${String(error.stderr || error.message).split('\n')[0]}`);
+    console.log('  FAIL server render');
+  }
+  for (const order of REQUIRE_ORDERS) {
+    const label = `require ${order.join(' then ')}`;
+    const code = `${order.map((id) => `require(${JSON.stringify(id)});`).join('')}console.log(typeof require(${JSON.stringify(pkg.name)}).useNetlabUI);`;
+    // stderr too: the cycle showed itself as a circular-dependency warning.
+    const result = spawnSync('node', ['-e', code], { cwd: app, encoding: 'utf8' });
+    try {
+      if (result.status !== 0) throw new Error(result.stderr.split('\n')[0] || 'failed');
+      if (result.stdout.trim() !== 'function') {
+        throw new Error(`useNetlabUI is ${result.stdout.trim()}`);
+      }
+      if (result.stderr.trim() !== '') throw new Error(result.stderr.trim().split('\n')[0]);
+      console.log(`  ok   ${label}`);
+    } catch (error) {
+      failures.push(`${label}: ${error.message}`);
+      console.log(`  FAIL ${label}`);
+    }
   }
 }
 
@@ -251,6 +352,7 @@ async function checkViteApp(tarball) {
 
 try {
   checkWorkerUrls();
+  checkUseClient();
   const packed = JSON.parse(run('npm', ['pack', '--json', '--pack-destination', root]))[0];
   const tarball = join(root, packed.filename);
   const app = join(root, 'app');
@@ -354,6 +456,8 @@ try {
       console.log(`  FAIL ${label}`);
     }
   }
+
+  checkServerUse(app);
 
   for (const bin of Object.keys(pkg.bin ?? {})) {
     try {

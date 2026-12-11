@@ -107,8 +107,15 @@ host's `ip`. Each router's connected networks are routed automatically.
 
 `NetlabApp` props: `topology`, `width` (default `'100%'`), `height` (default
 `500`), `simulation`, `timeline`, `routeTable`, `areaLegend`, `theme`, `style`,
-`className`, and the sandbox props `sandboxEnabled`, `sandboxControlMode`,
-`embedMode`, `parentOrigin`.
+`className`, `useMainThread` (run the simulation without a worker, e.g. under
+a Content-Security-Policy without `worker-src blob:`), and the sandbox props
+`sandboxEnabled`, `sandboxControlMode`, `embedMode`, `parentOrigin`.
+
+`areas` and `routeTables` may be left out of the topology you give `NetlabApp`
+or `NetlabProvider` (a topology read from JSON has no `Map`): type it
+`NetworkTopologyInput`. Without the layer imports, devices draw as plain boxes
+and packets are dropped; in development netlab warns on the console with the
+import to add.
 
 ## Compose your own layout
 
@@ -123,6 +130,7 @@ import {
   AreaLegend,
 } from '@koseki2580/netlab';
 import type { NetworkTopology } from '@koseki2580/netlab';
+// Needs the Quick Start's layer imports, once at your app's entry point.
 
 declare const topology: NetworkTopology; // e.g. the Quick Start topology
 
@@ -143,8 +151,11 @@ export function Diagram() {
 }
 ```
 
-Without `NetlabThemeScope` the components render, but with no colours. `netlab.css`
-holds the link animations and panel resize handles.
+`NetlabCanvas` fills its parent: give the parent a height. In a parent with no
+height it shows 400 px high and, in development, warns. Without
+`NetlabThemeScope` the canvas draws with the dark theme (the light one with
+`colorMode="light"`); the other components need the scope for their colours.
+`netlab.css` holds the link animations and panel resize handles.
 
 ## Send a packet
 
@@ -168,6 +179,7 @@ import {
 import type { NetworkTopology } from '@koseki2580/netlab';
 
 declare const topology: NetworkTopology; // e.g. the Quick Start topology
+// Needs the Quick Start's layer imports, once at your app's entry point.
 
 function PingButton() {
   const { sendPacket } = useSimulation();
@@ -203,22 +215,90 @@ hop by hop as you press play or step. `buildPing` throws a `NetlabError`
 it has no IPv4 address. `engine.ping(from, to)` from `useSimulation()` also
 sends the echo reply back.
 
+## Next.js and server rendering
+
+`NetlabApp`, and `NetlabProvider` with `NetlabCanvas`, render on a server: in the
+Next.js App Router (prerendered or not), or any streaming `react-dom/server`
+render. The server sends the canvas box with the toolbar and panels; the diagram
+is drawn in the browser once the page hydrates. You do not need
+`dynamic(..., { ssr: false })`.
+
+The package's entry and layer entries are client modules (`'use client'`), so a
+Server Component can render `NetlabApp`. Register the layers in a `'use client'`
+module, though, not in a Server Component: a Server Component's imports run only
+on the server, so the browser would draw the devices without their layers (and
+React would report a hydration mismatch). Keep them next to the component that
+renders netlab:
+
+```tsx
+'use client';
+// app/NetlabDiagram.tsx: the layer imports run on the server and in the browser.
+import '@koseki2580/netlab/layers/l1-physical';
+import '@koseki2580/netlab/layers/l2-datalink';
+import '@koseki2580/netlab/layers/l3-network';
+import '@koseki2580/netlab/layers/l7-application';
+import '@koseki2580/netlab/netlab.css';
+
+import { NetlabApp } from '@koseki2580/netlab';
+import type { NetworkTopology } from '@koseki2580/netlab';
+
+export default function NetlabDiagram({ topology }: { topology: NetworkTopology }) {
+  return <NetlabApp topology={topology} simulation height={480} />;
+}
+```
+
+Then render it from any page or layout, a Server Component included. The
+topology can come from the server: it is passed to the client as a prop.
+
+```tsx
+// app/page.tsx: a Server Component.
+import type { NetworkTopology } from '@koseki2580/netlab';
+import NetlabDiagram from './NetlabDiagram';
+
+const topology: NetworkTopology = {
+  // ...the Quick Start topology, or one your server loads
+};
+
+export default function Page() {
+  return (
+    <main>
+      <h1>My network</h1>
+      <NetlabDiagram topology={topology} />
+    </main>
+  );
+}
+```
+
+The CommonJS build (`require`) works in either order: a layer first, or the
+package first.
+
 ## Language
 
 The UI ships in English and Japanese. Set `locale` on `NetlabProvider`; the
 Japanese words load on demand.
 
 ```tsx
-import { NetlabProvider, NetlabCanvas, I18nProvider, NetlabApp } from '@koseki2580/netlab';
+import {
+  NetlabThemeScope,
+  NetlabProvider,
+  NetlabCanvas,
+  I18nProvider,
+  NetlabApp,
+} from '@koseki2580/netlab';
 import type { NetworkTopology } from '@koseki2580/netlab';
+// Needs the Quick Start's layer imports, once at your app's entry point.
 
 declare const topology: NetworkTopology;
 
 export function Japanese() {
   return (
-    <NetlabProvider topology={topology} locale="ja">
-      <NetlabCanvas />
-    </NetlabProvider>
+    <NetlabThemeScope>
+      <div style={{ position: 'relative', height: 480 }}>
+        <NetlabProvider topology={topology} locale="ja">
+          <NetlabCanvas />
+        </NetlabProvider>
+      </div>
+    </NetlabThemeScope>
   );
 }
 
@@ -248,6 +328,7 @@ import {
   NETLAB_LIGHT_THEME,
 } from '@koseki2580/netlab';
 import type { NetworkTopology } from '@koseki2580/netlab';
+// Needs the Quick Start's layer imports, once at your app's entry point.
 
 declare const topology: NetworkTopology;
 
@@ -363,7 +444,9 @@ keeps its identity across renders, so the effect subscribes once.
 Packet events fire during playback, not on send: `sendPacket` computes the
 whole path at once, and each `step()` (or tick of `play()`) that moves onto a
 hop fires that hop's event. Handlers observe — the path is already decided, so
-they cannot change where the packet goes.
+they cannot change where the packet goes. The same holds for the toolbar: its
+Send Packet shows the result at once, and step or Play then replays the hops
+on the canvas, firing the packet hooks as they go.
 
 ```tsx
 import { useNetlabHooks } from '@koseki2580/netlab';

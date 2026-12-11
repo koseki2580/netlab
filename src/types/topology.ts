@@ -151,6 +151,14 @@ export interface NetworkTopology {
 }
 
 /**
+ * A topology as an app hands it to `NetlabProvider` or `NetlabApp`: `areas` and
+ * `routeTables` may be left out (a topology read from JSON has no `Map`). The
+ * provider fills them in — no areas, and route tables it computes.
+ */
+export type NetworkTopologyInput = Omit<NetworkTopology, 'areas' | 'routeTables'> &
+  Partial<Pick<NetworkTopology, 'areas' | 'routeTables'>>;
+
+/**
  * Serializable topology snapshot used in controlled API callbacks.
  * Excludes computed route tables, which are recomputed by NetlabProvider.
  */

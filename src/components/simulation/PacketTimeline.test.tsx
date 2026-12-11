@@ -118,7 +118,7 @@ const actEnvironment = globalThis as typeof globalThis & {
 const originalCreateObjectURL = URL.createObjectURL;
 const originalRevokeObjectURL = URL.revokeObjectURL;
 
-function render(value: SimulationContextValue) {
+function render(value: SimulationContextValue, props: { showTtl?: boolean } = {}) {
   if (!container) {
     container = document.createElement('div');
     document.body.appendChild(container);
@@ -139,7 +139,7 @@ function render(value: SimulationContextValue) {
         }}
       >
         <SimulationContext.Provider value={value}>
-          <PacketTimeline />
+          <PacketTimeline {...props} />
         </SimulationContext.Provider>
       </NetlabContext.Provider>,
     );
@@ -259,6 +259,28 @@ describe('PacketTimeline', () => {
         href: 'blob:pcap-export',
       },
     ]);
+  });
+
+  it('TC-3419: rows carry their TTL only when asked to (REQ-592)', () => {
+    const badges = () =>
+      Array.from(container?.querySelectorAll('[data-testid="trace-hop-ttl"]') ?? []).map(
+        (badge) => badge.textContent,
+      );
+    const ttl2: PacketTrace = {
+      ...TRACE,
+      status: 'dropped',
+      hops: [
+        { ...TRACE_CREATE_HOP, ttl: 2 },
+        { ...TRACE_CREATE_HOP, step: 1, event: 'forward', ttl: 2 },
+        { ...TRACE_DELIVER_HOP, step: 2, event: 'drop', reason: 'ttl-exceeded', ttl: 1 },
+      ],
+    };
+    render(makeSimulationContextValue({ state: makeState({ traces: [ttl2] }) }));
+    expect(badges()).toEqual([]);
+    render(makeSimulationContextValue({ state: makeState({ traces: [ttl2] }) }), {
+      showTtl: true,
+    });
+    expect(badges()).toEqual(['TTL 2', 'TTL 2→1', 'TTL 1→0 ✗']);
   });
 
   it('renders fragment annotations and next-hop MTU details when present', () => {

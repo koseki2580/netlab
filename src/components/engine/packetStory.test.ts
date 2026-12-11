@@ -197,7 +197,7 @@ describe('bubbleForHop', () => {
     );
     expect(bubble).toMatchObject({
       key: 'simulation.packetStory.natSource',
-      params: { from: '192.168.1.10', to: '203.0.113.1' },
+      params: { from: '192.168.1.10:1', to: '203.0.113.1:2' },
     });
   });
 
@@ -219,7 +219,7 @@ describe('bubbleForHop', () => {
     );
     expect(bubble).toMatchObject({
       key: 'simulation.packetStory.natDestination',
-      params: { from: '203.0.113.1', to: '192.168.1.10' },
+      params: { from: '203.0.113.1:8080', to: '192.168.1.10:80' },
     });
   });
 
@@ -509,7 +509,12 @@ function icmpErrorTrace(drop: Partial<PacketHop>, reply: PacketHop[] | null = nu
         ...drop,
       }),
       ...(reply ?? [
-        hop(3, 'router-r2', { nodeLabel: 'R2', event: 'create', toNodeId: 'router-r1' }),
+        hop(3, 'router-r2', {
+          nodeLabel: 'R2',
+          event: 'create',
+          toNodeId: 'router-r1',
+          srcIp: '10.0.1.2',
+        }),
         hop(4, 'router-r1', { nodeLabel: 'R1', fromNodeId: 'router-r2', toNodeId: 'host-a' }),
         hop(5, 'host-a', { nodeLabel: 'Host A', event: 'deliver', fromNodeId: 'router-r1' }),
       ]),
@@ -536,7 +541,7 @@ describe('a journey whose drop sent an ICMP error back (REQ-510)', () => {
       kind: 'icmpError',
       nodeId: 'host-a',
       key: 'simulation.packetStory.icmpBackTimeExceeded',
-      params: { router: 'R2', host: 'Host A' },
+      params: { router: 'R2 (10.0.1.2)', host: 'Host A' },
     });
     // Told the same way on a canvas that shows the neighbour lookups.
     expect(journeyOf(icmpErrorTrace({ reason: 'ttl-exceeded' }), true)?.route).toEqual(
@@ -548,7 +553,7 @@ describe('a journey whose drop sent an ICMP error back (REQ-510)', () => {
     expect(journeyOf(icmpErrorTrace({ reason: 'no-route' }), false)?.bubble).toMatchObject({
       kind: 'icmpError',
       key: 'simulation.packetStory.icmpBackUnreachable',
-      params: { router: 'R2', host: 'Host A' },
+      params: { router: 'R2 (10.0.1.2)', host: 'Host A' },
     });
     expect(
       journeyOf(icmpErrorTrace({ reason: 'fragmentation-needed', nextHopMtu: 1400 }), false)
@@ -556,7 +561,7 @@ describe('a journey whose drop sent an ICMP error back (REQ-510)', () => {
     ).toMatchObject({
       kind: 'icmpError',
       key: 'simulation.packetStory.icmpBackFragNeeded',
-      params: { router: 'R2', host: 'Host A', mtu: '1400' },
+      params: { router: 'R2 (10.0.1.2)', host: 'Host A', mtu: '1400' },
     });
     const lost = journeyOf(
       icmpErrorTrace({ reason: 'ttl-exceeded' }, [
@@ -602,6 +607,117 @@ describe('a journey whose drop sent an ICMP error back (REQ-510)', () => {
       route: ['router-r1', 'router-r2'],
       bubble: { kind: 'drop' },
       stops: [],
+    });
+  });
+});
+
+describe('an address rewrite is said for the field that changed (REQ-590)', () => {
+  const translation = {
+    preSrcIp: '198.51.100.10',
+    preSrcPort: 80,
+    postSrcIp: '198.51.100.10',
+    postSrcPort: 80,
+    preDstIp: '203.0.113.1',
+    preDstPort: 1025,
+    postDstIp: '192.168.1.20',
+    postDstPort: 54322,
+  };
+
+  it('TC-3410: a reply source NAT puts back is told as its destination restored, with ports', () => {
+    const bubble = bubbleForHop(
+      hop(2, 'r-edge', { natTranslation: { type: 'snat', ...translation } }),
+    );
+    expect(bubble).toMatchObject({
+      kind: 'nat',
+      nodeId: 'r-edge',
+      key: 'simulation.packetStory.natDestination',
+      params: { from: '203.0.113.1:1025', to: '192.168.1.20:54322' },
+    });
+  });
+
+  it('TC-3411: an outgoing rewrite names the sender; destination NAT names the destination; ports kept', () => {
+    expect(
+      bubbleForHop(
+        hop(2, 'r-edge', {
+          natTranslation: {
+            type: 'snat',
+            preSrcIp: '192.168.1.20',
+            preSrcPort: 54322,
+            postSrcIp: '203.0.113.1',
+            postSrcPort: 1025,
+            preDstIp: '198.51.100.10',
+            preDstPort: 80,
+            postDstIp: '198.51.100.10',
+            postDstPort: 80,
+          },
+        }),
+      ),
+    ).toMatchObject({
+      key: 'simulation.packetStory.natSource',
+      params: { from: '192.168.1.20:54322', to: '203.0.113.1:1025' },
+    });
+    // A port-forward's reply: destination NAT that only changed the source back.
+    expect(
+      bubbleForHop(
+        hop(2, 'r-edge', {
+          natTranslation: {
+            type: 'dnat',
+            preSrcIp: '192.168.1.10',
+            preSrcPort: 80,
+            postSrcIp: '203.0.113.1',
+            postSrcPort: 8080,
+            preDstIp: '198.51.100.10',
+            preDstPort: 55000,
+            postDstIp: '198.51.100.10',
+            postDstPort: 55000,
+          },
+        }),
+      ),
+    ).toMatchObject({
+      key: 'simulation.packetStory.natSource',
+      params: { from: '192.168.1.10:80', to: '203.0.113.1:8080' },
+    });
+  });
+
+  it('TC-3410: the journey of that reply says the destination sentence', () => {
+    const reply: PacketTrace = {
+      packetId: 'reply',
+      srcNodeId: 'host',
+      dstNodeId: 'client-b',
+      status: 'delivered',
+      hops: [
+        hop(0, 'host', { event: 'create', toNodeId: 'r-edge' }),
+        hop(1, 'r-edge', {
+          fromNodeId: 'host',
+          toNodeId: 'client-b',
+          natTranslation: { type: 'snat', ...translation },
+        }),
+        hop(2, 'client-b', { event: 'deliver', fromNodeId: 'r-edge' }),
+      ],
+    };
+    expect(
+      packetStoryFrom(state({ traces: [reply], currentTraceId: 'reply' }))?.bubble,
+    ).toMatchObject({
+      key: 'simulation.packetStory.natDestination',
+      params: { from: '203.0.113.1:1025', to: '192.168.1.20:54322' },
+    });
+  });
+});
+
+describe('TC-3420: the ICMP error names the router with the address it came from (REQ-592)', () => {
+  it('says "R-2 (172.16.0.2)"', () => {
+    const trace = icmpErrorTrace({ reason: 'ttl-exceeded', nodeLabel: 'R-2' }, [
+      hop(3, 'router-r2', {
+        nodeLabel: 'R-2',
+        event: 'create',
+        toNodeId: 'router-r1',
+        srcIp: '172.16.0.2',
+      }),
+      hop(4, 'host-a', { nodeLabel: 'Client', event: 'deliver', fromNodeId: 'router-r2' }),
+    ]);
+    expect(journeyOf(trace, false)?.bubble).toMatchObject({
+      key: 'simulation.packetStory.icmpBackTimeExceeded',
+      params: { router: 'R-2 (172.16.0.2)', host: 'Client' },
     });
   });
 });

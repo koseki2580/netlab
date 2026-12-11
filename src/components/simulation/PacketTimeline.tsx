@@ -16,7 +16,7 @@ import { usePlayback } from './playback';
 import { TraceSelector } from './TraceSelector';
 import { TRACE_FILTER_PARAM, TraceFilterInput } from './traceFilter/TraceFilterInput';
 import type { TraceFilterPredicate, TraceFilterResult } from './traceFilter/parser';
-import { NARROW_CSS, eventWord } from './traceWords';
+import { NARROW_CSS, eventWord, ttlBadge } from './traceWords';
 
 const EVENT_COLORS: Record<string, string> = {
   create: 'var(--netlab-accent-cyan)',
@@ -226,11 +226,14 @@ function HopRow({
   isActive,
   onClick,
   onEdit,
+  ttl = null,
 }: {
   hop: PacketHop;
   trace: PacketTrace;
   nextHopLabel: string | null;
   isActive: boolean;
+  /** The TTL badge, when the timeline shows them (REQ-592). */
+  ttl?: string | null;
   onClick: () => void;
   onEdit: (anchorElement: HTMLElement) => void;
 }) {
@@ -345,6 +348,23 @@ function HopRow({
             → {nextHopLabel ?? hop.toNodeId}
           </span>
         )}
+        {ttl && (
+          <span
+            data-testid="trace-hop-ttl"
+            style={{
+              flexShrink: 0,
+              fontSize: 10,
+              fontWeight: 'bold',
+              padding: '1px 5px',
+              borderRadius: 3,
+              border: `1px solid ${ttl.endsWith('✗') ? 'var(--netlab-accent-red)' : 'var(--netlab-border-strong)'}`,
+              color: ttl.endsWith('✗') ? 'var(--netlab-accent-red)' : 'var(--netlab-text-primary)',
+              whiteSpace: 'nowrap',
+            }}
+          >
+            {ttl}
+          </span>
+        )}
         {/* The 802.1Q tag the frame left with, so a trunk crossing stands out (REQ-491). */}
         {hop.vlanTag !== undefined && (
           <span
@@ -411,9 +431,14 @@ const identityFilter: TraceFilterPredicate = () => true;
 
 export interface PacketTimelineProps {
   readonly filter?: TraceFilterPredicate;
+  /** Show each hop's TTL as a badge: `TTL 2`, `TTL 2→1`, `TTL 1→0 ✗` (REQ-592). */
+  readonly showTtl?: boolean;
 }
 
-export const PacketTimeline = memo(function PacketTimeline({ filter }: PacketTimelineProps = {}) {
+export const PacketTimeline = memo(function PacketTimeline({
+  filter,
+  showTtl = false,
+}: PacketTimelineProps = {}) {
   const t = useNdpT();
   const { locale } = useI18n();
   const { topology } = useNetlabContext();
@@ -647,6 +672,7 @@ export const PacketTimeline = memo(function PacketTimeline({ filter }: PacketTim
                     : null
                 }
                 isActive={hop.step === activeStep}
+                ttl={showTtl ? ttlBadge(trace, trace.hops.indexOf(hop)) : null}
                 onClick={() => playback.jump(hop.step)}
                 onEdit={(anchorElement) => {
                   sandbox?.openEditPopover({

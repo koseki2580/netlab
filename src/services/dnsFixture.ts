@@ -84,11 +84,14 @@ export function dnsHierarchyNodes(): NetlabNode[] {
  */
 export function dnsLabTopology(): NetworkTopology {
   const nodes = dnsHierarchyNodes();
+  // R1 in the middle with each server on a side of its own: the cable to one
+  // server is a straight line that passes no other, so the resolver is seen
+  // reaching each server itself, not through the one drawn before it.
   const place: Record<string, { x: number; y: number }> = {
-    resolver: { x: 240, y: 320 },
-    root: { x: 640, y: 80 },
-    com: { x: 640, y: 240 },
-    example: { x: 640, y: 400 },
+    resolver: { x: 200, y: 420 },
+    root: { x: 400, y: 60 },
+    com: { x: 600, y: 240 },
+    example: { x: 400, y: 420 },
   };
   const iface = (id: string, ipAddress: string, macAddress: string) => ({
     id,
@@ -102,7 +105,7 @@ export function dnsLabTopology(): NetworkTopology {
       {
         id: 'client',
         type: 'client',
-        position: { x: 40, y: 160 },
+        position: { x: 40, y: 240 },
         data: {
           label: 'PC',
           role: 'client',
@@ -114,7 +117,7 @@ export function dnsLabTopology(): NetworkTopology {
       {
         id: 'client-b',
         type: 'client',
-        position: { x: 40, y: 320 },
+        position: { x: 200, y: 60 },
         data: {
           label: 'PC-B',
           role: 'client',
@@ -126,7 +129,7 @@ export function dnsLabTopology(): NetworkTopology {
       {
         id: 'sw',
         type: 'switch',
-        position: { x: 200, y: 160 },
+        position: { x: 200, y: 240 },
         data: {
           label: 'SW',
           role: 'switch',

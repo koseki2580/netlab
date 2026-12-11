@@ -5,6 +5,7 @@ import type { PacketHop, RoutingDecision } from '../../types/simulation';
 import { usePlayback } from './playback';
 import { TraceSelector } from './TraceSelector';
 import { NARROW_CSS, hopReadout, traceOutcome } from './traceWords';
+import { useJourneyInFlight } from './usePacketInFlight';
 import { useNdpT } from './ndpWords';
 
 // ── Style constants (dark theme, monospace) ───────────────────────────────────
@@ -335,6 +336,8 @@ export function StepControls({
   const t = useNdpT();
   const { state } = useSimulation();
   const playback = usePlayback({ continueAcrossTraces });
+  // How the send ended waits until it has been seen arriving (REQ-591).
+  const sending = useJourneyInFlight();
   const { status, currentStep, traces } = state;
   const { trace, traceIndex, totalHops, nextTrace, continuesToNext } = playback;
   const revealedHops = trace ? trace.hops.slice(0, currentStep + 1) : [];
@@ -463,7 +466,11 @@ export function StepControls({
               aria-live="polite"
               style={{ fontSize: 12, fontWeight: 'bold', color: 'var(--netlab-text-primary)' }}
             >
-              {currentStep >= 0 ? hopReadout(trace, currentStep, t) : traceOutcome(trace, t)}
+              {currentStep >= 0
+                ? hopReadout(trace, currentStep, t)
+                : sending
+                  ? t('simulation.steps.sending')
+                  : traceOutcome(trace, t)}
             </div>
             <div
               data-testid="step-hint"

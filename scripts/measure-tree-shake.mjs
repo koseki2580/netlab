@@ -81,3 +81,21 @@ try {
 } catch {
   process.exitCode = 1;
 }
+
+// An app that renders only NetlabApp with `simulation` must not download the sandbox panel or the
+// before/after view up front (REQ-579, TC-3389). Limit: measured 147.2 kB gzip (2026-12-11; 157.8 kB
+// before the sandbox components loaded on first render) + ~10 %.
+try {
+  execFileSync(
+    process.execPath,
+    [
+      'scripts/measure-consumer-bundle.mjs',
+      '--app',
+      '--max-eager-gzip-kb=162',
+      '--forbid=sandbox-panel-header,before-after-view',
+    ],
+    { stdio: 'inherit' },
+  );
+} catch {
+  process.exitCode = 1;
+}

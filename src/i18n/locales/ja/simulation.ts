@@ -25,6 +25,8 @@ export const simulation: Catalog = {
   'simulation.steps.reset': '⟳ リセット',
   'simulation.steps.statusDone': '最後まで進みました。⟳ でやり直せます。',
   'simulation.steps.readout': '{{total}} 個のうち {{current}} 番目：{{node}}（{{event}}）',
+  'simulation.steps.deliveredRoundTrip': '{{target}} に届き、返事が {{node}} に戻りました。',
+  'simulation.steps.sending': '送っています…',
   'simulation.steps.delivered': '届きました（終点は {{node}}）。',
   'simulation.steps.dropped': '{{node}} で破棄されました（{{reason}}）。',
   'simulation.event.create': '作成',

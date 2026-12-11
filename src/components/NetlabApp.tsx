@@ -1,6 +1,7 @@
 import type React from 'react';
 import { NetlabProvider } from './NetlabProvider';
 import { NetlabCanvas } from './NetlabCanvas';
+import { ThemeVarsSetContext } from './themeVarsContext';
 import { SimulationProvider } from '../simulation/SimulationContext';
 import { SimulationControls } from './simulation/SimulationControls';
 import { PacketTimeline } from './simulation/PacketTimeline';
@@ -8,7 +9,7 @@ import { ResizableSidebar } from './ResizableSidebar';
 import { RouteTable } from './controls/RouteTable';
 import { AreaLegend } from './controls/AreaLegend';
 import { SimulationOverlayDock } from './simulation/SimulationOverlayDock';
-import type { NetworkTopology } from '../types/topology';
+import type { NetworkTopologyInput } from '../types/topology';
 import { NETLAB_DARK_THEME, themeToVars } from '../theme';
 import type { NetlabTheme } from '../theme';
 import { resolveColorMode, type NetlabColorMode } from '../utils/themeUtils';
@@ -17,8 +18,8 @@ import type { SandboxControlMode } from '../controlled/sandbox-mode';
 
 /** Props of {@link NetlabApp}. */
 export interface NetlabAppProps {
-  /** The network topology to display. */
-  topology: NetworkTopology;
+  /** The network topology to display. `areas` and `routeTables` may be left out. */
+  topology: NetworkTopologyInput;
   /** Container width — pixels or any CSS length string. Default: `'100%'` */
   width?: number | string;
   /** Container height — pixels or any CSS length string. Default: `500` */
@@ -200,13 +201,15 @@ export function NetlabApp({
       {...(parentOrigin !== undefined ? { parentOrigin } : {})}
     >
       <div style={containerStyle} className={className}>
-        {simulation ? (
-          <SimulationProvider useMainThread={useMainThread}>
-            <SimulationLayout {...flags} />
-          </SimulationProvider>
-        ) : (
-          <StaticLayout {...flags} />
-        )}
+        <ThemeVarsSetContext.Provider value={true}>
+          {simulation ? (
+            <SimulationProvider useMainThread={useMainThread}>
+              <SimulationLayout {...flags} />
+            </SimulationProvider>
+          ) : (
+            <StaticLayout {...flags} />
+          )}
+        </ThemeVarsSetContext.Provider>
       </div>
     </NetlabProvider>
   );

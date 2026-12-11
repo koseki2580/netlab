@@ -5,7 +5,9 @@
 // external: it is the app's, not netlab's. Gate: REQ-550 (docs/dev/size-gate.md).
 //
 //   node scripts/measure-consumer-bundle.mjs [--json] [--top=N] [--entry=dist/netlab.es.js]
-//     [--max-eager-gzip-kb=N] [--forbid=marker,marker,...]
+//     [--max-eager-gzip-kb=N] [--forbid=marker,marker,...] [--app]
+//
+// --app measures a NetlabApp-only consumer instead (`<NetlabApp topology simulation />`).
 //
 // --forbid fails the run when the eager chunks contain one of the markers: string literals that
 // survive minification and belong to code a static diagram must not download (a tutorial step id,
@@ -23,6 +25,10 @@ const maxEagerGzipKb = option('max-eager-gzip-kb')
   ? Number(option('max-eager-gzip-kb'))
   : undefined;
 const forbidden = (option('forbid') ?? '').split(',').filter(Boolean);
+const app = args.includes('--app');
+const consumer = app
+  ? 'NetlabApp-only consumer (NetlabApp with simulation'
+  : 'Minimal consumer (NetlabProvider + NetlabCanvas';
 
 const root = process.cwd();
 const cacheDir = join(root, '.cache');
@@ -33,7 +39,9 @@ await writeFile(
   join(tempDir, 'main.jsx'),
   [
     "import { createRoot } from 'react-dom/client';",
-    "import { NetlabProvider, NetlabCanvas } from '@koseki2580/netlab';",
+    app
+      ? "import { NetlabApp } from '@koseki2580/netlab';"
+      : "import { NetlabProvider, NetlabCanvas } from '@koseki2580/netlab';",
     'const topology = {',
     '  nodes: [',
     "    { id: 'a', type: 'client', position: { x: 0, y: 0 }, data: { label: 'A', role: 'client', layerId: 'l7' } },",
@@ -44,7 +52,9 @@ await writeFile(
     '  routeTables: new Map(),',
     '};',
     "createRoot(document.getElementById('root')).render(",
-    '  <NetlabProvider topology={topology}><NetlabCanvas /></NetlabProvider>,',
+    app
+      ? '  <NetlabApp topology={topology} simulation />,'
+      : '  <NetlabProvider topology={topology}><NetlabCanvas /></NetlabProvider>,',
     ');',
     '',
   ].join('\n'),
@@ -124,7 +134,7 @@ try {
     console.log(JSON.stringify(report, null, 2));
   } else {
     console.log(
-      `Minimal consumer (NetlabProvider + NetlabCanvas, Vite build, React external):\n` +
+      `${consumer}, Vite build, React external):\n` +
         `  eager: ${report.eager.chunks} chunk(s), ${kb(report.eager.min)} min / ${kb(report.eager.gzip)} gzip\n` +
         `  lazy:  ${report.lazy.chunks} chunk(s), ${kb(report.lazy.min)} min / ${kb(report.lazy.gzip)} gzip`,
     );

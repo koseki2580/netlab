@@ -53,6 +53,10 @@ function getTtlOut(
   if (hop.event === 'forward' && isRouterNode(hop.nodeId, nodes)) {
     return hop.ttl - 1;
   }
+  // A router that drops a packet for its TTL took it to 0 (REQ-592).
+  if (hop.event === 'drop' && (hop.reason === 'ttl-exceeded' || hop.reason === 'ttl-expired')) {
+    return 0;
+  }
   return hop.ttl;
 }
 

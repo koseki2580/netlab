@@ -459,6 +459,7 @@ export type {
   NetlabNode,
   NetlabNodeData,
   NetworkTopology,
+  NetworkTopologyInput,
   StpConfig,
   StpPortRole,
   StpPortRuntime,
@@ -654,7 +655,12 @@ export type {
   TraceAnnotation,
   TraceAnnotationEdit,
 } from './sandbox';
-export { BeforeAfterView, DiffTimeline, EditPopover, SandboxPanel } from './components/sandbox';
+export {
+  BeforeAfterView,
+  DiffTimeline,
+  EditPopover,
+  SandboxPanel,
+} from './components/sandbox/publicLazy';
 export {
   forkScenario,
   getSandbox,

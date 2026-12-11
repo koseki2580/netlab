@@ -1,13 +1,15 @@
-import { Suspense, lazy, useMemo, useRef, type ReactNode } from 'react';
+import { Suspense, lazy, useEffect, useMemo, useRef, type ReactNode } from 'react';
 import { NetlabError } from '../errors';
 import { HookEngine } from '../hooks/HookEngine';
 import { I18nProvider } from '../i18n/I18nProvider';
 import { useI18n } from '../i18n/useI18n';
 import { computeStp } from '../layers/l2-datalink/stp/computeStp';
+import { warnMissingLayers } from '../registry/missingLayers';
 import { protocolRegistry } from '../registry/ProtocolRegistry';
+import { isDevelopment } from '../utils/isDevelopment';
 import { logger } from '../utils/logger';
 import type { NetlabEmbedMode, ParentOrigin } from '../embed/protocol';
-import type { NetworkTopology, TopologySnapshot } from '../types/topology';
+import type { NetworkTopology, NetworkTopologyInput, TopologySnapshot } from '../types/topology';
 import {
   DEFAULT_SANDBOX_PROPOSAL_TIMEOUT_MS,
   resolveSandboxControlMode,
@@ -30,9 +32,10 @@ const SandboxNarrationRegion = lazy(() =>
 interface ControlledNetlabProviderProps {
   /**
    * Controlled topology: rendered as given on every change. Route tables and
-   * spanning-tree state are recomputed from it, so `routeTables` may be empty.
+   * spanning-tree state are recomputed from it, so `routeTables` may be
+   * empty or left out, as may `areas` (REQ-580).
    */
-  topology: NetworkTopology;
+  topology: NetworkTopologyInput;
   /** Ignored when `topology` is given. */
   defaultTopology?: TopologySnapshot;
   /** Content rendered inside the provider; `NetlabCanvas` and the other netlab components must be descendants. */
@@ -154,7 +157,19 @@ export function NetlabProvider({
     defaultTopologyRef.current = { ...defaultTopology, routeTables: new Map() };
   }
 
-  const resolvedTopology = topology ?? defaultTopologyRef.current;
+  // A topology read from JSON has no `areas` and no `routeTables` (REQ-580).
+  const controlledTopology = useMemo(
+    () =>
+      topology === undefined || (topology.areas && topology.routeTables)
+        ? (topology as NetworkTopology | undefined)
+        : {
+            ...topology,
+            areas: topology.areas ?? [],
+            routeTables: topology.routeTables ?? new Map(),
+          },
+    [topology],
+  );
+  const resolvedTopology = controlledTopology ?? defaultTopologyRef.current;
   if (!resolvedTopology) {
     throw new NetlabError({
       code: 'config/missing-topology',
@@ -181,6 +196,13 @@ export function NetlabProvider({
       logger.warn(message);
     },
   });
+
+  // A device whose layer was never imported draws as a plain box and drops
+  // packets with no other sign; say which import is missing (REQ-575).
+  const resolvedNodes = resolvedTopology.nodes;
+  useEffect(() => {
+    if (isDevelopment()) warnMissingLayers(resolvedNodes);
+  }, [resolvedNodes]);
 
   const routeTable = useMemo(
     () => protocolRegistry.resolveRouteTable(resolvedTopology),

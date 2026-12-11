@@ -6,6 +6,47 @@ release may change the public API.
 
 ## Unreleased
 
+- Fix: `next build` failed with "document is not defined" when a Next.js App
+  Router page rendered `NetlabApp`, and any streaming server render threw the
+  same. On a server the canvas now renders its empty box (toolbar and panels
+  included) and the diagram is drawn once the page hydrates, with no hydration
+  mismatch. `dynamic(..., { ssr: false })` is no longer needed.
+- The package entry and the layer entries now start with `'use client'`, so a
+  React Server Component can render `NetlabApp`; importing them there failed
+  with "createContext is not a function". Register the layers in a
+  `'use client'` module: see "Next.js and server rendering" in the README.
+- Fix: under CommonJS, requiring a layer before the package left the package
+  half-loaded (`useNetlabUI` undefined, with a circular-dependency warning).
+  Both orders now work.
+- Fix: on the diagram, the reply a source NAT puts back read "Sender
+  198.51.100.10 → 198.51.100.10". An address rewrite is now said for the field
+  that changed, with ports: "Destination 203.0.113.1:1025 → 192.168.1.20:54322".
+- The ICMP error drawn going back names the router with the address it sent
+  the error from ("R-2 (172.16.0.2) sent ICMP Time Exceeded back to Client").
+- `SimulationControls` and `StepControls` say "Sending…" while the packet marker
+  on the diagram is still moving, and how the send ended once it has arrived.
+- `PacketTimeline` accepts `showTtl`: each hop shows `TTL n`, `TTL n→m`, or
+  `TTL n→0 ✗` where a router drops it for its TTL. The Hop Inspector's TTL Out
+  for such a drop is 0.
+- A ping's round trip is summed up as "Reached Server; the reply came back to
+  Client." instead of "Delivered: it ended at Client."
+- In development, `NetlabProvider` warns once when the topology has devices
+  whose layer was never imported (they drew as grey boxes and packets dropped
+  with "no-route", silently), naming the devices and the import to add.
+- `NetlabCanvas` in a parent with no height showed nothing; it now shows 400 px
+  high and, in development, warns that the parent needs a height. Outside a
+  `NetlabThemeScope` it draws with the dark theme (light with
+  `colorMode="light"`) instead of black boxes with invisible icons.
+- `NetlabApp` and `NetlabProvider` accept a topology without `areas` and
+  `routeTables` (new `NetworkTopologyInput` type), e.g. one read from JSON.
+- `SandboxPanel`, `BeforeAfterView`, `DiffTimeline` and `EditPopover` load
+  their code on first render, so an app that renders only `NetlabApp` no longer
+  downloads the sandbox up front (eager code 157.8 → 147.2 kB gzip). They render
+  nothing until it has loaded.
+- README: the Language sample now renders (theme scope and a sized box); samples
+  say when they need the layer imports; documents `useMainThread`, that the
+  canvas fills its parent, and how Send Packet and step/Play relate to the hooks.
+
 ## 0.2.0
 
 Upgrade from 0.1.0: the simulation worker did not load in apps that installed

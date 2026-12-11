@@ -165,6 +165,32 @@ describe('SimulationControls for a beginner', () => {
     expect(status()).toBe('Step 1 of 2: Client (created)');
   });
 
+  it('TC-3413: while the packet marker on the diagram moves, the status says it is sending', async () => {
+    // The diagram the status belongs to, its packet marker still travelling.
+    const canvas = document.createElement('div');
+    canvas.setAttribute('data-testid', 'netlab-canvas');
+    const marker = document.createElement('div');
+    marker.setAttribute('data-testid', 'canvas-packet');
+    marker.setAttribute('data-moving', 'true');
+    canvas.appendChild(marker);
+    document.body.appendChild(canvas);
+    try {
+      load('paused', -1, 'delivered', [hop(0, 'Client', 'create'), hop(1, 'Server', 'deliver')]);
+      expect(status()).toBe('Sending…');
+      expect(status()).not.toContain('Delivered');
+
+      await act(async () => {
+        marker.setAttribute('data-moving', 'false');
+        await new Promise((resolve) => setTimeout(resolve, 20));
+      });
+      expect(status()).toBe(
+        'Delivered: it ended at Server. Press → to retrace its path one device at a time.',
+      );
+    } finally {
+      canvas.remove();
+    }
+  });
+
   it('TC-340: play on a finished trace starts it again from the first device', () => {
     load('done', 1, 'delivered', [hop(0, 'Client', 'create'), hop(1, 'Server', 'deliver')]);
     expect(button('Play').disabled).toBe(false);

@@ -35,6 +35,9 @@ function inlineWorkers(): Plugin {
   };
 }
 
+/** Entries a React Server Component may import only as client modules (REQ-571). */
+const isClientEntry = (name: string) => name === 'netlab' || name.startsWith('layers/');
+
 /** Packages the library imports at run time: its dependencies and peer dependencies. */
 const EXTERNAL_PACKAGES = ['react', 'react-dom', 'zustand', '@maxgraph/core'];
 
@@ -110,6 +113,17 @@ export default defineConfig(({ command }) => {
               react: 'React',
               'react-dom': 'ReactDOM',
               zustand: 'zustand',
+            },
+            // The package entry and the layer entries are client modules (REQ-571):
+            // they create React contexts when loaded, which React Server Components
+            // do not have. The directive is each file's first statement.
+            banner: (chunk) => (chunk.isEntry && isClientEntry(chunk.name) ? "'use client';" : ''),
+            // Rolldown's own helpers in a chunk of their own (REQ-572). Left to it,
+            // they went into the package entry, and in CommonJS every chunk then
+            // required `netlab.cjs.js`: a layer entry loaded first left the entry
+            // half-built (`useNetlabUI` undefined).
+            codeSplitting: {
+              groups: [{ name: 'runtime', test: /rolldown[\\/]runtime/ }],
             },
           },
         },
