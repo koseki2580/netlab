@@ -6,6 +6,13 @@ release may change the public API.
 
 ## Unreleased
 
+## 0.4.0
+
+Learner-facing accuracy: switches in a VLAN learn the way 802.1Q switches do, and the panels
+name the fields a hop really recorded.
+
+- Feature: `SubnetDrillPanel` asks "is this host in this subnet?" as Yes / No, and
+  after an answer offers the host-AND-mask step bit by bit.
 - Feature: the Hop Inspector shows an IPv4 fragment's own header fields —
   Identification, Flags (MF, DF), Fragment Offset (value and byte) and Total
   Length — read from the packet recorded at the hop (RFC 791). New i18n keys
