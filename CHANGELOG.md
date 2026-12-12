@@ -6,7 +6,9 @@ release may change the public API.
 
 ## Unreleased
 
-## 0.4.0
+## 0.4.1
+
+0.4.0 was tagged but never published; this is its content.
 
 Learner-facing accuracy: switches in a VLAN learn the way 802.1Q switches do, and the panels
 name the fields a hop really recorded.
