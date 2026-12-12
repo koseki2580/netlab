@@ -15,6 +15,7 @@ import {
 } from '../../src/types/simulation';
 import type { NetworkTopology } from '../../src/types/topology';
 import { ipToMulticastMac } from '../../src/utils/multicastMac';
+import { IgmpProcessor } from '../../src/layers/l3-network/IgmpProcessor';
 import { accessVlanOf, labelOf, sendKeeping, simChallenge } from './simChallengeKit';
 
 export const MULTICAST_GROUP = '224.1.2.3';
@@ -72,6 +73,39 @@ export interface MulticastReceiver {
   readonly vlanId: number;
 }
 
+/** A receiver with its own addresses, to send its IGMP messages from. */
+export interface MulticastHost extends MulticastReceiver {
+  readonly ip: string;
+  readonly mac: string;
+}
+
+/** Where a host's IGMP messages are traced to: the switch floods them, and the Sender is in the VLAN. */
+const IGMP_TRACED_TO = SENDER.id;
+/** The all-routers group a Leave Group is sent to. */
+export const ALL_ROUTERS = '224.0.0.2';
+const IGMP_ID = /^igmp-/;
+
+/** A host's IGMPv2 Membership Report (join) or Leave Group (leave) for the lesson's group. */
+export function igmpPacket(host: MulticastHost, join: boolean): InFlightPacket {
+  packetSequence += 1;
+  const message = join
+    ? IgmpProcessor.buildMembershipReport(host.ip, host.mac, MULTICAST_GROUP)
+    : IgmpProcessor.buildLeaveGroup(host.ip, host.mac, MULTICAST_GROUP);
+  return {
+    ...message,
+    id: `igmp-${Date.now()}-${packetSequence}`,
+    srcNodeId: host.id,
+    dstNodeId: IGMP_TRACED_TO,
+    currentDeviceId: host.id,
+    timestamp: Date.now(),
+  };
+}
+
+/** Whether a trace is one of the lesson's IGMP messages rather than a group send. */
+export function isIgmpTrace(trace: PacketTrace): boolean {
+  return IGMP_ID.test(trace.packetId);
+}
+
 /** The lesson's buttons — send, join, leave — called by the page and by the tests alike. */
 export function multicastLessonActions(
   engine: Pick<
@@ -93,6 +127,16 @@ export function multicastLessonActions(
           await sendPacket(multicastPacket(SENDER.id, dstId, SENDER.ip));
         }
       }),
+    /**
+     * The IGMP message a join or leave sends, through the simulator (REQ-611):
+     * a Membership Report to the group, or a Leave Group to 224.0.0.2. Returns
+     * its packet id, to wait for it on the diagram.
+     */
+    announce: async (host: MulticastHost, join: boolean): Promise<string> => {
+      const packet = igmpPacket(host, join);
+      await sendKeeping(engine, () => sendPacket(packet));
+      return packet.id;
+    },
     /** The IGMP report or leave: the switch's snooping entry and the host's own membership. */
     setMembership: (receiver: MulticastReceiver, join: boolean) => {
       if (join) {
@@ -152,7 +196,10 @@ function sendSequence(trace: PacketTrace): number | null {
  * a newer one for credit (X2).
  */
 function lastCopies(observation: MulticastObservation): Copy[] | null {
-  const last = observation.traces.slice(-VLAN_10_RECEIVERS.length);
+  // A join or leave after the send is not a send: its IGMP message is passed over.
+  const last = observation.traces
+    .filter((trace) => !isIgmpTrace(trace))
+    .slice(-VLAN_10_RECEIVERS.length);
   if (last.length !== VLAN_10_RECEIVERS.length) return null;
   const sequences = last.map(sendSequence);
   const first = sequences[0];

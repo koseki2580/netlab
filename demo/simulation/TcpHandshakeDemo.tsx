@@ -1,4 +1,4 @@
-import type { CSSProperties, HTMLAttributes } from 'react';
+import { useEffect, useState, type CSSProperties, type HTMLAttributes } from 'react';
 import { useT } from '../localeContext';
 import DemoShell from '../DemoShell';
 import { handshakeNumbers } from '../components/stateAtStep';
@@ -10,13 +10,13 @@ import {
   LessonPanel,
   LessonPinned,
   LessonSplit,
-  LessonStepBar,
   usePhoneTopology,
   type PhonePositions,
 } from '../components/LessonPanel';
 import { useViewport } from '../../src/utils/useViewport';
 import { PacketStructureViewer } from '../../src/components/simulation/PacketStructureViewer';
 import { StepControls } from '../../src/components/simulation/StepControls';
+import { useJourneyInFlight } from '../../src/components/simulation/usePacketInFlight';
 import { tcpHandshake } from '../../src/scenarios';
 import { SimulationProvider, useSimulation } from '../../src/simulation/SimulationContext';
 import type { TcpSegment } from '../../src/types/packets';
@@ -57,7 +57,10 @@ export const TCP_HANDSHAKE_DEMO_TOPOLOGY = TOPOLOGY;
  * happened yet. Within the current trace a segment counts as sent once its
  * first hop is revealed, and as received only once its DELIVER hop is — so
  * stepping through the ARP hops of the SYN does not yet change the server.
- * A trace that has played through (status `done`) counts in full.
+ * A trace that has played through (status `done`) counts in full, and so does
+ * one shown whole without stepping once its marker has come to rest
+ * (`shownWholeAtRest`, REQ-613). With the exchange recorded but no message
+ * selected, nothing has happened yet.
  */
 export function deriveNodeStates(
   traces: PacketTrace[],
@@ -65,6 +68,7 @@ export function deriveNodeStates(
   currentStep: number,
   status: SimulationStatus,
   hasActiveConnection: boolean,
+  shownWholeAtRest = false,
 ): { client: TcpState; server: TcpState } {
   if (traces.length === 0) {
     return hasActiveConnection
@@ -79,12 +83,12 @@ export function deriveNodeStates(
       ? { client: 'ESTABLISHED', server: 'ESTABLISHED' }
       : { client: 'CLOSED', server: 'LISTEN' };
 
-  const found = currentTraceId ? traces.findIndex((t) => t.packetId === currentTraceId) : -1;
-  const currentIndex = found >= 0 ? found : traces.length - 1;
+  const currentIndex = currentTraceId ? traces.findIndex((t) => t.packetId === currentTraceId) : -1;
+  const wholeCurrent = status === 'done' || (currentStep < 0 && shownWholeAtRest);
 
   traces.slice(0, currentIndex + 1).forEach((trace, index) => {
     const revealedUpTo =
-      index < currentIndex || status === 'done' ? Number.POSITIVE_INFINITY : currentStep;
+      index < currentIndex || wholeCurrent ? Number.POSITIVE_INFINITY : currentStep;
     if (revealedUpTo < 0) return;
     const deliverIndex = trace.hops.findIndex((hop) => hop.event === 'deliver');
     const delivered = deliverIndex >= 0 && revealedUpTo >= deliverIndex;
@@ -124,6 +128,21 @@ export function deriveNodeStates(
   });
 
   return states;
+}
+
+/**
+ * The sequence and acknowledgment numbers each handshake segment carries
+ * (RFC 9293 §3.4), read back from the connection the engine opened: the SYN
+ * takes x, the SYN-ACK y and acknowledges x+1, the ACK takes x+1 and
+ * acknowledges y+1 (a SYN uses up one sequence number).
+ */
+export function handshakeSegmentNumbers(connection: { localSeq: number; remoteSeq: number }) {
+  const { synSeq, localSeq, synAckSeq, remoteSeq } = handshakeNumbers(connection);
+  return {
+    syn: { seq: synSeq },
+    'syn-ack': { seq: synAckSeq, ack: localSeq },
+    ack: { seq: localSeq, ack: remoteSeq },
+  };
 }
 
 /** The three handshake segments, in the order they are sent. */
@@ -575,17 +594,168 @@ function MoreDetail({ connected }: { connected: boolean }) {
   );
 }
 
+/** The states a learner picks from when predicting a handshake message (REQ-613). */
+const PREDICTABLE: readonly TcpState[] = [
+  'CLOSED',
+  'LISTEN',
+  'SYN_SENT',
+  'SYN_RECEIVED',
+  'ESTABLISHED',
+];
+
+interface Prediction {
+  client?: TcpState;
+  server?: TcpState;
+}
+
+const isComplete = (prediction: Prediction | undefined) =>
+  prediction?.client !== undefined && prediction.server !== undefined;
+
+/** Both ends' states once handshake message `index` has arrived, as the engine recorded it. */
+function statesAfter(traces: PacketTrace[], index: number) {
+  const trace = traces[index];
+  return trace
+    ? deriveNodeStates(traces, trace.packetId, -1, 'done', true)
+    : { client: 'CLOSED' as TcpState, server: 'LISTEN' as TcpState };
+}
+
+const SELECT_STYLE: CSSProperties = {
+  fontFamily: 'monospace',
+  fontSize: 13,
+  padding: '4px 6px',
+  borderRadius: 6,
+  border: '1px solid var(--netlab-border)',
+  background: 'var(--netlab-bg-surface)',
+  color: 'var(--netlab-text-primary)',
+  minHeight: 32,
+};
+
+/** "Once ① SYN has arrived, the Client will be … and the Server …" — asked before it is sent. */
+function PredictCard({
+  index,
+  prediction,
+  onChange,
+  disabled = false,
+}: {
+  index: number;
+  prediction: Prediction;
+  onChange: (next: Prediction) => void;
+  /** Before "Start a connection": shown, so the note keeps its size, but not yet answerable. */
+  disabled?: boolean;
+}) {
+  const t = useT();
+  const segment = HANDSHAKE_ORDER[index]!;
+  const end = (key: 'client' | 'server', label: string) => (
+    <label style={{ display: 'flex', alignItems: 'center', gap: 6, flexWrap: 'wrap' }}>
+      <span>{label}</span>
+      <select
+        data-testid={`tcp-predict-${key}`}
+        value={prediction[key] ?? ''}
+        disabled={disabled}
+        onChange={(event) =>
+          onChange({ ...prediction, [key]: (event.target.value || undefined) as TcpState })
+        }
+        style={SELECT_STYLE}
+      >
+        <option value="">{t('— pick —', '— 選ぶ —')}</option>
+        {PREDICTABLE.map((state) => (
+          <option key={state} value={state}>
+            {state}
+          </option>
+        ))}
+      </select>
+    </label>
+  );
+  return (
+    <div
+      data-testid="tcp-predict"
+      data-segment={segment}
+      style={{
+        display: 'grid',
+        gap: 4,
+        padding: '6px 10px',
+        borderRadius: 8,
+        border: '1px dashed var(--netlab-accent-cyan)',
+        fontSize: 13,
+        lineHeight: 1.5,
+      }}
+    >
+      <div style={{ fontWeight: 700 }}>
+        {t(
+          `Predict first: once ${CIRCLED[index]} ${SEGMENT_NAME[segment]} has arrived, what will each end be? Then press ${CIRCLED[index]}.`,
+          `先に予想：${CIRCLED[index]} ${SEGMENT_NAME[segment]} が届いたら、両端の状態は？ 選ぶと ${CIRCLED[index]} を押せます。`,
+        )}
+      </div>
+      <div style={{ display: 'flex', gap: 10, flexWrap: 'wrap' }}>
+        {end('client', 'Client')}
+        {end('server', 'Server')}
+      </div>
+    </div>
+  );
+}
+
+/** What the learner said against what happened, once the message has arrived. */
+function PredictVerdict({
+  index,
+  prediction,
+  actual,
+}: {
+  index: number;
+  prediction: Prediction;
+  actual: { client: TcpState; server: TcpState };
+}) {
+  const t = useT();
+  const segment = HANDSHAKE_ORDER[index]!;
+  const mark = (key: 'client' | 'server') => (prediction[key] === actual[key] ? '✓' : '✗');
+  const right = prediction.client === actual.client && prediction.server === actual.server;
+  return (
+    <div
+      data-testid={`tcp-verdict-${index + 1}`}
+      data-correct={right ? 'true' : 'false'}
+      style={{ fontSize: 12, lineHeight: 1.5 }}
+    >
+      {CIRCLED[index]} {SEGMENT_NAME[segment]}:{' '}
+      {t(
+        `you said Client ${prediction.client}, Server ${prediction.server}. It is Client ${actual.client} ${mark('client')}, Server ${actual.server} ${mark('server')}.`,
+        `予想は Client ${prediction.client}、Server ${prediction.server}。結果は Client ${actual.client} ${mark('client')}、Server ${actual.server} ${mark('server')}。`,
+      )}
+    </div>
+  );
+}
+
+/** "seq=x ack=y" as the engine recorded it on a handshake message. */
+function segmentNumbersText(numbers: { seq: number; ack?: number }, segment: HandshakeSegment) {
+  const names: Record<HandshakeSegment, [string, string | null]> = {
+    syn: ['x', null],
+    'syn-ack': ['y', 'x+1'],
+    ack: ['x+1', 'y+1'],
+  };
+  const [seqName, ackName] = names[segment];
+  return numbers.ack === undefined || ackName === null
+    ? `seq=${numbers.seq} (${seqName})`
+    : `seq=${numbers.seq} (${seqName}) ack=${numbers.ack} (${ackName})`;
+}
+
 function TcpHandshakeDemoInner() {
   const t = useT();
   const { engine, state } = useSimulation();
   const phrase = useSegmentPhrase();
   const activeConnection = engine.getTcpConnections()[0] ?? null;
+  // A message shown whole (selected, not stepped) counts once its marker rests.
+  const inFlight = useJourneyInFlight();
+  const shownWholeAtRest =
+    state.currentTraceId !== null &&
+    state.currentStep < 0 &&
+    state.selectedHop === null &&
+    state.status !== 'running' &&
+    !inFlight;
   const nodeStates = deriveNodeStates(
     state.traces,
     state.currentTraceId,
     state.currentStep,
     state.status,
     activeConnection !== null,
+    shownWholeAtRest,
   );
   const handshakeRecorded = state.traces[0]?.label === 'TCP SYN';
   // After "Disconnect" the recording is the close, and the explainer teaches it (REQ-471).
@@ -597,6 +767,39 @@ function TcpHandshakeDemoInner() {
     state.status,
   );
   const order: readonly ExchangeSegment[] = closing ? TEARDOWN_ORDER : HANDSHAKE_ORDER;
+
+  // The message on screen, and whether it has reached the far end yet.
+  const currentIndex = state.traces.findIndex((trace) => trace.packetId === state.currentTraceId);
+  const currentTrace = currentIndex >= 0 ? state.traces[currentIndex] : undefined;
+  const deliverIndex = currentTrace?.hops.findIndex((hop) => hop.event === 'deliver') ?? -1;
+  const currentArrived =
+    currentTrace !== undefined &&
+    (state.status === 'done' ||
+      shownWholeAtRest ||
+      (deliverIndex >= 0 && state.currentStep >= deliverIndex));
+
+  // Predictions and arrivals belong to one recording of the handshake (REQ-613).
+  const recording = handshakeRecorded ? (state.traces[0]?.packetId ?? null) : null;
+  const [predictions, setPredictions] = useState<{ recording: string | null; list: Prediction[] }>({
+    recording: null,
+    list: [],
+  });
+  const [landed, setLanded] = useState<{ recording: string | null; count: number }>({
+    recording: null,
+    count: 0,
+  });
+  const predictionList = predictions.recording === recording ? predictions.list : [];
+  const landedCount = landed.recording === recording ? landed.count : 0;
+  const arrivedThrough = handshakeRecorded && currentArrived ? currentIndex + 1 : 0;
+  useEffect(() => {
+    if (arrivedThrough > landedCount) setLanded({ recording, count: arrivedThrough });
+  }, [arrivedThrough, landedCount, recording]);
+  const nextToSend = handshakeRecorded && landedCount < HANDSHAKE_ORDER.length ? landedCount : -1;
+  const canPlay = (index: number) =>
+    closing || index < landedCount || (index === nextToSend && isComplete(predictionList[index]));
+  const numbers = activeConnection ? handshakeSegmentNumbers(activeConnection) : null;
+  // Hop by hop is for a closer look once the three have been watched (or for the close).
+  const showHopSteps = closing || (handshakeRecorded && landedCount >= HANDSHAKE_ORDER.length);
   // Both ends connected as of the step being shown, not as of the engine.
   const connected = nodeStates.client === 'ESTABLISHED' && nodeStates.server === 'ESTABLISHED';
   const { isNarrow } = useViewport();
@@ -624,6 +827,117 @@ function TcpHandshakeDemoInner() {
   } = tcpHandshakeLessonActions(engine);
   const { topology } = useNetlabContext();
 
+  // What drives the handshake: the prediction, then one button per segment, tied to its telephone
+  // phrase (the handshake's three, or after "Disconnect" the close's four). Beside the diagram on a
+  // narrow screen, as short buttons in one row; on a wide one in the panel, as a note this tall over
+  // the canvas left its devices a corner (TC-842).
+  const segmentButtons = (
+    <>
+      {state.traces.length === 0 ? (
+        <LessonPinned order={0}>
+          <PredictCard index={0} prediction={{}} onChange={() => undefined} disabled />
+        </LessonPinned>
+      ) : nextToSend >= 0 ? (
+        <LessonPinned order={0}>
+          <PredictCard
+            key={`${recording}-${nextToSend}`}
+            index={nextToSend}
+            prediction={predictionList[nextToSend] ?? {}}
+            onChange={(next) => {
+              const list = [...predictionList];
+              list[nextToSend] = next;
+              setPredictions({ recording, list });
+            }}
+          />
+        </LessonPinned>
+      ) : null}
+      <LessonPinned order={1}>
+        <div
+          data-testid="tcp-handshake-gloss"
+          style={
+            isNarrow
+              ? {
+                  display: 'grid',
+                  gridTemplateColumns: `repeat(${order.length}, minmax(0, 1fr))`,
+                  gap: 6,
+                }
+              : { display: 'grid', gap: 4, margin: '6px 0' }
+          }
+        >
+          {order.map((segment, index) => {
+            const active = shown === segment;
+            return (
+              <button
+                key={segment}
+                type="button"
+                data-testid={`tcp-jump-${index + 1}`}
+                aria-pressed={active}
+                disabled={state.traces.length === 0 || !canPlay(index)}
+                onClick={() => playSegment(index)}
+                style={{
+                  textAlign: 'left',
+                  padding: '6px 10px',
+                  borderRadius: 6,
+                  border: `2px solid ${active ? 'var(--netlab-accent-cyan)' : 'var(--netlab-border)'}`,
+                  background: 'var(--netlab-bg-surface)',
+                  color: 'var(--netlab-text-primary)',
+                  fontSize: 14,
+                  fontWeight: active ? 700 : 400,
+                  cursor: canPlay(index) ? 'pointer' : 'not-allowed',
+                  opacity: state.traces.length > 0 && !canPlay(index) ? 0.6 : 1,
+                }}
+              >
+                {CIRCLED[index]} {SEGMENT_NAME[segment]}
+                {isNarrow ? null : (
+                  <>
+                    ＝{phrase(segment)}
+                    <span style={{ color: 'var(--netlab-text-secondary)', fontSize: 12 }}>
+                      {' '}
+                      {SEGMENT_SPEAKER[segment] === 'client'
+                        ? 'Client → Server'
+                        : 'Server → Client'}
+                    </span>
+                  </>
+                )}
+                {!closing && numbers && index < landedCount ? (
+                  <span
+                    data-testid={`tcp-seg-numbers-${index + 1}`}
+                    style={{
+                      display: 'block',
+                      fontFamily: 'monospace',
+                      fontSize: 12,
+                      color: 'var(--netlab-accent-cyan)',
+                    }}
+                  >
+                    {segmentNumbersText(
+                      numbers[segment as HandshakeSegment],
+                      segment as HandshakeSegment,
+                    )}
+                  </span>
+                ) : null}
+              </button>
+            );
+          })}
+        </div>
+      </LessonPinned>
+    </>
+  );
+  const verdicts =
+    !closing && landedCount > 0 ? (
+      <div data-testid="tcp-verdicts" style={{ display: 'grid', gap: 2, margin: '4px 0' }}>
+        {HANDSHAKE_ORDER.slice(0, landedCount).map((segment, index) =>
+          isComplete(predictionList[index]) ? (
+            <PredictVerdict
+              key={segment}
+              index={index}
+              prediction={predictionList[index]!}
+              actual={statesAfter(state.traces, index)}
+            />
+          ) : null,
+        )}
+      </div>
+    ) : null;
+
   return (
     <LessonSplit pinned>
       <LessonCanvas
@@ -634,7 +948,32 @@ function TcpHandshakeDemoInner() {
           </>
         }
       >
-        <LessonStepBar continueAcrossTraces />
+        <LessonPinned order={10}>
+          <div
+            data-testid="lesson-step-status"
+            aria-live="polite"
+            style={{ fontSize: 13, fontWeight: 700, lineHeight: 1.4 }}
+          >
+            {currentTrace && shown
+              ? currentArrived
+                ? t(
+                    `${CIRCLED[currentIndex]} ${SEGMENT_NAME[shown]} has reached the ${SEGMENT_SPEAKER[shown] === 'client' ? 'Server' : 'Client'}.`,
+                    `${CIRCLED[currentIndex]} ${SEGMENT_NAME[shown]} が ${SEGMENT_SPEAKER[shown] === 'client' ? 'Server' : 'Client'} に届きました。`,
+                  )
+                : t(
+                    `${CIRCLED[currentIndex]} ${SEGMENT_NAME[shown]} is on its way…`,
+                    `${CIRCLED[currentIndex]} ${SEGMENT_NAME[shown]} を送っています…`,
+                  )
+              : nextToSend >= 0
+                ? t(
+                    `Predict both ends, then press ${CIRCLED[nextToSend]}.`,
+                    `両端を予想してから ${CIRCLED[nextToSend]} を押します。`,
+                  )
+                : closing
+                  ? t('Press ① to send the first FIN.', '① を押して最初の FIN を送ります。')
+                  : null}
+          </div>
+        </LessonPinned>
         <LessonPinned>
           <LessonNote
             data-canvas-overlay=""
@@ -694,9 +1033,12 @@ function TcpHandshakeDemoInner() {
               style={{ color: 'var(--netlab-text-secondary)', fontSize: 13 }}
             >
               {closing
-                ? t('Now press ①, ②, ③, ④ below, in order.', '次に、下の ①②③④ を順に押します。')
+                ? t('Now press ①, ②, ③, ④, in order.', '次に、①②③④ を順に押します。')
                 : handshakeRecorded
-                  ? t('Now press ①, ②, ③ below, in order.', '次に、下の ①②③ を順に押します。')
+                  ? t(
+                      'Now predict, then press ①, ②, ③, in order.',
+                      '次に、予想してから ①②③ を順に押します。',
+                    )
                   : t('Press this first.', 'まずこれを押します。')}
             </span>
           </LessonNote>
@@ -751,63 +1093,7 @@ function TcpHandshakeDemoInner() {
                   '確かめ合いは 3 回です。電話のかけ始めと同じです。押すと、その通信が動きます。',
                 )}
           </div>
-          {/* The segments tied to the telephone phrases, in place — and each
-              is the button that plays that segment: the handshake's three, or
-              after "Disconnect" the close's four. */}
-          {/* Beside the diagram on a narrow screen, as short buttons in one
-              row; what each one says is read in the list below. */}
-          <LessonPinned order={1}>
-            <div
-              data-testid="tcp-handshake-gloss"
-              style={
-                isNarrow
-                  ? {
-                      display: 'grid',
-                      gridTemplateColumns: `repeat(${order.length}, minmax(0, 1fr))`,
-                      gap: 6,
-                    }
-                  : { display: 'grid', gap: 4, margin: '6px 0' }
-              }
-            >
-              {order.map((segment, index) => {
-                const active = shown === segment;
-                return (
-                  <button
-                    key={segment}
-                    type="button"
-                    data-testid={`tcp-jump-${index + 1}`}
-                    aria-pressed={active}
-                    disabled={state.traces.length === 0}
-                    onClick={() => playSegment(index)}
-                    style={{
-                      textAlign: 'left',
-                      padding: '6px 10px',
-                      borderRadius: 6,
-                      border: `2px solid ${active ? 'var(--netlab-accent-cyan)' : 'var(--netlab-border)'}`,
-                      background: 'var(--netlab-bg-surface)',
-                      color: 'var(--netlab-text-primary)',
-                      fontSize: 14,
-                      fontWeight: active ? 700 : 400,
-                      cursor: state.traces.length > 0 ? 'pointer' : 'not-allowed',
-                    }}
-                  >
-                    {CIRCLED[index]} {SEGMENT_NAME[segment]}
-                    {isNarrow ? null : (
-                      <>
-                        ＝{phrase(segment)}
-                        <span style={{ color: 'var(--netlab-text-secondary)', fontSize: 12 }}>
-                          {' '}
-                          {SEGMENT_SPEAKER[segment] === 'client'
-                            ? 'Client → Server'
-                            : 'Server → Client'}
-                        </span>
-                      </>
-                    )}
-                  </button>
-                );
-              })}
-            </div>
-          </LessonPinned>
+          {isNarrow ? segmentButtons : null}
           {isNarrow ? (
             <div
               data-testid="tcp-handshake-phrases"
@@ -824,6 +1110,7 @@ function TcpHandshakeDemoInner() {
               ))}
             </div>
           ) : null}
+          {isNarrow ? verdicts : null}
           {closing ? (
             <div data-testid="tcp-time-wait-why" style={{ marginBottom: 4 }}>
               {t(
@@ -847,8 +1134,8 @@ function TcpHandshakeDemoInner() {
             </summary>
             <div style={{ marginTop: 4, color: 'var(--netlab-text-secondary)' }}>
               {t(
-                'The Client is ESTABLISHED (connected) as soon as the SYN-ACK reaches it; the Server only once the last ACK arrives. Closing takes four messages: FIN → ACK → FIN → ACK. "Next Step" walks one event of a message at a time. The router\'s address lookup (ARP), its question and its answer, are events too.',
-                'Client は SYN-ACK が届いた時点で ESTABLISHED（接続完了）になります。Server は最後の ACK が届いてからです。切断は 4 回のやり取りです：FIN → ACK → FIN → ACK。「次のステップ」は、通信の中の出来事を 1 つずつ進めます。ルータが相手の番号を調べる ARP の質問と答えも、その 1 つです。',
+                'Closing takes four messages: FIN → ACK → FIN → ACK. Once the three messages have been watched, the panel can walk one message hop by hop; the address lookups (ARP), question and answer, are steps there too, so one message takes several steps.',
+                '切断は 4 回のやり取りです：FIN → ACK → FIN → ACK。3 回のやり取りを見終えると、パネルで 1 通をホップごとにたどれます。そこでは相手の番号を調べる ARP の質問と答えも 1 ステップなので、1 通に何ステップもかかります。',
               )}
             </div>
           </details>
@@ -882,6 +1169,21 @@ function TcpHandshakeDemoInner() {
                 {SEGMENT_NAME[shown]}:{' '}
                 {SEGMENT_SPEAKER[shown] === 'client' ? 'Client → Server' : 'Server → Client'}
               </div>
+              {!closing && numbers && currentArrived ? (
+                <div
+                  data-testid="tcp-speech-numbers"
+                  style={{
+                    fontSize: 12,
+                    fontFamily: 'monospace',
+                    color: 'var(--netlab-accent-cyan)',
+                  }}
+                >
+                  {segmentNumbersText(
+                    numbers[shown as HandshakeSegment],
+                    shown as HandshakeSegment,
+                  )}
+                </div>
+              ) : null}
             </LessonNote>
           </LessonPinned>
         ) : null}
@@ -899,10 +1201,26 @@ function TcpHandshakeDemoInner() {
         }}
       >
         <div style={{ display: 'flex', flexDirection: 'column', gap: 16, padding: 16 }}>
+          {isNarrow ? null : (
+            <div data-testid="tcp-driver" style={PANEL_CARD}>
+              {segmentButtons}
+              {verdicts}
+            </div>
+          )}
           <ConnectionStateCard nodeStates={nodeStates} started={state.traces.length > 0} />
-          <StepControls continueAcrossTraces />
+          {showHopSteps ? (
+            <div data-testid="tcp-hop-steps" style={{ display: 'grid', gap: 6 }}>
+              <div style={PANEL_LABEL}>
+                {t(
+                  'Inside one message, hop by hop (the address lookups, ARP, are steps too)',
+                  '1 通の中をホップごとに（相手を調べる ARP も 1 ステップ）',
+                )}
+              </div>
+              <StepControls />
+            </div>
+          ) : null}
           {/* Which messages ask ARP, as the recorded exchange does (REQ-472). */}
-          {state.traces.length > 0 ? (
+          {showHopSteps ? (
             <div
               data-testid="tcp-arp-note"
               style={{ color: 'var(--netlab-text-secondary)', fontSize: 12, lineHeight: 1.6 }}

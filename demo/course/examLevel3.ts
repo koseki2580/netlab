@@ -473,7 +473,10 @@ const QUESTIONS: readonly ExamQuestion[] = [
 
 export const EXAM_LEVEL_3: ExamLevel = {
   level: 3,
-  title: { en: 'Level 3 · Advanced', ja: 'レベル 3・上級' },
+  title: {
+    en: 'Stage 6 test 1 · Providers and data centres',
+    ja: 'ステージ 6 のテスト 1・事業者とデータセンター',
+  },
   summary: {
     en: 'How production networks behave: multipath, failover, congestion, modern HTTP and overlays.',
     ja: '実運用のネットワークのふるまい。複数経路、障害時の切り替え、輻輳、最近の HTTP、オーバーレイ。',

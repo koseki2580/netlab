@@ -159,8 +159,9 @@ test.describe('on a phone, with touch', () => {
       },
       {
         path: '/simulation/tcp-handshake',
-        presses: ['tcp-connect', 'tcp-jump-1'],
-        actions: ['tcp-connect', 'tcp-jump-1', 'tcp-jump-2', 'tcp-jump-3', 'lesson-step'],
+        // ① waits for a prediction (REQ-613), which is pinned beside the diagram too.
+        presses: ['tcp-connect'],
+        actions: ['tcp-connect', 'tcp-predict', 'tcp-jump-1', 'tcp-jump-2', 'tcp-jump-3'],
       },
       {
         path: '/services/dhcp-dns',

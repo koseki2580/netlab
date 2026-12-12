@@ -75,8 +75,6 @@ export const STAGES: readonly Stage[] = [
       '/networking/mac-learning',
       '/networking/vlan',
       '/networking/physical-layer',
-      '/networking/optical',
-      '/networking/pon',
     ],
     checkpoints: [
       { kind: 'config', level: 1 },
@@ -194,8 +192,8 @@ export const STAGES: readonly Stage[] = [
     number: 6,
     title: { en: 'Providers and data centres', ja: '事業者とデータセンター' },
     topics: {
-      en: 'IS-IS, BGP policy and RPKI, multipath and spine-leaf, load balancers, tunnels and site-to-site VPNs, MPLS, segment routing and traffic engineering, VXLAN/EVPN, and multicast with PIM',
-      ja: 'IS-IS、BGP のポリシーと RPKI、複数経路とスパイン・リーフ、ロードバランサ、トンネルと拠点間 VPN、MPLS、セグメントルーティングとトラフィックエンジニアリング、VXLAN/EVPN、PIM によるマルチキャスト',
+      en: 'IS-IS, BGP policy and RPKI, multipath and spine-leaf, load balancers, tunnels and site-to-site VPNs, MPLS, segment routing and traffic engineering, VXLAN/EVPN, multicast with PIM, and optical links and PON',
+      ja: 'IS-IS、BGP のポリシーと RPKI、複数経路とスパイン・リーフ、ロードバランサ、トンネルと拠点間 VPN、MPLS、セグメントルーティングとトラフィックエンジニアリング、VXLAN/EVPN、PIM によるマルチキャスト、光リンクと PON',
     },
     lessons: [
       '/networking/isis',
@@ -207,6 +205,10 @@ export const STAGES: readonly Stage[] = [
       '/networking/spine-leaf',
       '/networking/lossless-dc',
       '/networking/tsn',
+      // Fibre and access networks are a provider's: in stage 2 they stood
+      // between a beginner and the LAN they had just met (REQ-625).
+      '/networking/optical',
+      '/networking/pon',
       '/networking/load-balancer',
       '/networking/tunneling/gre',
       '/networking/vpn-tunnel',
@@ -418,7 +420,7 @@ export function examStageName(level: number, stages: readonly Stage[] = STAGES):
     const part = levels.length > 1 ? ` ${index + 1}` : '';
     return {
       en: `Stage ${stage.number} test${part}`,
-      ja: `Level ${stage.number} のテスト${part}`,
+      ja: `ステージ ${stage.number} のテスト${part}`,
     };
   }
   return { en: `Test ${level}`, ja: `テスト ${level}` };

@@ -5,6 +5,7 @@
  */
 import type { Challenge } from '../components/LessonChallenges';
 import { buildUdpPacket } from '../../src/layers/l4-transport/udpPacketBuilder';
+import { fragment } from '../../src/simulation/fragmentation';
 import type { SimulationEngine } from '../../src/simulation/SimulationEngine';
 import type { InFlightPacket } from '../../src/types/packets';
 import type { PacketTrace, SimulationState } from '../../src/types/simulation';
@@ -17,10 +18,61 @@ export const DNS_PORT = 53;
 /** The Client's ephemeral source port on every send. */
 const CLIENT_PORT = 49200;
 
+/** The largest IP packet one Ethernet link carries in one piece. */
+export const LINK_MTU = 1500;
+/** The IP identification the lesson's Client puts on the pieces of its large datagram. */
+const LARGE_DATAGRAM_ID = 0x2a2a;
+
+/** One UDP datagram from the Client to the Server's `port`, as the lesson sends it. */
+export function udpDatagram(
+  topology: NetworkTopology,
+  port: number,
+  payloadText: string,
+): InFlightPacket | null {
+  const srcNode = topology.nodes.find((n) => n.id === 'client-1');
+  const dstNode = topology.nodes.find((n) => n.id === 'server-1');
+  if (!srcNode || !dstNode) return null;
+  const srcIp = typeof srcNode.data.ip === 'string' ? srcNode.data.ip : '';
+  const dstIp = typeof dstNode.data.ip === 'string' ? dstNode.data.ip : '';
+  const srcMac = typeof srcNode.data.mac === 'string' ? srcNode.data.mac : undefined;
+  const dstMac = typeof dstNode.data.mac === 'string' ? dstNode.data.mac : undefined;
+
+  return buildUdpPacket({
+    srcNodeId: 'client-1',
+    dstNodeId: 'server-1',
+    srcIp,
+    dstIp,
+    srcPort: CLIENT_PORT,
+    dstPort: port,
+    payload: { layer: 'raw', data: payloadText },
+    ...(srcMac !== undefined ? { srcMac } : {}),
+    ...(dstMac !== undefined ? { dstMac } : {}),
+  });
+}
+
 /**
- * The lesson's send, called by the page and by the tests alike: one UDP
+ * The datagram cut as the Client's IP layer cuts it for a 1500-byte link
+ * (RFC 791 §2.3), by the simulator's own fragmentation: one packet per piece,
+ * all under one identification. The simulator itself cuts packets only at a
+ * router, and this network has none (REQ-615).
+ */
+export function cutForLink(packet: InFlightPacket): InFlightPacket[] {
+  return fragment(packet.frame.payload, LINK_MTU, LARGE_DATAGRAM_ID).map((piece, index, all) =>
+    all.length === 1
+      ? packet
+      : {
+          ...packet,
+          id: `${packet.id}-piece-${index + 1}`,
+          frame: { ...packet.frame, payload: piece },
+        },
+  );
+}
+
+/**
+ * The lesson's sends, called by the page and by the tests alike: one UDP
  * datagram from the Client to the Server, sent after a reset that keeps what
- * the devices learned.
+ * the devices learned; or the large one, sent as the pieces the Client cuts
+ * it into, one after another.
  */
 export function udpLessonActions(
   engine: Pick<SimulationEngine, 'reset'>,
@@ -29,28 +81,19 @@ export function udpLessonActions(
 ) {
   return {
     send: async (port: number, payloadText: string) => {
-      const srcNode = topology.nodes.find((n) => n.id === 'client-1');
-      const dstNode = topology.nodes.find((n) => n.id === 'server-1');
-      if (!srcNode || !dstNode) return;
-      const srcIp = typeof srcNode.data.ip === 'string' ? srcNode.data.ip : '';
-      const dstIp = typeof dstNode.data.ip === 'string' ? dstNode.data.ip : '';
-      const srcMac = typeof srcNode.data.mac === 'string' ? srcNode.data.mac : undefined;
-      const dstMac = typeof dstNode.data.mac === 'string' ? dstNode.data.mac : undefined;
-
-      const packet = buildUdpPacket({
-        srcNodeId: 'client-1',
-        dstNodeId: 'server-1',
-        srcIp,
-        dstIp,
-        srcPort: CLIENT_PORT,
-        dstPort: port,
-        payload: { layer: 'raw', data: payloadText },
-        ...(srcMac !== undefined ? { srcMac } : {}),
-        ...(dstMac !== undefined ? { dstMac } : {}),
-      });
-
+      const packet = udpDatagram(topology, port, payloadText);
+      if (!packet) return;
       engine.reset();
       await sendPacket(packet);
+    },
+    /** Send the datagram as its pieces; returns the ids of the packets sent. */
+    sendFragmented: async (port: number, payloadText: string): Promise<string[]> => {
+      const packet = udpDatagram(topology, port, payloadText);
+      if (!packet) return [];
+      engine.reset();
+      const pieces = cutForLink(packet);
+      for (const piece of pieces) await sendPacket(piece);
+      return pieces.map((piece) => piece.id);
     },
   };
 }

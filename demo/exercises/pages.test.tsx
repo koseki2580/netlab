@@ -56,7 +56,8 @@ describe('the hub', () => {
   it('shows each level with the store\'s own sentence and a start button; "continue" once begun', () => {
     const attempts = [solved(level1[0] ?? 't', 0, 1), failed(level1[0] ?? 't', 1, 1)];
     screen = render(<ExerciseHubBody store={storeWith(attempts)} />);
-    for (const level of EXERCISE_LEVELS) {
+    // Only the levels that have exercises are offered (REQ-624).
+    for (const level of EXERCISE_LEVELS.filter((entry) => exercisePool(entry).length > 0)) {
       expect(screen.get(`exercises-level-status-${level}`).textContent).toBe(
         explain(levelSummary(attempts, level), 'ja'),
       );

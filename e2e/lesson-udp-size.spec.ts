@@ -30,14 +30,11 @@ test('a normal and a large UDP send are told apart by size and pieces', async ({
   await expect(page.getByTestId(TID.bytes)).toContainText('33');
   await expect(page.getByTestId(TID.result)).toHaveAttribute('data-pieces', '1');
 
-  // The large send is the sibling button of the normal send.
-  await page.getByTestId(TID.send).locator('xpath=following-sibling::button[1]').click();
-  await expect(page.getByTestId(TID.bytes)).toContainText('4028');
-  await expect(page.getByTestId(TID.result)).toHaveAttribute('data-pieces', '1');
-  const explanation = page.getByTestId(TID.explanation);
-  await expect(explanation).toContainText('1500');
-  await expect(explanation).toContainText('1480');
-  await expect(explanation).toContainText('1048');
+  // The large send asks first, then shows its pieces in place of the byte sum (REQ-615).
+  await page.getByTestId('udp-send-large').click();
+  await page.getByTestId('udp-pieces-guess-3').click();
+  await expect(page.getByTestId('udp-fragments')).toContainText('1500', { timeout: 15_000 });
+  await expect(page.getByTestId('udp-fragments')).toContainText('1048');
 });
 
 test('TC-2945: a datagram sent to port 53 reaches the DNS challenge', async ({

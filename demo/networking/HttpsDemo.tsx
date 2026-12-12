@@ -2,6 +2,7 @@ import { useMemo, useState, type CSSProperties } from 'react';
 import { TlsHandshakeView } from '../../src/components/simulation/TlsHandshakeView';
 import { TlsOrchestrator, type TlsHandshakeRun } from '../../src/layers/l5-tls/TlsOrchestrator';
 import DemoShell from '../DemoShell';
+import { useViewport } from '../../src/utils/useViewport';
 import { useT } from '../localeContext';
 import { LessonChallenges } from '../components/LessonChallenges';
 import {
@@ -77,8 +78,19 @@ function Lock({ label }: { label: string }) {
   );
 }
 
-function ArrowRow({ arrow, index }: { arrow: HandshakeArrow; index: number }) {
+function ArrowRow({
+  arrow,
+  index,
+  observer,
+}: {
+  arrow: HandshakeArrow;
+  index: number;
+  /** The on-path observer view: an encrypted message's fields cannot be read. */
+  observer: boolean;
+}) {
   const t = useT();
+  // On a phone the arrow is narrow: each field's name above its value.
+  const { isNarrow } = useViewport();
   const toServer = arrow.from === 'client';
   const lockLabel = t('encrypted', '暗号化');
   return (
@@ -143,6 +155,55 @@ function ArrowRow({ arrow, index }: { arrow: HandshakeArrow; index: number }) {
           </span>
           {t(arrow.says.en, arrow.says.ja)}
         </div>
+        {observer && arrow.encrypted ? (
+          <div
+            data-testid="https-sealed"
+            style={{
+              fontFamily: 'monospace',
+              fontSize: 12,
+              color: 'var(--netlab-accent-cyan)',
+              textAlign: toServer ? 'left' : 'right',
+            }}
+          >
+            {t(
+              'On the wire: a TLS record of type application_data (23). Its contents are unreadable bytes.',
+              '通信路の上では：種類 application_data (23) の TLS レコード。中身は読めないバイト列です。',
+            )}
+          </div>
+        ) : (
+          <dl
+            style={{
+              display: 'grid',
+              gridTemplateColumns: isNarrow ? 'minmax(0, 1fr)' : 'auto minmax(0, 1fr)',
+              columnGap: 8,
+              rowGap: 2,
+              margin: '4px 0 0',
+              fontFamily: 'monospace',
+              fontSize: 12,
+            }}
+          >
+            {arrow.fields.map((field) => (
+              <div
+                key={field.id}
+                data-testid={`https-field-${field.id}`}
+                data-key={field.key ? 'true' : undefined}
+                style={{
+                  display: 'contents',
+                  color: field.key ? 'var(--netlab-accent-orange)' : 'var(--netlab-text-primary)',
+                  fontWeight: field.key ? 700 : 400,
+                }}
+              >
+                <dt style={{ color: 'inherit' }}>{t(field.name.en, field.name.ja)}</dt>
+                <dd style={{ margin: 0, overflowWrap: 'anywhere' }}>
+                  {field.value}
+                  {field.key
+                    ? t(' — readable: it names the site', '：だれでも読める。行き先のサイト名')
+                    : ''}
+                </dd>
+              </div>
+            ))}
+          </dl>
+        )}
       </div>
       <span style={{ borderLeft: '2px solid var(--netlab-border-strong)' }} />
     </li>
@@ -157,6 +218,8 @@ function HttpsDemoInner() {
   const [observation, setObservation] = useState<HttpsObservation | null>(null);
   const [shown, setShown] = useState(0);
   const [guess, setGuess] = useState<EavesdropAnswer | null>(null);
+  const [observer, setObserver] = useState(false);
+  const { isNarrow } = useViewport();
 
   const execute = async (serverAlpn: readonly string[]) => {
     const result = await orchestrator.runHandshake(httpsHandshakeOptions(offer, serverAlpn));
@@ -165,10 +228,16 @@ function HttpsDemoInner() {
     setObservation({ clientAlpn: offer, serverAlpn, annotations: result.annotations });
   };
 
-  const arrows = useMemo(() => handshakeArrows(run?.annotations ?? []), [run]);
+  const serverName = httpsHandshakeOptions(offer, SERVER_NORMAL).hostname;
+  const arrows = useMemo(
+    () => handshakeArrows(run?.annotations ?? [], serverName === undefined ? {} : { serverName }),
+    [run, serverName],
+  );
   const visible = arrows.slice(0, shown);
   const allShown = arrows.length > 0 && shown >= arrows.length;
   const answer = allShown ? readableByEavesdropper(arrows) : undefined;
+  // The observer view gives the answer away, so it waits for it (REQ-620).
+  const observing = observer && answer !== undefined;
   const roundTrip = visible.filter((arrow) => arrow.firstRoundTrip);
   const afterRoundTrip = visible.filter((arrow) => !arrow.firstRoundTrip);
 
@@ -183,7 +252,9 @@ function HttpsDemoInner() {
     <main
       style={{
         display: 'grid',
-        gridTemplateColumns: 'minmax(0, 1fr) 420px',
+        // On a phone the 420px side column left the lesson a sliver one word
+        // wide; there the prediction comes first, then the sequence.
+        gridTemplateColumns: isNarrow ? 'minmax(0, 1fr)' : 'minmax(0, 1fr) 420px',
         gap: 14,
         minHeight: 520,
       }}
@@ -203,8 +274,8 @@ function HttpsDemoInner() {
           <strong>{t('How TLS starts', 'TLS の始まり方')}</strong>
           <div>
             {t(
-              'The client opens with a ClientHello: the key it offers, and through ALPN the application protocols it can speak (for example h2 or http/1.1). The server answers with a ServerHello carrying only its key, the TLS version and the cipher. Everything after that is encrypted: EncryptedExtensions names the ALPN protocol the server chose, then come its certificate and the proof that it owns the key. Only then does application data flow.',
-              'クライアントは ClientHello から始めます。使う鍵の材料と、ALPN（使えるアプリケーションの種類の一覧。例：h2、http/1.1）を伝えます。サーバは ServerHello で答えます。入っているのは鍵の材料、TLS のバージョン、暗号の方式だけです。ここから先は暗号化されます。サーバが選んだ ALPN は EncryptedExtensions で伝えられ、続いて証明書と、鍵の持ち主であることの証明が届きます。アプリケーションのデータが流れるのはそのあとです。',
+              'The client opens with a ClientHello: the name of the site it wants (server_name), the key it offers, and through ALPN the application protocols it can speak (for example h2 or http/1.1). The server answers with a ServerHello: its key, the TLS version and the cipher. Then EncryptedExtensions names the ALPN protocol the server chose, and its certificate and the proof that it owns the key follow. Only then does application data flow.',
+              'クライアントは ClientHello から始めます。行きたいサイトの名前（server_name）、使う鍵の材料、ALPN（使えるアプリケーションの種類の一覧。例：h2、http/1.1）を伝えます。サーバは ServerHello で答えます。入っているのは鍵の材料、TLS のバージョン、暗号の方式です。続いて、サーバが選んだ ALPN が EncryptedExtensions で伝えられ、証明書と、鍵の持ち主であることの証明が届きます。アプリケーションのデータが流れるのはそのあとです。',
             )}
           </div>
           <div>
@@ -331,7 +402,12 @@ function HttpsDemoInner() {
                   style={{ margin: 0, padding: 0 }}
                 >
                   {roundTrip.map((arrow, index) => (
-                    <ArrowRow key={`${arrow.kind}-${index}`} arrow={arrow} index={index} />
+                    <ArrowRow
+                      key={`${arrow.kind}-${index}`}
+                      arrow={arrow}
+                      index={index}
+                      observer={observing}
+                    />
                   ))}
                 </ol>
               </div>
@@ -353,6 +429,7 @@ function HttpsDemoInner() {
                         key={`${arrow.kind}-after-${index}`}
                         arrow={arrow}
                         index={roundTrip.length + index}
+                        observer={observing}
                       />
                     ))}
                   </ol>
@@ -413,7 +490,7 @@ function HttpsDemoInner() {
           </div>
         ) : null}
       </section>
-      <aside style={{ display: 'grid', gap: 12, alignContent: 'start' }}>
+      <aside style={{ display: 'grid', gap: 12, alignContent: 'start', order: isNarrow ? -1 : 0 }}>
         <div data-testid="https-eavesdrop" style={LESSON_CARD}>
           <div style={LESSON_LABEL}>{t('Predict first', 'まず予想')}</div>
           <p style={{ margin: '0 0 6px', fontSize: 13, lineHeight: 1.7 }}>
@@ -478,6 +555,22 @@ function HttpsDemoInner() {
               )}
             </p>
           )}
+          {answer !== undefined ? (
+            <label
+              style={{ display: 'flex', gap: 8, alignItems: 'center', marginTop: 8, fontSize: 13 }}
+            >
+              <input
+                type="checkbox"
+                data-testid="https-observer-toggle"
+                checked={observer}
+                onChange={(event) => setObserver(event.target.checked)}
+              />
+              {t(
+                'On-path observer view: show only what someone on the network can read',
+                '経路上から見る：ネットワークの途中にいる人が読めるものだけを表示',
+              )}
+            </label>
+          ) : null}
         </div>
         <details data-testid="https-raw" style={LESSON_CARD}>
           <summary data-testid="https-raw-summary" style={{ cursor: 'pointer', fontSize: 13 }}>

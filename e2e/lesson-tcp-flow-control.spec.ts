@@ -1,4 +1,5 @@
 import { expect, test } from './fixtures/harness';
+import { predictAndSend } from './pages/tcpHandshake';
 
 const PATH = '/simulation/tcp-flow-control';
 
@@ -62,12 +63,13 @@ test.describe('English', () => {
     await demoPage.goto('/simulation/tcp-handshake');
     await page.getByTestId('tcp-connect').click();
     await page.getByTestId('tcp-more-detail').locator('summary').click();
-    await page.getByTestId('tcp-jump-1').click();
+    await predictAndSend(page, 1);
     await expect(page.getByTestId('tcp-selected-options')).toContainText('MSS 1460');
     await expect(page.getByTestId('tcp-selected-window')).toContainText('65535');
-    for (const jump of ['tcp-jump-2', 'tcp-jump-3']) {
-      await page.getByTestId(jump).click();
-    }
+    await page.getByTestId('tcp-verdict-1').waitFor({ timeout: 30_000 });
+    await predictAndSend(page, 2);
+    await page.getByTestId('tcp-verdict-2').waitFor({ timeout: 30_000 });
+    await predictAndSend(page, 3);
     await expect(page.getByTestId('tcp-negotiated')).toContainText('at most 1460 bytes', {
       timeout: 15000,
     });

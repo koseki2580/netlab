@@ -9,7 +9,7 @@ import { SessionList } from '../../src/components/simulation/SessionList';
 import { SessionProvider, useSession } from '../../src/simulation/SessionContext';
 import { SimulationProvider, useSimulation } from '../../src/simulation/SimulationContext';
 import type { SimulationEngine } from '../../src/simulation/SimulationEngine';
-import type { HttpMessage, InFlightPacket } from '../../src/types/packets';
+import type { InFlightPacket } from '../../src/types/packets';
 import type { PacketTrace } from '../../src/types/simulation';
 import type { NetworkTopology } from '../../src/types/topology';
 import DemoShell from '../DemoShell';
@@ -17,8 +17,11 @@ import { stepTraceToEnd } from '../stepTraceToEnd';
 import {
   requestHeaders as buildRequestHeaders,
   requestText,
+  requestWire,
   responseText,
+  responseWire,
   serverResponse,
+  TCP_MSS,
   type HttpResponseSpec,
 } from './httpExchange';
 
@@ -138,6 +141,17 @@ function makeSessionId(): string {
   return `session-${Date.now()}`;
 }
 
+/** One TCP segment of a message, as the engine sent and delivered it. */
+interface SegmentRow {
+  /** Sequence number relative to the message's first byte. */
+  seq: number;
+  bytes: number;
+  delivered: boolean;
+}
+
+const CLIENT_PORT = 49152;
+const SERVER_PORT = 80;
+
 function resolveNodeIp(topology: NetworkTopology, nodeId: string): string | null {
   const node = topology.nodes.find((n) => n.id === nodeId);
   if (!node) return null;
@@ -145,14 +159,22 @@ function resolveNodeIp(topology: NetworkTopology, nodeId: string): string | null
   return node.data.interfaces?.[0]?.ipAddress ?? null;
 }
 
-function buildHttpPacket(
+/**
+ * One TCP segment of a message: `data` is the message's bytes from `offset`,
+ * and the segment's seq is that offset (relative to the message's first byte).
+ */
+function buildSegmentPacket(
   topology: NetworkTopology,
   opts: {
     id: string;
     sessionId: string;
     srcNodeId: string;
     dstNodeId: string;
-    payload: HttpMessage;
+    srcPort: number;
+    dstPort: number;
+    offset: number;
+    data: string;
+    last: boolean;
   },
 ): InFlightPacket | null {
   const srcIp = resolveNodeIp(topology, opts.srcNodeId);
@@ -177,12 +199,12 @@ function buildHttpPacket(
         protocol: 6,
         payload: {
           layer: 'L4',
-          srcPort: 49152,
-          dstPort: 80,
-          seq: 0,
+          srcPort: opts.srcPort,
+          dstPort: opts.dstPort,
+          seq: opts.offset,
           ack: 0,
-          flags: { syn: false, ack: true, fin: false, rst: false, psh: true, urg: false },
-          payload: opts.payload,
+          flags: { syn: false, ack: true, fin: false, rst: false, psh: opts.last, urg: false },
+          payload: { layer: 'raw', data: opts.data },
         },
       },
     },
@@ -193,8 +215,49 @@ function buildHttpPacket(
   };
 }
 
-function findTrace(engine: SimulationEngine, packetId: string): PacketTrace | undefined {
-  return engine.getState().traces.find((t) => t.packetId === packetId);
+/**
+ * Cut `wire` at one MSS (REQ-614) and send each piece as its own TCP segment
+ * through the simulator, one after another, each played to its end. The
+ * simulator's own data transfer cuts at the MSS too, but its segments carry no
+ * session, so the session panel could not follow them; these do.
+ */
+async function sendSegments(
+  engine: SimulationEngine,
+  sendPacket: (packet: InFlightPacket) => Promise<void>,
+  topology: NetworkTopology,
+  opts: {
+    id: string;
+    sessionId: string;
+    srcNodeId: string;
+    dstNodeId: string;
+    srcPort: number;
+    dstPort: number;
+    wire: string;
+  },
+): Promise<{ rows: SegmentRow[]; traces: PacketTrace[] }> {
+  const rows: SegmentRow[] = [];
+  const traces: PacketTrace[] = [];
+  const bytes = new TextEncoder().encode(opts.wire);
+  const decoder = new TextDecoder();
+  for (let offset = 0, index = 0; offset < bytes.length; offset += TCP_MSS, index += 1) {
+    const chunk = bytes.slice(offset, offset + TCP_MSS);
+    const packet = buildSegmentPacket(topology, {
+      ...opts,
+      id: `${opts.id}-${index}`,
+      offset,
+      data: decoder.decode(chunk),
+      last: offset + chunk.length >= bytes.length,
+    });
+    if (!packet) break;
+    await sendPacket(packet);
+    await stepTraceToEnd(engine);
+    const trace = engine.getState().traces.find((t) => t.packetId === packet.id);
+    if (!trace) break;
+    traces.push(trace);
+    rows.push({ seq: offset, bytes: chunk.length, delivered: trace.status === 'delivered' });
+    if (trace.status !== 'delivered') break;
+  }
+  return { rows, traces };
 }
 
 // ────────────────────────────────────────────────
@@ -211,8 +274,10 @@ interface Exchange {
   body?: string;
   request: string;
   requestOutcome: Outcome;
+  requestSegments?: SegmentRow[];
   response?: HttpResponseSpec;
   responseOutcome?: Outcome;
+  responseSegments?: SegmentRow[];
 }
 
 const MESSAGE_TEXT: CSSProperties = {
@@ -236,6 +301,29 @@ const NOTE: CSSProperties = {
   color: 'var(--netlab-text-secondary)',
   margin: '2px 0',
 };
+
+/** The segments one message took, as the engine carried them (REQ-614). */
+function SegmentList({ testId, rows }: { testId: string; rows: SegmentRow[] }) {
+  const t = useT();
+  const total = rows.reduce((sum, row) => sum + row.bytes, 0);
+  return (
+    <div data-testid={testId} data-count={rows.length} style={{ ...NOTE, margin: '4px 0' }}>
+      <div>
+        {t(
+          `${total} bytes in ${rows.length} TCP segment${rows.length === 1 ? '' : 's'} (at most ${TCP_MSS} bytes each: the MSS):`,
+          `${total} バイトを ${rows.length} 個の TCP セグメントで送りました（1 個あたり最大 ${TCP_MSS} バイト＝MSS）：`,
+        )}
+      </div>
+      <ol style={{ margin: '2px 0 0', paddingLeft: 20, fontFamily: 'monospace' }}>
+        {rows.map((row, index) => (
+          <li key={row.seq} data-testid={`${testId}-${index + 1}`}>
+            {t(`seq ${row.seq} · ${row.bytes} B`, `seq ${row.seq}・${row.bytes} バイト`)}
+          </li>
+        ))}
+      </ol>
+    </div>
+  );
+}
 
 function HttpDemoInner() {
   const t = useT();
@@ -271,35 +359,23 @@ function HttpDemoInner() {
     selectSession(sessionId);
 
     try {
-      const requestPayload: HttpMessage = {
-        layer: 'L7',
-        httpVersion: 'HTTP/1.1',
-        method: method as NonNullable<HttpMessage['method']>,
-        url,
-        headers,
-        ...(body !== undefined ? { body } : {}),
-      };
-
-      const requestPacket = buildHttpPacket(topology, {
+      const { rows, traces } = await sendSegments(engine, sendPacket, topology, {
         id: `req-${sessionId}`,
         sessionId,
         srcNodeId: 'client-1',
         dstNodeId: 'server-1',
-        payload: requestPayload,
+        srcPort: CLIENT_PORT,
+        dstPort: SERVER_PORT,
+        wire: requestWire(method, url, headers, body),
       });
-      if (!requestPacket) return;
-
-      await sendPacket(requestPacket);
-      await stepTraceToEnd(engine);
-
-      const requestTrace = findTrace(engine, requestPacket.id);
-      if (requestTrace) {
-        attachTrace(sessionId, requestTrace, 'request');
-      }
+      const last = traces[traces.length - 1];
+      if (last) attachTrace(sessionId, last, 'request');
       const requestOutcome: Outcome =
-        requestTrace?.status === 'delivered' ? 'delivered' : 'dropped';
+        rows.length > 0 && rows.every((row) => row.delivered) ? 'delivered' : 'dropped';
       setExchange((current) =>
-        current?.sessionId === sessionId ? { ...current, requestOutcome } : current,
+        current?.sessionId === sessionId
+          ? { ...current, requestOutcome, requestSegments: rows }
+          : current,
       );
     } finally {
       setIsSending(false);
@@ -321,35 +397,23 @@ function HttpDemoInner() {
     );
 
     try {
-      const responsePayload: HttpMessage = {
-        layer: 'L7',
-        httpVersion: 'HTTP/1.1',
-        statusCode: response.statusCode,
-        reasonPhrase: response.reasonPhrase,
-        headers: response.headers,
-        body: response.body,
-      };
-
-      const responsePacket = buildHttpPacket(topology, {
+      const { rows, traces } = await sendSegments(engine, sendPacket, topology, {
         id: `res-${sessionId}`,
         sessionId,
         srcNodeId: 'server-1',
         dstNodeId: 'client-1',
-        payload: responsePayload,
+        srcPort: SERVER_PORT,
+        dstPort: CLIENT_PORT,
+        wire: responseWire(response),
       });
-      if (!responsePacket) return;
-
-      await sendPacket(responsePacket);
-      await stepTraceToEnd(engine);
-
-      const responseTrace = findTrace(engine, responsePacket.id);
-      if (responseTrace) {
-        attachTrace(sessionId, responseTrace, 'response');
-      }
+      const last = traces[traces.length - 1];
+      if (last) attachTrace(sessionId, last, 'response');
       const responseOutcome: Outcome =
-        responseTrace?.status === 'delivered' ? 'delivered' : 'dropped';
+        rows.length > 0 && rows.every((row) => row.delivered) ? 'delivered' : 'dropped';
       setExchange((current) =>
-        current?.sessionId === sessionId ? { ...current, responseOutcome } : current,
+        current?.sessionId === sessionId
+          ? { ...current, responseOutcome, responseSegments: rows }
+          : current,
       );
     } finally {
       setIsSending(false);
@@ -440,8 +504,8 @@ function HttpDemoInner() {
           >
             <p data-testid="http-not-simulated" style={NOTE}>
               {t(
-                'What is simulated: the request and the response each travel as one TCP segment to or from port 80. Opening the TCP connection (SYN, SYN-ACK, ACK) and closing it (FIN) are not simulated in this lesson; the TCP handshake lesson shows them.',
-                'シミュレートしている範囲：リクエストとレスポンスは、それぞれ 1 つの TCP セグメントとしてポート 80 との間を運ばれます。TCP 接続を開く手順（SYN、SYN-ACK、ACK）と閉じる手順（FIN）は、このレッスンではシミュレートしていません。それらは TCP ハンドシェイクのレッスンで見られます。',
+                `What is simulated: the request and the response travel to or from port 80 as TCP segments of at most ${TCP_MSS} bytes (the MSS: a 1500-byte link less 20 bytes of IP header and 20 of TCP header); each segment's seq counts the bytes before it in the message. Opening the TCP connection (SYN, SYN-ACK, ACK) and closing it (FIN) are not simulated in this lesson; the TCP handshake lesson shows them.`,
+                `シミュレートしている範囲：リクエストとレスポンスは、ポート 80 との間を最大 ${TCP_MSS} バイトの TCP セグメントに分けて運ばれます（MSS＝1500 バイトのリンクから IP ヘッダ 20 バイトと TCP ヘッダ 20 バイトを引いた大きさ）。各セグメントの seq は、メッセージの中でその前にあるバイト数です。TCP 接続を開く手順（SYN、SYN-ACK、ACK）と閉じる手順（FIN）は、このレッスンではシミュレートしていません。それらは TCP ハンドシェイクのレッスンで見られます。`,
               )}
             </p>
             {exchange === null ? (
@@ -462,6 +526,9 @@ function HttpDemoInner() {
                 <p data-testid="http-request-status" role="status" style={NOTE}>
                   {outcomeText(exchange.requestOutcome, 'server')}
                 </p>
+                {exchange.requestSegments ? (
+                  <SegmentList testId="http-request-segments" rows={exchange.requestSegments} />
+                ) : null}
                 {exchange.requestOutcome === 'delivered' && !exchange.response ? (
                   <button
                     type="button"
@@ -489,6 +556,12 @@ function HttpDemoInner() {
                     <p data-testid="http-response-status" role="status" style={NOTE}>
                       {outcomeText(exchange.responseOutcome, 'client')}
                     </p>
+                    {exchange.responseSegments ? (
+                      <SegmentList
+                        testId="http-response-segments"
+                        rows={exchange.responseSegments}
+                      />
+                    ) : null}
                     {exchange.responseOutcome === 'delivered' ? (
                       <p data-testid="http-close-note" style={NOTE}>
                         {t(
@@ -509,7 +582,11 @@ function HttpDemoInner() {
           >
             <SessionList />
           </div>
-          <div tabIndex={0} style={{ flex: 1, minHeight: 0, overflow: 'auto' }}>
+          <div
+            tabIndex={0}
+            data-testid="http-session-detail"
+            style={{ flex: 1, minHeight: 0, overflow: 'auto' }}
+          >
             <SessionDetail />
           </div>
         </div>

@@ -14,10 +14,14 @@ describe('TC-350: the subnet warm-up shows the comparison instead of describing 
   });
 
   it.each([
-    ['ja', '太字の数字が同じなら、同じネットワークです。', '/24（マスク 255.255.255.0）'],
+    [
+      'ja',
+      '/24 なら、最初の 3 つの数が同じとき、同じネットワークです。',
+      '/24（マスク 255.255.255.0）',
+    ],
     [
       'en',
-      'If the bold numbers match, the two are on the same network.',
+      'With /24, two addresses are on the same network when their first three numbers match.',
       '/24 (mask 255.255.255.0)',
     ],
   ] as const)(
@@ -32,8 +36,10 @@ describe('TC-350: the subnet warm-up shows the comparison instead of describing 
       expect(leadAt).toBeGreaterThan(-1);
       expect(html.slice(0, leadAt)).toContain('data-testid="lesson-lead"');
       expect(html.indexOf(mask)).toBeGreaterThan(leadAt);
-      // The network part is its own bold, underlined element; the machine part is not.
-      expect(html).toMatch(/<strong data-part="network"[^>]*underline[^>]*>10\.1\.5<\/strong>/);
+      // TC-3494: ask first, reveal after — before an answer no network part is marked.
+      expect(html).toMatch(/<span data-part="network"[^>]*>10\.1\.5<\/span>/);
+      expect(html).not.toContain('<strong data-part="network"');
+      expect(html).not.toContain('text-decoration:underline');
       expect(html).toMatch(/<span data-part="device"[^>]*>\.99<\/span>/);
       // Nothing is chosen yet.
       expect(html).not.toContain('aria-pressed="true"');

@@ -1575,7 +1575,7 @@ export default function Gallery({
               fontWeight: 700,
             }}
           >
-            {t('The whole learning path: 7 stages →', '学習の道すじ（7 つの Level）→')}
+            {t('The whole learning path: 7 stages →', '学習の道すじ（7 つのステージ）→')}
           </a>
 
           <DeveloperStrip

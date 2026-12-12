@@ -17,6 +17,7 @@ import {
   traceToShow,
   type MulticastReceiver,
 } from './multicastChallenges';
+import type { PacketHop } from '../../src/types/simulation';
 import { simHarness } from './simHarness';
 import { arpAsks } from './simChallengeKit';
 
@@ -203,5 +204,44 @@ describe('TC-3261: the diagram notes give each host its SW1 port and VLAN, and e
     const ja = textOf(multicastDiagramNotes(MULTICAST_TOPOLOGY, outcomes, 'ja'));
     expect(ja['receiver-a']).toBe('SW1 fa0/2 · VLAN 10\n✓ 受信');
     expect(ja['receiver-b']).toBe('SW1 fa0/3 · VLAN 10\nスヌーピングで出さず');
+  });
+});
+
+describe('TC-3462: joining and leaving send IGMP messages through SW1', () => {
+  const hostA = { ...A, ip: '10.0.10.11', mac: '02:00:00:00:10:11' };
+
+  it('a join sends a Membership Report to the group, a leave a Leave Group to 224.0.0.2', async () => {
+    const scene = lesson();
+    scene.setMembership(A, true);
+    await scene.announce(hostA, true);
+    expect(scene.state().traces).toHaveLength(1);
+    const report = scene.state().traces[scene.state().traces.length - 1]!;
+    expect(report.srcNodeId).toBe('receiver-a');
+    const first = report.hops[0]!;
+    expect([first.dstIp, first.dstMac, first.protocol]).toEqual([
+      '224.1.2.3',
+      '01:00:5e:01:02:03',
+      'IGMP',
+    ]);
+    expect(
+      report.hops.some((hop: PacketHop) => hop.nodeId === 'switch-1' && hop.event === 'forward'),
+    ).toBe(true);
+
+    scene.setMembership(A, false);
+    await scene.announce(hostA, false);
+    const leave = scene.state().traces[scene.state().traces.length - 1]!.hops[0]!;
+    expect([leave.dstIp, leave.dstMac]).toEqual(['224.0.0.2', '01:00:5e:00:00:02']);
+  });
+
+  it('the report does not stand in for the group send the challenges read', async () => {
+    const scene = lesson();
+    scene.setMembership(A, true);
+    await scene.announce(hostA, true);
+    expect(lastSendOutcomes(scene.observation())).toBeNull();
+    await scene.send();
+    scene.setMembership(B, true);
+    await scene.announce({ ...B, ip: '10.0.10.12', mac: '02:00:00:00:10:12' }, true);
+    // The last group send is still the one read, with B's report after it.
+    expect(scene.byId('only-member').reached).toBe(true);
   });
 });

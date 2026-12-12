@@ -31,26 +31,38 @@ export function tcpHandshakeLessonActions(
     | 'selectTrace'
     | 'step'
     | 'play'
+    | 'setState'
   >,
 ) {
-  // Start the step-through at the first segment, so the learner watches the
-  // exchange from its beginning instead of landing on the last one.
-  const selectFirstTrace = () => {
-    const first = engine.getState().traces[0];
-    if (first) engine.selectTrace(first.packetId);
+  // Recording selects each message as it is made. Nothing stays selected
+  // afterwards: a selected message is drawn travelling to its end, so the
+  // exchange would be shown (and its outcome said) before the learner had
+  // predicted or pressed anything (REQ-613). ①, ②, ③ show each one.
+  const selectNothing = () => {
+    const state = engine.getState();
+    engine.setState({
+      ...state,
+      status: 'idle',
+      currentTraceId: null,
+      currentStep: -1,
+      activeEdgeIds: [],
+      activePathEdgeIds: [],
+      selectedHop: null,
+      selectedPacket: null,
+    });
   };
   return {
     connect: async () => {
       engine.clear();
       await engine.tcpConnect('client-1', 'server-1', 12345, 80);
-      selectFirstTrace();
+      selectNothing();
     },
     disconnect: async () => {
       const connection = engine.getTcpConnections()[0];
       if (!connection) return;
       engine.clearTraces();
       await engine.tcpDisconnect(connection.id);
-      selectFirstTrace();
+      selectNothing();
     },
     // One press shows one whole segment travel. Stepping it by hand takes five
     // presses a segment, most of them the router's address lookup, and learners

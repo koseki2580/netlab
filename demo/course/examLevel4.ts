@@ -16,7 +16,10 @@ import { lessonPath } from '../lessonManifest';
  */
 export const EXAM_LEVEL_4: ExamLevel = {
   level: 4,
-  title: { en: 'Level 4 · Expert', ja: 'レベル 4・エキスパート' },
+  title: {
+    en: 'Stage 6 test 2 · Providers and data centres',
+    ja: 'ステージ 6 のテスト 2・事業者とデータセンター',
+  },
   summary: {
     en: 'Exact results where several mechanisms meet: reproduce each scenario in its lesson and read the numbers it shows.',
     ja: '複数のしくみが重なった場面の、正確な結果を問います。各レッスンで場面を再現し、表示される数値を読んでください。',
@@ -133,6 +136,15 @@ export const EXAM_LEVEL_4: ExamLevel = {
       teaches: {
         en: 'Many senders into one switch port',
         ja: '1 つのスイッチポートへ一斉に送る多くの送信元',
+      },
+    },
+    {
+      id: 'optical',
+      path: lessonPath('/networking/optical'),
+      title: { en: 'Optical link budgets and DWDM', ja: '光リンクバジェットと DWDM' },
+      teaches: {
+        en: 'Whether a fibre link comes up',
+        ja: '光ファイバのリンクが上がるかどうか',
       },
     },
     {

@@ -8,7 +8,7 @@ import type { ExamLevel } from './examQuestions';
  */
 export const EXAM_STAGE_2: ExamLevel = {
   level: 6,
-  title: { en: 'Stage 2 · LAN', ja: 'Level 2・LAN' },
+  title: { en: 'Stage 2 · LAN', ja: 'ステージ 2・LAN' },
   summary: {
     en: 'One local network: how a switch passes frames, how ARP finds a MAC address, and VLANs.',
     ja: '1 つのローカルネットワーク。スイッチの渡し方、ARP による MAC アドレスの調べ方、VLAN。',
@@ -48,15 +48,6 @@ export const EXAM_STAGE_2: ExamLevel = {
       teaches: {
         en: 'Splitting one switch into separate networks',
         ja: '1 台のスイッチを別々のネットワークに分けること',
-      },
-    },
-    {
-      id: 'optical',
-      path: lessonPath('/networking/optical'),
-      title: { en: 'Optical link budgets and DWDM', ja: '光リンクバジェットと DWDM' },
-      teaches: {
-        en: 'Whether a fibre link comes up',
-        ja: '光ファイバのリンクが上がるかどうか',
       },
     },
   ],
@@ -208,8 +199,8 @@ export const EXAM_STAGE_2: ExamLevel = {
       ],
       answer: 0,
       explanation: {
-        en: 'Traffic inside one VLAN never uses the trunk, so A1 to A2 still arrives. Between VLANs the only way is through R1, so A1 to B1 and B2 to A2 now stop at SW1. The VLAN lesson’s "Break trunk" shows both.',
-        ja: '同じ VLAN の中の通信はトランクを使わないので、A1 から A2 は届きます。VLAN の間は R1 を通るしかないので、A1 から B1、B2 から A2 は SW1 で止まります。VLAN のレッスンの「トランクを切る」で両方が見られます。',
+        en: 'Traffic inside one VLAN never uses the trunk, so A1 to A2 still arrives. Between VLANs the only way is through R1, so A1 and B2 first ask by ARP for R1’s MAC address; only their own VLAN hears the question, nobody answers, and nothing is sent. The VLAN lesson’s "Break trunk" shows both.',
+        ja: '同じ VLAN の中の通信はトランクを使わないので、A1 から A2 は届きます。VLAN の間は R1 を通るしかないので、A1 と B2 はまず R1 の MAC アドレスを ARP で聞きます。その質問は自分の VLAN にしか聞こえず、だれも答えないので、何も送られません。VLAN のレッスンの「トランクを切る」で両方が見られます。',
       },
       taughtBy: 'vlan',
     },

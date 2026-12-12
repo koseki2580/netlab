@@ -124,7 +124,7 @@ function SrLesson() {
   return (
     <NetlabProvider key={policy} topology={topology}>
       <SimulationProvider useMainThread>
-        <LessonSplit>
+        <LessonSplit pinned>
           <LessonCanvas canvas={<NetlabCanvas />} />
           <LessonPanel defaultWidth={460} maxWidth={720} style={PANEL_STYLE}>
             <div style={LESSON_CARD}>

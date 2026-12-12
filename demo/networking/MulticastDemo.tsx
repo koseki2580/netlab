@@ -2,8 +2,16 @@ import { useGalleryLocale, useT } from '../localeContext';
 import { useEffect, useMemo, useState, type CSSProperties } from 'react';
 import { diagramNoteRules } from '../course/courseDiagram';
 import { NetlabCanvas } from '../../src/components/NetlabCanvas';
-import { NetlabProvider } from '../components/PhoneNetlabProvider';
-import { LessonCanvas, LessonNote, LessonPanel, LessonSplit } from '../components/LessonPanel';
+import { NetlabProvider } from '../../src/components/NetlabProvider';
+import {
+  LessonCanvas,
+  LessonNote,
+  LessonPanel,
+  LessonSplit,
+  usePhoneTopology,
+  type PhonePositions,
+} from '../components/LessonPanel';
+import { useJourneyInFlight } from '../../src/components/simulation/usePacketInFlight';
 import { HopInspector } from '../../src/components/simulation/HopInspector';
 import { PacketTimeline } from '../../src/components/simulation/PacketTimeline';
 import { TraceSummary } from '../../src/components/simulation/TraceSummary';
@@ -14,7 +22,10 @@ import type { NetworkTopology } from '../../src/types/topology';
 import DemoShell from '../DemoShell';
 import { LessonChallenges } from '../components/LessonChallenges';
 import {
+  ALL_ROUTERS,
+  isIgmpTrace,
   MULTICAST_GROUP,
+  MULTICAST_MAC,
   MULTICAST_PORT,
   lastSendOutcomes,
   multicastChallenges,
@@ -157,6 +168,25 @@ export const MULTICAST_TOPOLOGY: NetworkTopology = {
   routeTables: new Map(),
 };
 
+/**
+ * Where the devices stand on a phone (REQ-611): the Sender above SW1 and the
+ * three receivers in one row under it. Three to a row put Receiver-A on the
+ * way of SW1's link to Receiver-B.
+ */
+export const MULTICAST_PHONE_POSITIONS: PhonePositions = {
+  sender: { x: 125, y: 0 },
+  'switch-1': { x: 125, y: 120 },
+  'receiver-a': { x: 0, y: 250 },
+  'receiver-b': { x: 125, y: 250 },
+  'receiver-c': { x: 250, y: 250 },
+};
+
+/** Three rows of devices on a phone, each receiver with two lines of notes: a taller canvas keeps them legible. */
+export const MULTICAST_NARROW_CANVAS_HEIGHT = 600;
+
+/** The MAC a Leave Group is sent to: the all-routers group's. */
+const ALL_ROUTERS_MAC = '01:00:5e:00:00:02';
+
 /* ── Button styles ─────────────────────────────── */
 
 const BTN_BASE: CSSProperties = {
@@ -179,14 +209,48 @@ interface ReceiverInfo {
   id: string;
   label: string;
   portId: string;
+  /** The SW1 port's name, as the snooping table lists it. */
+  portName: string;
   vlanId: number;
+  ip: string;
+  mac: string;
 }
 
 const RECEIVERS: ReceiverInfo[] = [
-  { id: 'receiver-a', label: 'A', portId: 'p2', vlanId: VLAN_10 },
-  { id: 'receiver-b', label: 'B', portId: 'p3', vlanId: VLAN_10 },
-  { id: 'receiver-c', label: 'C', portId: 'p4', vlanId: 20 },
+  {
+    id: 'receiver-a',
+    label: 'A',
+    portId: 'p2',
+    portName: 'fa0/2',
+    vlanId: VLAN_10,
+    ip: '10.0.10.11',
+    mac: '02:00:00:00:10:11',
+  },
+  {
+    id: 'receiver-b',
+    label: 'B',
+    portId: 'p3',
+    portName: 'fa0/3',
+    vlanId: VLAN_10,
+    ip: '10.0.10.12',
+    mac: '02:00:00:00:10:12',
+  },
+  {
+    id: 'receiver-c',
+    label: 'C',
+    portId: 'p4',
+    portName: 'fa0/4',
+    vlanId: 20,
+    ip: '10.0.20.21',
+    mac: '02:00:00:00:20:21',
+  },
 ];
+
+/** The last join or leave: its IGMP message, still travelling or come to rest. */
+interface IgmpMessageSent {
+  receiver: ReceiverInfo;
+  join: boolean;
+}
 
 /* ── Educational captions ───────────────────────── */
 
@@ -246,19 +310,23 @@ function MulticastDemoInner() {
   const { engine, sendPacket, state } = useSimulation();
   const { topology } = useNetlabContext();
   const [joined, setJoined] = useState<Set<string>>(new Set());
+  const [message, setMessage] = useState<IgmpMessageSent | null>(null);
 
   // The same sends, joins and leaves the challenge tests call.
   const actions = useMemo(() => multicastLessonActions(engine, sendPacket), [engine, sendPacket]);
 
+  // A join or leave sends its IGMP message through SW1 (REQ-611).
   const toggle = (receiver: ReceiverInfo) => {
-    const isJoined = joined.has(receiver.id);
-    actions.setMembership(receiver, !isJoined);
+    const join = !joined.has(receiver.id);
+    actions.setMembership(receiver, join);
     setJoined((prev) => {
       const next = new Set(prev);
-      if (isJoined) next.delete(receiver.id);
-      else next.add(receiver.id);
+      if (join) next.add(receiver.id);
+      else next.delete(receiver.id);
       return next;
     });
+    setMessage({ receiver, join });
+    void actions.announce(receiver, join);
   };
 
   // One datagram per VLAN-10 receiver, to trace the path to each.
@@ -266,7 +334,18 @@ function MulticastDemoInner() {
 
   // Nothing is sent until the learner presses Send (REQ-515).
   const observation = multicastObservation(state, topology);
-  const outcomes = lastSendOutcomes(observation);
+  const currentTrace = state.traces.find((trace) => trace.packetId === state.currentTraceId);
+  // Whatever is on the diagram, the lesson waits for it to arrive (REQ-608, REQ-611).
+  const flying = useJourneyInFlight() && currentTrace !== undefined;
+  const messageFlying = flying && currentTrace !== undefined && isIgmpTrace(currentTrace);
+  const sendFlying = flying && !messageFlying;
+  const outcomes = sendFlying ? null : lastSendOutcomes(observation);
+  // What SW1 has learned: the last message's change only once it has reached SW1.
+  const learned = new Set(joined);
+  if (messageFlying && message) {
+    if (message.join) learned.delete(message.receiver.id);
+    else learned.add(message.receiver.id);
+  }
   const result = multicastResult(outcomes);
   const received = outcomes?.some((o) => o.kind === 'received') ?? false;
 
@@ -280,11 +359,16 @@ function MulticastDemoInner() {
     ? (state.traces.find((t) => t.packetId === state.currentTraceId) ?? null)
     : null;
 
-  const lastHop = activeTrace?.hops[activeTrace.hops.length - 1];
+  // An IGMP message's end is said by its own line, and a send's waits for the packet.
+  const lastHop =
+    activeTrace && !isIgmpTrace(activeTrace) && !flying
+      ? activeTrace.hops[activeTrace.hops.length - 1]
+      : undefined;
 
   return (
     <LessonSplit>
       <LessonCanvas
+        narrowHeight={MULTICAST_NARROW_CANVAS_HEIGHT}
         canvas={
           <>
             <style>
@@ -320,7 +404,7 @@ function MulticastDemoInner() {
           <div style={{ color: 'var(--netlab-text-primary)', fontWeight: 700, marginBottom: 4 }}>
             {t('Multicast Demo', 'マルチキャストのしくみ')}
           </div>
-          <div>{getCaption(joined, t)}</div>
+          <div>{getCaption(learned, t)}</div>
           <div style={{ marginTop: 6, color: 'var(--netlab-text-secondary)' }}>
             {t('Click', '')}
             <strong>SW1</strong>
@@ -388,6 +472,17 @@ function MulticastDemoInner() {
                 >
                   {MULTICAST_GROUP}
                 </div>
+                <div
+                  data-testid="multicast-group-mac"
+                  style={{
+                    marginTop: 2,
+                    color: 'var(--netlab-text-secondary)',
+                    fontFamily: 'monospace',
+                    fontSize: 10,
+                  }}
+                >
+                  {MULTICAST_MAC}
+                </div>
               </div>
               <div
                 style={{
@@ -450,7 +545,7 @@ function MulticastDemoInner() {
                     fontWeight: 700,
                   }}
                 >
-                  {t(result.en, result.ja)}
+                  {sendFlying ? t('Sending…', '送っています…') : t(result.en, result.ja)}
                 </div>
               </div>
             </div>
@@ -477,6 +572,7 @@ function MulticastDemoInner() {
                     <button
                       type="button"
                       data-testid={`multicast-membership-${r.label.toLowerCase()}`}
+                      disabled={flying}
                       onClick={() => toggle(r)}
                       style={isJoined ? BTN_LEAVE : BTN_JOIN}
                     >
@@ -489,10 +585,13 @@ function MulticastDemoInner() {
               })}
             </div>
 
+            <SnoopingTable learned={learned} message={message} messageFlying={messageFlying} />
+
             {/* Send button */}
             <button
               type="button"
               data-testid="multicast-send"
+              disabled={flying}
               onClick={() => void sendMulticast()}
               style={BTN_PRIMARY}
             >
@@ -567,9 +666,10 @@ function MulticastDemoInner() {
             {/* From the start: goals reached by what the engine did with the last send. */}
             <LessonChallenges
               lessonId="multicast"
+              pending={sendFlying}
               challenges={multicastChallenges(multicastObservation(state, topology))}
             />
-            <TraceSummary />
+            {flying ? null : <TraceSummary />}
             <div
               style={{
                 flex: `1 0 ${TRACE_PANE_HEIGHT}px`,
@@ -592,6 +692,114 @@ function MulticastDemoInner() {
   );
 }
 
+/** SW1's snooping table as the lesson's IGMP messages taught it, and the last message (REQ-611). */
+function SnoopingTable({
+  learned,
+  message,
+  messageFlying,
+}: {
+  learned: ReadonlySet<string>;
+  message: IgmpMessageSent | null;
+  messageFlying: boolean;
+}) {
+  const t = useT();
+  const vlans = [...new Set(RECEIVERS.map((r) => r.vlanId))].flatMap((vlanId) => {
+    const ports = RECEIVERS.filter((r) => r.vlanId === vlanId && learned.has(r.id)).map(
+      (r) => r.portName,
+    );
+    return ports.length > 0 ? [{ vlanId, ports }] : [];
+  });
+  const name = message ? `Receiver-${message.receiver.label}` : '';
+  const kind = message?.join
+    ? { en: 'IGMP Membership Report', ja: 'IGMP 参加報告（Membership Report）' }
+    : { en: 'IGMP Leave Group', ja: 'IGMP 離脱（Leave Group）' };
+  const to = message?.join
+    ? `${MULTICAST_GROUP} (${MULTICAST_MAC})`
+    : `${ALL_ROUTERS} (${ALL_ROUTERS_MAC})`;
+  const port = message?.receiver.portName ?? '';
+  const rest =
+    message?.receiver.vlanId === VLAN_10
+      ? {
+          en: ' SW1 still passes the message on in VLAN 10; a host that has not joined ignores it.',
+          ja: ' SW1 はこのメッセージも VLAN 10 へ流し、参加していない機器はそれを無視します。',
+        }
+      : {
+          en: ` No other port is in VLAN ${message?.receiver.vlanId ?? ''}, so it goes no further.`,
+          ja: ` VLAN ${message?.receiver.vlanId ?? ''} にはほかのポートがないので、ここで止まります。`,
+        };
+  return (
+    <div
+      data-testid="multicast-snooping"
+      style={{
+        padding: 10,
+        borderRadius: 8,
+        border: '1px solid #1f2937',
+        fontFamily: 'monospace',
+        fontSize: 11,
+        display: 'grid',
+        gap: 4,
+      }}
+    >
+      <div style={{ fontSize: 10, color: 'var(--netlab-text-secondary)' }}>
+        {t('SW1 SNOOPING TABLE', 'SW1 のスヌーピング表')}
+      </div>
+      {vlans.length === 0 ? (
+        <div
+          data-testid="multicast-snooping-empty"
+          style={{ color: 'var(--netlab-text-secondary)' }}
+        >
+          {t(
+            'No entry: SW1 floods a group frame to every port of its VLAN.',
+            '記録なし。SW1 はグループのフレームを同じ VLAN の全ポートに流します。',
+          )}
+        </div>
+      ) : (
+        vlans.map((row) => (
+          <div key={row.vlanId} data-testid="multicast-snooping-row">
+            {`VLAN ${row.vlanId} · ${MULTICAST_GROUP} (${MULTICAST_MAC}) → ${row.ports.join(', ')}`}
+          </div>
+        ))
+      )}
+      {message && (
+        <div
+          data-testid="multicast-igmp-line"
+          role="status"
+          style={{ marginTop: 4, color: 'var(--netlab-text-primary)', lineHeight: 1.5 }}
+        >
+          {messageFlying
+            ? t(
+                `${name} sends an ${kind.en} to ${to}… watch it reach SW1.`,
+                `${name} が ${to} へ ${kind.ja} を送っています…SW1 に届くところを見てください。`,
+              )
+            : message.join
+              ? t(
+                  `${kind.en} from ${name} to ${to}: SW1 read it on ${port} and added ${port} to its snooping table for the group.${rest.en}`,
+                  `${name} から ${to} への ${kind.ja}：SW1 は ${port} でこれを読み、スヌーピング表のこのグループに ${port} を加えました。${rest.ja}`,
+                )
+              : t(
+                  `${kind.en} from ${name} to ${to}: SW1 read it on ${port} and removed ${port} from its snooping table for the group.${rest.en}`,
+                  `${name} から ${to} への ${kind.ja}：SW1 は ${port} でこれを読み、スヌーピング表のこのグループから ${port} を外しました。${rest.ja}`,
+                )}
+        </div>
+      )}
+    </div>
+  );
+}
+
+/** The lesson's network, its devices placed for a phone on a narrow screen (REQ-611). */
+function MulticastNetwork() {
+  const phone = usePhoneTopology(MULTICAST_TOPOLOGY, MULTICAST_PHONE_POSITIONS);
+  return (
+    <NetlabProvider key={phone.layout} topology={phone.topology}>
+      <FailureProvider>
+        <SimulationProvider autoRecompute>
+          <MulticastDemoInner />
+        </SimulationProvider>
+      </FailureProvider>
+    </NetlabProvider>
+  );
+}
+
 /* ── Wrapper ────────────────────────────────────── */
 
 export default function MulticastDemo() {
@@ -600,13 +808,7 @@ export default function MulticastDemo() {
       title="IGMPv2 Multicast Snooping"
       desc="L2 multicast forwarding with IGMP snooping — join/leave groups and observe VLAN-scoped delivery"
     >
-      <NetlabProvider topology={MULTICAST_TOPOLOGY}>
-        <FailureProvider>
-          <SimulationProvider autoRecompute>
-            <MulticastDemoInner />
-          </SimulationProvider>
-        </FailureProvider>
-      </NetlabProvider>
+      <MulticastNetwork />
     </DemoShell>
   );
 }

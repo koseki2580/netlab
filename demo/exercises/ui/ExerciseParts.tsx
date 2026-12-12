@@ -13,6 +13,7 @@ import { changeSentence, goalLabel } from './describe';
 import { lessonTitle } from './lessonTitle';
 import { CARD, LINK, MUTED, SECONDARY } from './styles';
 import { WATCH_WORDS } from './words';
+import { duplicateArpExchange } from './duplicateArp';
 import { hintText } from '../model/hints';
 import type { TopologySnapshot } from '../../../src/types/topology';
 
@@ -264,7 +265,10 @@ export function ResultPanel({
   onShowSetting,
   panelRef,
   summary = true,
+  graded,
 }: {
+  /** The network as it was when Check ran: what an address clash does to ARP is read off it. */
+  graded?: Pick<TopologySnapshot, 'nodes'>;
   /** False where another line on the page already sums the result up (a design and its prediction). */
   summary?: boolean;
   exercise: Exercise;
@@ -374,6 +378,9 @@ export function ResultPanel({
                   {result.passed ? null : (
                     <p style={{ margin: '4px 0 0' }}>{result.message[locale]}</p>
                   )}
+                  {!result.passed && !stale && graded && result.evidence ? (
+                    <DuplicateArp graded={graded} evidence={result.evidence} />
+                  ) : null}
                   {/* One thing to watch: every goal still missed, or on a pass the first goal. */}
                   {result.trace &&
                   !stale &&
@@ -433,6 +440,74 @@ export function ResultPanel({
           ) : null}
         </div>
       ) : null}
+    </div>
+  );
+}
+
+/**
+ * Two devices with one address, shown as what it does on the wire (REQ-623):
+ * the ARP question for it, answered twice. The simulator lets only one of them
+ * answer, so the card also says what a real network does.
+ */
+function DuplicateArp({
+  graded,
+  evidence,
+}: {
+  graded: Pick<TopologySnapshot, 'nodes'>;
+  evidence: NonNullable<CheckResult['evidence']>;
+}) {
+  const t = useT();
+  const exchange = duplicateArpExchange(graded, evidence);
+  if (!exchange) return null;
+  const label = (id: string) => graded.nodes.find((node) => node.id === id)?.data.label ?? id;
+  const asker = label(exchange.asker);
+  const { address } = exchange;
+  const router = exchange.answers.find(
+    (answer) => graded.nodes.find((node) => node.id === answer.nodeId)?.data.role === 'router',
+  );
+  const intruder = router && exchange.answers.find((answer) => answer !== router);
+  return (
+    <div
+      data-testid="exercise-arp-duplicate"
+      style={{
+        marginTop: 8,
+        padding: 10,
+        borderRadius: 8,
+        border: '1px dashed var(--netlab-accent-orange)',
+        display: 'grid',
+        gap: 4,
+        fontSize: 14,
+        lineHeight: 1.6,
+      }}
+    >
+      <strong>{t('What this does to ARP', 'このとき ARP で起きること')}</strong>
+      <span data-testid="exercise-arp-ask">
+        {t(
+          `${asker} asks everyone: “Who has ${address}?”`,
+          `${asker}が全員に聞きます：「${address} はだれ？」`,
+        )}
+      </span>
+      <ul style={{ margin: 0, paddingLeft: 20 }}>
+        {exchange.answers.map((answer) => (
+          <li key={answer.nodeId} data-testid="exercise-arp-answer" data-mac={answer.mac}>
+            {t(
+              `${label(answer.nodeId)} answers: “${address} is at ${answer.mac}”`,
+              `${label(answer.nodeId)}が答えます：「${address} は ${answer.mac}」`,
+            )}
+          </li>
+        ))}
+      </ul>
+      <span data-testid="exercise-arp-real">
+        {intruder && router
+          ? t(
+              `On a real network both answers arrive, and ${asker} keeps the one that came last. Then what it sends out through ${label(router.nodeId)} can go to ${label(intruder.nodeId)} instead and stop there. netlab’s simulator lets only one of them answer, so another goal can still show as reached here.`,
+              `本物のネットワークでは 2 つの答えが両方とどき、${asker}はあとから来たほうを信じます。すると、${label(router.nodeId)}へ送るはずのものが${label(intruder.nodeId)}へ行き、そこで止まることがあります。netlab のシミュレータは片方しか答えないので、ここではほかの目標が「届く」と出ることがあります。`,
+            )
+          : t(
+              `On a real network both answers arrive, and ${asker} keeps the one that came last, so what it sends to ${address} can go to either device. netlab’s simulator lets only one of them answer, so another goal can still show as reached here.`,
+              `本物のネットワークでは 2 つの答えが両方とどき、${asker}はあとから来たほうを信じます。そのため ${address} あてに送るものが、どちらの機器へ行くかわかりません。netlab のシミュレータは片方しか答えないので、ここではほかの目標が「届く」と出ることがあります。`,
+            )}
+      </span>
     </div>
   );
 }

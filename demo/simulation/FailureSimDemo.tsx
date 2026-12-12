@@ -203,7 +203,7 @@ function FailureSimDemoInner() {
     failureState.downInterfaceIds.size;
 
   return (
-    <LessonSplit>
+    <LessonSplit pinned>
       <LessonCanvas
         style={{ flex: 1, position: 'relative' }}
         canvas={

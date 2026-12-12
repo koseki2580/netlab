@@ -232,14 +232,33 @@ export function ExerciseRunner({
   );
   const topology = useMemo(() => applyChanges(base, changes), [base, changes]);
   const stale = graded !== null && graded.changes !== changes;
+  /** The network as Check judged it. */
+  const gradedTopology = useMemo(
+    () => (graded ? applyChanges(base, graded.changes) : null),
+    [base, graded],
+  );
   const passed = passedAs !== null;
 
   // The result is what Check was pressed for: put it at the top of the panel,
   // so what to change next is on screen right under it, and move focus to it.
+  // On a phone the diagram comes first (REQ-623): it is brought to the top, with
+  // the result's first line under it, so the replayed packet and the verdict
+  // are seen together.
   useEffect(() => {
     if (!graded) return;
-    (resultRef.current?.parentElement ?? resultRef.current)?.scrollIntoView?.({ block: 'start' });
+    if (isNarrow) {
+      diagramRef.current?.scrollIntoView?.({ block: 'start' });
+      resultRef.current
+        ?.querySelector('[data-testid="exercise-result-summary"]')
+        ?.scrollIntoView?.({ block: 'nearest' });
+    } else {
+      (resultRef.current?.parentElement ?? resultRef.current)?.scrollIntoView?.({
+        block: 'start',
+      });
+    }
     resultRef.current?.focus({ preventScroll: true });
+    // Only a new grade moves the page; turning the phone does not.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [graded]);
 
   // A hint just opened is what the learner asked for: bring it into view.
@@ -357,6 +376,12 @@ export function ExerciseRunner({
     }
     if (option && predicted) setDesignRun({ option, predicted, actual });
     setGraded({ grade, changes });
+    // A miss is shown on the diagram at once: the packet of the first unmet goal
+    // that has one is replayed, as "Watch it on the diagram" does (REQ-623).
+    const missed = grade.passed
+      ? undefined
+      : grade.results.find((result) => !result.passed && result.trace);
+    if (missed?.trace) setReplay({ trace: missed.trace, run: 1 });
     const pressed = presses + 1;
     setPresses(pressed);
     if (grade.passed) {
@@ -720,8 +745,6 @@ export function ExerciseRunner({
                   it took the room the devices need (TC-525, TC-1600). */}
               {/* The picture in words, under the first screen: on it, it took the
                   diagram's height and the names on the picture shrank (TC-1600). */}
-              {isNarrow ? <DiagramLegend topology={topology} locale={locale} /> : null}
-              {isNarrow && exercise.task ? <ExerciseStory exercise={exercise} compact /> : null}
 
               {/* Above the form: after Check the learner reads the result, and what to change is right under it. */}
               <div style={{ display: 'grid', gap: 10, scrollMarginTop: 8 }}>
@@ -803,12 +826,18 @@ export function ExerciseRunner({
                   onReplay={showReplay}
                   {...(missedSetting ? { onShowSetting: showSetting } : {})}
                   panelRef={resultRef}
+                  {...(gradedTopology ? { graded: gradedTopology } : {})}
                 />
                 {/* No box of its own: with no hint shown it leaves no gap above the form. */}
                 <div ref={hintsRef} style={{ display: 'contents' }}>
                   <HintTexts exercise={exercise} shownTier={hintTier} topology={topology} />
                 </div>
               </div>
+
+              {/* On a phone the result stands right under the diagram (REQ-623); the
+                  picture in words and the story follow it. */}
+              {isNarrow ? <DiagramLegend topology={topology} locale={locale} /> : null}
+              {isNarrow && exercise.task ? <ExerciseStory exercise={exercise} compact /> : null}
 
               {exercise.options ? (
                 <DesignChooser

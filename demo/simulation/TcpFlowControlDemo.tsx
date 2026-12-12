@@ -303,7 +303,7 @@ function FlowControlInner() {
   ];
 
   return (
-    <LessonSplit>
+    <LessonSplit pinned>
       <LessonCanvas canvas={<NetlabCanvas />} />
       <LessonPanel
         defaultWidth={560}

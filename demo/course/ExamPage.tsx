@@ -294,7 +294,7 @@ function ExamBody({ level }: { level: ExamLevel }) {
       <div style={{ maxWidth: 760, margin: '0 auto', padding: 24, display: 'grid', gap: 16 }}>
         {EXAM_LEVELS.length > 1 ? (
           <nav
-            aria-label={t('Test levels', 'テストのレベル')}
+            aria-label={t('Tests by stage', 'ステージごとのテスト')}
             style={{ display: 'flex', gap: 8, flexWrap: 'wrap' }}
           >
             {/* In the order of the learning path's stages, not the order the
@@ -518,7 +518,7 @@ function ExamBody({ level }: { level: ExamLevel }) {
               to={`/exercises/level/${level.level}`}
               style={{ ...LINK, display: 'inline-block', marginLeft: 16, padding: '12px 0' }}
             >
-              {t('Practise this level hands-on →', 'このレベルを実習問題で練習する →')}
+              {t('Practise this stage hands-on →', 'このステージを実習問題で練習する →')}
             </Link>
           </section>
         ) : null}

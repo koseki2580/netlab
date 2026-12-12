@@ -211,8 +211,9 @@ function VpcLesson() {
   return (
     <NetlabProvider topology={topology}>
       <SimulationProvider useMainThread>
-        <LessonSplit>
-          <LessonCanvas canvas={<NetlabCanvas />} />
+        <LessonSplit pinned>
+          {/* Three rows of devices: at the usual share their names were under 9px. */}
+          <LessonCanvas canvas={<NetlabCanvas />} pinnedShare={0.46} />
           <LessonPanel defaultWidth={480} maxWidth={760} style={PANEL_STYLE}>
             <div style={LESSON_CARD}>
               <div style={LESSON_LABEL}>

@@ -1,6 +1,8 @@
 import { expect, test, VIEWPORTS } from './fixtures/harness';
+import { runHandshake } from './pages/tcpHandshake';
 import type { LessonPage } from './pages/LessonPage';
 import { SEL } from './selectors';
+import { showStpElection } from './stpElection';
 
 /**
  * TC-700..TC-712 — what a lesson's panels say agrees with what is on screen.
@@ -117,6 +119,11 @@ test('TC-705, TC-706: the TCP lesson labels its two TTLs and its two sequence nu
 }) => {
   await demoPage.goto('/simulation/tcp-handshake');
   await page.getByTestId(ID.tcpConnect).click();
+  // The hop-by-hop controls appear once the handshake has been watched (REQ-613);
+  // ① replays the SYN, and starting it over leaves it to be stepped.
+  await runHandshake(page);
+  await page.getByTestId('tcp-jump-1').click();
+  await page.getByTestId('step-controls').locator('button').filter({ hasText: '⟳' }).click();
   await page.getByTestId(ID.tcpMore).click();
 
   // Create, the Client's question and the Router's answer, the Client sends,
@@ -127,8 +134,8 @@ test('TC-705, TC-706: the TCP lesson labels its two TTLs and its two sequence nu
   await expect(ttl).toContainText('63');
   await expect(ttl).toContainText('Router');
 
-  // On through the SYN-ACK and the ACK.
-  await lessonPage.stepUntil(() => page.getByTestId(ID.tcpSeq).isVisible());
+  // The numbers are explained once the ACK is on screen again: ③ replays it.
+  await page.getByTestId('tcp-jump-3').click();
   const seq = page.getByTestId(ID.tcpSeq);
   await expect(seq).toContainText('SYN');
   await expect(seq).toContainText('+ 1');
@@ -139,10 +146,11 @@ test('TC-707: a priority change clears the STP flow line with its trace', async 
   demoPage,
 }) => {
   await demoPage.goto('/networking/stp');
+  await showStpElection(page);
   await page.getByTestId(ID.stpPingBc).click();
   await expect(page.getByTestId(ID.stpLastFlow)).toContainText('B → C');
 
-  await page.getByTestId(ID.stpPriorityB).fill('4096');
+  await page.getByTestId(ID.stpPriorityB).selectOption('4096');
   await expect(page.getByTestId(ID.stpPath)).toContainText('No trace yet');
   await expect(page.getByTestId(ID.stpLastFlow)).not.toContainText('B → C');
 });

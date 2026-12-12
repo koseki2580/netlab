@@ -1,5 +1,13 @@
 import { describe, expect, it } from 'vitest';
-import { requestHeaders, requestText, responseText, serverResponse } from './httpExchange';
+import {
+  requestHeaders,
+  requestText,
+  requestWire,
+  responseText,
+  responseWire,
+  serverResponse,
+  TCP_MSS,
+} from './httpExchange';
 
 // TC-3280: what the HTTP lesson shows the learner as the request and the response.
 describe('httpExchange (TC-3280)', () => {
@@ -42,5 +50,24 @@ describe('httpExchange (TC-3280)', () => {
     expect(responseText(serverResponse('GET', '/nope')).split('\n')[0]).toBe(
       'HTTP/1.1 404 Not Found',
     );
+  });
+});
+
+describe('TC-3474: the bytes HTTP/1.1 puts on the wire, and the MSS that cuts them', () => {
+  it('ends each line with CRLF and the head with a blank line, then the body', () => {
+    expect(requestWire('GET', '/', requestHeaders())).toBe(
+      'GET / HTTP/1.1\r\nHost: 10.0.0.10\r\nUser-Agent: netlab/0.1\r\nConnection: close\r\n\r\n',
+    );
+  });
+
+  it('counts POST /echo at 3131 bytes, its answer at 3084 and GET / at 78', () => {
+    const body = 'A'.repeat(3000);
+    expect(requestWire('POST', '/echo', requestHeaders(body), body)).toHaveLength(3131);
+    expect(responseWire(serverResponse('POST', '/echo', body))).toHaveLength(3084);
+    expect(requestWire('GET', '/', requestHeaders())).toHaveLength(78);
+  });
+
+  it('takes one MSS as the 1500-byte Ethernet MTU less the IP and TCP headers', () => {
+    expect(TCP_MSS).toBe(1460);
   });
 });

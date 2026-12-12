@@ -1,6 +1,15 @@
-import { useRef, useState, type CSSProperties } from 'react';
+import { useMemo, useRef, useState, type CSSProperties } from 'react';
 import type { DhcpLeaseState } from '../../src/types/services';
-import { useT } from '../localeContext';
+import { useGalleryLocale, useT } from '../localeContext';
+import { useJourneyInFlight } from '../../src/components/simulation/usePacketInFlight';
+import {
+  LESSON_CARD,
+  LESSON_LABEL,
+  lessonChoice,
+  predictionMark,
+} from '../components/lessonStyles';
+import { dhcpFields, dhcpMessageOf } from './dhcpFields';
+import type { DhcpMessage } from '../../src/types/packets';
 import { NetlabCanvas } from '../../src/components/NetlabCanvas';
 import { NetlabProvider } from '../../src/components/NetlabProvider';
 import {
@@ -116,6 +125,37 @@ const TOPOLOGY: NetworkTopology = {
   ],
   areas: [],
   routeTables: new Map(),
+};
+
+/** The devices' names in Japanese (REQ-619e); the ids, which tests and traces use, stay. */
+const JA_LABELS: Readonly<Record<string, string>> = {
+  'dhcp-client': 'DHCP クライアント',
+  'dhcp-server': 'DHCP サーバ',
+  'dns-server': 'DNS サーバ',
+  'web-server': 'Web サーバ',
+};
+
+export function localizedTopology(topology: NetworkTopology, locale: string): NetworkTopology {
+  if (locale !== 'ja') return topology;
+  return {
+    ...topology,
+    nodes: topology.nodes.map((node) =>
+      JA_LABELS[node.id] ? { ...node, data: { ...node.data, label: JA_LABELS[node.id]! } } : node,
+    ),
+  };
+}
+
+/** The source addresses offered for "which source IP can the first message use?" (REQ-619a). */
+export const SOURCE_CHOICES = ['0.0.0.0', '192.168.1.100', '255.255.255.255'] as const;
+type SourceChoice = (typeof SOURCE_CHOICES)[number];
+
+/** What each DHCP message means, in one line (REQ-619b). */
+const MEANING: Record<DhcpMessage['messageType'], { en: string; ja: string }> = {
+  DISCOVER: { en: '"is there a DHCP server?"', ja: '「DHCP サーバはいますか？」' },
+  OFFER: { en: '"you can have this address"', ja: '「このアドレスをどうぞ」' },
+  REQUEST: { en: '"I will take it"', ja: '「それをください」' },
+  ACK: { en: '"it is yours to use"', ja: '「どうぞ使ってください」' },
+  NAK: { en: '"you cannot have it"', ja: '「その住所は使えません」' },
 };
 
 // Each server has a column or a row of its own: in one column at x 600, the
@@ -275,8 +315,16 @@ function DhcpDnsDemoInner() {
   const [fetchBy, setFetchBy] = useState<FetchBy>('name');
   const [fetchedBy, setFetchedBy] = useState<FetchBy>('name');
   const hasAddress = Boolean(lease?.assignedIp);
+  const [sourceGuess, setSourceGuess] = useState<SourceChoice | null>(null);
+  // Nothing about a message is said while its packet still travels (REQ-591, REQ-619c).
+  const inFlight = useJourneyInFlight();
+  const discover = state.traces.find((trace) => trace.label === 'DHCP DISCOVER');
+  const discoverSource = discover && !inFlight ? (discover.hops[0]?.srcIp ?? null) : null;
   const shown = shownStep(state);
   const shownLabel = shown.trace?.label;
+  // The DHCP message on screen, read from the packet recorded at the step (REQ-619b).
+  const shownMessage =
+    shownLabel?.startsWith('DHCP') && shown.step >= 0 ? dhcpMessageOf(state.selectedPacket) : null;
   const clientNow = shownLabel?.startsWith('DHCP')
     ? dhcpClientNow(shownLabel, atLastHop(shown), lease?.assignedIp ?? null)
     : null;
@@ -284,9 +332,11 @@ function DhcpDnsDemoInner() {
   const leaseShown = leaseOnScreen(shown, hasAddress);
   const answerShown = dnsAnswerOnScreen(state.traces, shown, story.lookedUp);
   // Everyone on the LAN hears a broadcast; who ignored it (REQ-475).
-  const ignored = broadcastIgnored(shown);
+  const ignored = inFlight ? [] : broadcastIgnored(shown);
+  const locale = useGalleryLocale();
   const labelOf = (nodeId: string) =>
-    TOPOLOGY.nodes.find((node) => node.id === nodeId)?.data.label ?? nodeId;
+    localizedTopology(TOPOLOGY, locale).nodes.find((node) => node.id === nodeId)?.data.label ??
+    nodeId;
   const ignoredWhy = (why: IgnoredCopy['why']) =>
     why === 'not-a-server'
       ? t('ignored: not a DHCP server', '無視：DHCP サーバではない')
@@ -377,8 +427,8 @@ function DhcpDnsDemoInner() {
                 data-testid="dhcp-dns-addresses"
                 style={{ fontFamily: 'monospace', fontSize: 12, lineHeight: 1.6 }}
               >
-                {TOPOLOGY.nodes
-                  .filter((node) => node.data.ip)
+                {localizedTopology(TOPOLOGY, locale)
+                  .nodes.filter((node) => node.data.ip)
                   .map((node) => (
                     <div key={node.id}>
                       {node.data.label}: {node.data.ip}
@@ -386,7 +436,7 @@ function DhcpDnsDemoInner() {
                   ))}
                 {leaseShown && lease?.assignedIp ? (
                   <div style={{ color: 'var(--netlab-accent-green)' }}>
-                    DHCP Client: {lease.assignedIp}
+                    {labelOf('dhcp-client')}: {lease.assignedIp}
                   </div>
                 ) : null}
               </div>
@@ -412,29 +462,73 @@ function DhcpDnsDemoInner() {
                   'つないだばかりの機器には、まだ住所（IP アドレス）がありません。ネットワークに尋ねると、DHCP サーバが住所を貸してくれます。',
                 )}
               </div>
-              <div
-                data-testid="dhcp-message-gloss"
-                style={{ color: 'var(--netlab-text-secondary)' }}
-              >
-                {t(
-                  'DISCOVER = "is there a DHCP server?" → OFFER = "you can have this address" → REQUEST = "I will take it" → ACK = "it is yours to use".',
-                  'DISCOVER＝「DHCP サーバはいますか？」 → OFFER＝「このアドレスをどうぞ」 → REQUEST＝「それをください」 → ACK＝「どうぞ使ってください」。',
-                )}
-              </div>
-              {/* The TCP lesson has just taught "ACK" as its third message. */}
-              <div data-testid="dhcp-ack-note" style={{ color: 'var(--netlab-text-secondary)' }}>
-                {t(
-                  'This ACK is DHCP\'s own message, not the ACK of TCP. Both are a reply that means "understood".',
-                  'DHCP の ACK は、TCP の ACK とは別のものです。どちらも「了解」という意味の返事です。',
-                )}
+              <div data-testid="dhcp-predict" style={{ marginTop: 6 }}>
+                <div style={{ fontWeight: 700 }}>
+                  {t(
+                    'First predict: the client has no address yet. Which source IP address can its first message use?',
+                    `まず予想：${labelOf('dhcp-client')} にはまだ住所がありません。最初のメッセージの送信元 IP アドレスは何になる？`,
+                  )}
+                </div>
+                <div
+                  role="radiogroup"
+                  aria-label={t('Source address', '送信元アドレス')}
+                  style={{ display: 'flex', flexWrap: 'wrap', gap: 6, marginTop: 4 }}
+                >
+                  {SOURCE_CHOICES.map((choice) => (
+                    <button
+                      key={choice}
+                      type="button"
+                      role="radio"
+                      aria-checked={sourceGuess === choice}
+                      data-testid={`dhcp-predict-${choice}`}
+                      disabled={discoverSource !== null}
+                      onClick={() => setSourceGuess(choice)}
+                      style={{
+                        ...lessonChoice(sourceGuess === choice),
+                        width: 'auto',
+                        padding: '6px 10px',
+                      }}
+                    >
+                      {predictionMark(
+                        choice,
+                        sourceGuess,
+                        discoverSource ?? undefined,
+                        discoverSource !== null,
+                      )}
+                      {choice}
+                    </button>
+                  ))}
+                </div>
+                {discoverSource !== null ? (
+                  <div
+                    data-testid="dhcp-predict-result"
+                    data-right={
+                      sourceGuess === null ? 'none' : String(sourceGuess === discoverSource)
+                    }
+                    role="status"
+                    style={{ marginTop: 4 }}
+                  >
+                    {sourceGuess !== null ? (
+                      <strong>
+                        {sourceGuess === discoverSource
+                          ? t('Right. ', '正解。')
+                          : t('Not quite. ', '不正解。')}
+                      </strong>
+                    ) : null}
+                    {t(
+                      `DISCOVER left from ${discoverSource}: the client has no address yet, so it says "no address" and sends to 255.255.255.255, everyone on the LAN.`,
+                      `DISCOVER の送信元は ${discoverSource} でした。まだ住所がないので「住所なし」として、LAN の全員（255.255.255.255）へ送ります。`,
+                    )}
+                  </div>
+                ) : null}
               </div>
               <div data-testid="dhcp-extras">
                 {t(
-                  'It also tells the machine its subnet mask (how far its own network reaches), its default gateway (the way out) and the DNS server to use.',
-                  'サブネットマスク（どこまでが同じネットワークか）、デフォルトゲートウェイ（外への出口）、使う DNS サーバも一緒に教えてくれます。',
+                  'It also tells the machine its subnet mask (how far its own network reaches), its default gateway (the way out) and the DNS server to use: options 1, 3 and 6 of the OFFER and the ACK.',
+                  'サブネットマスク（どこまでが同じネットワークか）、デフォルトゲートウェイ（外への出口）、使う DNS サーバも一緒に教えてくれます。OFFER と ACK のオプション 1、3、6 です。',
                 )}
               </div>
-              {clientNow && shownLabel ? (
+              {clientNow && shownLabel && !inFlight ? (
                 <div
                   data-testid="dhcp-client-now"
                   data-state={clientNow.state}
@@ -442,7 +536,7 @@ function DhcpDnsDemoInner() {
                 >
                   {t(
                     `On screen: ${shownLabel}. DHCP Client now: `,
-                    `表示中：${shownLabel}。いまの DHCP Client：`,
+                    `表示中：${shownLabel}。いまの ${labelOf('dhcp-client')}：`,
                   )}
                   <strong>{clientNow.state}</strong>
                   {' — '}
@@ -481,7 +575,7 @@ function DhcpDnsDemoInner() {
                   <div data-testid="dhcp-result-where" style={{ fontWeight: 400 }}>
                     {t(
                       'The diagram now shows it under DHCP Client, in green.',
-                      '図の DHCP Client の下にも、緑の字で出ました。',
+                      `図の ${labelOf('dhcp-client')} の下にも、緑の字で出ました。`,
                     )}
                   </div>
                 </div>
@@ -492,7 +586,7 @@ function DhcpDnsDemoInner() {
                 >
                   {t(
                     'The address comes with the last message, ACK. Press "Next Step" to follow the four messages; the address shows here and under DHCP Client once the ACK has arrived.',
-                    '住所は最後のメッセージ ACK で届きます。「次のステップ」で 4 通を順に見てください。ACK が届くと、ここと図の DHCP Client の下に住所が出ます。',
+                    `住所は最後のメッセージ ACK で届きます。「次のステップ」で 4 通を順に見てください。ACK が届くと、ここと図の ${labelOf('dhcp-client')} の下に住所が出ます。`,
                   )}
                 </div>
               ) : (
@@ -505,7 +599,7 @@ function DhcpDnsDemoInner() {
                 >
                   {t(
                     'The ⚠ on the diagram means "DHCP Client has no address yet". Nothing is broken. It goes away when you press ①.',
-                    '図の ⚠ は「DHCP Client にまだ住所がない」という印です。故障ではありません。① を押すと消えます。',
+                    `図の ⚠ は「${labelOf('dhcp-client')} にまだ住所がない」という印です。故障ではありません。① を押すと消えます。`,
                   )}
                 </div>
               )}
@@ -688,7 +782,7 @@ function DhcpDnsDemoInner() {
             >
               {t(
                 'Pressing a device on the diagram shows its settings at the end of the whole exchange, not at the step on screen. The "DHCP Client now" line follows the step.',
-                '図の機器を押すと、やり取りがすべて終わったあとの設定が見られます。いま表示中のステップの設定ではありません。ステップに合わせて変わるのは「いまの DHCP Client」の行です。',
+                `図の機器を押すと、やり取りがすべて終わったあとの設定が見られます。いま表示中のステップの設定ではありません。ステップに合わせて変わるのは「いまの ${labelOf('dhcp-client')}」の行です。`,
               )}
             </div>
           </div>
@@ -710,6 +804,7 @@ function DhcpDnsDemoInner() {
             dhcpDnsObservation(state, engine.getDnsCache('dhcp-client')),
           )}
         />
+        {shownLabel?.startsWith('DHCP') ? <DhcpFieldsCard message={shownMessage} /> : null}
         <StepControls continueAcrossTraces />
       </LessonPanel>
     </LessonSplit>
@@ -717,17 +812,95 @@ function DhcpDnsDemoInner() {
 }
 
 export default function DhcpDnsDemo() {
-  const phone = usePhoneTopology(TOPOLOGY);
   return (
     <DemoShell
       title="DHCP & DNS"
       desc="Get an address with DHCP, then turn a name into an address with DNS, one message at a time."
     >
-      <NetlabProvider key={phone.layout} topology={phone.topology}>
-        <SimulationProvider>
-          <DhcpDnsDemoInner />
-        </SimulationProvider>
-      </NetlabProvider>
+      <DhcpDnsDemoNetwork />
     </DemoShell>
+  );
+}
+
+/** Inside the shell, where the learner's language is known (REQ-619e). */
+function DhcpDnsDemoNetwork() {
+  const locale = useGalleryLocale();
+  const phone = usePhoneTopology(useMemo(() => localizedTopology(TOPOLOGY, locale), [locale]));
+  return (
+    <NetlabProvider key={`${phone.layout}-${locale}`} topology={phone.topology}>
+      <SimulationProvider>
+        <DhcpDnsDemoInner />
+      </SimulationProvider>
+    </NetlabProvider>
+  );
+}
+
+/** The DHCP message on screen, field by field (REQ-619b). */
+function DhcpFieldsCard({ message }: { message: DhcpMessage | null }) {
+  const t = useT();
+  return (
+    <div data-testid="dhcp-fields" style={{ ...LESSON_CARD, margin: 12, fontSize: 12 }}>
+      <div style={LESSON_LABEL}>{t('DHCP fields', 'DHCP のフィールド')}</div>
+      {message === null ? (
+        <div style={{ color: 'var(--netlab-text-secondary)', lineHeight: 1.6 }}>
+          {t(
+            'Press "Next step" to open the fields of the message on screen.',
+            '「次のステップ」を押すと、表示中のメッセージのフィールドが開きます。',
+          )}
+        </div>
+      ) : (
+        <>
+          <div style={{ fontWeight: 700, margin: '4px 0 6px', lineHeight: 1.6 }}>
+            {`DHCP ${message.messageType} = `}
+            {t(MEANING[message.messageType].en, MEANING[message.messageType].ja)}
+          </div>
+          <dl
+            style={{
+              display: 'grid',
+              gridTemplateColumns: 'auto minmax(0, 1fr)',
+              columnGap: 10,
+              rowGap: 2,
+              margin: 0,
+              fontFamily: 'monospace',
+            }}
+          >
+            {dhcpFields(message).map((field) => (
+              <div
+                key={field.id}
+                data-testid={`dhcp-field-${field.id}`}
+                data-marked={field.marked ? 'true' : undefined}
+                style={{
+                  display: 'contents',
+                  color: field.marked ? 'var(--netlab-accent-green)' : 'var(--netlab-text-primary)',
+                  fontWeight: field.marked ? 700 : 400,
+                }}
+              >
+                <dt style={{ color: field.marked ? 'inherit' : 'var(--netlab-text-secondary)' }}>
+                  {t(field.label.en, field.label.ja)}
+                </dt>
+                <dd style={{ margin: 0, overflowWrap: 'anywhere' }}>
+                  <span style={{ whiteSpace: 'nowrap' }}>{field.value}</span>
+                  {field.marked ? (
+                    <div>{t('← the offered address', '← 申し出られた住所')}</div>
+                  ) : null}
+                </dd>
+              </div>
+            ))}
+          </dl>
+          {message.messageType === 'ACK' ? (
+            // The TCP lesson has just taught "ACK" as its third message.
+            <div
+              data-testid="dhcp-ack-note"
+              style={{ marginTop: 6, color: 'var(--netlab-text-secondary)', lineHeight: 1.6 }}
+            >
+              {t(
+                'This ACK is DHCP\'s own message, not the ACK of TCP. Both are a reply that means "understood".',
+                'DHCP の ACK は、TCP の ACK とは別のものです。どちらも「了解」という意味の返事です。',
+              )}
+            </div>
+          ) : null}
+        </>
+      )}
+    </div>
   );
 }

@@ -1,4 +1,5 @@
 import { expect, test } from './fixtures/harness';
+import { showStpElection } from './stpElection';
 import { SEL } from './selectors';
 
 test.use({ viewportPreset: 'wide' });
@@ -27,6 +28,7 @@ for (const [shut, far] of [
     await expect(page.getByTestId(SEL.canvas.node).first()).toBeVisible();
 
     await page.getByTestId(STP.disablePort(shut)).check();
+    await showStpElection(page);
 
     await expect(page.getByTestId(STP.port(shut))).toContainText('DISABLED (DISABLED)');
     await expect(page.getByTestId(STP.port(far))).toContainText('DISABLED (link down)');
@@ -43,6 +45,7 @@ for (const [shut, far] of [
 
     // Enabling the port again brings both ends back.
     await page.getByTestId(STP.disablePort(shut)).uncheck();
+    await showStpElection(page);
     await expect(page.getByTestId(STP.port('ab'))).toContainText('DESIGNATED (FORWARDING)');
     await expect(page.getByTestId(STP.port('ba'))).toContainText('ROOT (FORWARDING)');
   });

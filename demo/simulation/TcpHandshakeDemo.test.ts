@@ -1,7 +1,16 @@
 import { describe, expect, it } from 'vitest';
 import type { PacketHop, PacketTrace } from '../../src/types/simulation';
 import { handshakeNumbers } from '../components/stateAtStep';
-import { deriveNodeStates, shownHandshakeSegment, shownTeardownSegment } from './TcpHandshakeDemo';
+import { afterEach, beforeEach, vi } from 'vitest';
+import { simHarness } from '../networking/simHarness';
+import { tcpHandshakeLessonActions } from '../networking/tcpHandshakeChallenges';
+import {
+  deriveNodeStates,
+  handshakeSegmentNumbers,
+  shownHandshakeSegment,
+  shownTeardownSegment,
+  TCP_HANDSHAKE_DEMO_TOPOLOGY,
+} from './TcpHandshakeDemo';
 
 // Each segment is recorded like the lesson's: create, two ARP hops, a router
 // forward, then the delivery (hop index 4).
@@ -130,5 +139,68 @@ describe('the handshake numbers the lesson explains (TC-706)', () => {
       synAckSeq: 5000,
       remoteSeq: 5001,
     });
+  });
+});
+
+describe('TC-3470: an end changes only once a message has reached it, also when it is shown whole', () => {
+  it('with the exchange recorded and nothing selected, nothing has happened yet', () => {
+    expect(deriveNodeStates(HANDSHAKE, null, -1, 'idle', true)).toEqual({
+      client: 'CLOSED',
+      server: 'LISTEN',
+    });
+  });
+
+  it('a SYN shown whole counts only once its marker has come to rest', () => {
+    expect(deriveNodeStates(HANDSHAKE, 'syn', -1, 'paused', true, false)).toEqual({
+      client: 'CLOSED',
+      server: 'LISTEN',
+    });
+    expect(deriveNodeStates(HANDSHAKE, 'syn', -1, 'paused', true, true)).toEqual({
+      client: 'SYN_SENT',
+      server: 'SYN_RECEIVED',
+    });
+  });
+});
+
+describe('TC-3471: each handshake message carries the numbers RFC 9293 gives it', () => {
+  beforeEach(() => {
+    vi.useFakeTimers();
+  });
+  afterEach(() => {
+    vi.useRealTimers();
+  });
+
+  it('reads SYN seq=x, SYN-ACK seq=y ack=x+1, ACK seq=x+1 ack=y+1 from the connection', () => {
+    expect(handshakeSegmentNumbers({ localSeq: 1001, remoteSeq: 5001 })).toEqual({
+      syn: { seq: 1000 },
+      'syn-ack': { seq: 5000, ack: 1001 },
+      ack: { seq: 1001, ack: 5001 },
+    });
+  });
+
+  it('and they are the numbers on the segments the engine delivered', async () => {
+    const harness = simHarness(TCP_HANDSHAKE_DEMO_TOPOLOGY);
+    const actions = tcpHandshakeLessonActions(harness.engine);
+    await actions.connect();
+    const numbers = handshakeSegmentNumbers(harness.engine.getTcpConnections()[0]!);
+    const carried = [0, 1, 2].map((index) => {
+      actions.playSegment(index);
+      vi.advanceTimersByTime(60_000);
+      const segment = harness.state().selectedPacket!.frame.payload.payload as {
+        seq: number;
+        ack: number;
+      };
+      return { seq: segment.seq, ack: segment.ack };
+    });
+    expect(carried[0]!.seq).toBe(numbers.syn.seq);
+    expect(carried[1]).toEqual(numbers['syn-ack']);
+    expect(carried[2]).toEqual(numbers.ack);
+  });
+
+  it('right after "Start a connection" no message is selected, so none is shown', async () => {
+    const harness = simHarness(TCP_HANDSHAKE_DEMO_TOPOLOGY);
+    await tcpHandshakeLessonActions(harness.engine).connect();
+    expect(harness.state().traces).toHaveLength(3);
+    expect(harness.state().currentTraceId).toBeNull();
   });
 });

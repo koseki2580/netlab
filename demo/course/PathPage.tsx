@@ -124,7 +124,7 @@ function StageCard({
         <span data-testid={`path-stage-${stage.number}-title`}>
           {t(
             `Stage ${stage.number} · ${stage.title.en}`,
-            `Level ${stage.number}・${stage.title.ja}`,
+            `ステージ ${stage.number}・${stage.title.ja}`,
           )}
         </span>{' '}
         <span
@@ -151,7 +151,7 @@ function StageCard({
         <p data-testid={`path-stage-${stage.number}-lock`} style={{ margin: 0 }}>
           {t(
             `Pass stage ${stage.number - 1} to open this stage. You can still read and try everything here.`,
-            `Level ${stage.number - 1} に合格すると開きます。ここにあるものは、いまでも読んで試せます。`,
+            `ステージ ${stage.number - 1} に合格すると開きます。ここにあるものは、いまでも読んで試せます。`,
           )}
         </p>
       ) : null}
@@ -178,7 +178,7 @@ function StageCard({
 
       <div>
         <h3 style={{ margin: '4px 0', fontSize: 14 }}>
-          {t('To pass this stage', 'この Level の合格に必要なもの')}
+          {t('To pass this stage', 'このステージの合格に必要なもの')}
         </h3>
         <ol style={{ margin: 0, paddingLeft: 22 }}>
           {status.checkpoints.map(({ checkpoint, passed }) => (
@@ -198,7 +198,7 @@ function StageCard({
         <p style={{ ...MUTED, margin: '4px 0 0', fontSize: 13 }}>
           {t(
             'The stage is passed when every item above is done, not by its test alone.',
-            'この Level は、上のものがすべて済んだときに合格です。テストだけでは合格になりません。',
+            'このステージは、上のものがすべて済んだときに合格です。テストだけでは合格になりません。',
           )}
         </p>
         {!status.passed &&
@@ -212,7 +212,7 @@ function StageCard({
           >
             {t(
               'Your pass of this stage’s test is kept. The exercises above still remain before the stage is passed.',
-              'この Level のテストの合格は残っています。Level の合格には、上の問題がまだ残っています。',
+              'このステージのテストの合格は残っています。ステージの合格には、上の問題がまだ残っています。',
             )}
           </p>
         ) : null}
@@ -265,7 +265,7 @@ export function PathBody({
           {next ? (
             <>
               <p style={{ margin: 0, fontSize: 17, fontWeight: 700 }}>
-                {t(`Next, in stage ${next.stage}:`, `次は、Level ${next.stage} の：`)}
+                {t(`Next, in stage ${next.stage}:`, `次は、ステージ ${next.stage} の：`)}
               </p>
               <div>
                 <Link
@@ -283,14 +283,14 @@ export function PathBody({
             <p data-testid="path-all-passed" style={{ margin: 0, fontSize: 17, fontWeight: 700 }}>
               {t(
                 'Every stage is passed. More topics are coming to stages 6 and 7.',
-                'すべての Level に合格しました。Level 6 と 7 には、これからも項目が増えます。',
+                'すべてのステージに合格しました。ステージ 6 と 7 には、これからも項目が増えます。',
               )}
             </p>
           )}
           <p style={{ ...MUTED, margin: 0, fontSize: 14 }}>
             {t(
               'Seven stages, each with lessons, exercises and a test. Passing a stage opens the next. Every lesson can be read at any time.',
-              '7 つの Level があり、それぞれにレッスン・問題・テストがあります。Level に合格すると次が開きます。レッスンはいつでも読めます。',
+              '7 つのステージがあり、それぞれにレッスン・問題・テストがあります。ステージに合格すると次が開きます。レッスンはいつでも読めます。',
             )}
           </p>
         </section>
@@ -314,7 +314,7 @@ export default function PathPage() {
       title={{ en: 'Learning path', ja: '学習の道すじ' }}
       desc={{
         en: 'Seven stages from the basics to the latest: lessons, exercises and a test in each.',
-        ja: '基本から最新まで 7 つの Level。それぞれにレッスン・問題・テストがあります。',
+        ja: '基本から最新まで 7 つのステージ。それぞれにレッスン・問題・テストがあります。',
       }}
     >
       <PathBody />

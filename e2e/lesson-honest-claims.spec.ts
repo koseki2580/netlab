@@ -1,4 +1,5 @@
 import type { Page } from '@playwright/test';
+import { predictAndSend } from './pages/tcpHandshake';
 import { expect, test } from './fixtures/harness';
 
 /**
@@ -53,15 +54,17 @@ test('TC-625, TC-626: the page is fetched over a connection opened after the nam
 }) => {
   await atSize(page);
   await demoPage.goto('/services/dhcp-dns');
-  await expect(page.getByTestId('dhcp-ack-note')).toContainText('TCP の ACK とは別');
+  // DHCP's ACK is told apart from TCP's on the ACK's own card (REQ-619b).
+  await expect(page.getByTestId('dhcp-ack-note')).toHaveCount(0);
 
   await page.getByTestId('dhcp-run').click();
   // Each result once its message has arrived on screen (REQ-476).
   const lesson = lessonPage.using({ position: page.getByTestId('step-exchange-position') });
   await lesson.stepToEnd();
+  await expect(page.getByTestId('dhcp-ack-note')).toContainText('TCP の ACK とは別');
   const lease = page.getByTestId('dhcp-result');
   await expect(lease).toContainText('192.168.1.101');
-  await expect(page.getByTestId('dhcp-result-where')).toContainText('DHCP Client の下');
+  await expect(page.getByTestId('dhcp-result-where')).toContainText('DHCP クライアント の下');
   // The first device drawn is the DHCP client; its leased address is under it.
   await expect
     .poll(() =>
@@ -167,22 +170,19 @@ test('TC-629: the TCP lesson shows a connection’s numbers once its three messa
   await demoPage.goto('/simulation/tcp-handshake');
   await expect(page.getByTestId('tcp-arp-note')).toHaveCount(0);
   await page.getByTestId('tcp-connect').click();
-  await expect(page.getByTestId('tcp-arp-note')).toContainText(
-    '尋ねるのは最初の SYN のときだけです',
-  );
 
   const more = page.getByTestId('tcp-more-detail');
   await expect(more).toContainText('セグメント＝TCP が送る 1 通');
   await expect(more).not.toContainText('localSeq=');
   await expect(page.getByTestId('tcp-numbers-pending')).toContainText('3 回目まで進めると');
 
-  for (const [jump, client, server] of [
-    ['tcp-jump-1', 'SYN_SENT', 'SYN_RECEIVED'],
-    ['tcp-jump-2', 'ESTABLISHED', 'SYN_RECEIVED'],
-    ['tcp-jump-3', 'ESTABLISHED', 'ESTABLISHED'],
+  for (const [n, client, server] of [
+    [1, 'SYN_SENT', 'SYN_RECEIVED'],
+    [2, 'ESTABLISHED', 'SYN_RECEIVED'],
+    [3, 'ESTABLISHED', 'ESTABLISHED'],
   ] as const) {
-    if (jump === 'tcp-jump-3') await expect(more).not.toContainText('localSeq=');
-    await page.getByTestId(jump).click();
+    if (n === 3) await expect(more).not.toContainText('localSeq=');
+    await predictAndSend(page, n);
     await expect(page.getByTestId('tcp-panel-client-state')).toHaveText(client, {
       timeout: 30_000,
     });
@@ -192,6 +192,10 @@ test('TC-629: the TCP lesson shows a connection’s numbers once its three messa
   }
   await expect(page.getByTestId('tcp-connection-numbers')).toContainText('localSeq=');
   await expect(page.getByTestId('tcp-numbers-pending')).toHaveCount(0);
+  // The ARP note sits with the hop-by-hop controls, shown once the three have been watched.
+  await expect(page.getByTestId('tcp-arp-note')).toContainText(
+    '尋ねるのは最初の SYN のときだけです',
+  );
 });
 
 test('TC-630: the client–server areas are named for whose network each is', async ({
@@ -219,10 +223,12 @@ test('TC-631: the UDP lesson bridges "port" and says what a real network does wi
     'ケーブルの差し込み口ではなく、機器の中の窓口の番号',
   );
   await expect(page.getByTestId('udp-large-hint')).toContainText(
-    '本物のネットワークは、それより大きいデータを小さく分けて送ります',
+    'それより大きいものはいくつかに分けて送ります',
   );
+  // The large send is cut into its pieces and says how (REQ-615).
   await page.getByTestId('udp-send-large').click();
-  const pieces = page.getByTestId('udp-size-pieces');
-  await expect(pieces).toContainText('本物のネットワークなら、3 個に分けて送る大きさです');
-  await expect(pieces).toContainText('この画面では分けずに、1 個のまま届きました');
+  await page.getByTestId('udp-pieces-guess-3').click();
+  const cut = page.getByTestId('udp-fragments');
+  await expect(cut).toHaveAttribute('data-pieces', '3', { timeout: 15_000 });
+  await expect(page.getByTestId('udp-fragments-note')).toContainText('分けるのはルータだけ');
 });

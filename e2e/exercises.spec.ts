@@ -112,8 +112,9 @@ test.describe('in Japanese', () => {
     async ({ page }) => {
       await page.goto('/#/');
       await page.getByTestId(X.galleryCard).click();
-      for (const level of [1, 2, 3, 4])
-        await expect(page.getByTestId(X.level(level))).toBeVisible();
+      for (const level of [1, 2, 3]) await expect(page.getByTestId(X.level(level))).toBeVisible();
+      // A level with no exercises is not offered (REQ-624).
+      await expect(page.getByTestId(X.level(4))).toHaveCount(0);
       // Nothing done yet: the sentence says so instead of showing an empty score.
       await expect(page.getByTestId(X.levelStatus(1))).toHaveText(
         explain(levelSummary([], 1), 'ja'),
@@ -129,15 +130,15 @@ test.describe('in Japanese', () => {
     },
   );
 
-  /** TC-524 — levels without a verified pool say what they are, and cannot be mistaken for cleared. */
-  test('level 4 says it has no exercises yet, and level 3 is not shown as cleared', async ({
+  /** TC-524 — a level without exercises is not offered (REQ-624); level 3 is not shown as cleared. */
+  test('level 4 is not offered, and level 3 is not shown as cleared', async ({
     page,
     demoPage,
   }) => {
     await demoPage.goto('/exercises');
-    await expect(page.getByTestId(X.empty(4))).toBeVisible();
+    await expect(page.getByTestId(X.level(4))).toHaveCount(0);
     await expect(page.getByTestId(X.start(4))).toHaveCount(0);
-    for (const level of [3, 4] as const) {
+    for (const level of [3] as const) {
       await expect(page.getByTestId(X.levelStatus(level))).toHaveText(
         explain(levelSummary([], level), 'ja'),
       );
@@ -388,8 +389,8 @@ test.describe('in Japanese', () => {
     const packet = page.getByTestId(X.diagram).getByTestId(SEL.canvas.packet);
     await changeSomethingWrong(page);
     await check(page, false);
-    await expect(packet).toHaveCount(0);
-
+    // A miss replays its packet without a press (REQ-623, TC-3496); the button plays it again.
+    await expect(packet).toBeVisible();
     await page.getByTestId(X.replay(failing)).click();
     await expect(packet).toBeVisible();
 

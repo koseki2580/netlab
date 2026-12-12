@@ -10,7 +10,7 @@ import { wave1Question } from './examWave1';
  */
 export const EXAM_LEVEL_2: ExamLevel = {
   level: 2,
-  title: { en: 'Level 2 · Intermediate', ja: 'レベル 2・中級' },
+  title: { en: 'Stage 5 · Enterprise', ja: 'ステージ 5・企業ネットワーク' },
   summary: {
     en: 'How networks behave: VLANs and loops, how routes are chosen and changed, packet size, filtering and IPv6.',
     ja: 'ネットワークのふるまい。VLAN とループ、経路の選ばれ方と切り替わり方、パケットの大きさ、フィルタ、IPv6。',

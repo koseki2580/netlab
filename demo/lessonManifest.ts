@@ -495,8 +495,8 @@ export const LESSONS = [
     module: './networking/StpLoopDemo',
     title: { en: 'Spanning Tree', ja: 'スパニングツリー' },
     desc: {
-      en: 'Watch a triangle of switches elect a root bridge, block one redundant port, and reroute B→C traffic through the root.',
-      ja: '3台のスイッチがルートブリッジを選び、余分なポートを1つ閉じ、B→C の通信がルート経由で迂回する様子を見ます。',
+      en: 'Three switches wired in a triangle elect a root bridge and close one port to break the loop. Work out which one, then follow B→C.',
+      ja: '三角形につないだ3台のスイッチがルートブリッジを選び、ループを断つためにポートを1つ閉じます。どのポートかを考えてから、B→C の通信を追います。',
     },
     conceptDeck: 'stp',
     difficulty: 'advanced',
@@ -930,8 +930,8 @@ export const LESSONS = [
     module: './networking/HttpDemo',
     title: { en: 'HTTP/1.1', ja: 'HTTP/1.1' },
     desc: {
-      en: 'Send GET and POST requests over TCP. Inspect the HTTP request/response lifecycle with Connection: close semantics.',
-      ja: 'TCP の上で GET と POST を送り、要求と応答の流れを Connection: close の挙動とあわせて確認します。',
+      en: 'Send GET and POST requests over TCP. Read the HTTP request and response, and see a large message cut into TCP segments of one MSS.',
+      ja: 'TCP の上で GET と POST を送り、要求と応答を読みます。大きなメッセージが MSS ごとの TCP セグメントに分かれる様子も確かめます。',
     },
     conceptDeck: 'http',
     difficulty: 'intermediate',

@@ -1,4 +1,5 @@
 import { expect, test } from './fixtures/harness';
+import { predictAndSend, runHandshake } from './pages/tcpHandshake';
 import { SEL } from './selectors';
 
 /**
@@ -21,14 +22,17 @@ test('TC-3171: a goal is reached only on the step shown, not on a state passed t
   const timeWait = page.getByTestId('challenge-time-wait');
 
   await page.getByTestId(SEL.tcp.connect).click();
-  // ② straight away: it plays through the half-open moment and rests with the Client connected.
-  await page.getByTestId('tcp-jump-2').click();
+  // ① rests at the half-open moment and reaches it; ② rests with the Client connected.
+  // (Playing ② through the half-open moment unreached is TC-3170: ② waits for ① here, REQ-613.)
+  await predictAndSend(page, 1);
+  await expect(server).toHaveText('SYN_RECEIVED', SETTLE);
+  await expect(halfOpen).toHaveAttribute('data-reached', 'true');
+  await predictAndSend(page, 2);
   await expect(client).toHaveText('ESTABLISHED', SETTLE);
   await expect(server).toHaveText('SYN_RECEIVED');
-  await expect(halfOpen).toHaveAttribute('data-reached', 'false');
-  await expect(page.getByTestId('challenges-count')).toHaveAttribute('data-reached', '0');
+  await expect(page.getByTestId('challenges-count')).toHaveAttribute('data-reached', '1');
 
-  await page.getByTestId('tcp-jump-3').click();
+  await predictAndSend(page, 3);
   await expect(server).toHaveText('ESTABLISHED', SETTLE);
 
   await page.getByTestId(SEL.tcp.disconnect).click();
@@ -46,7 +50,7 @@ test('TC-3171: a goal is reached only on the step shown, not on a state passed t
   await page.getByTestId('tcp-jump-3').click();
   await expect(client).toHaveText('TIME_WAIT', SETTLE);
   await expect(timeWait).toHaveAttribute('data-reached', 'true');
-  await expect(page.getByTestId('challenges-count')).toHaveAttribute('data-reached', '1');
+  await expect(page.getByTestId('challenges-count')).toHaveAttribute('data-reached', '2');
 });
 
 test('TC-3173: after Disconnect the explainer, the speech bubble and the ARP note teach the close', async ({
@@ -56,9 +60,7 @@ test('TC-3173: after Disconnect the explainer, the speech bubble and the ARP not
   test.setTimeout(120_000);
   await lessonPage.open('/simulation/tcp-handshake');
   await page.getByTestId(SEL.tcp.connect).click();
-  for (const jump of ['tcp-jump-1', 'tcp-jump-2', 'tcp-jump-3']) {
-    await page.getByTestId(jump).click();
-  }
+  await runHandshake(page);
   await expect(page.getByTestId('tcp-panel-server-state')).toHaveText('ESTABLISHED', SETTLE);
   await page.getByTestId(SEL.tcp.disconnect).click();
 
@@ -68,9 +70,7 @@ test('TC-3173: after Disconnect the explainer, the speech bubble and the ARP not
   await expect(page.getByTestId('tcp-jump-3')).toContainText('③ FIN');
   await expect(page.getByTestId('tcp-jump-4')).toContainText('④ ACK');
   await expect(gloss).not.toContainText('SYN');
-  await expect(page.getByTestId('tcp-next-hint')).toHaveText(
-    'Now press ①, ②, ③, ④ below, in order.',
-  );
+  await expect(page.getByTestId('tcp-next-hint')).toHaveText('Now press ①, ②, ③, ④, in order.');
   await expect(page.getByTestId('lesson-lead')).toContainText('Closing takes four messages');
   await expect(page.getByTestId('tcp-time-wait-why')).toContainText(
     'only a Client that is still waiting can answer it',

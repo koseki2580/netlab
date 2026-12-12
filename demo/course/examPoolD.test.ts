@@ -25,7 +25,7 @@ const right = (id: string) => question(id).options[question(id).answer]!.en;
 describe('wave D sits in the slots of its stage’s tests (TC-2600)', () => {
   const LEVEL_OF: Record<string, number> = {
     'mac-learning': 6,
-    optical: 6,
+    optical: 4,
     plpmtud: 7,
     'dhcp-lease': 1,
     cgnat: 1,

@@ -44,6 +44,9 @@ const ARP_SCOPE = '[data-testid="netlab-canvas"]';
 
 const CARD_STYLE: CSSProperties = { ...LESSON_CARD, border: '1px solid var(--netlab-bg-surface)' };
 
+/** The step box's height: its controls and hint whole, the steps it lists scrolled under them (REQ-604). */
+const STEP_BOX_HEIGHT = 160;
+
 // The plain first line of the lesson: larger than everything around it, and
 // in the reading face rather than the monospace the readouts use.
 const LEAD_STYLE: CSSProperties = {
@@ -581,11 +584,13 @@ function ArpDemoInner({ scene, onScene }: { scene: ArpScene; onScene: (next: Arp
                 send buttons, it is on screen right after a send; below the
                 timeline it was out of sight. */}
             {hasTrace ? (
-              // A fixed height: the steps it lists as you go scroll inside it
-              // instead of pushing the timeline down, or spilling over the note.
+              // A fixed height with room for its button, status and hint: the
+              // steps it lists as you go scroll in what is left, inside the box,
+              // instead of pushing the timeline down or spilling over the note
+              // (REQ-604). At 120px the hint was cut off.
               <div
                 data-testid="arp-step-controls"
-                style={{ marginTop: 8, height: 120, overflowY: 'auto' }}
+                style={{ marginTop: 8, height: STEP_BOX_HEIGHT, overflowY: 'auto' }}
               >
                 <StepControls primary={false} />
               </div>
@@ -606,7 +611,7 @@ function ArpDemoInner({ scene, onScene }: { scene: ArpScene; onScene: (next: Arp
             <div
               data-testid="lesson-trace-timeline"
               style={{
-                height: 360,
+                height: 320,
                 border: '1px solid var(--netlab-bg-surface)',
                 borderRadius: 10,
                 overflow: 'hidden',

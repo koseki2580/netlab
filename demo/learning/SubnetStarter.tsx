@@ -8,8 +8,8 @@ import { useT } from '../localeContext';
  * trial with no binary behind them scored zero and learned nothing; the one
  * idea the beginner path needs from this page — two addresses are on the same
  * network when their network part matches — was never said plainly. This shows
- * it: each address is printed large with its network part bold and underlined,
- * and the learner compares the bold parts four times.
+ * it: each address is printed large, the learner decides four times, and each
+ * answer reveals the pair's network parts bold and underlined.
  */
 interface Pair {
   readonly a: string;
@@ -102,21 +102,29 @@ const CHOSEN: React.CSSProperties = {
   fontWeight: 700,
 };
 
-/** One address, large, with the network part bold and underlined. */
-function Address({ cidr, testId }: { cidr: string; testId: string }) {
+/**
+ * One address, large. Once its pair is answered the network part is bold and
+ * underlined and the machine part lighter; before that both read the same, so
+ * the type does not give the answer away (REQ-621).
+ */
+function Address({ cidr, testId, revealed }: { cidr: string; testId: string; revealed: boolean }) {
   const { network, device, prefix } = splitAddress(cidr);
   return (
     <span
       data-testid={testId}
       style={{ fontFamily: 'monospace', fontSize: 22, whiteSpace: 'nowrap' }}
     >
-      <strong
-        data-part="network"
-        style={{ fontWeight: 800, textDecoration: 'underline', textUnderlineOffset: 4 }}
-      >
-        {network}
-      </strong>
-      <span data-part="device" style={{ fontWeight: 400, opacity: 0.65 }}>
+      {revealed ? (
+        <strong
+          data-part="network"
+          style={{ fontWeight: 800, textDecoration: 'underline', textUnderlineOffset: 4 }}
+        >
+          {network}
+        </strong>
+      ) : (
+        <span data-part="network">{network}</span>
+      )}
+      <span data-part="device" style={revealed ? { fontWeight: 400, opacity: 0.65 } : undefined}>
         {device}
       </span>
       <span style={{ fontSize: 13, opacity: 0.65, marginLeft: 4 }}>{prefix}</span>
@@ -138,8 +146,8 @@ export function SubnetStarter() {
         style={{ margin: '8px 0 4px', fontSize: 17, fontWeight: 700, lineHeight: 1.6 }}
       >
         {t(
-          'If the bold numbers match, the two are on the same network.',
-          '太字の数字が同じなら、同じネットワークです。',
+          'With /24, two addresses are on the same network when their first three numbers match.',
+          '/24 なら、最初の 3 つの数が同じとき、同じネットワークです。',
         )}
       </p>
       <p
@@ -147,8 +155,8 @@ export function SubnetStarter() {
         data-testid="subnet-starter-rule"
       >
         {t(
-          'The bold, underlined part is the network. The lighter part after it is the number of one machine on that network. The mark /24 (mask 255.255.255.0) means "the first three numbers are the network"; /16 means the first two.',
-          '太字で下線のついた部分がネットワークです。そのあとのうすい字は、その中の機器 1 台の番号です。/24（マスク 255.255.255.0）は「最初の 3 つの数がネットワーク」という印です。/16 なら最初の 2 つです。',
+          'The mark /24 (mask 255.255.255.0) means "the first three numbers are the network"; /16 means the first two. The numbers after the network part are one machine on that network. Decide first: once you answer, the network part is shown bold and underlined.',
+          '/24（マスク 255.255.255.0）は「最初の 3 つの数がネットワーク」という印です。/16 なら最初の 2 つです。ネットワークの部分のあとの数は、その中の機器 1 台の番号です。まず自分で決めてください。答えると、ネットワークの部分が太字と下線で示されます。',
         )}
       </p>
       <ol style={{ margin: 0, paddingLeft: 20, display: 'grid', gap: 16 }}>
@@ -162,9 +170,9 @@ export function SubnetStarter() {
               <div
                 style={{ display: 'flex', flexWrap: 'wrap', alignItems: 'baseline', gap: '0 12px' }}
               >
-                <Address cidr={pair.a} testId={`${question}-a`} />
+                <Address cidr={pair.a} testId={`${question}-a`} revealed={answered} />
                 <span>{t('and', 'と')}</span>
-                <Address cidr={pair.b} testId={`${question}-b`} />
+                <Address cidr={pair.b} testId={`${question}-b`} revealed={answered} />
               </div>
               <div style={{ display: 'flex', flexWrap: 'wrap', gap: 8, marginTop: 6 }}>
                 <button

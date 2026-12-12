@@ -31,7 +31,7 @@ export function examVerdict({
   if (missed === 0) {
     return level === 1
       ? { en: 'Full marks. You have the basics.', ja: '満点です。基本は身についています。' }
-      : { en: 'Full marks. You passed this level.', ja: '満点です。このレベルは合格です。' };
+      : { en: 'Full marks. You passed this test.', ja: '満点です。このテストは合格です。' };
   }
   if (score >= passMark && notLearned > 0) {
     return wrong > 0

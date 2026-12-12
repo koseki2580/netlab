@@ -1,4 +1,5 @@
 import { expect, test } from './fixtures/harness';
+import { predictAndSend, runHandshake } from './pages/tcpHandshake';
 import { SEL } from './selectors';
 
 /**
@@ -24,12 +25,9 @@ test(
 
     await page.getByTestId(SEL.tcp.connect).click();
 
-    // The state badges follow the step (TC-LESSON-TCP-STATES), so play the whole
-    // handshake through before reading the final states.
-    // Stepping now carries on from one segment into the next, so the whole
-    // exchange is many steps; press until there is nothing left to show.
-    await lessonPage.stepToEnd();
-    await expect(lessonPage.next, 'the handshake has been played through').toBeDisabled();
+    // The state badges follow the message on screen (REQ-613): predict and
+    // play each of the three in turn before reading the final states.
+    await runHandshake(page);
 
     // Both ends reaching ESTABLISHED means all three segments were delivered:
     // the client's SYN, the server's SYN-ACK, and the client's ACK.
@@ -52,7 +50,7 @@ test('TC-2941: playing only the SYN leaves the Server half-open and reaches the 
   await page.getByTestId('challenge-half-open-hint-button').click();
   await expect(page.getByTestId('challenge-half-open-hint')).toBeVisible();
 
-  await page.getByTestId('tcp-jump-1').click();
+  await predictAndSend(page, 1);
   await expect(page.getByTestId(SEL.tcp.serverState)).toContainText('SYN_RECEIVED', {
     timeout: 15000,
   });

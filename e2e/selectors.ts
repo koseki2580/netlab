@@ -378,6 +378,30 @@ export const SEL = {
     points: 'course-points',
   },
   /** Hands-on exercises: the hub, a level, one exercise, placement and the record. */
+  /** The learning path and its tests, named by stage (REQ-624). */
+  learningPath: {
+    page: 'path-page',
+    stageTitle: (n: number) => `path-stage-${n}-title`,
+    examLevel: (level: number) => `exam-level-${level}`,
+  },
+  /** The subnetting page: its starter card and its drill (REQ-621, REQ-622). */
+  subnetPractice: {
+    starterPair: (n: number) => `subnet-starter-q${n}`,
+    starterAddress: (n: number, side: 'a' | 'b') => `subnet-starter-q${n}-${side}`,
+    starterSame: (n: number) => `subnet-starter-q${n}-same`,
+    drillPrompt: 'subnet-drill-prompt',
+    drillInput: 'subnet-drill-input',
+    drillCheck: 'subnet-drill-check',
+    drillYes: 'subnet-drill-yes',
+    drillNo: 'subnet-drill-no',
+    drillCorrect: 'subnet-drill-correct',
+    drillIncorrect: 'subnet-drill-incorrect',
+    drillAdvance: 'subnet-drill-advance',
+    andGrid: 'subnet-and-grid',
+    andCell: (n: number) => `subnet-and-cell-${n}`,
+    andCheck: 'subnet-and-check',
+    andResult: 'subnet-and-result',
+  },
   exercises: {
     galleryCard: 'gallery-exercises-card',
     /** Hub and level page. */
@@ -424,6 +448,11 @@ export const SEL = {
     triesNote: 'exercise-tries-note',
     diagramNotes: 'exercise-diagram-notes',
     replay: (checkId: string) => `exercise-replay-${checkId}`,
+    /** Two devices with one address: the ARP question for it and its two answers (REQ-623). */
+    arpDuplicate: 'exercise-arp-duplicate',
+    arpAsk: 'exercise-arp-ask',
+    arpAnswer: 'exercise-arp-answer',
+    arpReal: 'exercise-arp-real',
     /** The n-th address offered for a host (levels 1 and 2). */
     chip: (index: number) => `exercise-chip-${index}`,
     hint: 'exercise-hint',
@@ -478,6 +507,25 @@ export const SEL = {
     traceStatus: 'stp-trace-status',
     /** Ping one host pair, named by the two hosts' letters. */
     ping: (pair: string) => `stp-ping-${pair}`,
+    /** A switch's bridge priority (a select of 802.1D-2004 values, REQ-609). */
+    priority: (switchId: string) => `stp-priority-${switchId}`,
+    /** The root election card: predictions, the BPDU list and the result (REQ-610). */
+    election: 'stp-election',
+    predictRoot: (switchId: string) => `stp-predict-root-${switchId}`,
+    /** `ab`, `ac`, `bc` or `none`. */
+    predictLink: (link: string) => `stp-predict-link-${link}`,
+    exchange: 'stp-exchange',
+    bpdu: 'stp-bpdu',
+    bpduNote: 'stp-bpdu-note',
+    bpduNext: 'stp-bpdu-next',
+    bpduSkip: 'stp-bpdu-skip',
+    electionResult: 'stp-election-result',
+    verdictRoot: 'stp-verdict-root',
+    verdictLink: 'stp-verdict-link',
+    blockedWhy: 'stp-blocked-why',
+    rootBridge: 'stp-root-bridge',
+    blockedLink: 'stp-blocked-link',
+    caption: 'stp-caption',
   },
   /** The IGMP snooping lesson's own controls. */
   multicast: {
@@ -488,6 +536,18 @@ export const SEL = {
     result: 'multicast-result',
     /** One VLAN 10 receiver's outcome of the last send, named by its label. */
     outcome: (label: string) => `multicast-outcome-${label.toLowerCase()}`,
+    /** SW1's snooping table card, its rows, and the last IGMP message's line (REQ-611). */
+    snooping: 'multicast-snooping',
+    snoopingRow: 'multicast-snooping-row',
+    igmpLine: 'multicast-igmp-line',
+    groupMac: 'multicast-group-mac',
+  },
+  /** The OSPF convergence lesson's prediction and probe route (REQ-608, REQ-612). */
+  ospfLesson: {
+    sendProbe: 'ospf-send-probe',
+    predict: (router: string) => `ospf-predict-${router.toLowerCase()}`,
+    predictResult: 'ospf-predict-result',
+    routeCurrent: 'ospf-route-current',
   },
   /** The embed demo's simulated light-mode host page. */
   embed: {
@@ -538,6 +598,64 @@ export const SEL = {
     /** The pinned lesson's diagram and the action bar under it, on a phone. */
     diagram: 'lesson-diagram',
     actions: 'lesson-actions',
+  },
+  /** A pinned lesson on a phone, and what it pins (REQ-602..605). */
+  pinnedLesson: {
+    diagram: 'lesson-diagram',
+    actions: 'lesson-actions',
+    panel: 'lesson-panel',
+    stepStatus: 'lesson-step-status',
+    ttlSend: 'ttl-ping-send',
+    tracerouteRun: 'traceroute-run',
+    routeTable: 'multi-hop-route-table',
+    arpSend: 'demo-primary-action',
+    arpStepBox: 'arp-step-controls',
+    arpStep: 'demo-step-action',
+    arpStepReadout: 'step-readout',
+    arpStepHint: 'step-hint',
+    arpNote: 'arp-remember-note',
+    interfaceSend: 'interface-send',
+    tcpFlowRun: 'tcp-flow-run',
+    vpcGuessArrives: 'vpc-guess-arrives',
+    vpcSend: 'vpc-send',
+  },
+  /** The MTU lesson's prediction and the Hop Inspector's fragment fields (REQ-617, REQ-618). */
+  mtuFields: {
+    brief: 'mtu-brief',
+    predict: 'mtu-predict',
+    count: (n: number) => `mtu-predict-count-${n}`,
+    offset: (bytes: number) => `mtu-predict-offset-${bytes}`,
+    result: 'mtu-predict-result',
+    ping: 'demo-primary-action',
+    row: 'trace-hop',
+    inspector: 'hop-inspector',
+  },
+  /** The DHCP & DNS lesson's prediction and per-message DHCP fields (REQ-619). */
+  dhcpFields: {
+    run: 'dhcp-run',
+    card: 'dhcp-card',
+    predict: 'dhcp-predict',
+    guess: (choice: string) => `dhcp-predict-${choice}`,
+    result: 'dhcp-predict-result',
+    fields: 'dhcp-fields',
+    field: (name: string) => `dhcp-field-${name}`,
+    ackNote: 'dhcp-ack-note',
+    step: 'demo-primary-action',
+    stepHint: 'step-hint',
+    position: 'step-exchange-position',
+    node: 'topology-node',
+  },
+  /** The HTTPS lesson's message fields and on-path observer view (REQ-620). */
+  httpsFields: {
+    brief: 'lesson-brief',
+    run: 'tls-run-handshake',
+    arrow: 'https-arrow',
+    field: (name: string) => `https-field-${name}`,
+    showAll: 'https-show-all',
+    guessHellos: 'https-guess-hellos',
+    answer: 'https-eavesdrop-answer',
+    observer: 'https-observer-toggle',
+    sealed: 'https-sealed',
   },
   /** The NAT lesson's sends and translation table (REQ-601). */
   natLesson: {

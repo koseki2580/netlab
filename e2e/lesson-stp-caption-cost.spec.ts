@@ -1,4 +1,5 @@
 import { expect, test } from './fixtures/harness';
+import { showStpElection } from './stpElection';
 
 test.use({ viewportPreset: 'wide' });
 
@@ -24,6 +25,7 @@ test('the brief names the elected root and blocked link, and each port shows its
   demoPage,
 }) => {
   await demoPage.goto('/networking/stp');
+  await showStpElection(page);
   const caption = page.getByTestId(STP.caption);
   await expect(caption).toContainText(
     'Root is Switch A, and spanning tree blocks the Switch B – Switch C link.',
@@ -31,7 +33,8 @@ test('the brief names the elected root and blocked link, and each port shows its
   await expect(page.getByTestId(STP.portCost('bc'))).toHaveText('root path cost 19');
   await expect(page.getByTestId(STP.portCost('ab'))).toHaveText('root path cost 0');
 
-  await page.getByTestId(STP.priority('switch-b')).fill('0');
+  await page.getByTestId(STP.priority('switch-b')).selectOption('0');
+  await showStpElection(page);
   await expect(page.getByTestId(STP.rootBridge)).toContainText('Root bridge: 0/');
   await expect(caption).toContainText(
     'Root is Switch B, and spanning tree blocks the Switch A – Switch C link.',
@@ -69,7 +72,8 @@ test.describe(() => {
   /** TC-3243 — the same in Japanese. */
   test('the brief and the costs are in Japanese too', async ({ page, demoPage }) => {
     await demoPage.goto('/networking/stp');
-    await page.getByTestId(STP.priority('switch-b')).fill('0');
+    await page.getByTestId(STP.priority('switch-b')).selectOption('0');
+    await showStpElection(page);
     const caption = page.getByTestId(STP.caption);
     await expect(caption).toContainText(
       'ルートは Switch B で、スパニングツリーは Switch A – Switch C のリンクを遮断しています。',

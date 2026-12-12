@@ -27,7 +27,7 @@ function TraceInspectorDemoInner() {
   }, []);
 
   return (
-    <LessonSplit>
+    <LessonSplit pinned>
       <LessonCanvas canvas={<NetlabCanvas />}>
         <LessonNote
           data-testid="lesson-brief"

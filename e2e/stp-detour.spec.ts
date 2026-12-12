@@ -1,4 +1,5 @@
 import { expect, test } from './fixtures/harness';
+import { showStpElection } from './stpElection';
 import { SEL } from './selectors';
 
 test.use({ viewportPreset: 'wide' });
@@ -24,7 +25,8 @@ test('the spanning-tree lesson delivers B to C around the blocked segment', asyn
   await expect(page.getByTestId(SEL.app.root)).toBeVisible();
   await expect(page.getByTestId(SEL.canvas.node).first()).toBeVisible();
 
-  // The lesson opens idle; the learner sends the ping the brief describes.
+  // The lesson opens idle; the learner sees the election, then sends the ping the brief describes.
+  await showStpElection(page);
   await page.getByTestId(SEL.stp.ping('bc')).click();
   await expect(page.getByTestId(SEL.stp.traceStatus)).toHaveText('Trace status: delivered');
   await expect(page.getByTestId(SEL.stp.blockedSegment)).toHaveText('Blocked segment used: no');
@@ -53,6 +55,7 @@ test('every ping the spanning-tree lesson offers arrives', async ({ page, demoPa
   await expect(page.getByTestId(SEL.app.root)).toBeVisible();
   await expect(page.getByTestId(SEL.canvas.node).first()).toBeVisible();
 
+  await showStpElection(page);
   for (const pair of PAIRS) {
     await test.step(`ping ${pair.id}`, async () => {
       await page.getByTestId(SEL.stp.ping(pair.id)).click();
@@ -75,12 +78,14 @@ test.describe('challenges', () => {
     // The card is there before any ping (X5), and nothing is reached yet.
     const first = page.getByTestId('challenge-direct-bc');
     await expect(first).toHaveAttribute('data-reached', 'false');
+    await showStpElection(page);
     await page.getByTestId('stp-ping-bc').click();
     await expect(first).toHaveAttribute('data-reached', 'false');
     await expect(page.getByTestId('challenge-direct-bc-hint')).toHaveCount(0);
     await page.getByTestId('challenge-direct-bc-hint-button').click();
     await expect(page.getByTestId('challenge-direct-bc-hint')).toBeVisible();
-    await page.getByTestId('stp-priority-switch-b').fill('0');
+    await page.getByTestId('stp-priority-switch-b').selectOption('0');
+    await showStpElection(page);
     await page.getByTestId('stp-ping-bc').click();
     await expect(first).toHaveAttribute('data-reached', 'true');
     await expect(page.getByTestId('challenge-direct-bc-why')).toContainText(

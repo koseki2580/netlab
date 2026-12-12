@@ -9,7 +9,7 @@ describe('what the score card says about the mark', () => {
       '満点です。基本は身についています。',
     );
     expect(examVerdict({ score: 10, passMark: 8, level: 2 }).ja).toBe(
-      '満点です。このレベルは合格です。',
+      '満点です。このテストは合格です。',
     );
   });
 

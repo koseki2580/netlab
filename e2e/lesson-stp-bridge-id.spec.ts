@@ -1,4 +1,5 @@
 import { expect, test } from './fixtures/harness';
+import { showStpElection } from './stpElection';
 
 test.use({ viewportPreset: 'wide' });
 
@@ -35,7 +36,8 @@ test('each switch shows its bridge ID, and a priority tie goes to the lower MAC'
   );
 
   // A tie on priority: the card follows the change, and A's lower MAC wins.
-  await page.getByTestId(STP.priority('switch-b')).fill('4096');
+  await page.getByTestId(STP.priority('switch-b')).selectOption('4096');
+  await showStpElection(page);
   await expect(page.getByTestId(STP.bridgeId('switch-b'))).toHaveText(
     'Bridge ID 4096/02:00:00:0b:00:01',
   );

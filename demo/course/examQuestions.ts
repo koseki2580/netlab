@@ -466,7 +466,7 @@ export interface ExamLevel {
 
 export const EXAM_LEVEL_1: ExamLevel = {
   level: 1,
-  title: { en: 'Level 1 · Beginner', ja: 'レベル 1・入門' },
+  title: { en: 'Stage 4 · Transport and services', ja: 'ステージ 4・トランスポートとサービス' },
   summary: {
     en: 'The parts of a network, addresses, and the services every device relies on.',
     ja: 'ネットワークの部品、アドレス、どの機器も頼っているサービス。',

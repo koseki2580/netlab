@@ -42,29 +42,39 @@ window.USER_GUIDE_CONTENT = {
       },
       {
         id: "learning-path",
-        title: "学習の道すじ（7 つの Level）",
-        html: `<p>基本から最新までを、7 つの Level に分けて順に学べます。ギャラリーの「学習の道すじ（7 つの Level）→」か、実習問題のページから開けます。アドレスは <code>#/path</code> です。</p>
+        title: "学習の道すじ（7 つのステージ）",
+        html: `<p>基本から最新までを、7 つのステージに分けて順に学べます。ギャラリーの「学習の道すじ（7 つのステージ）→」か、実習問題のページから開けます。アドレスは <code>#/path</code> です。</p>
                <ol>
                  <li><strong>準備</strong> — ビットとバイト、入門コース、サブネットの練習など</li>
-                 <li><strong>LAN</strong> — スイッチ、ARP、VLAN、物理層（デュプレックス、PoE、LLDP）、スイッチの MAC 学習、光ファイバのリンクバジェットと DWDM、PON（スプリッタで分け合う光回線）</li>
+                 <li><strong>LAN</strong> — スイッチ、ARP、VLAN、物理層（デュプレックス、PoE、LLDP）、スイッチの MAC 学習</li>
                  <li><strong>IP</strong> — VLSM（大きさの違うサブネットに分ける練習）、経路、ICMP と traceroute（4 つの ICMP メッセージを予想して確かめる）、1 ホップずつの流れ、MTU、PPPoE と MSS クランプ、IPv6 アドレスの表記とプレフィックス設計、PLPMTUD（ICMP なしで経路 MTU を探す）</li>
                  <li><strong>トランスポートとサービス</strong> — UDP・TCP、DHCP と DHCP リレー、DNS・DNSSEC、HTTP とキャッシュ、メール（SMTP・SPF・DKIM・DMARC）、VoIP（SIP・RTP）、NAT、端末と模擬サーバ、DHCP リースの更新と再バインド、キャリアグレード NAT、ポーリングと WebSocket、SCTP のマルチホーミングとストリーム</li>
                  <li><strong>企業ネットワーク</strong> — スパニングツリー（RSTP の代替ポートと MSTP を含む）、OSPF とエリア、EIGRP の DUAL、BFD による障害の検出、経路の再配布、ACL とアクセスポートの保護（802.1X など）、冗長化、QoS（マーキングとキューイング）、syslog・SNMP・NTP、IPv6 と近隣探索、Wi-Fi 6/7・WPA3・ローミングを含む無線、NTP と PTP の時刻同期</li>
-                 <li><strong>事業者とデータセンター</strong> — IS-IS、BGP の最適経路とコミュニティ、RPKI、ECMP、スパイン・リーフ構成、ロードバランサ、セグメントルーティング、MPLS-TE、トンネル、拠点間 VPN（IPsec・WireGuard）、MPLS、VXLAN、マルチキャスト（PIM を含む）、iBGP のルートリフレクタ、RoCEv2 のためのロスレス Ethernet（PFC・ECN）、Q-in-Q、BGP グレースフルリスタートと BFD、TSN（時間を区切った送信）</li>
+                 <li><strong>事業者とデータセンター</strong> — IS-IS、BGP の最適経路とコミュニティ、RPKI、ECMP、スパイン・リーフ構成、ロードバランサ、セグメントルーティング、MPLS-TE、トンネル、拠点間 VPN（IPsec・WireGuard）、MPLS、VXLAN、マルチキャスト（PIM を含む）、iBGP のルートリフレクタ、RoCEv2 のためのロスレス Ethernet（PFC・ECN）、Q-in-Q、BGP グレースフルリスタートと BFD、TSN（時間を区切った送信）、光ファイバのリンクバジェットと DWDM、PON（スプリッタで分け合う光回線）</li>
                  <li><strong>最新とクラウド</strong> — クラウドのネットワーク（VPC）、SD-WAN、ゼロトラストアクセス、ストリーミングテレメトリ、TLS 1.3、ECH、耐量子の鍵交換、DNS の暗号化、Happy Eyeballs と NAT64、エニーキャストと CDN、NAT 越え（STUN・TURN・ICE）、NETCONF と YANG、HTTP/2、QUIC の接続移行、Multipath TCP、HTTP/3、MASQUE、輻輳制御、ウィンドウスケールと SACK、L4S、CUBIC と RACK-TLP、5G コアのユーザプレーン、Kubernetes のネットワーク</li>
                </ol>
-               <p>各 Level には、レッスンと、合格に必要なもの（入門コース・実習問題のレベル・パケットの問題のレベル・修了テスト）があります。<strong>Level は、そこに並ぶものがすべて済んだときに合格</strong>で、次の Level が開きます。テストに合格しただけでは、その Level の問題のレベルが残っていれば合格になりません。</p>
-               <p>前にテストに合格していた方は、その合格がそのまま残ります。Level にほかの問題が残っていれば、Level のカードに「この Level のテストの合格は残っています」と出るので、残りを済ませてください。</p>
-               <p>どの Level にも自分のテストがあります。テストは Level の名前で呼びます（「Level 1 のテスト」など）。Level 6 には 2 つあり、「Level 6 のテスト 1」「Level 6 のテスト 2」です。テストのページの一覧は、Level の順に並びます。</p>
-               <p>まだ開いていない Level も、レッスンや問題はいつでも開いて読めます。止められるのは「合格」だけです。ページのいちばん上に、次にやることが 1 つ出ます。まだレッスンのない話題は「準備中」として載っています。</p>
+               <p>各ステージには、レッスンと、合格に必要なもの（入門コース・実習問題のレベル・パケットの問題のレベル・修了テスト）があります。<strong>ステージは、そこに並ぶものがすべて済んだときに合格</strong>で、次のステージが開きます。テストに合格しただけでは、そのステージの問題のレベルが残っていれば合格になりません。「レベル」という言葉は、実習問題とパケットの問題の段階にだけ使います。</p>
+               <p>前にテストに合格していた方は、その合格がそのまま残ります。ステージにほかの問題が残っていれば、ステージのカードに「このステージのテストの合格は残っています」と出るので、残りを済ませてください。</p>
+               <p>どのステージにも自分のテストがあります。テストはステージの名前で呼びます（「ステージ 1 のテスト」など）。ステージ 6 には 2 つあり、「ステージ 6 のテスト 1」「ステージ 6 のテスト 2」です。テストのページの一覧は、ステージの順に並びます。</p>
+               <p>まだ開いていないステージも、レッスンや問題はいつでも開いて読めます。止められるのは「合格」だけです。ページのいちばん上に、次にやることが 1 つ出ます。まだレッスンのない話題は「準備中」として載っています。</p>
                <p>復習の時期が来た問題があると、各段階に「復習 N 問」と表示されます。押すと、その段階のレッスンの問題だけを復習できます。</p>
 `
       },
       {
+        id: "subnetting-practice",
+        title: "サブネットの練習",
+        html: `<p>サブネットの練習（<code>#/learning/subnetting</code>）は、上の「まずはここから：同じネットワーク？」のカードと、その下の 10 問の練習でできています。</p>
+               <ul>
+                 <li><strong>まず決めてから見る</strong> — カードのアドレスは、はじめは同じ太さで出ます。「同じネットワーク」か「別のネットワーク」を押すと、その組のネットワークの部分が太字と下線で示されます。</li>
+                 <li><strong>含まれますか？の問題</strong> — 「はい」「いいえ」のボタンで答えます。押すとすぐに判定され、まちがえたときは「答え: はい」のように出ます。</li>
+                 <li><strong>ネットワークアドレスの問題</strong> — 答えたあとに「AND を 1 ビットずつ」が出ます。マスクが区切る数について、ホストとマスクの 8 ビットが並びます。結果のマスを 1 回押すと 1、もう 1 回押すと 0 になり、8 つ埋めて「ビットをたしかめる」を押すと、1 マスずつ正誤と、結果の数（例：63 AND 248 = 56）が出ます。スマートフォンでは、1 ビットが 1 行になります。</li>
+               </ul>`
+      },
+      {
         id: "final-test",
         title: "修了テスト",
-        html: `<p>修了テストは、学んだことが身についたかを自分で確かめるためのページです。入門コースを最後まで進めると出る「Level 1 のテストへ →」から、Level 1 のテストが開きます。</p>
-               <p>テストは Level ごとにあり、「Level 1 のテスト」のように Level の名前で呼びます。ページ上部のボタンで、Level の順に切り替えます。</p>
+        html: `<p>修了テストは、学んだことが身についたかを自分で確かめるためのページです。入門コースを最後まで進めると出る「テストへ →」のボタンから、ステージ 1 のテストが開きます。</p>
+               <p>テストはステージごとにあり、「ステージ 1 のテスト」のようにステージの名前で呼びます。ページ上部のボタンで、ステージの順に切り替えます。</p>
                <h3>受け方</h3>
                <ol>
                  <li>最初のカード「このテストの範囲と、学ぶ順番」に並ぶレッスンを、上から順に開いて学びます。</li>
@@ -78,10 +88,10 @@ window.USER_GUIDE_CONTENT = {
                  <li>不合格のときは、点数と、どの問題を間違えたか、それを教えているレッスンへの「復習する：…」のリンクだけが出ます。どの問題にも ✓ や ✗、正解、解説は出ません。正解と解説は、合格したときに表示されます。</li>
                  <li>「もう一度受ける」で、回答を消して選択肢の並びを変えてやり直せます。不合格のあとは、<strong>まちがえた話題ごとに</strong>「復習する」のレッスンを開くと押せるようになります。ボタンの下に、いくつ開いたかが出ます。</li>
                  <li>ページを読み込み直しても、新しいタブで開いても、この決まりは変わりません。新しいタブでは「テストを始める」の下に、まだ開いていない復習のレッスンが並びます。</li>
-                 <li>「このレベルを実習問題で練習する →」で、同じレベルの<a href="#hands-on-exercises">実習問題</a>へ行けます。</li>
+                 <li>「このステージを実習問題で練習する →」で、<a href="#hands-on-exercises">実習問題</a>へ行けます。</li>
                </ul>
-               <div class="callout">合格すると、ギャラリーの進み具合に記録されます。レベルを切り替えると、回答は引き継がれず最初からになります。</div>
-               <p>アドレスで直接開くこともできます。アドレスの数字は Level の番号で、Level 1 のテストは <code>#/course/exam/1</code>、Level 4 のテストは <code>#/course/exam/4</code> です。テストが 2 つある Level 6 の 2 つ目は <code>#/course/exam/6/2</code> です。数字のない <code>#/course/exam</code> は Level 4 のテストを開きます。ほかのテストは、学習の道すじの各 Level からも開けます。</p>`
+               <div class="callout">合格すると、ギャラリーの進み具合に記録されます。テストを切り替えると、回答は引き継がれず最初からになります。</div>
+               <p>アドレスで直接開くこともできます。アドレスの数字はステージの番号で、ステージ 1 のテストは <code>#/course/exam/1</code>、ステージ 4 のテストは <code>#/course/exam/4</code> です。テストが 2 つあるステージ 6 の 2 つ目は <code>#/course/exam/6/2</code> です。数字のない <code>#/course/exam</code> はステージ 4 のテストを開きます。ほかのテストは、学習の道すじの各ステージからも開けます。</p>`
       },
       {
         id: "hands-on-exercises",
@@ -119,6 +129,8 @@ window.USER_GUIDE_CONTENT = {
                  <li><strong>ACL の問題の「開ける」は、tcp の 80 番で調べます</strong> — ping だけを通す行では、目標は「まだ」です。</li>
                  <li><strong>何も変えずに「たしかめる」</strong>を押すと「まだ何も変えていません。」と出て、1 回目には数えません。書きかけの欄があるときも同じで、その欄に移ります。</li>
                  <li>図の「▶ 図で見てみる」は、止まった所に「ここで止まりました」と出します。理由は、結果の文に書かれています。</li>
+                 <li><strong>届かなかった目標があると</strong>、そのパケットが押さなくても図の上をもう一度流れます。スマートフォンでは、図と結果の 1 行目が一緒に見えるところまで画面が動き、結果は図のすぐ下に出ます。</li>
+                 <li><strong>2 台が同じアドレスを使っている</strong>と、結果に「このとき ARP で起きること」が出ます。だれが「192.168.1.1 はだれ？」と聞き、どの 2 台がそれぞれの MAC アドレスで答えるかが書かれます。本物のネットワークでは、あとから来た答えが信じられ、通信が別の機器へ行くことがあります。netlab のシミュレータは片方しか答えないので、ほかの目標が「届く」と出ることがあります。</li>
                </ul>
                <h3>困ったとき</h3>
                <ul>
@@ -126,7 +138,7 @@ window.USER_GUIDE_CONTENT = {
                  <li><strong>答えを見る</strong> — 確認のあと、「解き方の一例」が文章で出ます。「この設定を入れる（そのあと「たしかめる」を押す）」で設定に反映できますが、答えを見た問題は「解けた」には数えません。</li>
                </ul>
                <h3>レベルと「達成」</h3>
-               <p>レベルは 4 つです。レベル 1 は「アドレスと線」、レベル 2 は「スイッチと、かんたんな経路」を扱い、どちらも 100 問以上あります。同じ種類の問題でも、場所・アドレス・こわれている機器が毎回変わります。</p>
+               <p>いま問題があるレベルは 3 つで、一覧にはその 3 つだけが出ます。レベル 1 は「アドレスと線」、レベル 2 は「スイッチと、かんたんな経路」を扱い、どちらも 100 問以上あります。同じ種類の問題でも、場所・アドレス・こわれている機器が毎回変わります。</p>
                <p><strong>レベルは、直近 10 問のうち 7 問をヒントなしで解き、そのレベルのどの種類の問題も、いちばん最近の 1 問が解けていると達成です。</strong>「/数字」の問題では、/16 か /8 の問題を解いたときだけ、その種類が「解けた」になります（/24 の問題は練習として数に入ります）。レベル 1 には 7 種類、レベル 2 には 10 種類の問題があります。</p>
                <ul>
                  <li><strong>数え方</strong> — 選ぶだけの問題は 1 回目の「たしかめる」で、自分で入力する問題は 2 回目までに解けたときに数えます（問題ごとに、はじめに 1 行で出ます）。</li>
@@ -139,7 +151,7 @@ window.USER_GUIDE_CONTENT = {
                </ul>
                <p>各レベルには、短い 2 行が出ます。1 行目は、いま何問解けていて、あと何問か。2 行目は「まだ解けていない種類：…」です。達成すると、2 行目は「つぎは修了テスト（10 問）か、レベル 2 へ。」に変わります。くわしい数え方は「くわしい判定のしかたを見る」を押すと読めます。</p>
                <p>レベル 3 は「経路とフィルタ」で、11 種類・100 問以上あります。OSPF のコストで道を選ばせる問題（行きだけ／行きも帰りも。コストは、設定したルータから出ていく通信にだけ効きます）、3 台のルータで行きと帰りの経路を足す問題、ACL の問題が 3 つ（行の順番、ポート番号つきの行、返事まで止めてしまう一覧）、故障が 2 つ同時にある問題、「/数字」がいちばん長い行が勝つことを使って 2 行を選ぶ問題、BGP の LOCAL_PREF を変えて、2 つあるプロバイダのうち今は使われていない方から出ていかせる設計を選ぶ問題です（LOCAL_PREF は AS パスの長さより先に比べられます。MED は次の問題で扱います）、プロバイダへの 2 本の回線のどちらから出すかを BGP の MED で選ぶ問題（MED を比べるのは同じ隣の AS から来た経路どうしだけです）、OSPF のプライオリティで LAN の DR を選ぶ問題（スパニングツリーとちがい、大きい数字が勝ちます）です。ACL の問題の「開ける」「ログインできる」は、tcp の 80 番・22 番で調べます。経路やコストや一覧は、選ぶのではなく自分で書きます。</p>
-               <div class="callout">レベル 4 は、まだ用意できていません。「このレベルの問題は、まだありません。」と出ます。</div>
+               <div class="callout">レベル 4（いくつもの原因を見つけて直す）は、まだ用意できていないので一覧に出ません。</div>
                <h3>どのレベルから始めるか</h3>
                <p>迷ったら「レベル判定をする」を押してください。質問が 1 つあり、そのあと多くても 8 問を解きます。テストではなく、始める場所を見つけるためのものです。わからない問題は「わからないので次へ」で飛ばせます。</p>
                <h3>学ぶ前と、学んだあとを比べる</h3>
@@ -211,7 +223,7 @@ window.USER_GUIDE_CONTENT = {
                  <li><strong>練習問題とパケットの実習</strong> — スマートフォンでは図の機器が数台ずつの段に並び、名前が読める大きさで描かれます。最初の画面には問題文・目標・図・「たしかめる」が収まり、機器とアドレスの一覧と「なにが起きたか・ことばの説明を読む」は図の下にあります。パケットの実習で「確かめる」を押すと、パケットが動くあいだは図が画面に残り、動き終わってから結果の位置へ移ります。読み込み直しや「戻る」では同じ問題に戻り、答えずに離れたパケットの問題は次に開いたときもう一度出ます。</li>
                  <li><strong>幅の広い画面</strong> — パネルは図の横に並びます。図とパネルの境目をドラッグすると、パネルの幅を広げられます。</li>
                </ul>
-               <p><strong>ARP・TCP のハンドシェイク・DHCP と DNS・NAT</strong> の 4 つのレッスンは、幅の狭い画面では並び方が少し違います。<strong>図は上に固定</strong>され、そのすぐ下に<strong>操作ボタン</strong>（送る、①②③、「次のステップ」）と、いまパケットがどこにいるかを示す <strong>1 行の状況</strong>が並びます。スクロールするのは、その下の説明とパネルだけです。機器は幅の広い画面より近づけて並べてあるので、大きく表示されます。</p>
+               <p>パケットをパネルのボタンから送るレッスンは、幅の狭い画面では並び方が違います。<strong>ARP・TCP のハンドシェイク・DHCP と DNS・NAT・DNS の名前解決・複数ホップ・ICMP・セグメントルーティング・VPC・ロードバランサ・OSPF エリア・企業ネットワークの入口・インターフェースを意識した転送・障害の注入・トレースインスペクタ・TCP フロー制御</strong>です。<strong>図は上に固定</strong>され、パケットが動くあいだも画面に残ります。スクロールするのは、その下の説明とパネルだけです。ARP・TCP のハンドシェイク・DHCP と DNS・NAT・DNS の名前解決・複数ホップでは、図のすぐ下に<strong>操作ボタン</strong>（送る、ping、traceroute、①②③、「次のステップ」）と、いまパケットがどこにいるかを示す <strong>1 行の状況</strong>が並びます。複数ホップでは、経路表は ping の下のパネルにカードとして表示されます。図の高さは画面のおよそ 5 分の 2（機器が 3 段に並ぶ DNS の名前解決ではおよそ半分）で、縦の短いスマートフォンでは、下のボタンを画面の外へ押し出さないように図のほうが小さくなります。機器は幅の広い画面より近づけて並べてあるので、大きく表示されます。</p>
                <p>スマートフォンでは、どのレッスンも図の機器を<strong>1 行に 3 台まで</strong>（「パケットの旅」「障害への強さを試す」「ルーティング判断 — ネットワーク上で」のドリルは 2 台まで）並べ直すので、機器の名前とアドレスが読める大きさで表示されます。横に説明の列があるレッスンは、図が上、説明が下に並びます。ボタンやタブは指で押しやすい<strong>44px 以上</strong>の大きさになります。下のバーの <strong>?</strong> は、タッチ画面では<strong>タップのしかた</strong>（機器、ボタン、タイムラインの行、拡大・縮小、下のバー）を説明します。</p>
                <ul>
                  <li><strong>図の機器をタップ</strong>すると、その機器の詳細（アドレスなどの設定）が開きます。たたまれたエリアはタップで開きます。</li>
@@ -227,7 +239,9 @@ window.USER_GUIDE_CONTENT = {
                <h3>Web の通信</h3>
                <ul>
                  <li><strong>HTTPS（TLS 1.3）</strong> — 「TLS の始まり方」。ClientHello、ServerHello、EncryptedExtensions の順に進みます。サーバが選んだ ALPN は ServerHello ではなく EncryptedExtensions に出ます。このサーバが受け付けるのは h2 だけで、合わないと証明書を送る前に <code>no_application_protocol</code> で打ち切られます。ハンドシェイクはクライアントとサーバの 2 列の図に、メッセージごとの矢印として描かれます。「次のメッセージ」で 1 通ずつ、「すべて表示」で残りを出します。暗号化されたメッセージには鍵マークが付き、ClientHello からサーバの Finished までが「1 往復（1-RTT）」の枠で囲まれます。先に「ネットワークの途中にいる人が読めるのはどのメッセージ？」を予想でき、全メッセージが出たところで答えが出ます。<code>tls:client-hello</code> などの生のコードとフィールドは、閉じた「ハンドシェイクの生のフィールド」の中にあります。</li>
-                 <li><strong>HTTP/1.1</strong> — リクエストのボタンを押すと、クライアントが書いたリクエスト（リクエスト行、Host、User-Agent、Connection: close）と、サーバに届いたかが出ます。「サーバに答えさせる」を押してレスポンスが届いてから、ステータス行、ヘッダ、ボディが出ます。リクエストとレスポンスはそれぞれ 1 つの TCP セグメントとして運ばれ、接続を開く手順（SYN、SYN-ACK、ACK）と閉じる手順（FIN）はこのレッスンではシミュレートしていない、とページに書かれています。</li>
+                 <li><strong>HTTP/1.1</strong> — リクエストのボタンを押すと、クライアントが書いたリクエスト（リクエスト行、Host、User-Agent、Connection: close）と、サーバに届いたかが出ます。「サーバに答えさせる」を押してレスポンスが届いてから、ステータス行、ヘッダ、ボディが出ます。メッセージは最大 1460 バイト（MSS＝1500 バイトのリンクから IP ヘッダ 20 バイトと TCP ヘッダ 20 バイトを引いた大きさ）の TCP セグメントに分けて 1 つずつ送られ、届いたあとに各セグメントの seq（メッセージの先頭から数えたバイト位置）と大きさが並びます。「POST /echo (3 KB)」の 3131 バイトのリクエストは seq 0・1460・2920 の 3 個（1460・1460・211 バイト）、GET は 1 個です。接続を開く手順（SYN、SYN-ACK、ACK）と閉じる手順（FIN）はこのレッスンではシミュレートしていない、とページに書かれています。セッションの経路の ARP の行は日本語で出ます（「192.168.1.1 を持っているのは誰？」）。</li>
+                 <li><strong>TCP のハンドシェイク</strong> — 「接続を始める」を押しても、まだ何も動きません。両端は CLOSED と LISTEN のままです。①②③ は、それぞれ届いたあとの Client と Server の状態を先に選んでから押せます。端の状態は通信がその端に届いたときに変わり（SYN を送ると Client は SYN_SENT、SYN が届くと Server は SYN_RECEIVED、SYN-ACK が届くと Client は ESTABLISHED、ACK が届くと Server は ESTABLISHED）、予想が合っていたかと、その通信の番号（SYN は seq=x、SYN-ACK は seq=y ack=x+1、ACK は seq=x+1 ack=y+1）が出ます。3 つを見終えると、1 通をホップごとにたどる操作（ARP も 1 ステップ）がパネルに出ます。</li>
+                 <li><strong>UDP</strong> — 「大きく送る（4000 バイト）」を押すと、まず 4028 バイトの IP パケットが何個に分かれるかを選びます。選ぶと、Client が 1500 バイトのリンク向けに分けた 3 個の部分が順に図を渡り、予想の正誤と、各部分のオフセット（8 バイト単位で 0・185・370）、MF フラグ（1・1・0）、全長（1500・1500・1068 バイト）が出ます。このシミュレーターでパケットを分けるのはルータだけなので、このレッスンが Client と同じように分けて送っていること、送信をまたいで部分をためないので各部分の最後のステップが「reassembly pending」になることも書かれています。</li>
                  <li><strong>HTTP/2 の多重化</strong> — 「1 つのロスで全部が止まる理由」。4 つのストリームが 1 本の TCP 接続を共有するので、1 つ失われると全部が待ちます。</li>
                  <li><strong>HTTP/3（QUIC）</strong> — 「ここではロスが 1 本だけを止める理由」。ストリーム ID が 0・4・8・12 になる理由を説明し、選んだストリームの名前で「ここでのロスはストリーム 8（/c）に当たり…」と書き換わります。<strong>「実行：4 つのリクエストを送る」</strong>を押すまで、どのリクエストも「まだ送っていません」で、結果は出ません（ストリームを選び直すと、また未送信に戻ります）。実行すると、右の「フレームの順序」に送った順でフレームが言葉で並び、失われた DATA に<strong>「損失」</strong>、最後に送り直した DATA に<strong>「再送」</strong>の印が付きます。表の右の列は、同じロスが<strong>1 本の TCP 接続の上の HTTP/2</strong> で起きた場合です。TCP はバイトを順番どおりにしか渡さないので、失われた応答のあとに送られた応答も待ちます（たとえばストリーム 8 なら、HTTP/3 で待つのは 1 個、HTTP/2 では 2 個）。</li>
                </ul>
@@ -249,20 +263,22 @@ window.USER_GUIDE_CONTENT = {
                </ul>
                <h3>ステップに合わせて変わる表示</h3>
                <ul>
-                 <li><strong>ARP の基本</strong> — 送ると、図の上でパケットが進む前に ARP の質問が聞かれた機器まで行き、答えが戻ってきます。質問と答えはそれぞれ吹き出しで出ます（「覚えたまま、もう一度送る」では質問が出ません）。図には Router の両側のアドレスと MAC、各機器の MAC が書いてあります（スマートフォンでは操作の上に一覧で出ます）。送った直後とリセットのあと、「ARP テーブル」は送り終えた時点の内容を表示します。ステップを進めると、「ARP テーブル」と「ARP の変化」はそのステップの時点の内容になり、答えが届いたステップで行が増えます。「次のステップ」ボタンは「操作」の中、送るボタンの下にあります。「ARP の変化」は、ステップを進めたときだけ出ます。1 回送ったあと、いちばん目立つボタンは「▶ もう一度送る（覚えたまま）」になります。押すとまず「2回目も ARP の質問は出る？」と聞かれ、答えを選ぶと送られ、パケットが着いてから予想が合っていたかが出ます。「テーブルを空にして送る」は、覚えた内容を消してから送るので、もう一度 ARP の質問が見られます。送った直後、パケットが図の上を進んでいるあいだは「送っています…」と出て、着いてから結果（ping なら「Server に届き、返事が Client に戻りました」）と挑戦の達成が出ます。ほかのレッスンでは、機器は答えを覚えていて、ある宛先へ聞くのは最初に送るときだけです（トレースを消去すると忘れます）。</li>
+                 <li><strong>ARP の基本</strong> — 送ると、図の上でパケットが進む前に ARP の質問が聞かれた機器まで行き、答えが戻ってきます。質問と答えはそれぞれ吹き出しで出ます（「覚えたまま、もう一度送る」では質問が出ません）。図には Router の両側のアドレスと MAC、各機器の MAC が書いてあります（スマートフォンでは操作の上に一覧で出ます）。送った直後とリセットのあと、「ARP テーブル」は送り終えた時点の内容を表示します。ステップを進めると、「ARP テーブル」と「ARP の変化」はそのステップの時点の内容になり、答えが届いたステップで行が増えます。「次のステップ」ボタンは「操作」の中、送るボタンの下に、パケットの位置を示す 1 行と説明といっしょにあります。進めたステップはその下に並び、その枠の中でスクロールするので、ボタンは見えたままです。「ARP の変化」は、ステップを進めたときだけ出ます。1 回送ったあと、いちばん目立つボタンは「▶ もう一度送る（覚えたまま）」になります。押すとまず「2回目も ARP の質問は出る？」と聞かれ、答えを選ぶと送られ、パケットが着いてから予想が合っていたかが出ます。「テーブルを空にして送る」は、覚えた内容を消してから送るので、もう一度 ARP の質問が見られます。送った直後、パケットが図の上を進んでいるあいだは「送っています…」と出て、着いてから結果（ping なら「Server に届き、返事が Client に戻りました」）と挑戦の達成が出ます。ほかのレッスンでは、機器は答えを覚えていて、ある宛先へ聞くのは最初に送るときだけです（トレースを消去すると忘れます）。</li>
                  <li><strong>DHCP と DNS</strong> — 「いまの DHCP Client」の行が、DISCOVER・OFFER・REQUEST の間は住所なし、ACK が届くと BOUND と住所を表示します。図の機器を押して見る設定は、やり取りがすべて終わったあとのものです。「ページの頼み方」で、② のページを名前（DNS で調べる）で頼むか、住所で直接頼むかを選べます。もらった住所（DHCP Client の下の緑の字と、カードの結果）は ACK が届いたステップから、DNS の答えは DNS RESPONSE が届いたステップから表示されます。それまでは「次のステップ」で進むよう案内が出ます。DHCP のメッセージはブロードキャストなので、SW-1 は全ポートへコピーを送ります。メッセージが SW-1 を過ぎると、コピーを受け取った DNS Server と Web Server の横に「無視：DHCP サーバではない」（サーバからのメッセージでは「無視：頼んだ本人ではない」）と出て、カードに「ブロードキャスト：同じ LAN の全員に届きます」と出ます。</li>
                  <li><strong>TCP のハンドシェイク</strong> — 「もう少し詳しく」で、ルータのホップの 2 つの TTL（着いたときと出ていくとき）と、localSeq が SYN の SEQ + 1 になる理由が説明されます。「切断する」を押すと、ボタンは ① FIN ② ACK ③ FIN ④ ACK に変わり、それぞれの意味（「もう送るものはありません」「わかりました」「こちらも終わります」「では、さようなら」）と向きが出ます。Client がそのあと TIME_WAIT で待つ理由も説明されます。2 つの目標は、止めたステップで判定します。② を最後まで再生すると Client はもう ESTABLISHED なので半開きで止めたことにはならず、TIME_WAIT の目標は ③（Server の FIN）が Client に届いたときに達成になります。</li>
-                 <li><strong>IGMPv2 マルチキャストスヌーピング</strong> — 送信を押すまで何も送りません。送ると「結果」に受け取った受信者（「A が受信」、誰もいなければ「受信なし」）が出て、VLAN 10 の受信者ごとに 1 行ずつ結果が出ます。届いたら「受信」と SW1 が出したポート、そのポートに参加者がいないと IGMP スヌーピングが判断したら「送られず: SW1 は fa0/3 に出さなかった」（スヌーピングが働いた結果で、失敗ではありません）、参加していない機器まで流されたら「届いたが捨てた」と出ます。図は届いたコピーを表示し、各機器の下にはつながっている SW1 のポートと VLAN（例: 「SW1 fa0/2 · VLAN 10」）と、送ったあとはその結果が出ます。</li>
-                 <li><strong>VLAN による分離</strong> — VLAN、アクセスポート、トランクの意味が最初に書かれています。開いた時点では何も送りません。破棄の理由は言葉で表示されます。フレームは自分の VLAN の外へは出ません。トランクを切ってから A1 → B1 を送ると、A1 の ARP（ルータの MAC アドレスの問い合わせ）は VLAN 10 の中だけに届き、答える機器がないので、A1 は何も送らずに止まります（理由 <code>arp-no-reply</code>）。図、タイムライン、ホップの詳細、エディタの履歴、演習の答え合わせにも、同じことが言葉で表示されます。右の列はそのまま下へスクロールでき、タイムラインとホップの詳細が読める高さで並びます。A1 → B1 では、トランク fa0/24 を上る行に「タグ 10」、R1 から eth0.20 で下る行に「タグ 20」が付き、A1 から出る行はタグなしです。トランクを切る・戻すと最後のパケットが送り直されて結果に出ますが、目標は自分で送ったときにだけ達成になります。</li>
+                 <li><strong>IGMPv2 マルチキャストスヌーピング</strong> — 「参加」は受信者から 224.1.2.3（MAC 01:00:5e:01:02:03、「グループ」の下に表示）へ IGMP 参加報告（Membership Report）を、「離脱」は 224.0.0.2 へ IGMP 離脱（Leave Group）を送ります。どちらも SW1 へ進むようすが図に描かれ、タイムラインに並びます。「SW1 のスヌーピング表」は、メッセージが届いてから受信者のポートを加え（外し）、SW1 が何を覚えたかを 1 行で示します。グループへの送信は、送信を押すまで行いません。進んでいるあいだ「結果」は「送っています…」です。送ると「結果」に受け取った受信者（「A が受信」、誰もいなければ「受信なし」）が出て、VLAN 10 の受信者ごとに 1 行ずつ結果が出ます。届いたら「受信」と SW1 が出したポート、そのポートに参加者がいないと IGMP スヌーピングが判断したら「送られず: SW1 は fa0/3 に出さなかった」（スヌーピングが働いた結果で、失敗ではありません）、参加していない機器まで流されたら「届いたが捨てた」と出ます。図は届いたコピーを表示し、各機器の下にはつながっている SW1 のポートと VLAN（例: 「SW1 fa0/2 · VLAN 10」）と、送ったあとはその結果が出ます。</li>
+                 <li><strong>VLAN による分離</strong> — VLAN、アクセスポート、トランクの意味が最初に書かれています。開いた時点では何も送りません。破棄の理由は言葉で表示されます。「直近の結果」は、パケットが図の上で着くまで「送っています…」です。フレームは自分の VLAN の外へは出ません。トランクを切ってから A1 → B1 を送ると、A1 の ARP（ルータの MAC アドレスの問い合わせ）は VLAN 10 の中だけに届き、答える機器がないので、A1 は何も送らずに止まります（理由 <code>arp-no-reply</code>）。図、タイムライン、ホップの詳細、エディタの履歴、演習の答え合わせにも、同じことが言葉で表示されます。右の列はそのまま下へスクロールでき、タイムラインとホップの詳細が読める高さで並びます。A1 → B1 では、トランク fa0/24 を上る行に「タグ 10」、R1 から eth0.20 で下る行に「タグ 20」が付き、A1 から出る行はタグなしです。トランクを切る・戻すと最後のパケットが送り直されて結果に出ますが、目標は自分で送ったときにだけ達成になります。</li>
                  <li><strong>1ホップずつ進める</strong>と<strong>通信の詳細を見る</strong> — それぞれ、何を見るレッスンかの説明があります（R-1 の最長一致と、ホップごとの TTL と MAC）。</li>
                </ul>
                <h3>スパニングツリー</h3>
                <ul>
                  <li>各スイッチに<strong>ブリッジ ID</strong>（優先度/MAC）と、ルートかどうかが表示されます。</li>
-                 <li>「優先度」の欄に、小さいブリッジ ID が勝つという決まりが書いてあります。優先度を変えるとルートが選び直されます。</li>
+                 <li>「優先度」の欄に、小さいブリッジ ID が勝つという決まりが書いてあります。優先度は 802.1D が認める 0〜61440 の 4096 刻みから選びます。優先度を変えるとルートが選び直されます。</li>
+                 <li><strong>先に予想します。</strong>レッスンを開いたとき、そして優先度や止めたポートを変えるたびに、「ルートの選出」の欄が「どのスイッチがルートになる？」と「どのリンクが遮断される？」をたずねます。答えを見るまでは、ルート、遮断されるリンク、ポートの役割は「?」で、図にも遮断したリンクは描かれず、ping は押せません。</li>
+                 <li><strong>BPDU を交換する</strong>を押すと、「次の BPDU」を押すたびに、スイッチが送るメッセージが 1 つずつ並びます。まず各スイッチが自分をルートだと名乗り、次にルートの BPDU、続いてほかのスイッチの BPDU（ルート ID、ルートパスコスト、送り主のブリッジ ID）です。この一覧はレッスンによる図解で、シミュレータは BPDU を送らずに木を計算しています。最後の BPDU のあと、または「結果へ進む」で、ルート、遮断するポートとそれに勝った BPDU、予想ごとの ✓ か ✗ が出ます。</li>
                  <li>ポートを 1 つ止めると、そのリンクは<strong>両端で</strong>止まります。相手側のポートは「DISABLED (リンクダウン)」と表示されます。</li>
                  <li>なぜリンクを遮断するのかも説明されています。遮断しないと、ブロードキャストは左回りと右回りに 1 つずつ回り続け（Ethernet のフレームには TTL がありません）、一周ごとに各ホストへコピーが届き、ブロードキャストが出るたびに増えていきます（ブロードキャストストーム）。</li>
-                 <li>キャンバスの説明文は、いまのルートと遮断されているリンク、押すと迂回が見える ping（例: Switch B をルートにすると「A → C」、Switch B 経由）を示し、優先度やポートを変えるたびに書き換わります。</li>
+                 <li>選出を見たあと、キャンバスの説明文は、いまのルートと遮断されているリンク、押すと迂回が見える ping（例: Switch B をルートにすると「A → C」、Switch B 経由）を示し、優先度やポートを変えるたびに書き換わります。</li>
                  <li>各ポートの行に、そのスイッチからルートまでの<strong>ルートパスコスト</strong>（ルートは 0、1 リンク先は 19）が表示されます。ゴールの説明にある「両端ともコスト 19」は、この数字です。</li>
                </ul>`
       },
@@ -353,6 +369,8 @@ window.USER_GUIDE_CONTENT = {
                  <li><strong>落ちたリンク</strong> — リンクを落とすと、そのリンクのネットワークは<strong>すべてのルータ</strong>の経路表から消え、落ちたリンクの先を次ホップにした経路は 1 本も残りません。コストの一覧では「（リンク断）」と表示されます。</li>
                  <li><strong>IPv6 でも同じ</strong> — 「IPv6 のルーティング」で R1-R2 間のリンクを落とすと、R1 の経路表からそのリンクのネットワークが消えます。OSPFv3 の経路は R3 経由になり、そのリンクで受け取っていた MP-BGP の経路はなくなります。</li>
                </ul>
+               <h3>プローブの経路を予想する（「OSPF の収束」）</h3>
+               <p>説明カードは経路を書く代わりに、「R1 はプローブをどのルータへ渡す？予想してから送ってください。」と、リンクが落ちたあとの「R1 は今度はどちらへ送る？」をたずねます。R1 の経路の上の欄でも、R2 と R3 から予想を選べます。プローブが進んでいるあいだ「今回の経路」は「送っています…」で、「✓ プローブが使用」の印も付きません。届くと、R1 がどこへ渡したかと予想が合っていたかが出ます。リンクやコストを変えると、もう一度たずねます。「プローブを送る」や「リンクを落とす」を押すと、説明カードは 1 行にたたまれます。</p>
                <h3>リンクを落としたあとの経路表を見比べる</h3>
                <p>「OSPF の収束」で「リンクを落とす」を押すと、経路表のタブの上に案内が出ます。R1 だけでなくすべてのルータが経路を計算し直したことを伝え、R2 と R4 のタブを開いて見比べるよう促します。</p>
                <ul>
@@ -377,6 +395,10 @@ window.USER_GUIDE_CONTENT = {
                <h3>traceroute（「複数ホップ」のレッスン）</h3>
                <p>「複数ホップ」のレッスンの「traceroute」の欄で <code>traceroute Client → 203.0.113.10</code> を押すと、シミュレータが TTL 1、2、3 の調査パケットを順に送り、1 つにつき 1 行が出ます。TTL が 0 になったルータは「時間超過 (time exceeded)」を返し、最後の行はサーバ自身の「エコー応答」です。各行のアドレスは、返事を出したインタフェースのアドレスです。答えが返らなかった調査パケットは <code>*</code> の行になります。このシミュレータは Windows の tracert と同じく ICMP エコーで調べます（Unix の traceroute は既定では UDP）。</p>
                <p>ICMP と「複数ホップ」のレッスンでは、タイムラインの各行に TTL が出ます。TTL 2 の ping なら <code>TTL 2</code>、<code>TTL 2→1</code>、捨てたルータで <code>TTL 1→0 ✗</code> と読めます。行を選ぶと、その下の「ホップの詳細（Hop Inspector）」に TTL In と TTL Out が出ます。図の上で戻ってくる ICMP には「R-2 (172.16.0.2) が ICMP Time Exceeded を Client に送り返しました」のように、返したルータとそのアドレスが出ます。結果、答え、traceroute の行、挑戦の達成は、パケットが図の上で着いてから出ます（進んでいるあいだは「送っています…」）。</p>
+               <h3>ヘッダの欄を読む（MTU、DHCP、HTTPS のレッスン）</h3>
+               <p>「MTU と分割」のレッスンは、ping の前に「断片はいくつ？ 断片 2 はペイロードの何バイト目から始まる？」と尋ねます（答えなくても送れます）。パケットが Host B に着くと、R1 が送った断片の数と断片 2 の開始バイト、その Fragment Offset 欄の値（バイト ÷ 8）が出ます。タイムラインの <code>fragment 2/3</code> の行を選ぶと、ホップの詳細（Hop Inspector）にその断片の識別子（Identification）、フラグ（MF と DF）、断片オフセット、全長が出ます。再生中に行を選ぶと再生が止まり、選んだ行が表示されたままになります。</p>
+               <p>「DHCP と DNS」のレッスンは、① の前に「最初のメッセージの送信元 IP アドレスは？」と尋ね、DISCOVER が図の上で止まってから答えます。ステップを進めると、右のパネルの「DHCP のフィールド」に、そのメッセージの op、xid、ciaddr、yiaddr、chaddr と、オプション 53（種類）、50（ほしい住所）、54（サーバの識別子）、51（貸す期間）、1（サブネットマスク）、3（ルータ）、6（DNS サーバ）のうち載っているものが出ます。OFFER では申し出られた住所（yiaddr）に印が付きます。ステップの説明は「この 1 通は 3 ステップ、全部で 4 通」のように数えます。</p>
+               <p>「HTTPS」のレッスンでは、各メッセージに載っている欄が出ます。ClientHello の最初の欄は server_name（SNI）で、行き先のサイト名がだれにでも読めることを示します。CertificateVerify は Ed25519（0x0807）の 64 バイトの署名です。すべてのメッセージを表示して答えが出たあと、「経路上から見る」をオンにすると、暗号化されたメッセージは中身の読めない TLS レコードとして表示されます。</p>
                <h3>ICMP のエラーが戻ってくるところ（ICMP と端末）</h3>
                <p>ルータがパケットを捨てて送信元に ICMP のエラー（Time Exceeded、Destination Unreachable、「断片化が必要」）を返したときは、図の上の点はそこで止まりません。捨てたルータで約 0.9 秒止まって理由を見せ、そのあと ICMP のメッセージとして来た道を戻り、送信元で止まります。そこで「R2 が ICMP Time Exceeded（時間超過）を Host A に送り返しました」のように、どのメッセージを、どのルータが、どこへ返したかが出ます。ICMP を返さない捨て方（ACL、スイッチ、送信元での拒否など）では、これまでどおり捨てられた場所で止まります。ICMP のレッスンと端末のページでは、ルータの各インタフェースのアドレスがルータの下に描かれるので、結果や traceroute の行に出るアドレス（10.0.1.2 など）を図で探せます。スマートフォンの幅では、図の代わりに操作欄の上に一覧で出ます。タイムラインの DROP の行も、捨てた理由をコードではなく言葉で書きます。</p>
                <h3>IPv6 の隣の機器を調べる（NDP）</h3>
@@ -500,19 +522,29 @@ window.USER_GUIDE_CONTENT = {
         html: `<p>The path takes you from the basics to the latest in seven stages. Open it from "The whole learning path: 7 stages →" in the gallery or from the exercises page; its address is <code>#/path</code>.</p>
                <ol>
                  <li><strong>Getting ready</strong> — bits and bytes, the getting-started course, subnetting practice and more</li>
-                 <li><strong>LAN</strong> — switches, ARP, VLANs and the physical layer (duplex, PoE, LLDP), MAC learning in a switch, optical link budgets and DWDM, PON (one fibre shared through a splitter)</li>
+                 <li><strong>LAN</strong> — switches, ARP, VLANs and the physical layer (duplex, PoE, LLDP), MAC learning in a switch</li>
                  <li><strong>IP</strong> — VLSM (practice carving subnets of different sizes), routes, ICMP and traceroute (predict and check four ICMP messages), the hop-by-hop path, MTU, and PPPoE with MSS clamping, IPv6 address notation and prefix planning, PLPMTUD (finding the path MTU without ICMP)</li>
                  <li><strong>Transport and services</strong> — UDP and TCP, DHCP and DHCP relay, DNS and DNSSEC, HTTP and caching, email (SMTP, SPF, DKIM, DMARC), voice over IP (SIP, RTP), NAT, DHCP lease renewal and rebinding, carrier-grade NAT, polling and WebSocket, SCTP multihoming and streams</li>
                  <li><strong>Enterprise</strong> — spanning tree (with RSTP's alternate ports and MSTP), OSPF and its areas, EIGRP's DUAL, failure detection with BFD, route redistribution, ACLs and access-port protection (802.1X and more), redundancy, QoS (marking and queuing), syslog, SNMP and NTP, IPv6 and Neighbor Discovery and wireless (including Wi-Fi 6/7, WPA3 and roaming), NTP and PTP time sync</li>
-                 <li><strong>Providers and data centres</strong> — IS-IS, BGP best path and communities, RPKI, ECMP, spine-leaf fabrics, load balancers, segment routing, MPLS-TE, tunnels, site-to-site VPNs (IPsec, WireGuard), MPLS, VXLAN and multicast (including PIM), iBGP route reflectors, lossless Ethernet for RoCEv2 (PFC, ECN), Q-in-Q, BGP graceful restart and BFD, TSN (scheduled transmission)</li>
+                 <li><strong>Providers and data centres</strong> — IS-IS, BGP best path and communities, RPKI, ECMP, spine-leaf fabrics, load balancers, segment routing, MPLS-TE, tunnels, site-to-site VPNs (IPsec, WireGuard), MPLS, VXLAN and multicast (including PIM), iBGP route reflectors, lossless Ethernet for RoCEv2 (PFC, ECN), Q-in-Q, BGP graceful restart and BFD, TSN (scheduled transmission), optical link budgets and DWDM, PON (one fibre shared through a splitter)</li>
                  <li><strong>Modern and cloud</strong> — cloud networks (VPC), SD-WAN, zero-trust access, streaming telemetry, TLS 1.3, ECH, post-quantum key exchange, encrypted DNS, Happy Eyeballs and NAT64, anycast and CDNs, NAT traversal (STUN, TURN, ICE), NETCONF and YANG, HTTP/2, HTTP/3, QUIC connection migration, Multipath TCP, MASQUE, congestion control, window scaling and SACK, and L4S, CUBIC and RACK-TLP, the 5G core user plane, Kubernetes networking</li>
                </ol>
-               <p>Each stage lists its lessons and what it takes to pass: the course, exercise levels, packet exercise levels and the test. <strong>A stage is passed when everything it lists is done</strong>, and that opens the next one. Passing its test alone does not pass a stage that also lists exercise levels.</p>
+               <p>Each stage lists its lessons and what it takes to pass: the course, exercise levels, packet exercise levels and the test. <strong>A stage is passed when everything it lists is done</strong>, and that opens the next one. Passing its test alone does not pass a stage that also lists exercise levels. The word “level” is kept for the steps of the hands-on and packet exercises.</p>
                <p>If you passed a test before, that pass is kept. Where the stage still lists exercises, its card says “Your pass of this stage’s test is kept”; finish the rest to pass the stage.</p>
                <p>Every stage has a test of its own. Each test is named by its stage (“Stage 1 test” and so on); stage 6 has two, “Stage 6 test 1” and “Stage 6 test 2”. The test page lists them in the order of the stages.</p>
                <p>Lessons and exercises of a stage that is not open yet can still be read and tried; only passing is gated. The top of the page shows the one next thing to do. Topics with no lesson yet are listed as coming soon.</p>
                <p>When questions are due for review, each stage shows “N due for review”; it opens a review of that stage’s lessons only.</p>
 `
+      },
+      {
+        id: "subnetting-practice",
+        title: "Subnetting practice",
+        html: `<p>Subnetting practice (<code>#/learning/subnetting</code>) is the “Start here: same network or not?” card and, under it, a drill of ten questions.</p>
+               <ul>
+                 <li><strong>Decide first, then see</strong> — the card prints both addresses of a pair alike. Press “Same network” or “Different networks”, and that pair’s network parts are shown bold and underlined.</li>
+                 <li><strong>“Is the host … part of the subnet …?”</strong> — answer with the Yes and No buttons. A press is marked at once; a wrong one says, for example, “answer: Yes”.</li>
+                 <li><strong>Network-address questions</strong> — once you answer, “The AND, bit by bit” shows the eight bits of the host and of the mask for the number the mask cuts. Tap a result cell for 1 and again for 0; with all eight set, “Check the bits” marks each cell and gives the result’s number (for example 63 AND 248 = 56). On a phone each bit is a row of its own.</li>
+               </ul>`
       },
       {
         id: "final-test",
@@ -521,7 +553,7 @@ window.USER_GUIDE_CONTENT = {
                <p>Every stage has its test, named by the stage, as in “Stage 1 test”. Switch between them, in the order of the stages, with the buttons at the top of the page.</p>
                <h3>Taking it</h3>
                <ol>
-                 <li>The first card, “What this test covers, in order”, lists the lessons for the level. Open them from the top and study them.</li>
+                 <li>The first card, “What this test covers, in order”, lists the lessons for the test. Open them from the top and study them.</li>
                  <li>Answer the ten questions. Every question also offers “I have not learned this”, so you never need to guess. Every test holds thirty questions, three for each topic, and asks one per topic each time; an attempt asks questions that neither of the last two attempts asked.</li>
                  <li>Press “Mark my answers”. Next to the button you can see how many you have answered.</li>
                </ol>
@@ -532,9 +564,9 @@ window.USER_GUIDE_CONTENT = {
                  <li>After a fail, you see only your score, which questions you missed, and a “Review: …” link to the lesson that teaches each. No question shows ✓ or ✗, a right answer or an explanation; those are shown once you pass.</li>
                  <li>“Try again” clears your answers and shuffles the options. After a fail it becomes available once you have opened the “Review” lesson of <strong>every topic you missed</strong>; below the button you can see how many you have opened.</li>
                  <li>Reloading the page or opening the test in a new tab does not change this. In a new tab, the review lessons still to open are listed under “Start the test”.</li>
-                 <li>“Practise this level hands-on →” takes you to the <a href="#hands-on-exercises">hands-on exercises</a> of the same level.</li>
+                 <li>“Practise this stage hands-on →” takes you to the <a href="#hands-on-exercises">hands-on exercises</a>.</li>
                </ul>
-               <div class="callout">A pass is recorded in your progress in the gallery. Switching level starts that level fresh; answers do not carry over.</div>
+               <div class="callout">A pass is recorded in your progress in the gallery. Switching to another test starts it fresh; answers do not carry over.</div>
                <p>You can also open a test by address: the number is the stage, so the stage 1 test is <code>#/course/exam/1</code> and the stage 4 test <code>#/course/exam/4</code>. Stage 6 has two tests; the second is <code>#/course/exam/6/2</code>. <code>#/course/exam</code> with no number opens the stage 4 test. Every test also opens from its stage of the learning path.</p>`
       },
       {
@@ -573,6 +605,8 @@ window.USER_GUIDE_CONTENT = {
                  <li><strong>In the ACL exercise, “can open” is a tcp connection to port 80</strong> — a line that lets only ping through does not meet it.</li>
                  <li><strong>Check with nothing changed</strong> says “You have not changed anything yet.” and is not counted; so is Check while a field holds unfinished text, and that field is focused.</li>
                  <li>“Watch it on the diagram” marks where it stopped with “It stopped here”; the reason is in the result.</li>
+                 <li><strong>When a goal is missed</strong>, its packet replays on the diagram without a press. On a phone the page moves so that the diagram and the first line of the result are both in view, with the result right under the diagram.</li>
+                 <li><strong>When two devices use one address</strong>, the result shows “What this does to ARP”: who asks “Who has 192.168.1.1?” and the two devices that answer, each with its MAC address. On a real network the answer that came last is believed, and traffic can go to the wrong device. netlab’s simulator lets only one of them answer, so another goal can still show as reached.</li>
                </ul>
                <h3>If you are stuck</h3>
                <ul>
@@ -580,7 +614,7 @@ window.USER_GUIDE_CONTENT = {
                  <li><strong>Show me the answer</strong> — after you confirm, “One way to solve it” is written out in sentences. “Put these settings in, then press Check” fills them in for you, but an exercise whose answer you have seen is not counted as solved.</li>
                </ul>
                <h3>Levels, and what “cleared” means</h3>
-               <p>There are four levels. Level 1 is about addresses and cables, level 2 about switches and simple routes; each has more than 100 exercises. Exercises of the same kind differ every time in the place, the addresses and the device at fault.</p>
+               <p>Three levels have exercises today, and the list shows only those three. Level 1 is about addresses and cables, level 2 about switches and simple routes; each has more than 100 exercises. Exercises of the same kind differ every time in the place, the addresses and the device at fault.</p>
                <p><strong>A level is cleared when you solved 7 of your last 10 exercises without a hint, and of every kind of task the level has, the latest one you did is solved.</strong> Level 1 has 7 kinds of task, level 2 has 10.</p>
                <ul>
                  <li><strong>How a solve counts</strong> — on the first Check where the answer is one of a few things to press, and within two Checks where you type it (each exercise says which, in one line, before you start).</li>
@@ -593,7 +627,7 @@ window.USER_GUIDE_CONTENT = {
                </ul>
                <p>Each level shows two short lines. The first says how many you have solved and how many more it takes. The second says “Kinds of task not solved yet: …”. Once the level is cleared, the second line becomes “Next: the final test (10 questions), or level 2.” The details are behind “See the full rule”.</p>
                <p>Level 3, “routes and filters”, has eleven kinds of task and over 100 exercises: steering traffic with an OSPF cost (one way, or there and back; a cost counts only for traffic leaving the router it is set on), adding the missing routes there and back across three routers, three ACL tasks (the order of the lines, a line with a port number, a list that also stops the answers), two faults at once, choosing two route lines by the rule that the longest “/number” wins, and choosing the design that makes traffic leave by the provider it does not use now, by changing BGP LOCAL_PREF (LOCAL_PREF is compared before the AS path length), choosing which of two links into a provider to leave by with BGP MED (MED is compared only between routes from the same neighbouring AS), and choosing a LAN's DR with OSPF priorities (unlike spanning tree, the highest number wins). In the ACL tasks “can open” and “can log in” are tcp connections to ports 80 and 22. Routes, costs and list lines are written, not picked.</p>
-               <div class="callout">Level 4 is not available yet. It says “No exercises at this level yet.”</div>
+               <div class="callout">Level 4 (finding and fixing several faults) is not ready yet, so the list does not show it.</div>
                <h3>Where to start</h3>
                <p>If you are not sure, press “Find my level”. It asks one question and then gives you at most 8 exercises. It is not a test; it only finds where to start. “I cannot do this one: next” skips an exercise.</p>
                <h3>Before and after studying</h3>
@@ -665,7 +699,7 @@ window.USER_GUIDE_CONTENT = {
                  <li><strong>Exercises and packet exercises</strong> — on a phone the devices of the diagram stand a few to a row and are drawn at a readable size. The first screen holds the task, its goals, the diagram and Check; the list of devices and addresses, and “What happened, and what the words mean”, are under the diagram. After Check in a packet exercise the diagram stays on screen while the packet moves, then the page moves to the result. A reload or Back returns to the same problem, and a packet problem left unanswered is offered again next time.</li>
                  <li><strong>Wide screen</strong> — the panel sits beside the diagram. Drag the edge between them to make the panel wider.</li>
                </ul>
-               <p>Four lessons — <strong>ARP, the TCP handshake, DHCP and DNS, and NAT</strong> — are arranged a little differently on a narrow screen. The <strong>diagram stays fixed at the top</strong>; directly under it are the <strong>buttons that drive it</strong> (send, ①②③, “Next step”) and <strong>one line saying where the packet is</strong>. Only the notes and the panel below scroll. Their devices stand closer together than on a wide screen, so they are drawn larger.</p>
+               <p>Lessons whose packets you send from the panel are arranged differently on a narrow screen: <strong>ARP, the TCP handshake, DHCP and DNS, NAT, DNS resolution, Multi-Hop, ICMP, Segment Routing, VPC, Load Balancer, OSPF Areas, Enterprise Edge, Interface-Aware Forwarding, Failure Injection, Trace Inspector and TCP Flow Control</strong>. The <strong>diagram stays fixed at the top</strong>, so it is on screen while the packet moves, and only the notes and the panel below it scroll. In ARP, the TCP handshake, DHCP and DNS, NAT, DNS resolution and Multi-Hop, the <strong>buttons that drive it</strong> (send, ping, traceroute, ①②③, “Next step”) sit directly under the diagram with <strong>one line saying where the packet is</strong>; in Multi-Hop the route table is then a card in the panel, under the ping. The diagram takes about two fifths of the height (about half in DNS resolution, whose devices stand in three rows), and on a short phone it gets smaller rather than push the buttons under it off the screen. Their devices stand closer together than on a wide screen, so they are drawn larger.</p>
                <p>On a phone every lesson stands its devices <strong>at most three to a row</strong> (two in the Packet Journey, Resilience Lab and “Routing Decision — on the network” drills), so their names and addresses are drawn at a size you can read. A lesson with a column beside its diagram puts the diagram on top and the column below it. Buttons and tabs are at least <strong>44px</strong> each way, a fingertip’s size. On a touch screen, <strong>?</strong> in the bottom bar explains <strong>what to tap</strong> (devices, buttons, timeline rows, zoom, the bottom bar) instead of listing keyboard shortcuts.</p>
                <ul>
                  <li><strong>Tap a device</strong> on a diagram to open its details (its addresses and other settings). Tap a folded area to open it.</li>
@@ -681,7 +715,9 @@ window.USER_GUIDE_CONTENT = {
                <h3>Web traffic</h3>
                <ul>
                  <li><strong>HTTPS TLS 1.3</strong> — “How TLS starts”. The handshake runs ClientHello, ServerHello, then EncryptedExtensions. The server's ALPN choice appears in EncryptedExtensions, not in the ServerHello. This server accepts only h2; on a mismatch the handshake ends with <code>no_application_protocol</code> before any certificate is sent. The handshake is drawn as a Client | Server sequence with one arrow per message. “Next message” adds one at a time, “Show all” the rest. Encrypted messages carry a lock, and a “1 round trip (1-RTT)” box spans ClientHello through the server's Finished. You can first predict “Which messages can someone on the network read?”; the answer appears once every message is shown. The raw codes (<code>tls:client-hello</code> …) and fields sit in the closed “Raw handshake fields” section.</li>
-                 <li><strong>HTTP/1.1</strong> — A request button shows the request the client wrote (request line, Host, User-Agent, Connection: close) and whether it reached the Server. Only after you press “Let the server answer” and the response is delivered do the status line, headers and body appear. The page says that the request and the response each travel as one TCP segment, and that opening the connection (SYN, SYN-ACK, ACK) and closing it (FIN) are not simulated in this lesson.</li>
+                 <li><strong>HTTP/1.1</strong> — A request button shows the request the client wrote (request line, Host, User-Agent, Connection: close) and whether it reached the Server. Only after you press “Let the server answer” and the response is delivered do the status line, headers and body appear. Each message is cut into TCP segments of at most 1460 bytes (the MSS: a 1500-byte link less 20 bytes of IP header and 20 of TCP header), sent one after another; once delivered, each segment’s seq (its byte position from the start of the message) and size are listed. The 3131-byte “POST /echo (3 KB)” request goes as three segments at seq 0, 1460 and 2920 (1460, 1460 and 211 bytes); a GET is one. The page says that opening the connection (SYN, SYN-ACK, ACK) and closing it (FIN) are not simulated in this lesson. The session path’s ARP rows follow the interface language.</li>
+                 <li><strong>TCP handshake</strong> — “Start a connection” moves nothing yet: the ends stay CLOSED and LISTEN. Each of ①, ②, ③ can be pressed once you have picked what the Client and the Server will be after it arrives. An end changes when the message reaches it (sending the SYN makes the Client SYN_SENT, the SYN arriving makes the Server SYN_RECEIVED, the SYN-ACK arriving makes the Client ESTABLISHED, the ACK arriving makes the Server ESTABLISHED), and then the lesson says whether you were right and shows the message’s numbers: SYN seq=x, SYN-ACK seq=y ack=x+1, ACK seq=x+1 ack=y+1. After all three, the panel offers to walk one message hop by hop (the ARP lookups are steps too).</li>
+                 <li><strong>UDP</strong> — “Send Large (4000 B)” first asks how many pieces the 4028-byte IP packet will be cut into. After you pick, the three pieces the Client cuts for a 1500-byte link cross the diagram one after another, and the lesson says whether you were right and lists each piece’s offset (0, 185, 370 in 8-byte units), MF flag (1, 1, 0) and total length (1500, 1500, 1068 bytes). It also says that in this simulator only a router cuts packets, so the lesson cut this one as the Client would, and that the simulator does not keep pieces from one send to the next, so each piece’s last step reads “reassembly pending”.</li>
                  <li><strong>HTTP/2 Multiplexing</strong> — “Why one loss stalls every stream”. Four streams share one TCP connection, so one lost packet makes all of them wait.</li>
                  <li><strong>HTTP/3 over QUIC</strong> — “Why a loss here stalls only one stream”. It explains why the stream IDs are 0, 4, 8 and 12, and names the stream you chose (“The loss here hits stream 8 (/c)…”). Until you press <strong>“Run: send the four requests”</strong> every request reads “not sent yet” and no result shows; choosing another stream puts them back to not sent. After Run, “Frame Order” lists the frames in words in the order they are sent, with the lost DATA marked <strong>LOST</strong> and its retransmission at the end marked <strong>RESENT</strong>. The table's right column shows the same loss under <strong>HTTP/2 over one TCP connection</strong>: TCP hands on bytes only in order, so the responses sent after the lost one wait too (with stream 8 lost, 1 request waits under HTTP/3 and 2 under HTTP/2).</li>
                </ul>
@@ -703,20 +739,22 @@ window.USER_GUIDE_CONTENT = {
                </ul>
                <h3>Panels that follow the step</h3>
                <ul>
-                 <li><strong>ARP Basics</strong> — When you send, the diagram shows the ARP question going to the device asked and the answer coming back, each with a speech bubble, before the packet goes on (“Send again, keeping the tables” asks nothing, so no question is drawn). The diagram shows the Router’s address and MAC on each side and each host’s MAC (on a phone they are listed above the controls). Right after a send, and after Reset, “ARP tables” shows what the whole send left. When you step, “ARP tables” and “ARP over time” show what each device knew at the step on screen, and a line appears at the step where an answer arrives. The Next Step button is in the Controls card, under the send buttons. “ARP over time” appears only when you step. After the first send the most prominent button is “▶ Send again, keeping what they learned”: it first asks “Will the ARP question appear the second time?”, sends once you answer, and says whether you were right once the packet has arrived. “Clear the tables and send” forgets what was learned before it sends, so the ARP question is asked again. While the packet is still moving on the diagram the status says “Sending…”; the outcome (for a ping, “Reached Server; the reply came back to Client”) and any challenge reached appear once it arrives. In other lessons a device remembers the answer and asks only before its first send to an address (clearing the traces makes it forget).</li>
+                 <li><strong>ARP Basics</strong> — When you send, the diagram shows the ARP question going to the device asked and the answer coming back, each with a speech bubble, before the packet goes on (“Send again, keeping the tables” asks nothing, so no question is drawn). The diagram shows the Router’s address and MAC on each side and each host’s MAC (on a phone they are listed above the controls). Right after a send, and after Reset, “ARP tables” shows what the whole send left. When you step, “ARP tables” and “ARP over time” show what each device knew at the step on screen, and a line appears at the step where an answer arrives. The Next Step button is in the Controls card, under the send buttons, with the line saying where the packet is and its hint; the steps you have gone through are listed under them and scroll inside that box, so the button stays in view. “ARP over time” appears only when you step. After the first send the most prominent button is “▶ Send again, keeping what they learned”: it first asks “Will the ARP question appear the second time?”, sends once you answer, and says whether you were right once the packet has arrived. “Clear the tables and send” forgets what was learned before it sends, so the ARP question is asked again. While the packet is still moving on the diagram the status says “Sending…”; the outcome (for a ping, “Reached Server; the reply came back to Client”) and any challenge reached appear once it arrives. In other lessons a device remembers the answer and asks only before its first send to an address (clearing the traces makes it forget).</li>
                  <li><strong>DHCP &amp; DNS</strong> — the “DHCP Client now” line says it has no address during DISCOVER, OFFER and REQUEST, and BOUND with its address once the ACK has arrived. A device’s details, opened from the diagram, show the end of the whole exchange. “Ask for the page by” chooses whether ② asks for the page by name (looked up in DNS) or straight by address. The leased address (green under DHCP Client, and the card’s result) shows from the step where the ACK has arrived, and DNS’s answer from the step where DNS RESPONSE has arrived; until then the card says to follow the messages with “Next Step”. DHCP messages are broadcasts, so SW-1 copies them out of every port: once a message is past SW-1, DNS Server and Web Server are marked “ignored: not a DHCP server” (“ignored: not the one who asked” for a message from the server), and the card says “Broadcast: everyone on the LAN hears it”.</li>
                  <li><strong>TCP Handshake</strong> — “A little more detail” names the two TTLs at a router’s hop (as the packet arrived, and as it leaves) and explains why localSeq is the SYN’s SEQ + 1. After <strong>Disconnect</strong>, the buttons become ① FIN ② ACK ③ FIN ④ ACK, each with what it says (“I have nothing more to send”, “OK, got that”, “I’m finished too”, “OK, goodbye”) and its direction, and the panel says why the Client then waits in TIME_WAIT. The two goals are checked on the step you stopped on: ② played straight through rests with the Client already ESTABLISHED, so it does not count as stopping half-open, and the TIME_WAIT goal is reached only once ③ (the Server’s FIN) has reached the Client.</li>
-                 <li><strong>IGMPv2 Multicast Snooping</strong> — nothing is sent until you press Send. After a send, RESULT names the receivers that got it (“A received”, or “none received”), and each VLAN 10 receiver has a line: “received” with the SW1 port it left by, “not sent: SW1 kept it off fa0/3” when IGMP snooping found no member on that port (this is snooping working, not a failure), or “reached, thrown away: not a member” when SW1 flooded it to a host that had not joined. The diagram shows a delivered copy, and under each device its SW1 port and VLAN (for example “SW1 fa0/2 · VLAN 10”) and, after a send, its outcome.</li>
-                 <li><strong>VLAN (802.1Q)</strong> — VLAN, access port and trunk are defined first. Nothing is sent until you press a button, and a drop is explained in words. A frame never leaves its VLAN: cut the trunk and send A1 → B1, and A1's ARP (its question for the router's MAC address) reaches only VLAN 10, nobody there answers, and A1 sends nothing (reason <code>arp-no-reply</code>). The diagram, the timeline, the hop details, the editor's history and an exercise's feedback say the same in words. The column on the right scrolls down to the timeline and the hop details, each tall enough to read. For A1 → B1 the row up the trunk fa0/24 carries “tag 10”, the row back down from R1 by eth0.20 “tag 20”, and the row leaving A1 is untagged. Breaking or restoring the trunk sends the last packet again and shows the result, but a goal is reached only by a send of your own.</li>
+                 <li><strong>IGMPv2 Multicast Snooping</strong> — Join sends an IGMP Membership Report from the receiver to 224.1.2.3 (MAC 01:00:5e:01:02:03, shown under GROUP), and Leave an IGMP Leave Group to 224.0.0.2; each is drawn travelling into SW1 and listed in the timeline. The “SW1 snooping table” card adds (or removes) the receiver's port once the message has arrived, with a line saying what SW1 learned. A group send is not made until you press Send; RESULT says “Sending…” while it travels. After a send, RESULT names the receivers that got it (“A received”, or “none received”), and each VLAN 10 receiver has a line: “received” with the SW1 port it left by, “not sent: SW1 kept it off fa0/3” when IGMP snooping found no member on that port (this is snooping working, not a failure), or “reached, thrown away: not a member” when SW1 flooded it to a host that had not joined. The diagram shows a delivered copy, and under each device its SW1 port and VLAN (for example “SW1 fa0/2 · VLAN 10”) and, after a send, its outcome.</li>
+                 <li><strong>VLAN (802.1Q)</strong> — VLAN, access port and trunk are defined first. Nothing is sent until you press a button, and a drop is explained in words. “Latest result” says “Sending…” until the packet has arrived on the diagram. A frame never leaves its VLAN: cut the trunk and send A1 → B1, and A1's ARP (its question for the router's MAC address) reaches only VLAN 10, nobody there answers, and A1 sends nothing (reason <code>arp-no-reply</code>). The diagram, the timeline, the hop details, the editor's history and an exercise's feedback say the same in words. The column on the right scrolls down to the timeline and the hop details, each tall enough to read. For A1 → B1 the row up the trunk fa0/24 carries “tag 10”, the row back down from R1 by eth0.20 “tag 20”, and the row leaving A1 is untagged. Breaking or restoring the trunk sends the last packet again and shows the result, but a goal is reached only by a send of your own.</li>
                  <li><strong>Step-by-Step</strong> and <strong>Trace Inspector</strong> — each says what to look at: R-1’s longest-prefix match, and the TTL and MAC changes from hop to hop.</li>
                </ul>
                <h3>Spanning Tree</h3>
                <ul>
                  <li>Every switch shows its <strong>bridge ID</strong> (priority/MAC) and whether it is the root.</li>
-                 <li>The “Priorities” card states the rule: the lower bridge ID wins. Change a priority and the root is re-elected.</li>
+                 <li>The “Priorities” card states the rule: the lower bridge ID wins. A priority is chosen from 0 to 61440 in steps of 4096, the values 802.1D allows. Change a priority and the root is re-elected.</li>
+                 <li><strong>Predict first.</strong> When the lesson opens, and after every change of a priority or a shut port, the “Root election” card asks “Which switch becomes root?” and “Which link is blocked?”. Until you have seen the answer, the root, the blocked link and the port roles read “?”, no link is drawn blocked, and the pings are disabled.</li>
+                 <li><strong>Exchange BPDUs</strong> lists, one per press of “Next BPDU”, the messages the switches would send: first each switch claims to be root, then the root's BPDU, then each other switch's (root ID, root path cost, sender bridge ID). This list is the lesson's illustration: the simulator works the tree out without sending BPDUs. After the last BPDU, or “Skip to the result”, the lesson shows the root, the blocked port with the BPDU that beat it, and ✓ or ✗ for each prediction.</li>
                  <li>Shut one port and the link goes down <strong>at both ends</strong>. The far port reads “DISABLED (link down)”.</li>
                  <li>The page also says why a link is blocked at all: without it a broadcast would circle forever, one copy each way round (an Ethernet frame has no TTL), every host getting a fresh copy on each pass and each new broadcast adding more (a broadcast storm).</li>
-                 <li>The brief over the canvas names the current root, the blocked link and the ping that shows the detour (with Switch B as root: “A → C”, through Switch B), and changes with every priority or port you change.</li>
+                 <li>Once the election is shown, the brief over the canvas names the current root, the blocked link and the ping that shows the detour (with Switch B as root: “A → C”, through Switch B), and changes with every priority or port you change.</li>
                  <li>Each port row shows the <strong>root path cost</strong> from its switch to the root (0 at the root, 19 one link away): the numbers the goal explanations compare, such as “both ends are 19 from the root”.</li>
                </ul>`
       },
@@ -807,6 +845,8 @@ window.USER_GUIDE_CONTENT = {
                  <li><strong>A failed link</strong> — take a link down and its network disappears from <strong>every router's</strong> table, and no route keeps a next hop on the failed link. The cost list marks it “(link down)”.</li>
                  <li><strong>The same in IPv6</strong> — in “IPv6 Routing Ecosystem”, fail the R1-R2 link and that link's network leaves R1's table. The OSPFv3 routes go through R3, and the MP-BGP route learned over that link is gone.</li>
                </ul>
+               <h3>Predicting the probe's way (“OSPF Convergence”)</h3>
+               <p>The brief asks “Which router does R1 hand the probe to? Predict it, then send.” and, for after the failure, “which way does R1 send it now?” instead of naming the paths. The card above R1's route asks the same, with R2 and R3. While the probe travels, “Probe route” says “Sending…” and no route row is marked “✓ used by the probe”; once it has arrived the card says where R1 handed it and whether your pick was right. Failing the link or changing the cost asks again. Pressing Send Probe or Fail link folds the brief's card to its strip.</p>
                <h3>Comparing the tables after a link fails</h3>
                <p>In “OSPF Convergence”, pressing “Fail link” puts a note above the route-table tabs. It says that every router recomputed its routes, not only R1, and invites you to open the R2 and R4 tabs to compare.</p>
                <ul>
@@ -831,6 +871,10 @@ window.USER_GUIDE_CONTENT = {
                <h3>Traceroute (the “Multi-Hop” lesson)</h3>
                <p>In the “Multi-Hop” lesson, the “Traceroute” card's <code>traceroute Client → 203.0.113.10</code> makes the simulator send probes with TTL 1, 2 and 3, one row each. The router where the TTL reaches 0 answers “time exceeded”; the last row is the server's own “echo reply”. Each row's address is the interface the answer came from. A probe nobody answered shows as <code>*</code>. This simulator probes with ICMP echo, as Windows tracert does (Unix traceroute sends UDP by default).</p>
                <p>In the ICMP and “Multi-Hop” lessons each timeline row shows the TTL: a TTL 2 ping reads <code>TTL 2</code>, <code>TTL 2→1</code>, and <code>TTL 1→0 ✗</code> at the router that drops it. Choose a row to see its TTL In and TTL Out in the Hop Inspector below. The ICMP message coming back on the diagram names the router and its address, as in “R-2 (172.16.0.2) sent ICMP Time Exceeded back to Client”. Results, answers, traceroute rows and challenges reached appear once the packet has arrived on the diagram (“Sending…” while it moves).</p>
+               <h3>Reading the header fields (the MTU, DHCP and HTTPS lessons)</h3>
+               <p>The “MTU &amp; Fragmentation” lesson asks before the ping: how many fragments, and at which byte of the payload does fragment 2 start? (You may send without answering.) Once the packet reaches Host B it gives the number of fragments R1 sent, the byte fragment 2 starts at and its Fragment Offset field value (bytes ÷ 8). Choose the <code>fragment 2/3</code> row of the timeline to read that fragment's Identification, Flags (MF and DF), Fragment Offset and Total Length in the Hop Inspector. Choosing a row while the ping plays pauses it, so the row you chose stays on screen.</p>
+               <p>The “DHCP &amp; DNS” lesson asks before ① which source IP address the client's first message can use, and answers once DISCOVER has stopped on the diagram. As you step, the “DHCP fields” card in the right panel shows the message's op, xid, ciaddr, yiaddr and chaddr, and whichever of options 53 (message type), 50 (requested address), 54 (server identifier), 51 (lease time), 1 (subnet mask), 3 (router) and 6 (DNS server) it carries. On OFFER the offered address (yiaddr) is marked. The step hint counts “this message has 3 steps; 4 messages in all”.</p>
+               <p>In the “HTTPS” lesson each message lists the fields it carries. The ClientHello's first is server_name (SNI): the name of the site, readable by anyone on the path. CertificateVerify is a 64-byte Ed25519 (0x0807) signature. Once every message is shown and the answer is out, turn on “On-path observer view” to see the encrypted messages as unreadable TLS records.</p>
                <h3>An ICMP error coming back (ICMP and the terminal)</h3>
                <p>When a router throws a packet away and sends the sender an ICMP error (Time Exceeded, Destination Unreachable, “fragmentation needed”), the dot on the diagram no longer stops there. It waits about 0.9 s at that router with the reason, then travels back as the ICMP message and rests at the sender, where it says which message came back from which router, for example “R2 sent ICMP Time Exceeded back to Host A”. A drop that sends nothing back (an ACL, a switch, a send refused at the sender) still ends where the packet was dropped. In the ICMP lesson and on the terminal page, each router's interface addresses are drawn under it, so the address a result or a traceroute line names (10.0.1.2 and so on) can be found on the picture; on a phone they are listed above the controls instead. The timeline's DROP rows say the reason in words, not as a code.</p>
                <h3>Finding an IPv6 neighbour (NDP)</h3>

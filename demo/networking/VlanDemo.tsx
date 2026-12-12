@@ -15,6 +15,7 @@ import DemoShell from '../DemoShell';
 import { LessonChallenges } from '../components/LessonChallenges';
 import { vlanChallenges, vlanLessonActions, vlanObservation } from './vlanChallenges';
 import { useViewport } from '../../src/utils/useViewport';
+import { useJourneyInFlight } from '../../src/components/simulation/usePacketInFlight';
 
 const TRUNK_EDGE_ID = 'e-trunk';
 // The timeline's and the hop details' heights: enough for several rows and the 802.1Q row (REQ-490).
@@ -271,7 +272,9 @@ function VlanDemoInner() {
     ? (state.traces.find((trace) => trace.packetId === state.currentTraceId) ?? null)
     : null;
 
-  const lastHop = activeTrace?.hops[activeTrace.hops.length - 1];
+  // How the send ended waits until the learner has seen the packet arrive (REQ-608).
+  const sending = useJourneyInFlight() && activeTrace !== null;
+  const lastHop = sending ? undefined : activeTrace?.hops[activeTrace.hops.length - 1];
   const headline = trunkDown
     ? t(
         'Trunk is down: the cable between SW1 and R1 carries nothing.',
@@ -453,12 +456,14 @@ function VlanDemoInner() {
                     fontWeight: 700,
                   }}
                 >
-                  {activeTrace?.status === 'delivered'
-                    ? t('DELIVERED', '届いた')
-                    : activeTrace?.status === 'dropped'
-                      ? t('DROPPED', '落ちた')
-                      : (activeTrace?.status?.toUpperCase() ??
-                        t('nothing sent yet', 'まだ送っていません'))}
+                  {sending
+                    ? t('Sending…', '送っています…')
+                    : activeTrace?.status === 'delivered'
+                      ? t('DELIVERED', '届いた')
+                      : activeTrace?.status === 'dropped'
+                        ? t('DROPPED', '落ちた')
+                        : (activeTrace?.status?.toUpperCase() ??
+                          t('nothing sent yet', 'まだ送っていません'))}
                 </div>
               </div>
             </div>
@@ -526,6 +531,7 @@ function VlanDemoInner() {
             {/* Goals from the start; each is reached only by what the engine did with the last send. */}
             <LessonChallenges
               lessonId="vlan"
+              pending={sending}
               challenges={vlanChallenges(
                 vlanObservation(state, topology, trunkDown, sentUnder === failureState),
               )}
@@ -541,7 +547,8 @@ function VlanDemoInner() {
               padding: 12,
             }}
           >
-            <TraceSummary />
+            {/* Its status says how the send ended: it waits for the packet too. */}
+            {sending ? null : <TraceSummary />}
 
             <div
               style={{

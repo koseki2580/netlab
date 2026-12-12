@@ -256,7 +256,10 @@ function DnsLesson() {
     // plays (REQ-597).
     <LessonSplit pinned>
       <style>{serverNotesCss(serverNotes(steps ?? [], resolver), idOf, t)}</style>
+      {/* Three rows of devices: a larger share of a phone's height than a
+          one-row lesson's, so names and server notes stay readable (REQ-603). */}
       <LessonCanvas
+        pinnedShare={DNS_PINNED_SHARE}
         canvas={
           // On a phone the diagram's own zoom controls and overview took a
           // third of the pinned diagram and left the names unreadably small.
@@ -362,6 +365,9 @@ function DnsLesson() {
     </LessonSplit>
   );
 }
+
+/** The pinned diagram's share of a phone's height (REQ-603). */
+const DNS_PINNED_SHARE = 0.48;
 
 /**
  * As on a wide screen, R1 in the middle with each server on a side of its own

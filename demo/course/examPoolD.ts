@@ -32,28 +32,6 @@ const ENTRIES: readonly (readonly [string, ExamQuestion])[] = [
       taughtBy: 'mac-learning',
     },
   ],
-  [
-    's2-vlan-trunk-cut',
-    {
-      id: 's2-optical-margin',
-      prompt: {
-        en: 'A 30 km single-mode fibre at 1310 nm loses 0.35 dB per km. The link also has two connectors of 0.5 dB each and five splices of 0.1 dB each. The optic sends at 0 dBm and the receiver needs −14 dBm (example datasheet figures). Does the link come up, and with what margin?',
-        ja: '1310 nm で使う長さ 30 km のシングルモードファイバは、1 km あたり 0.35 dB 減衰します。リンクには 0.5 dB のコネクタが 2 つ、0.1 dB の融着接続が 5 か所あります。送信は 0 dBm、受信には −14 dBm が必要です（データシートの例の値）。リンクは上がりますか？ 余裕はどれだけですか？',
-      },
-      options: [
-        { en: 'No, it is 2 dB short', ja: 'いいえ、2 dB 足りない' },
-        { en: 'Yes, with 3.5 dB to spare', ja: 'はい、余裕は 3.5 dB' },
-        { en: 'Yes, with 14 dB to spare', ja: 'はい、余裕は 14 dB' },
-        { en: 'Yes, with 2 dB to spare', ja: 'はい、余裕は 2 dB' },
-      ],
-      answer: 3,
-      explanation: {
-        en: 'The fibre loses 30 × 0.35 = 10.5 dB, the connectors 1.0 dB and the splices 0.5 dB: 12 dB in all, so −12 dBm arrives, 2 dB above the −14 dBm the receiver needs. It comes up, but with less than the 3 dB many designers keep for ageing and repairs. 3.5 dB leaves out the connectors and splices; 14 dB leaves out the fibre. The optical lesson adds up each loss.',
-        ja: 'ファイバで 30 × 0.35 = 10.5 dB、コネクタで 1.0 dB、融着接続で 0.5 dB、合計 12 dB 失われるので、届くのは −12 dBm です。受信に必要な −14 dBm より 2 dB 上なのでリンクは上がりますが、経年劣化や修理に備えて多くの設計者が残す 3 dB には足りません。3.5 dB はコネクタと融着接続を、14 dB はファイバを数え忘れた値です。光リンクバジェットのレッスンで、損失を 1 つずつ足せます。',
-      },
-      taughtBy: 'optical',
-    },
-  ],
   // --- Stage 3 (level 7) ---------------------------------------------------
   [
     's3-who-splits',
@@ -190,6 +168,30 @@ const ENTRIES: readonly (readonly [string, ExamQuestion])[] = [
     },
   ],
   // --- Stage 6 (level 4) ---------------------------------------------------
+  [
+    // Asked in stage 6 since the optical lesson moved there (REQ-625); the id
+    // is kept, as a recorded answer names it.
+    'wifi-distance-loss',
+    {
+      id: 's2-optical-margin',
+      prompt: {
+        en: 'A 30 km single-mode fibre at 1310 nm loses 0.35 dB per km. The link also has two connectors of 0.5 dB each and five splices of 0.1 dB each. The optic sends at 0 dBm and the receiver needs −14 dBm (example datasheet figures). Does the link come up, and with what margin?',
+        ja: '1310 nm で使う長さ 30 km のシングルモードファイバは、1 km あたり 0.35 dB 減衰します。リンクには 0.5 dB のコネクタが 2 つ、0.1 dB の融着接続が 5 か所あります。送信は 0 dBm、受信には −14 dBm が必要です（データシートの例の値）。リンクは上がりますか？ 余裕はどれだけですか？',
+      },
+      options: [
+        { en: 'No, it is 2 dB short', ja: 'いいえ、2 dB 足りない' },
+        { en: 'Yes, with 3.5 dB to spare', ja: 'はい、余裕は 3.5 dB' },
+        { en: 'Yes, with 14 dB to spare', ja: 'はい、余裕は 14 dB' },
+        { en: 'Yes, with 2 dB to spare', ja: 'はい、余裕は 2 dB' },
+      ],
+      answer: 3,
+      explanation: {
+        en: 'The fibre loses 30 × 0.35 = 10.5 dB, the connectors 1.0 dB and the splices 0.5 dB: 12 dB in all, so −12 dBm arrives, 2 dB above the −14 dBm the receiver needs. It comes up, but with less than the 3 dB many designers keep for ageing and repairs. 3.5 dB leaves out the connectors and splices; 14 dB leaves out the fibre. The optical lesson adds up each loss.',
+        ja: 'ファイバで 30 × 0.35 = 10.5 dB、コネクタで 1.0 dB、融着接続で 0.5 dB、合計 12 dB 失われるので、届くのは −12 dBm です。受信に必要な −14 dBm より 2 dB 上なのでリンクは上がりますが、経年劣化や修理に備えて多くの設計者が残す 3 dB には足りません。3.5 dB はコネクタと融着接続を、14 dB はファイバを数え忘れた値です。光リンクバジェットのレッスンで、損失を 1 つずつ足せます。',
+      },
+      taughtBy: 'optical',
+    },
+  ],
   [
     'ospf-bgp-transit-link',
     {

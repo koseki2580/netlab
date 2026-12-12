@@ -1,5 +1,5 @@
 import { useT } from '../localeContext';
-import { useState, type CSSProperties } from 'react';
+import { useEffect, useState, type CSSProperties } from 'react';
 import { NetlabCanvas } from '../../src/components/NetlabCanvas';
 import { useNetlabContext } from '../../src/components/NetlabContext';
 import { NetlabProvider } from '../components/PhoneNetlabProvider';
@@ -7,13 +7,20 @@ import { LessonCanvas, LessonNote, LessonPanel, LessonSplit } from '../component
 import { HopInspector } from '../../src/components/simulation/HopInspector';
 import { PacketTimeline } from '../../src/components/simulation/PacketTimeline';
 import { TraceSummary } from '../../src/components/simulation/TraceSummary';
+import { useJourneyInFlight } from '../../src/components/simulation/usePacketInFlight';
 import { SimulationProvider, useSimulation } from '../../src/simulation/SimulationContext';
 import type { PacketTrace } from '../../src/types/simulation';
 import type { NetworkTopology } from '../../src/types/topology';
 import DemoShell from '../DemoShell';
 import { LESSON_CARD, LESSON_LABEL, LESSON_TEAL_BUTTON } from '../components/lessonStyles';
 import { LessonChallenges } from '../components/LessonChallenges';
-import { udpChallenges, udpLessonActions, udpObservation } from './udpChallenges';
+import {
+  cutForLink,
+  udpChallenges,
+  udpDatagram,
+  udpLessonActions,
+  udpObservation,
+} from './udpChallenges';
 
 const DEFAULT_PORT = 7777;
 const DEFAULT_PAYLOAD = 'hello';
@@ -120,6 +127,8 @@ export const UDP_TOPOLOGY = buildTopology();
 const TOPOLOGY = UDP_TOPOLOGY;
 
 const IP_HEADER_BYTES = 20;
+/** What "Send Large" sends. */
+const LARGE_PAYLOAD_BYTES = 4000;
 const UDP_HEADER_BYTES = 8;
 /** The usual Ethernet MTU: the largest IP packet one link carries in one piece. */
 const ETHERNET_MTU = 1500;
@@ -144,6 +153,34 @@ export function describeUdpSize(payloadBytes: number): {
     }
   }
   return { udpBytes, ipBytes, overEthernetMtu, realFragments };
+}
+
+/** One piece of the large datagram, as the Client cuts it (REQ-615). */
+export interface UdpFragmentRow {
+  /** The IP header's fragment offset, in 8-byte units. */
+  offsetUnits: number;
+  offsetBytes: number;
+  /** More Fragments: another piece follows. */
+  mf: boolean;
+  totalLength: number;
+  dataBytes: number;
+}
+
+/** The pieces a datagram of this many payload bytes is cut into for a 1500-byte link. */
+export function udpFragmentRows(payloadBytes: number): UdpFragmentRow[] {
+  const packet = udpDatagram(UDP_TOPOLOGY, DEFAULT_PORT, 'X'.repeat(payloadBytes));
+  if (!packet) return [];
+  return cutForLink(packet).map(({ frame: { payload: ip } }) => {
+    const offsetUnits = ip.fragmentOffset ?? 0;
+    const totalLength = ip.totalLength ?? IP_HEADER_BYTES + UDP_HEADER_BYTES + payloadBytes;
+    return {
+      offsetUnits,
+      offsetBytes: offsetUnits * 8,
+      mf: ip.flags?.mf === true,
+      totalLength,
+      dataBytes: totalLength - IP_HEADER_BYTES,
+    };
+  });
 }
 
 /** How many pieces the recorded trace actually carried the datagram in. */
@@ -173,19 +210,40 @@ function UdpDemoInner() {
   const [port, setPort] = useState(DEFAULT_PORT);
   const [payload, setPayload] = useState(DEFAULT_PAYLOAD);
   const [sentPayloadBytes, setSentPayloadBytes] = useState<number | null>(null);
+  // The large send asks first (REQ-615): how many pieces, then the pieces go.
+  const [askingPieces, setAskingPieces] = useState(false);
+  const [large, setLarge] = useState<{ guess: number; ids: string[] } | null>(null);
+  const inFlight = useJourneyInFlight();
 
   const activeTrace = state.currentTraceId
     ? (state.traces.find((t) => t.packetId === state.currentTraceId) ?? null)
     : null;
 
-  const { send } = udpLessonActions(engine, sendPacket, topology);
-  const sendUdp = async (payloadText: string) => {
-    setSentPayloadBytes(new TextEncoder().encode(payloadText).length);
-    await send(port, payloadText);
+  const { send, sendFragmented } = udpLessonActions(engine, sendPacket, topology);
+  const sendSmallPayload = async () => {
+    setAskingPieces(false);
+    setLarge(null);
+    setSentPayloadBytes(new TextEncoder().encode(payload).length);
+    await send(port, payload);
   };
-
-  const sendLargePayload = () => sendUdp('X'.repeat(4000));
-  const sendSmallPayload = () => sendUdp(payload);
+  const sendLargeAs = async (guess: number) => {
+    setAskingPieces(false);
+    setSentPayloadBytes(LARGE_PAYLOAD_BYTES);
+    const ids = await sendFragmented(port, 'X'.repeat(LARGE_PAYLOAD_BYTES));
+    setLarge({ guess, ids });
+    // The pieces cross one after another, from the first.
+    if (ids[0]) engine.selectTrace(ids[0]);
+  };
+  const largeShown =
+    large !== null && activeTrace !== null && large.ids.includes(activeTrace.packetId);
+  const pieceIndex =
+    largeShown && large && activeTrace ? large.ids.indexOf(activeTrace.packetId) : -1;
+  const lastPiece = large !== null && pieceIndex === large.ids.length - 1;
+  // Once a piece has arrived, the next one sets off.
+  const nextPiece = large && pieceIndex >= 0 && !lastPiece ? large.ids[pieceIndex + 1] : undefined;
+  useEffect(() => {
+    if (nextPiece && !inFlight && state.currentStep < 0) engine.selectTrace(nextPiece);
+  }, [nextPiece, inFlight, state.currentStep, engine]);
 
   return (
     <LessonSplit>
@@ -329,7 +387,7 @@ function UdpDemoInner() {
                   {t(`Send UDP → port ${port}`, `UDP を送る → ポート ${port}`)}
                 </button>
                 <button
-                  onClick={sendLargePayload}
+                  onClick={() => setAskingPieces(true)}
                   disabled={isRecomputing}
                   data-testid="udp-send-large"
                   style={SECONDARY_BUTTON_STYLE}
@@ -342,12 +400,27 @@ function UdpDemoInner() {
                 style={{ ...DETAIL_STYLE, color: 'var(--netlab-text-secondary)' }}
               >
                 {t(
-                  '"Send Large" is safe to press: nothing breaks. A packet has a size limit on each link, the MTU (usually 1500 bytes). A real network cuts anything bigger into smaller pieces. This screen does not cut it; after you send, the box below says how a real network would.',
-                  '「大きく送る」は、試しに押して大丈夫です。何も壊れません。パケットの大きさには上限（MTU。ふつう 1500 バイト）があります。本物のネットワークは、それより大きいデータを小さく分けて送ります。この画面では分けません。本物ならどう分けるかは、送ったあと下に出ます。',
+                  '"Send Large" is safe to press: nothing breaks. A packet has a size limit on each link, the MTU (usually 1500 bytes), and anything bigger is cut into pieces. You will be asked how many pieces before it goes.',
+                  '「大きく送る」は、試しに押して大丈夫です。何も壊れません。パケットの大きさには上限（MTU。ふつう 1500 バイト）があり、それより大きいものはいくつかに分けて送ります。送る前に、何個に分かれるかを予想します。',
                 )}
               </div>
             </div>
           </div>
+
+          {askingPieces ? <PiecesQuestion onGuess={(guess) => void sendLargeAs(guess)} /> : null}
+
+          {largeShown && large ? (
+            lastPiece && !inFlight ? (
+              <UdpFragmentsResult guess={large.guess} />
+            ) : (
+              <div data-testid="udp-piece-crossing" style={{ ...LESSON_CARD, ...DETAIL_STYLE }}>
+                {t(
+                  `Piece ${pieceIndex + 1} of ${large.ids.length} is crossing…`,
+                  `${large.ids.length} 個のうち ${pieceIndex + 1} 個目を送っています…`,
+                )}
+              </div>
+            )
+          ) : null}
 
           {/* The main idea first — it went without a greeting and without a
               check — and the byte sum after it. */}
@@ -362,10 +435,15 @@ function UdpDemoInner() {
                 color: 'var(--netlab-accent-green)',
               }}
             >
-              {t(
-                'Sent straight away, with no greeting: this one message is the whole exchange. UDP did not check that it arrived, and if it had been lost UDP would do nothing: no resend.',
-                'あいさつなしで、いきなり送りました。通信はこの 1 通だけです。UDP は、届いたかどうかを確かめていません。もし途中でなくなっても、何もしません（送り直しません）。',
-              )}
+              {largeShown
+                ? t(
+                    'Sent straight away, with no greeting: one datagram, carried in pieces. UDP did not check that it arrived, and if one piece had been lost the whole datagram would be lost: no resend.',
+                    'あいさつなしで、いきなり送りました。データグラムは 1 つで、いくつかに分けて運ばれました。UDP は届いたかを確かめません。部分が 1 つでもなくなればデータグラム全体が失われ、送り直しもしません。',
+                  )
+                : t(
+                    'Sent straight away, with no greeting: this one message is the whole exchange. UDP did not check that it arrived, and if it had been lost UDP would do nothing: no resend.',
+                    'あいさつなしで、いきなり送りました。通信はこの 1 通だけです。UDP は、届いたかどうかを確かめていません。もし途中でなくなっても、何もしません（送り直しません）。',
+                  )}
             </div>
           )}
 
@@ -376,7 +454,7 @@ function UdpDemoInner() {
             />
           )}
 
-          {activeTrace && sentPayloadBytes !== null && (
+          {activeTrace && sentPayloadBytes !== null && !largeShown && (
             <UdpSizeResult payloadBytes={sentPayloadBytes} pieces={recordedPieces(activeTrace)} />
           )}
 
@@ -454,6 +532,89 @@ function UdpSizeResult({ payloadBytes, pieces }: { payloadBytes: number; pieces:
                 `${size.ipBytes} B is over the usual 1500-byte MTU. A real computer would split the ${size.udpBytes}-byte datagram into ${real.length} IP fragments of ${real.join(' + ')} bytes, and the server would put them back together. This screen does not split it because here only a router splits packets, and this network has no router and no MTU set on its links. To watch splitting happen, open the "MTU & Fragmentation" lesson.`,
                 `${size.ipBytes} バイトはふつうの MTU（1500 バイト）を超えています。本物のパソコンなら、${size.udpBytes} バイトの UDP データグラムを ${real.join(' ＋ ')} バイトの ${real.length} 個の IP フラグメントに分けて送り、サーバ側で元に戻します。この画面で分けないのは、ここでパケットを分割するのがルータだけだからです。この図にはルータがなく、リンクに MTU も設定していません。分割が実際に起きる様子は「MTU と分割」のレッスンで見られます。`,
               )}
+      </div>
+    </div>
+  );
+}
+
+/** Before the large send: how many pieces? (REQ-615) */
+function PiecesQuestion({ onGuess }: { onGuess: (guess: number) => void }) {
+  const t = useT();
+  const size = describeUdpSize(LARGE_PAYLOAD_BYTES);
+  return (
+    <div data-testid="udp-pieces-question" style={{ ...LESSON_CARD, ...DETAIL_STYLE }}>
+      <div style={{ fontWeight: 700 }}>
+        {t(
+          `Predict first: ${LARGE_PAYLOAD_BYTES} B of data makes an IP packet of ${size.ipBytes} B, and the link carries at most ${ETHERNET_MTU} B in one packet. Into how many pieces will the Client cut it?`,
+          `先に予想：中身 ${LARGE_PAYLOAD_BYTES} バイトは ${size.ipBytes} バイトの IP パケットになります。リンクが 1 個で運べるのは最大 ${ETHERNET_MTU} バイトです。Client は何個に分けるでしょう？`,
+        )}
+      </div>
+      <div style={{ display: 'flex', gap: 8, marginTop: 8 }}>
+        {[1, 2, 3, 4].map((guess) => (
+          <button
+            key={guess}
+            type="button"
+            data-testid={`udp-pieces-guess-${guess}`}
+            onClick={() => onGuess(guess)}
+            style={{ ...SECONDARY_BUTTON_STYLE, minWidth: 44, minHeight: 44 }}
+          >
+            {guess}
+          </button>
+        ))}
+      </div>
+    </div>
+  );
+}
+
+/** The pieces the large datagram went in, and whether the guess was right (REQ-615). */
+function UdpFragmentsResult({ guess }: { guess: number }) {
+  const t = useT();
+  const rows = udpFragmentRows(LARGE_PAYLOAD_BYTES);
+  const size = describeUdpSize(LARGE_PAYLOAD_BYTES);
+  const right = guess === rows.length;
+  return (
+    <div
+      data-testid="udp-fragments"
+      data-pieces={rows.length}
+      style={{ ...LESSON_CARD, ...DETAIL_STYLE, fontSize: 12 }}
+    >
+      <div style={LESSON_LABEL}>{t('HOW IT WAS CUT', 'どう分けたか')}</div>
+      <div
+        data-testid="udp-pieces-verdict"
+        data-correct={right ? 'true' : 'false'}
+        style={{ fontWeight: 700, fontSize: 13 }}
+      >
+        {right
+          ? t(`✓ Right: ${rows.length} pieces.`, `✓ 正解：${rows.length} 個です。`)
+          : t(
+              `✗ You said ${guess}; it took ${rows.length} pieces.`,
+              `✗ 予想は ${guess} 個。実際は ${rows.length} 個です。`,
+            )}
+      </div>
+      <div style={{ marginTop: 4 }}>
+        {t(
+          `Each piece carries at most ${ETHERNET_MTU - IP_HEADER_BYTES} B of the ${size.udpBytes}-byte UDP datagram (${ETHERNET_MTU} B less its own 20-byte IP header, rounded down to a multiple of 8). The offset says where the piece belongs, counted in 8-byte units; MF=1 means "more pieces follow".`,
+          `1 個が運べるのは、${size.udpBytes} バイトの UDP データグラムのうち最大 ${ETHERNET_MTU - IP_HEADER_BYTES} バイトです（${ETHERNET_MTU} バイトから自分の IP ヘッダ 20 バイトを引き、8 の倍数に切り下げた大きさ）。オフセットはその部分が元のどこに入るかを 8 バイト単位で表し、MF=1 は「まだ続きがある」という意味です。`,
+        )}
+      </div>
+      <ol style={{ margin: '6px 0 0', paddingLeft: 20, fontFamily: 'monospace' }}>
+        {rows.map((row, index) => (
+          <li key={row.offsetUnits} data-testid={`udp-fragment-${index + 1}`}>
+            {t(
+              `offset ${row.offsetUnits} (×8 = ${row.offsetBytes} B) · MF=${row.mf ? 1 : 0} · total length ${row.totalLength} B · data ${row.dataBytes} B`,
+              `オフセット ${row.offsetUnits}（×8 ＝ ${row.offsetBytes} バイト）・MF=${row.mf ? 1 : 0}・全長 ${row.totalLength} バイト・データ ${row.dataBytes} バイト`,
+            )}
+          </li>
+        ))}
+      </ol>
+      <div
+        data-testid="udp-fragments-note"
+        style={{ color: 'var(--netlab-text-secondary)', marginTop: 6 }}
+      >
+        {t(
+          `The Server keeps the pieces that share one identification and joins them once the piece with MF=0 has come and none is missing: ${rows.map((row) => row.dataBytes).join(' + ')} = ${size.udpBytes} B. In this simulator only a router cuts packets, so the lesson cut this one as the Client's IP layer would and sent the pieces one after another; the simulator does not keep pieces from one send to the next, so each piece's last step reads "reassembly pending".`,
+          `Server は同じ識別番号の部分をためておき、MF=0 の部分が届いて欠けがなければ元に戻します：${rows.map((row) => row.dataBytes).join(' ＋ ')} ＝ ${size.udpBytes} バイト。このシミュレーターでパケットを分けるのはルータだけなので、このレッスンが Client の IP 層と同じように分けて、部分を順に送りました。シミュレーターは送信をまたいで部分をためないので、どの部分も最後のステップは「reassembly pending」と出ます。`,
+        )}
       </div>
     </div>
   );

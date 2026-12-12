@@ -143,7 +143,7 @@ function LoadBalancerLesson() {
     <NetlabProvider key={backend} topology={topology}>
       <SimulationProvider useMainThread>
         <Sender request={sending} onSent={setSentText} />
-        <LessonSplit>
+        <LessonSplit pinned>
           <LessonCanvas canvas={<NetlabCanvas />} />
           <LessonPanel defaultWidth={480} maxWidth={760} style={PANEL_STYLE}>
             <div style={LESSON_CARD}>

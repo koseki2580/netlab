@@ -1,4 +1,5 @@
 import { expect, test } from './fixtures/harness';
+import { showStpElection } from './stpElection';
 import { SEL } from './selectors';
 
 test.use({ viewportPreset: 'wide' });
@@ -15,11 +16,12 @@ const STP = {
  * learner did not send, and follows a re-election when a priority changes.
  */
 test(
-  'the spanning-tree lesson opens idle and names the blocked link',
+  'the spanning-tree lesson opens idle and names the blocked link once the election is shown',
   { tag: '@smoke' },
   async ({ page, demoPage }) => {
     await demoPage.goto('/networking/stp');
     await expect(page.getByTestId(SEL.canvas.node).first()).toBeVisible();
+    await showStpElection(page);
 
     await expect(page.getByTestId(STP.blockedLink)).toHaveText('Blocked link: Switch B – Switch C');
     // Nothing has been sent yet, so there is no trace status to report.
@@ -32,7 +34,8 @@ test('re-electing the root moves the blocked link', async ({ page, demoPage }) =
   await demoPage.goto('/networking/stp');
   await expect(page.getByTestId(SEL.canvas.node).first()).toBeVisible();
 
-  await page.getByTestId(STP.priority('switch-c')).fill('0');
+  await page.getByTestId(STP.priority('switch-c')).selectOption('0');
+  await showStpElection(page);
   await expect(page.getByTestId(STP.blockedLink)).toHaveText('Blocked link: Switch A – Switch B');
 
   // TC-211 — and traffic follows the new tree: A → B detours through C rather

@@ -79,3 +79,32 @@ export function responseText(response: HttpResponseSpec): string {
     response.body,
   );
 }
+
+/**
+ * One TCP segment's worth of data on the lesson's links: the 1500-byte
+ * Ethernet MTU less 20 bytes of IP header and 20 of TCP header (RFC 9293 §3.7.1).
+ */
+export const TCP_MSS = 1500 - 20 - 20;
+
+/** A message as HTTP/1.1 puts it on the wire: lines ended by CRLF, a blank line, the body. */
+function wire(startLine: string, headers: Record<string, string>, body?: string): string {
+  const head = [startLine, ...Object.entries(headers).map(([name, value]) => `${name}: ${value}`)];
+  return `${head.map((line) => `${line}\r\n`).join('')}\r\n${body ?? ''}`;
+}
+
+export function requestWire(
+  method: string,
+  url: string,
+  headers: Record<string, string>,
+  body?: string,
+): string {
+  return wire(`${method} ${url} HTTP/1.1`, headers, body);
+}
+
+export function responseWire(response: HttpResponseSpec): string {
+  return wire(
+    `HTTP/1.1 ${response.statusCode} ${response.reasonPhrase}`,
+    response.headers,
+    response.body,
+  );
+}

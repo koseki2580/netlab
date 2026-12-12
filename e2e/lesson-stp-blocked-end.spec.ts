@@ -1,4 +1,5 @@
 import { expect, test } from './fixtures/harness';
+import { showStpElection } from './stpElection';
 import { SEL } from './selectors';
 
 test.use({ viewportPreset: 'wide' });
@@ -23,17 +24,20 @@ test('the blocked-link summary names the end that blocks, and follows a re-elect
 }) => {
   await demoPage.goto('/networking/stp');
   await expect(page.getByTestId(SEL.canvas.node).first()).toBeVisible();
+  await showStpElection(page);
 
   await expect(page.getByTestId(STP.blockedLink)).toHaveText('Blocked link: Switch B – Switch C');
   await expect(page.getByTestId(STP.blockedEnd)).toHaveText("(blocked at Switch C's end)");
 
-  await page.getByTestId(STP.priority('switch-c')).fill('0');
-  await page.getByTestId(STP.priority('switch-b')).fill('4096');
+  await page.getByTestId(STP.priority('switch-c')).selectOption('0');
+  await page.getByTestId(STP.priority('switch-b')).selectOption('4096');
+  await showStpElection(page);
   await expect(page.getByTestId(STP.blockedLink)).toHaveText('Blocked link: Switch A – Switch B');
   await expect(page.getByTestId(STP.blockedEnd)).toHaveText("(blocked at Switch B's end)");
 
   // With no loop left there is no blocked link, and so no end to name.
   await page.getByTestId(STP.disablePort('ab')).check();
+  await showStpElection(page);
   await expect(page.getByTestId(STP.blockedLink)).toHaveText('Blocked link: none');
   await expect(page.getByTestId(STP.blockedEnd)).toHaveCount(0);
 });
@@ -47,6 +51,7 @@ test.describe(() => {
   }) => {
     await demoPage.goto('/networking/stp');
     await expect(page.getByTestId(SEL.canvas.node).first()).toBeVisible();
+    await showStpElection(page);
 
     await expect(page.getByTestId(STP.blockedLink)).toHaveText(
       '遮断しているリンク: Switch B – Switch C',

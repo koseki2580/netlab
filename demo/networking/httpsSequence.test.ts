@@ -73,3 +73,22 @@ describe('handshakeArrows (TC-3283)', () => {
     expect(readableByEavesdropper(arrows)).toBe('all');
   });
 });
+
+// TC-3487: each message lists what it carries; the ClientHello leads with the
+// readable server_name, and CertificateVerify has a real Ed25519 size (REQ-620).
+describe('handshake fields (TC-3487)', () => {
+  it('lists server_name first in the ClientHello and a 64-byte Ed25519 CertificateVerify', async () => {
+    const run = await new TlsOrchestrator().runHandshake(
+      httpsHandshakeOptions(['http/1.1'], SERVER_NORMAL),
+    );
+    const arrows = handshakeArrows(run.annotations, { serverName: 'www.example.test' });
+
+    const hello = arrows[0]!.fields;
+    expect(hello[0]).toMatchObject({ id: 'sni', value: 'www.example.test', key: true });
+    expect(hello[0]!.name.en).toContain('server_name');
+    expect(hello.map((field) => field.id)).toContain('alpn');
+
+    const verify = arrows.find((arrow) => arrow.kind === 'tls:certificate-verify')!.fields;
+    expect(verify.map((field) => field.value)).toEqual(['Ed25519 (0x0807)', '64 bytes']);
+  });
+});

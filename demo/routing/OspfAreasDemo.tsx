@@ -199,7 +199,7 @@ export default function OspfAreasDemo() {
       desc="Read the link-state database by area, and try the DR election"
     >
       <NetlabProvider topology={topology}>
-        <LessonSplit>
+        <LessonSplit pinned>
           <LessonCanvas canvas={<NetlabCanvas />} />
           <LessonPanel defaultWidth={460} maxWidth={760} style={PANEL_STYLE}>
             <AreasPanel lan={lan} onLan={setLan} />

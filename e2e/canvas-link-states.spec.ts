@@ -1,4 +1,5 @@
 import { expect, test } from './fixtures/harness';
+import { showStpElection } from './stpElection';
 
 /**
  * The canvas draws a link that carries nothing so it cannot be mistaken for a
@@ -50,6 +51,9 @@ test('the link spanning tree blocks is drawn blocked, not as a healthy link', as
 }) => {
   await demoPage.goto('/networking/stp');
   await demoPage.dismissBrief();
+  // The diagram asks before it answers (REQ-610): nothing is drawn blocked until the election is shown.
+  await expect(page.locator(drawnLink('blocked'))).toHaveCount(0);
+  await showStpElection(page);
 
   await expect(page.locator(drawnLink('blocked'))).toHaveCount(1);
   await expect(
@@ -161,6 +165,7 @@ test.describe('on a phone', () => {
   }) => {
     await demoPage.goto('/networking/stp');
     await demoPage.dismissBrief();
+    await showStpElection(page);
     const key = page.getByTestId(T.linkStateKey);
     await expect(key.locator('[data-link-state="blocked"]')).toBeVisible();
     await expect(page.getByTestId(T.controls)).toBeVisible();

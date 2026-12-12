@@ -2,7 +2,7 @@ import { describe, expect, it } from 'vitest';
 import type { PacketHop, PacketTrace } from '../../src/types/simulation';
 import { buildOspfConvergenceTopology } from '../../src/scenarios/ospf-convergence';
 import { routeComparison } from '../components/stateAtStep';
-import { addressOwner, probePath, probeRoutesUsed } from './OspfConvergenceDemo';
+import { addressOwner, probeHandedTo, probePath, probeRoutesUsed } from './OspfConvergenceDemo';
 import { simHarness } from '../networking/simHarness';
 import { ospfLinkCosts } from './OspfLinkCosts';
 
@@ -109,5 +109,21 @@ describe('TC-3206: each router’s table marks the row the probe used; next hops
     expect(addressOwner(topology, '10.0.12.2')).toBe('R2');
     expect(addressOwner(topology, '10.0.13.2')).toBe('R3');
     expect(addressOwner(topology, 'direct')).toBeNull();
+  });
+});
+
+describe('TC-3469: the router R1 handed the probe to (REQ-612)', () => {
+  it('reads R2 or R3 from the path, and none when the probe never left R1', () => {
+    const via = (second: string) =>
+      trace([
+        hop(0, 'C1', 'create'),
+        hop(1, 'R1', 'forward'),
+        hop(2, second, 'forward'),
+        hop(3, 'R4', 'forward'),
+        hop(4, 'C2', 'deliver'),
+      ]);
+    expect(probeHandedTo(via('R2'))).toBe('R2');
+    expect(probeHandedTo(via('R3'))).toBe('R3');
+    expect(probeHandedTo(trace([hop(0, 'C1', 'create'), hop(1, 'R1', 'drop')]))).toBeNull();
   });
 });

@@ -11,8 +11,114 @@ export interface Words {
   ja: string;
 }
 
+/** One field a message carries, as it is named on the wire. */
+export interface HandshakeField {
+  id: string;
+  name: Words;
+  value: string;
+  /** The readable field that names the site the client asked for (SNI). */
+  key?: boolean;
+}
+
+/** What the lesson knows of the run beyond the annotations: the name the client asked for. */
+export interface HandshakeContext {
+  serverName?: string;
+}
+
+const KEY_SHARE: HandshakeField = {
+  id: 'key-share',
+  name: { en: 'key_share', ja: 'key_share（鍵の材料）' },
+  value: 'X25519',
+};
+const CIPHER: HandshakeField = {
+  id: 'cipher',
+  name: { en: 'cipher suite', ja: '暗号の方式' },
+  value: 'TLS_AES_128_GCM_SHA256',
+};
+const VERSION: HandshakeField = {
+  id: 'version',
+  name: { en: 'supported_versions', ja: 'supported_versions（版）' },
+  value: 'TLS 1.3',
+};
+
+function fieldsFor(annotation: TlsAnnotation, context: HandshakeContext): HandshakeField[] {
+  switch (annotation.kind) {
+    case 'tls:client-hello':
+      return [
+        ...(context.serverName
+          ? [
+              {
+                id: 'sni',
+                name: { en: 'server_name (SNI)', ja: 'server_name（SNI：行き先のサイト名）' },
+                value: context.serverName,
+                key: true,
+              },
+            ]
+          : []),
+        { id: 'alpn', name: { en: 'ALPN', ja: 'ALPN' }, value: annotation.alpnList.join(', ') },
+        { ...KEY_SHARE, value: `X25519, ${annotation.keyShareLen} bytes` },
+        { ...CIPHER, name: { en: 'cipher_suites', ja: '暗号の方式の候補' } },
+        VERSION,
+      ];
+    case 'tls:server-hello':
+      return [{ ...KEY_SHARE, value: `X25519, ${annotation.keyShareLen} bytes` }, CIPHER, VERSION];
+    case 'tls:encrypted-extensions':
+      return [
+        { id: 'alpn', name: { en: 'ALPN', ja: 'ALPN' }, value: annotation.selectedAlpn ?? '—' },
+      ];
+    case 'tls:certificate':
+      return [
+        {
+          id: 'certificate',
+          name: { en: 'certificate', ja: '証明書' },
+          value: `${annotation.certBytes} bytes`,
+        },
+      ];
+    case 'tls:certificate-verify':
+      // The only scheme the client offers in signature_algorithms (RFC 8446 §4.2.3).
+      return [
+        {
+          id: 'signature-algorithm',
+          name: { en: 'signature algorithm', ja: '署名の方式' },
+          value: 'Ed25519 (0x0807)',
+        },
+        {
+          id: 'signature',
+          name: { en: 'signature', ja: '署名' },
+          value: `${annotation.sigBytes} bytes`,
+        },
+      ];
+    case 'tls:finished':
+      return [
+        {
+          id: 'verify-data',
+          name: { en: 'verify_data', ja: 'verify_data（検査値）' },
+          value: '32 bytes',
+        },
+      ];
+    case 'tls:application-data':
+      return [
+        {
+          id: 'request',
+          name: { en: 'HTTP request', ja: 'HTTP のリクエスト' },
+          value: `GET / (${annotation.bytes} bytes)`,
+        },
+      ];
+    case 'tls:alert':
+      return [
+        {
+          id: 'alert',
+          name: { en: 'alert', ja: '警告' },
+          value: `${annotation.level} ${annotation.description}`,
+        },
+      ];
+  }
+}
+
 export interface HandshakeArrow {
   kind: TlsAnnotation['kind'];
+  /** The fields the message carries, read from the run. */
+  fields: HandshakeField[];
   from: 'client' | 'server';
   name: Words;
   says: Words;
@@ -26,7 +132,7 @@ export interface HandshakeArrow {
 /** Which messages someone on the network can read: the three choices the lesson offers. */
 export type EavesdropAnswer = 'none' | 'hellos' | 'all';
 
-function arrowFor(annotation: TlsAnnotation): Omit<HandshakeArrow, 'raw' | 'kind'> {
+function arrowFor(annotation: TlsAnnotation): Omit<HandshakeArrow, 'raw' | 'kind' | 'fields'> {
   switch (annotation.kind) {
     case 'tls:client-hello': {
       const alpn = annotation.alpnList.join(', ');
@@ -140,11 +246,15 @@ function arrowFor(annotation: TlsAnnotation): Omit<HandshakeArrow, 'raw' | 'kind
   }
 }
 
-export function handshakeArrows(annotations: readonly TlsAnnotation[]): HandshakeArrow[] {
+export function handshakeArrows(
+  annotations: readonly TlsAnnotation[],
+  context: HandshakeContext = {},
+): HandshakeArrow[] {
   return annotations.map((annotation) => ({
     kind: annotation.kind,
     raw: annotation.kind,
     ...arrowFor(annotation),
+    fields: fieldsFor(annotation, context),
   }));
 }
 

@@ -11,7 +11,12 @@ import { LessonCanvas, LessonNote, LessonPanel, LessonSplit } from '../component
 import DemoShell from '../DemoShell';
 import { readDemoEmbedParams } from '../embedParams';
 import { useT } from '../localeContext';
-import { LESSON_CARD, LESSON_LABEL, LESSON_TEAL_BUTTON } from '../components/lessonStyles';
+import {
+  LESSON_CARD,
+  LESSON_LABEL,
+  LESSON_TEAL_BUTTON,
+  lessonChoice,
+} from '../components/lessonStyles';
 import { pathMtuOf, readFragNeeded } from './pmtud';
 import { LessonChallenges } from '../components/LessonChallenges';
 import { diagramNoteRules } from '../course/courseDiagram';
@@ -57,6 +62,34 @@ export function fragmentWorking(
     `${total} bytes to carry (${dataBytes} data + ${ICMP_HEADER_BYTES} ICMP header); each fragment carries ${perFragment} (MTU ${mtu} − ${IP_HEADER_BYTES} IP header, rounded down to a multiple of 8); ${sum}, so ${fragments} fragments`,
     `運ぶのは ${total} バイト (データ ${dataBytes} + ICMP ヘッダ ${ICMP_HEADER_BYTES})。断片 1 つが運べるのは ${perFragment} バイト (MTU ${mtu} − IP ヘッダ ${IP_HEADER_BYTES} を 8 の倍数に切り捨て)。${sum} なので、断片は ${fragments} 個`,
   );
+}
+
+/** Bytes of payload each fragment but the last carries at `mtu` (RFC 791: a multiple of 8). */
+export function bytesPerFragment(mtu: number): number {
+  return Math.floor((mtu - IP_HEADER_BYTES) / 8) * 8;
+}
+
+/**
+ * The byte offsets offered for "where does fragment 2 start?" (REQ-618): the
+ * answer, the MTU itself (forgetting the IP header) and the MTU less the
+ * header before rounding, or one 8-byte unit less, in ascending order.
+ */
+export function offsetChoices(mtu: number): number[] {
+  const per = bytesPerFragment(mtu);
+  return [...new Set([mtu, mtu - IP_HEADER_BYTES, per, per - 8])]
+    .filter((bytes) => bytes > 0)
+    .sort((a, b) => a - b);
+}
+
+/** The fragment counts offered for the prediction (REQ-618). */
+export const COUNT_CHOICES = [1, 2, 3, 4, 5] as const;
+
+/** What the learner predicted before a ping, and for which settings. */
+interface MtuPrediction {
+  readonly count: number | null;
+  readonly offset: number | null;
+  /** The ping it is about: the press count when it was sent. */
+  readonly press: number;
 }
 
 /** What the trace notes say, read from the hops played so far (REQ-496). */
@@ -187,6 +220,12 @@ function FragmentationDemoInner({
   const [refusal, setRefusal] = useState<Extract<MtuPingOutcome, { kind: 'refused' }> | null>(null);
   /** Counts presses: each folds the challenge explanations of earlier pings (REQ-499). */
   const [presses, setPresses] = useState(0);
+  /** The prediction being made for the next ping, and the one the last ping was sent with (REQ-618). */
+  const [guess, setGuess] = useState<{ count: number | null; offset: number | null }>({
+    count: null,
+    offset: null,
+  });
+  const [predicted, setPredicted] = useState<MtuPrediction | null>(null);
   /** Bumped when Host A forgets its path MTU, which lives in the engine, so the panel reads it again. */
   const [, setForgotten] = useState(0);
   const observation = mtuObservation(state, topology, engine);
@@ -212,6 +251,10 @@ function FragmentationDemoInner({
   const actions = mtuLessonActions(engine, topology, sendPacket);
   const sendPing = async (bytes: number = dataBytes) => {
     setPresses((count) => count + 1);
+    if (guess.count !== null || guess.offset !== null) {
+      setPredicted({ ...guess, press: presses + 1 });
+      setGuess({ count: null, offset: null });
+    }
     const outcome = await actions.ping(dfEnabled, bytes);
     if (outcome.kind === 'refused') {
       setRefusal(outcome);
@@ -225,6 +268,28 @@ function FragmentationDemoInner({
     actions.forgetPathMtu();
     setRefusal(null);
     setForgotten((count) => count + 1);
+  };
+
+  // The prediction is answered once the ping has played to its end (REQ-618):
+  // the count from the trace, fragment 2's start from the MTU R1 split to.
+  const choices = offsetChoices(tunnelMtu);
+  const chosenOffset =
+    guess.offset !== null && choices.includes(guess.offset) ? guess.offset : null;
+  const answer =
+    predicted && predicted.press === presses && notes?.finished
+      ? {
+          count: notes.fragments,
+          secondAt:
+            notes.fragments >= 2 && fragmentHops[0]?.nextHopMtu !== undefined
+              ? bytesPerFragment(fragmentHops[0].nextHopMtu)
+              : null,
+        }
+      : null;
+  // A row chosen while the ping plays stops the playback there, so the Hop
+  // Inspector keeps the learner's choice instead of following the cursor.
+  const pauseOnRowChoice = (target: EventTarget) => {
+    if (state.status !== 'running') return;
+    if (target instanceof Element && target.closest('[data-testid="trace-hop"]')) engine.pause();
   };
 
   // Path MTU discovery: the newest "fragmentation needed" answer the simulator
@@ -256,6 +321,7 @@ function FragmentationDemoInner({
         }
       >
         <LessonNote
+          data-testid="mtu-brief"
           style={{
             position: 'absolute',
             top: 12,
@@ -283,8 +349,8 @@ function FragmentationDemoInner({
           </div>
           <div style={{ marginTop: 6, color: 'var(--netlab-text-secondary)' }}>
             {t(
-              `With the default ${LESSON_DEFAULT_TUNNEL_MTU}-byte tunnel MTU and a ${PING_PAYLOAD_BYTES}-byte ICMP data field, Netlab shows three IPv4 fragments because the ICMP header is part of the fragmented payload.`,
-              `トンネル MTU が既定の ${LESSON_DEFAULT_TUNNEL_MTU} バイトで ICMP のデータ部が ${PING_PAYLOAD_BYTES} バイトのとき、ICMP ヘッダも分割されるペイロードに含まれるため、Netlab では IPv4 の断片が 3 つになります。`,
+              'Before you ping, predict in the panel how R1 will split the packet.',
+              'ping の前に、R1 がパケットをどう分けるかをパネルで予想してください。',
             )}
           </div>
         </LessonNote>
@@ -409,6 +475,15 @@ function FragmentationDemoInner({
                 )}
               </div>
             ) : null}
+            <MtuPredict
+              tunnelMtu={tunnelMtu}
+              dataBytes={dataBytes}
+              choices={choices}
+              count={guess.count}
+              offset={chosenOffset}
+              onCount={(count) => setGuess((previous) => ({ ...previous, count }))}
+              onOffset={(offset) => setGuess((previous) => ({ ...previous, offset }))}
+            />
             <button
               type="button"
               data-testid="demo-primary-action"
@@ -421,6 +496,9 @@ function FragmentationDemoInner({
                 `A から B へ ping (ペイロード ${dataBytes} バイト)`,
               )}
             </button>
+            {predicted && answer ? (
+              <MtuPredictResult predicted={predicted} answer={answer} />
+            ) : null}
             {refusal ? (
               <div data-testid="mtu-local-refusal" role="status" style={NOTICE_STYLE}>
                 <div>
@@ -604,7 +682,13 @@ function FragmentationDemoInner({
           <div style={{ padding: 12, borderBottom: '1px solid var(--netlab-bg-surface)' }}>
             <TraceSummary />
           </div>
-          <div style={{ minHeight: 0, borderBottom: '1px solid var(--netlab-bg-surface)' }}>
+          <div
+            style={{ minHeight: 0, borderBottom: '1px solid var(--netlab-bg-surface)' }}
+            onClickCapture={(event) => pauseOnRowChoice(event.target)}
+            onKeyDownCapture={(event) => {
+              if (event.key === 'Enter' || event.key === ' ') pauseOnRowChoice(event.target);
+            }}
+          >
             <PacketTimeline />
           </div>
           <div style={{ minHeight: 0 }}>
@@ -613,5 +697,136 @@ function FragmentationDemoInner({
         </div>
       </LessonPanel>
     </LessonSplit>
+  );
+}
+
+/** "How many fragments, and where does fragment 2 start?" asked before the ping (REQ-618). */
+function MtuPredict({
+  tunnelMtu,
+  dataBytes,
+  choices,
+  count,
+  offset,
+  onCount,
+  onOffset,
+}: {
+  tunnelMtu: number;
+  dataBytes: number;
+  choices: readonly number[];
+  count: number | null;
+  offset: number | null;
+  onCount: (count: number) => void;
+  onOffset: (offset: number) => void;
+}) {
+  const t = useT();
+  const row: React.CSSProperties = { display: 'flex', flexWrap: 'wrap', gap: 6, marginTop: 6 };
+  const choice = (chosen: boolean): React.CSSProperties => ({
+    ...lessonChoice(chosen),
+    width: 'auto',
+    minWidth: 44,
+    padding: '6px 10px',
+  });
+  return (
+    <div
+      data-testid="mtu-predict"
+      style={{
+        color: 'var(--netlab-text-primary)',
+        fontFamily: 'monospace',
+        fontSize: 12,
+        lineHeight: 1.6,
+        marginBottom: 10,
+      }}
+    >
+      <div style={{ fontWeight: 700 }}>
+        {t(
+          `Predict first (optional): tunnel MTU ${tunnelMtu}, ${dataBytes} bytes of ICMP data. How many fragments will R1 send, and at which byte of the payload (ICMP header + data) does fragment 2 start?`,
+          `まず予想（任意）：トンネル MTU ${tunnelMtu}、ICMP のデータ ${dataBytes} バイト。R1 が送る断片はいくつ？ 断片 2 はペイロード（ICMP ヘッダ + データ）の何バイト目から始まる？`,
+        )}
+      </div>
+      <div role="radiogroup" aria-label={t('Fragments', '断片の数')} style={row}>
+        {COUNT_CHOICES.map((n) => (
+          <button
+            key={n}
+            type="button"
+            role="radio"
+            aria-checked={count === n}
+            data-testid={`mtu-predict-count-${n}`}
+            onClick={() => onCount(n)}
+            style={choice(count === n)}
+          >
+            {n}
+          </button>
+        ))}
+      </div>
+      <div
+        role="radiogroup"
+        aria-label={t('Fragment 2 starts at byte', '断片 2 の開始バイト')}
+        style={row}
+      >
+        {choices.map((bytes) => (
+          <button
+            key={bytes}
+            type="button"
+            role="radio"
+            aria-checked={offset === bytes}
+            data-testid={`mtu-predict-offset-${bytes}`}
+            onClick={() => onOffset(bytes)}
+            style={choice(offset === bytes)}
+          >
+            {t(`byte ${bytes}`, `${bytes} バイト目`)}
+          </button>
+        ))}
+      </div>
+    </div>
+  );
+}
+
+/** The prediction against what the ping did, once it has played to its end (REQ-618). */
+function MtuPredictResult({
+  predicted,
+  answer,
+}: {
+  predicted: MtuPrediction;
+  answer: { count: number; secondAt: number | null };
+}) {
+  const t = useT();
+  const rightCount = predicted.count === answer.count;
+  const rightOffset = answer.secondAt !== null && predicted.offset === answer.secondAt;
+  const mark = (asked: number | null, right: boolean) =>
+    asked === null
+      ? ''
+      : right
+        ? t(' ✓ as you predicted', ' ✓ 予想どおり')
+        : t(` ✗ you said ${asked}`, ` ✗ 予想は ${asked}`);
+  return (
+    <div
+      data-testid="mtu-predict-result"
+      data-right-count={String(rightCount)}
+      data-right-offset={String(rightOffset)}
+      role="status"
+      style={{ ...NOTICE_STYLE, borderColor: 'var(--netlab-accent-cyan)' }}
+    >
+      <div>
+        {t(`R1 sent ${answer.count} fragments.`, `R1 が送った断片は ${answer.count} 個。`)}
+        {mark(predicted.count, rightCount)}
+      </div>
+      <div>
+        {answer.secondAt !== null
+          ? t(
+              `Fragment 2 starts at byte ${answer.secondAt} of the payload: its Fragment Offset field holds ${answer.secondAt} ÷ 8 = offset ${answer.secondAt / 8}, because the offset counts 8-byte units.`,
+              `断片 2 はペイロードの ${answer.secondAt} バイト目から始まります。オフセットは 8 バイト単位で数えるので、Fragment Offset 欄の値は ${answer.secondAt} ÷ 8 = ${answer.secondAt / 8} です。`,
+            )
+          : t('There is no fragment 2 this time.', '今回は断片 2 がありません。')}
+        {answer.secondAt !== null ? mark(predicted.offset, rightOffset) : ''}
+      </div>
+      {answer.secondAt !== null ? (
+        <div style={{ color: 'var(--netlab-text-secondary)' }}>
+          {t(
+            'Choose the "fragment 2/…" row below to see these fields in the Hop Inspector.',
+            '下の「fragment 2/…」の行を選ぶと、Hop Inspector でこれらの欄を確かめられます。',
+          )}
+        </div>
+      ) : null}
+    </div>
   );
 }

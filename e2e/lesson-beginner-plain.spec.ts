@@ -1,4 +1,5 @@
 import type { Page } from '@playwright/test';
+import { predictAndSend } from './pages/tcpHandshake';
 import { expect, test } from './fixtures/harness';
 
 /**
@@ -27,7 +28,7 @@ async function atSize(page: Page, width = 1366, height = 768) {
 }
 
 const LEADS: [string, string][] = [
-  ['/learning/subnetting', '太字の数字が同じなら、同じネットワークです。'],
+  ['/learning/subnetting', '/24 なら、最初の 3 つの数が同じとき、同じネットワークです。'],
   ['/networking/arp', 'MAC アドレス'],
   ['/routing/client-server', '別のネットワークへ送るときは、まず出口のルータに渡します。'],
   ['/simulation/tcp-handshake', 'TCP は、話す前に「もしもし」と確かめ合ってから送ります。'],
@@ -61,6 +62,9 @@ test('TC-351: the subnet warm-up prints each pair large, network part bold and u
 }) => {
   await atSize(page);
   await page.goto('/#/learning/subnetting');
+  // Ask first, reveal after (REQ-621): the parts are marked once a pair is answered.
+  await page.getByTestId('subnet-starter-q1-same').click();
+  await page.getByTestId('subnet-starter-q3-same').click();
   const network = page.getByTestId('subnet-starter-q1-a').locator('[data-part="network"]');
   await expect(network).toHaveText('10.1.5');
   await expect(page.getByTestId('subnet-starter-q3-b').locator('[data-part="network"]')).toHaveText(
@@ -198,17 +202,19 @@ test('TC-355, TC-356, TC-357: the three handshake messages are tied to the telep
   await expect(page.getByTestId('tcp-speech')).toHaveCount(0);
 
   const speech = page.getByTestId('tcp-speech');
-  await page.getByTestId('tcp-jump-1').click();
+  await predictAndSend(page, 1);
   await expect(speech).toHaveAttribute('data-segment', 'syn');
   await expect(speech).toContainText('もしもし');
   await both('SYN_SENT', 'SYN_RECEIVED');
 
-  await page.getByTestId('tcp-jump-2').click();
+  await page.getByTestId('tcp-verdict-1').waitFor({ timeout: 30_000 });
+  await predictAndSend(page, 2);
   await expect(speech).toHaveAttribute('data-speaker', 'server');
   await expect(speech).toContainText('はい、聞こえます');
   await both('ESTABLISHED', 'SYN_RECEIVED');
 
-  await page.getByTestId('tcp-jump-3').click();
+  await page.getByTestId('tcp-verdict-2').waitFor({ timeout: 30_000 });
+  await predictAndSend(page, 3);
   await expect(speech).toContainText('では話します');
   await both('ESTABLISHED', 'ESTABLISHED');
 });

@@ -32,6 +32,7 @@ import { SimulationOverlayDock } from '../../src/components/simulation/Simulatio
 import { PacketViewerPanel } from '../../src/components/simulation/PacketViewer';
 import { DropEventOverlay } from '../../src/components/simulation/DropEventOverlay';
 import { StepControls } from '../../src/components/simulation/StepControls';
+import { usePacketInFlight } from '../../src/components/simulation/usePacketInFlight';
 import { StatusLine } from '../../src/components/StatusLine';
 import { ZeroStateHint } from '../../src/components/ZeroStateHint';
 import {
@@ -55,6 +56,7 @@ import { routeNextHops } from './routeDisplay';
 import { routesUsedToward, type RouteUsed } from './multiHopRoutesUsed';
 import { isNeighborLookupHop } from '../../src/types/simulation';
 import { LessonChallenges } from '../components/LessonChallenges';
+import { lessonChoice } from '../components/lessonStyles';
 import {
   ospfConvergenceChallenges,
   ospfConvergenceLessonActions,
@@ -73,10 +75,15 @@ const BRIEF_JA: ScenarioBrief | undefined = ospfConvergence.brief && {
   ...ospfConvergence.brief,
   goal: 'OSPF がコストの最も低い経路を選ぶようすと、ルータ間の主経路のリンクが落ちたときに予備の経路を計算し直すようすを見ます。',
   est: '約 3 分',
+  // Questions, not the paths: the learner finds those by sending (REQ-612).
   watchPoints: [
-    { step: 1, kind: 'route', label: 'R1 はコストの低い R2 経由の経路で C2 へ転送します' },
+    {
+      step: 1,
+      kind: 'route',
+      label: 'R1 はプローブをどのルータへ渡す？予想してから送ってください。',
+    },
     { step: 3, kind: 'spf', label: '主経路のリンクを落とすと、R1 で SPF の再計算が起きます' },
-    { step: 5, kind: 'route', label: '計算し直した経路では、R1 から R3 経由で出ていきます' },
+    { step: 5, kind: 'route', label: 'リンクが落ちたあと、R1 は今度はどちらへ送る？' },
   ],
   conclusion: {
     headline: '主経路のリンクが落ちたあと、OSPF は予備の経路を計算し直しました。',
@@ -88,6 +95,27 @@ const BRIEF_JA: ScenarioBrief | undefined = ospfConvergence.brief && {
     ],
   },
 };
+
+/**
+ * The scenario's brief in English, with the same questions in place of the
+ * paths its "Watch for" points gave away before the learner had sent anything
+ * (REQ-612).
+ */
+const BRIEF_EN: ScenarioBrief | undefined = ospfConvergence.brief && {
+  ...ospfConvergence.brief,
+  watchPoints: [
+    {
+      step: 1,
+      kind: 'route',
+      label: 'Which router does R1 hand the probe to? Predict it, then send.',
+    },
+    { step: 3, kind: 'spf', label: 'Failing the primary link triggers an SPF recompute on R1' },
+    { step: 5, kind: 'route', label: 'After the failure, which way does R1 send it now?' },
+  ],
+};
+
+/** Where the brief remembers it was started: a send or a link change starts it too (REQ-612). */
+const BRIEF_SEEN_KEY = 'nl_brief_seen_ospf-convergence';
 
 /** One probe the learner sent, kept so a later run can be compared with it. */
 export interface ProbeRun {
@@ -109,6 +137,33 @@ export function probePath(trace: PacketTrace): string {
     if (hop.event === 'deliver' || hop.event === 'drop') break;
   }
   return labels.join(' → ');
+}
+
+/** The router R1 handed the probe to, from its path (REQ-612); null when it never left R1. */
+export function probeHandedTo(trace: PacketTrace): string | null {
+  const path = probePath(trace).split(' → ');
+  const next = path[path.indexOf('R1') + 1];
+  return path.includes('R1') && next && /^R\d/.test(next) ? next : null;
+}
+
+/**
+ * Whether how the last probe went may be said (REQ-608): not while its marker
+ * travels, nor while the learner steps through it before its last hop.
+ */
+function useProbeShown(): boolean {
+  // The route panels are also drawn without a simulation (nothing sent): then there is nothing to wait for.
+  const state = useOptionalSimulation()?.state ?? null;
+  const journey = state !== null && state.currentStep < 0 && state.selectedHop === null;
+  const travelling = usePacketInFlight(journey ? state.currentTraceId : null);
+  const trace =
+    state?.traces.find((candidate) => candidate.packetId === state.currentTraceId) ??
+    state?.traces[state.traces.length - 1];
+  const steppingBeforeEnd =
+    trace !== undefined &&
+    state !== null &&
+    state.currentStep >= 0 &&
+    state.currentStep < trace.hops.length - 1;
+  return !travelling && !steppingBeforeEnd;
 }
 
 const OSPF_CANVAS_SCOPE = '[data-testid="netlab-canvas"]';
@@ -147,6 +202,9 @@ function useNextHopText(): (hop: string) => string {
 function RouteComparison({ runs, linkDown }: { runs: readonly ProbeRun[]; linkDown: boolean }) {
   const t = useT();
   const { current, previous } = routeComparison(runs, linkDown);
+  const traces = useOptionalSimulation()?.state.traces ?? [];
+  // The path is the answer: it waits for the probe to arrive (REQ-608).
+  const sending = !useProbeShown() && traces.length > 0;
   const linkWord = (run: ProbeRun) =>
     run.linkDown ? t('link down', 'リンク断') : t('link up', 'リンクあり');
 
@@ -154,9 +212,11 @@ function RouteComparison({ runs, linkDown }: { runs: readonly ProbeRun[]; linkDo
     <div style={{ display: 'grid', gap: 4, marginTop: 10 }}>
       <div data-testid="ospf-route-current">
         {t('Probe route', '今回の経路')}:{' '}
-        {current
-          ? `${current.path} (${linkWord(current)})`
-          : t('send a probe to see it', 'プローブを送ると表示されます')}
+        {sending
+          ? t('Sending…', '送っています…')
+          : current
+            ? `${current.path} (${linkWord(current)})`
+            : t('send a probe to see it', 'プローブを送ると表示されます')}
       </div>
       {previous && (
         <div data-testid="ospf-route-previous" style={{ color: 'var(--netlab-text-secondary)' }}>
@@ -206,8 +266,12 @@ export function RouterTablesPanel({ beforeFailure }: { beforeFailure?: NetworkTo
     simulation?.traces.find((trace) => trace.packetId === simulation.currentTraceId) ??
     simulation?.traces[0] ??
     null;
+  const probeShown = useProbeShown();
   const usedHere =
-    (probe && probeRoutesUsed(probe).find((row) => row.nodeId === activeId)?.destination) ?? null;
+    (probe &&
+      probeShown &&
+      probeRoutesUsed(probe).find((row) => row.nodeId === activeId)?.destination) ??
+    null;
   const tabId = (routerId: string) => `ospf-route-tab-${routerId}`;
   // Arrow keys move between tabs, as in any tablist; Tab leaves it.
   const selectByKey = (event: React.KeyboardEvent, index: number) => {
@@ -480,6 +544,74 @@ export function RouteSummaryPanel({
   );
 }
 
+/**
+ * Before a probe: which router will R1 hand it to? Once it has arrived, where
+ * it went and ✓ or ✗ (REQ-612). A new link state or cost asks again.
+ */
+function ProbePrediction({ setting }: { setting: string }) {
+  const t = useT();
+  const { state } = useSimulation();
+  const [pick, setPick] = useState<{ setting: string; router: string } | null>(null);
+  const picked = pick?.setting === setting ? pick.router : null;
+  const shown = useProbeShown();
+  const trace = state.traces[0];
+  const went = trace && shown ? probeHandedTo(trace) : null;
+  return (
+    <div
+      data-testid="ospf-predict"
+      style={{
+        border: '1px solid var(--netlab-bg-surface)',
+        borderRadius: 10,
+        padding: 12,
+        fontSize: 12,
+        display: 'grid',
+        gap: 8,
+      }}
+    >
+      <div style={{ fontWeight: 700 }}>
+        {t('Before you send: R1 hands the probe to…', '送る前に：R1 はプローブをどこへ渡す？')}
+      </div>
+      <div
+        role="radiogroup"
+        aria-label={t(
+          'Before you send: R1 hands the probe to…',
+          '送る前に：R1 はプローブをどこへ渡す？',
+        )}
+        style={{ display: 'flex', gap: 6 }}
+      >
+        {['R2', 'R3'].map((router) => (
+          <button
+            key={router}
+            type="button"
+            role="radio"
+            aria-checked={picked === router}
+            data-testid={`ospf-predict-${router.toLowerCase()}`}
+            disabled={trace !== undefined}
+            onClick={() => setPick({ setting, router })}
+            style={{ ...lessonChoice(picked === router), minHeight: 44 }}
+          >
+            {router}
+          </button>
+        ))}
+      </div>
+      {went && (
+        <div
+          data-testid="ospf-predict-result"
+          data-right={picked ? String(picked === went) : undefined}
+          role="status"
+        >
+          {picked
+            ? t(
+                `${picked === went ? '✓' : '✗'} R1 handed it to ${went} (you predicted ${picked}).`,
+                `${picked === went ? '✓' : '✗'} R1 は ${went} へ渡しました（予想は ${picked}）。`,
+              )
+            : t(`R1 handed it to ${went}.`, `R1 は ${went} へ渡しました。`)}
+        </div>
+      )}
+    </div>
+  );
+}
+
 function OspfConvergenceInner({
   primaryLinkDown,
   onTogglePrimaryLink,
@@ -552,6 +684,18 @@ function OspfConvergenceInner({
     [navigate],
   );
 
+  // Using the lesson starts it: the brief's card folds to its strip rather
+  // than staying over the diagram the learner is now watching (REQ-612).
+  const [briefKey, setBriefKey] = useState(0);
+  const foldBrief = useCallback(() => {
+    try {
+      window.localStorage.setItem(BRIEF_SEEN_KEY, '1');
+    } catch {
+      // No storage: the remount below still folds it for this visit.
+    }
+    setBriefKey((key) => key + 1);
+  }, []);
+
   // The same send the challenge tests call.
   const { sendProbe } = useMemo(() => ospfConvergenceLessonActions(engine), [engine]);
   const { topology } = useNetlabContext();
@@ -569,6 +713,7 @@ function OspfConvergenceInner({
     });
   }, [firstTrace, primaryLinkDown, onProbeFinished]);
 
+  const probeShown = useProbeShown();
   const status =
     state.status === 'running'
       ? { label: t('running', '実行中'), tone: 'running' as const }
@@ -753,7 +898,8 @@ function OspfConvergenceInner({
   const preFlightBrief = !guided && (
     <PreFlightBrief
       scenarioId="ospf-convergence"
-      {...(locale === 'ja' && BRIEF_JA ? { brief: BRIEF_JA } : {})}
+      key={briefKey}
+      {...(locale === 'ja' && BRIEF_JA ? { brief: BRIEF_JA } : BRIEF_EN ? { brief: BRIEF_EN } : {})}
       audience={audience}
       isLastStep={isLastStep}
       onAction={(actionId) => {
@@ -782,7 +928,10 @@ function OspfConvergenceInner({
           <button
             type="button"
             data-testid="ospf-send-probe"
-            onClick={() => void sendProbe()}
+            onClick={() => {
+              foldBrief();
+              void sendProbe();
+            }}
             title={t('Send probe C1 -> C2', 'C1 -> C2 へプローブを送る')}
             style={commandActionStyle('var(--netlab-accent-green)')}
           >
@@ -791,7 +940,10 @@ function OspfConvergenceInner({
           <button
             type="button"
             data-testid="ospf-fail-link"
-            onClick={handleToggleLink}
+            onClick={() => {
+              foldBrief();
+              handleToggleLink();
+            }}
             title={
               primaryLinkDown
                 ? t('Restore primary inter-router link', 'ルータ間の主経路のリンクを戻す')
@@ -883,8 +1035,8 @@ function OspfConvergenceInner({
                 </div>
                 <div>
                   {t(
-                    'R1 prefers the lower-cost path through R2 until the primary inter-router link is removed.',
-                    'ルータ間の主経路のリンクがなくなるまで、R1 はコストの低い R2 経由の経路を選びます。',
+                    'OSPF sends each packet along the lowest-cost path. Which way is that from R1 to C2, and which way once the primary inter-router link fails?',
+                    'OSPF はパケットをコストの合計が最も小さい経路で送ります。R1 から C2 へはどの経路でしょう？ ルータ間の主経路のリンクが落ちたら、どの経路になるでしょう？',
                   )}
                 </div>
                 <div style={{ marginTop: 6, color: 'var(--netlab-text-secondary)' }}>
@@ -943,6 +1095,7 @@ function OspfConvergenceInner({
                 borderBottom: '1px solid var(--netlab-bg-surface)',
               }}
             >
+              <ProbePrediction setting={`${primaryLinkDown}-${r1Cost}`} />
               <RouteSummaryPanel runs={runs} linkDown={primaryLinkDown} />
               <RouterTablesPanel {...(beforeFailure ? { beforeFailure } : {})} />
               <LinkCostsPanel />
@@ -972,6 +1125,7 @@ function OspfConvergenceInner({
               {/* Goals reached by what the engine did with the last probe; shown from the start. */}
               <LessonChallenges
                 lessonId="ospf-convergence"
+                pending={!probeShown}
                 challenges={ospfConvergenceChallenges(
                   ospfConvergenceObservation(state, topology, primaryLinkDown),
                 )}

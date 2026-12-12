@@ -1,14 +1,20 @@
 import { useEffect, useState } from 'react';
 import { NetlabProvider } from '../components/PhoneNetlabProvider';
 import { NetlabCanvas } from '../../src/components/NetlabCanvas';
-import { RouteTable } from '../../src/components/controls/RouteTable';
+import { RouteTable, RouteTablePanel } from '../../src/components/controls/RouteTable';
 import { HopInspector } from '../../src/components/simulation/HopInspector';
 import { PacketTimeline } from '../../src/components/simulation/PacketTimeline';
 import { usePacketInFlight } from '../../src/components/simulation/usePacketInFlight';
 import { SimulationProvider, useSimulation } from '../../src/simulation/SimulationContext';
 import type { PacketTrace } from '../../src/types/simulation';
 import type { NetworkTopology } from '../../src/types/topology';
-import { LessonCanvas, LessonPanel, LessonSplit } from '../components/LessonPanel';
+import {
+  LessonCanvas,
+  LessonPanel,
+  LessonPinned,
+  LessonSplit,
+  LessonStepBar,
+} from '../components/LessonPanel';
 import {
   LESSON_BUTTON,
   LESSON_CARD,
@@ -193,7 +199,9 @@ export default function MultiHopDemo() {
     >
       <NetlabProvider topology={TOPOLOGY}>
         <SimulationProvider>
-          <LessonSplit>
+          {/* Pinned on a phone: the ping and the traceroute sit under a diagram
+              that stays on screen while their packets move (REQ-602). */}
+          <LessonSplit pinned>
             <LessonCanvas
               canvas={
                 <>
@@ -207,8 +215,11 @@ export default function MultiHopDemo() {
                 </>
               }
             >
-              <RouteTable />
+              {/* Over the diagram on a wide screen; on a phone it is read in the
+                  panel, after the ping whose route rows it marks. */}
+              {!isNarrow && <RouteTable />}
             </LessonCanvas>
+            <LessonStepBar step={false} />
             <LessonPanel defaultWidth={380} maxWidth={640} style={PANEL_STYLE}>
               {isNarrow && (
                 <div
@@ -263,10 +274,16 @@ function MultiHopTools() {
   const actions = multiHopLessonActions(engine, setLastSent);
   // What a send shows waits until its packet has been seen arriving (REQ-591).
   const inFlight = usePacketInFlight(lastSent?.traceId ?? null);
+  const { isNarrow } = useViewport();
   return (
     <div style={{ display: 'grid', gap: 12 }}>
       <TraceroutePanel run={actions.traceroute} inFlight={inFlight} />
       <TtlPingPanel ping={actions.ping} inFlight={inFlight} />
+      {isNarrow && (
+        <div data-testid="multi-hop-route-table" style={{ overflowX: 'auto' }}>
+          <RouteTablePanel />
+        </div>
+      )}
       {/* Goals from the start; each is reached only by the trace the last send produced. */}
       <LessonChallenges
         lessonId="multi-hop"
@@ -342,40 +359,42 @@ function TtlPingPanel({
   return (
     <div style={LESSON_CARD} data-testid="ttl-ping">
       <div style={LESSON_LABEL}>{t('One ping, your TTL', 'TTL を選んで ping')}</div>
-      <div style={{ display: 'flex', alignItems: 'center', gap: 8, flexWrap: 'wrap' }}>
-        <button
-          type="button"
-          data-testid="ttl-ping-down"
-          aria-label={t('TTL one less', 'TTL を 1 減らす')}
-          style={LESSON_BUTTON}
-          disabled={ttl <= 1}
-          onClick={() => setTtl((value) => Math.max(1, value - 1))}
-        >
-          −
-        </button>
-        <span data-testid="ttl-ping-value" style={{ fontFamily: 'monospace', minWidth: 56 }}>
-          {`TTL ${ttl}`}
-        </span>
-        <button
-          type="button"
-          data-testid="ttl-ping-up"
-          aria-label={t('TTL one more', 'TTL を 1 増やす')}
-          style={LESSON_BUTTON}
-          disabled={ttl >= MAX_TTL}
-          onClick={() => setTtl((value) => Math.min(MAX_TTL, value + 1))}
-        >
-          +
-        </button>
-        <button
-          type="button"
-          data-testid="ttl-ping-send"
-          style={LESSON_TEAL_BUTTON}
-          disabled={running || isRecomputing}
-          onClick={() => void send()}
-        >
-          {t(`ping Client → ${SERVER_IP}`, `Client から ${SERVER_IP} へ ping`)}
-        </button>
-      </div>
+      <LessonPinned order={0}>
+        <div style={{ display: 'flex', alignItems: 'center', gap: 8, flexWrap: 'wrap' }}>
+          <button
+            type="button"
+            data-testid="ttl-ping-down"
+            aria-label={t('TTL one less', 'TTL を 1 減らす')}
+            style={LESSON_BUTTON}
+            disabled={ttl <= 1}
+            onClick={() => setTtl((value) => Math.max(1, value - 1))}
+          >
+            −
+          </button>
+          <span data-testid="ttl-ping-value" style={{ fontFamily: 'monospace', minWidth: 56 }}>
+            {`TTL ${ttl}`}
+          </span>
+          <button
+            type="button"
+            data-testid="ttl-ping-up"
+            aria-label={t('TTL one more', 'TTL を 1 増やす')}
+            style={LESSON_BUTTON}
+            disabled={ttl >= MAX_TTL}
+            onClick={() => setTtl((value) => Math.min(MAX_TTL, value + 1))}
+          >
+            +
+          </button>
+          <button
+            type="button"
+            data-testid="ttl-ping-send"
+            style={LESSON_TEAL_BUTTON}
+            disabled={running || isRecomputing}
+            onClick={() => void send()}
+          >
+            {t(`ping Client → ${SERVER_IP}`, `Client から ${SERVER_IP} へ ping`)}
+          </button>
+        </div>
+      </LessonPinned>
       {answer && inFlight ? (
         <p data-testid="ttl-ping-sending" role="status" style={{ margin: '10px 0 0' }}>
           {t('Sending… watch the diagram.', '送っています…図を見てください。')}
@@ -502,15 +521,17 @@ function TraceroutePanel({
           `traceroute は ${SERVER_IP} へ TTL 1、2、3 と増やしながら調査パケットを送ります。ルータは TTL を 1 ずつ減らし、0 になったルータがパケットを捨てて ICMP「時間超過 (time exceeded)」を返すので、調査パケット 1 つごとにルータが 1 台ずつ分かります。最後の調査パケットにはサーバ自身が応答します。このシミュレータは Windows の tracert と同じく ICMP エコーで調べます。Unix の traceroute は既定では UDP を送ります。`,
         )}
       </div>
-      <button
-        type="button"
-        data-testid="traceroute-run"
-        style={LESSON_TEAL_BUTTON}
-        disabled={running || isRecomputing}
-        onClick={() => void run()}
-      >
-        {`traceroute Client → ${SERVER_IP}`}
-      </button>
+      <LessonPinned order={1}>
+        <button
+          type="button"
+          data-testid="traceroute-run"
+          style={LESSON_TEAL_BUTTON}
+          disabled={running || isRecomputing}
+          onClick={() => void run()}
+        >
+          {`traceroute Client → ${SERVER_IP}`}
+        </button>
+      </LessonPinned>
       {rows && inFlight ? (
         <p data-testid="traceroute-sending" role="status" style={{ margin: '10px 0 0' }}>
           {t('Sending… watch the diagram.', '送っています…図を見てください。')}

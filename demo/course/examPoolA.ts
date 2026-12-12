@@ -394,19 +394,19 @@ const STAGE_2: readonly (readonly [string, ExamQuestion])[] = [
     {
       id: 's2-vlan-trunk-cut-b',
       prompt: {
-        en: 'The trunk between SW1 and R1 is cut. B1 (VLAN 20) sends to A1 (VLAN 10). Where does the frame stop?',
-        ja: 'SW1 と R1 の間のトランクが切れています。B1（VLAN 20）が A1（VLAN 10）に送ります。フレームはどこで止まりますか？',
+        en: 'The trunk between SW1 and R1 is cut. B1 (VLAN 20) sends to A1 (VLAN 10), so it first asks by ARP for the MAC address of its gateway R1. What happens to that ARP question?',
+        ja: 'SW1 と R1 の間のトランクが切れています。B1（VLAN 20）が A1（VLAN 10）に送るため、まず ARP でゲートウェイ R1 の MAC アドレスを聞きます。この ARP の質問はどうなりますか？',
       },
       options: [
-        { en: 'At R1, with no route', ja: 'R1 で。経路がない' },
-        { en: 'At A1, wrong VLAN', ja: 'A1 で。VLAN が違う' },
-        { en: 'It still arrives', ja: '止まらずに届く' },
-        { en: 'At SW1, no way out', ja: 'SW1 で。出口がない' },
+        { en: 'R1 answers it, back over the trunk', ja: 'R1 がトランクを通って答える' },
+        { en: 'A1 hears it and answers for R1', ja: 'A1 が聞いて R1 の代わりに答える' },
+        { en: 'SW1 answers it in place of R1', ja: 'SW1 が R1 の代わりに答える' },
+        { en: 'Nobody answers; B1 sends nothing', ja: 'だれも答えず、B1 は何も送らない' },
       ],
       answer: 3,
       explanation: {
-        en: 'Between VLANs the only way is through R1, and the trunk to R1 is cut, so SW1 has no port in VLAN 20 to send it out of. The VLAN lesson’s break-the-trunk button shows the drop at SW1.',
-        ja: 'VLAN の間を行くには R1 を通るしかなく、R1 へのトランクが切れているので、SW1 には VLAN 20 で送り出せるポートがありません。VLAN のレッスンでトランクを切ると、SW1 で止まる様子が見られます。',
+        en: 'A broadcast stays inside its VLAN, so only B2 hears the question, and R1, the one device that could answer, is reached only through the cut trunk. Nobody answers, so B1 never learns where to send and its packet never leaves it (IEEE 802.1Q, RFC 826). The VLAN lesson’s break-the-trunk button shows the unanswered ARP.',
+        ja: 'ブロードキャストは自分の VLAN の中にとどまるので、質問を聞くのは B2 だけです。答えられる R1 へは、切れたトランクを通るしかありません。だれも答えないので、B1 は送り先がわからず、パケットは B1 から出ません（IEEE 802.1Q、RFC 826）。VLAN のレッスンで「トランクを切る」と、答えのない ARP が見られます。',
       },
       taughtBy: 'vlan',
     },

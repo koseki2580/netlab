@@ -267,7 +267,7 @@ function InterfaceAwareChallenges() {
 
 function InterfaceAwareDemoInner() {
   return (
-    <LessonSplit>
+    <LessonSplit pinned>
       <LessonCanvas canvas={<NetlabCanvas />} />
 
       <LessonPanel

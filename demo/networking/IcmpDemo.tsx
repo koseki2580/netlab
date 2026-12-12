@@ -415,7 +415,7 @@ function IcmpLesson() {
     <NetlabProvider topology={topology}>
       {/* The main-thread engine: the DF send reads its trace back at once. */}
       <SimulationProvider useMainThread>
-        <LessonSplit>
+        <LessonSplit pinned>
           <LessonCanvas
             canvas={
               <>

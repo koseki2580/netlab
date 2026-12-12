@@ -1,4 +1,5 @@
 import { expect, test } from './fixtures/harness';
+import { predictAndSend } from './pages/tcpHandshake';
 
 /**
  * TC-LESSON-TCP-STATES — the handshake states follow the step the learner is on.
@@ -11,7 +12,6 @@ const TID = {
   connect: 'tcp-connect',
   clientCode: 'tcp-client-state-code',
   serverCode: 'tcp-server-state-code',
-  position: 'step-exchange-position',
 };
 
 test.use({ viewportPreset: 'wide' });
@@ -26,25 +26,33 @@ test(
     const client = page.getByTestId(TID.clientCode);
     const server = page.getByTestId(TID.serverCode);
 
-    // Connected in the engine, but nothing has been stepped yet.
-    await expect(page.getByTestId(TID.position)).toContainText('TCP SYN');
+    // Connected in the engine, but nothing has been shown yet.
     await expect(client).toHaveText('CLOSED');
     await expect(server).toHaveText('LISTEN');
 
+    // The SYN: the server changes once it has arrived; the client is not yet connected.
+    await predictAndSend(page, 1);
+    await expect(server).toHaveText('SYN_RECEIVED', { timeout: 30_000 });
+    await expect(client).toHaveText('SYN_SENT');
+
+    await predictAndSend(page, 2);
+    await expect(client).toHaveText('ESTABLISHED', { timeout: 30_000 });
+    await expect(server).toHaveText('SYN_RECEIVED');
+
+    // Once all three have been watched, the hop-by-hop controls step one message.
+    await predictAndSend(page, 3);
+    await expect(server).toHaveText('ESTABLISHED', { timeout: 30_000 });
+    await expect(client).toHaveText('ESTABLISHED');
+    await page.getByTestId('tcp-jump-1').click();
+    await expect(server).toHaveText('SYN_RECEIVED', { timeout: 30_000 });
+    // Started over, the SYN is walked hop by hop: the Server changes only at its last hop.
+    await page.getByTestId('step-controls').locator('button').filter({ hasText: '⟳' }).click();
     await lessonPage.stepOnce();
     await expect(client).toHaveText('SYN_SENT');
     await expect(server).toHaveText('LISTEN');
-
-    // Step until the server is SYN_RECEIVED: the client must not be ESTABLISHED yet.
-    await lessonPage.stepUntil(async () => (await server.textContent()) === 'SYN_RECEIVED');
-    await expect(server).toHaveText('SYN_RECEIVED');
-    await expect(client).toHaveText('SYN_SENT');
-
-    // Play the rest through; both ends end ESTABLISHED.
     await lessonPage.stepToEnd();
     await expect(lessonPage.next).toBeDisabled();
-    await expect(page.getByTestId(TID.position)).toContainText('TCP ACK');
-    await expect(client).toHaveText('ESTABLISHED');
-    await expect(server).toHaveText('ESTABLISHED');
+    await expect(server).toHaveText('SYN_RECEIVED');
+    await expect(client).toHaveText('SYN_SENT');
   },
 );

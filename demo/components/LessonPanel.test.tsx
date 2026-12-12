@@ -136,12 +136,15 @@ describe('a lesson laid out with LessonSplit', () => {
   });
 });
 
-function renderPinned(width: number) {
+function renderPinned(width: number, pinnedShare?: number) {
   window.innerWidth = width;
   act(() => {
     root?.render(
       <LessonSplit pinned>
-        <LessonCanvas canvas={<div data-testid="canvas">canvas</div>}>
+        <LessonCanvas
+          canvas={<div data-testid="canvas">canvas</div>}
+          {...(pinnedShare === undefined ? {} : { pinnedShare })}
+        >
           <LessonNote data-testid="brief" style={{ position: 'absolute', top: 12 }}>
             brief
             <LessonPinned order={1}>
@@ -177,7 +180,8 @@ describe('a pinned lesson', () => {
 
     const diagram = byTestId('lesson-diagram') as HTMLElement;
     expect(diagram.contains(byTestId('canvas'))).toBe(true);
-    expect(diagram.style.minHeight).toBe('240px');
+    // TC-3447: it gives way to the action bar on a short screen, to 120px.
+    expect(diagram.style.minHeight).toBe('120px');
 
     // The actions are in the bar directly under the diagram, in the order
     // asked for, whichever part of the lesson they were written in.
@@ -200,6 +204,14 @@ describe('a pinned lesson', () => {
       byTestId('brief')!.compareDocumentPosition(byTestId('card')!) &
         Node.DOCUMENT_POSITION_FOLLOWING,
     ).toBeTruthy();
+  });
+
+  // TC-3447 (its share and the 240px it keeps where that fits are layout:
+  // jsdom drops `max()`, so they are measured in e2e/lesson-pinned-phone.spec.ts)
+  it('on a narrow screen keeps a strip of the panel on screen whatever the share', () => {
+    renderPinned(NARROW, 0.48);
+    expect((byTestId('lesson-diagram') as HTMLElement).style.minHeight).toBe('120px');
+    expect((byTestId('lesson-panel') as HTMLElement).style.minHeight).toBe('48px');
   });
 
   it('on a wide screen leaves every action where it was written', () => {

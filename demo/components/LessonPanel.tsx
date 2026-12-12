@@ -62,10 +62,20 @@ interface PinSlots {
 const PinContext = createContext<PinSlots | null>(null);
 
 /** Share of the lesson's height the pinned diagram keeps, as the course's does. */
-const PINNED_CANVAS = '0 0 38%';
+const PINNED_SHARE = 0.38;
+/**
+ * What the pinned diagram may shrink to, and the strip of the panel that stays
+ * on screen, when the diagram's share, the action bar and that strip are
+ * taller than the lesson (a short phone, a tall action bar): the diagram gives
+ * up height first, so the buttons under it are never pushed off the screen
+ * (REQ-603).
+ */
+const PINNED_DIAGRAM_HEIGHT = 240;
+const PINNED_DIAGRAM_MIN = 120;
+const PINNED_PANEL_MIN = 48;
 
 const ACTIONS_CSS =
-  '[data-lesson-actions]:empty{display:none}' +
+  '[data-lesson-actions]:empty{display:none!important}' +
   // A thumb's worth of height for everything pressed in the action bar.
   '[data-lesson-actions] button{min-height:44px}';
 
@@ -124,12 +134,19 @@ export function LessonCanvas({
   canvas,
   style = CANVAS_STYLE,
   narrowHeight = NARROW_CANVAS_HEIGHT,
+  pinnedShare = PINNED_SHARE,
   children,
 }: {
   canvas: ReactNode;
   style?: CSSProperties;
   /** The canvas's height in the scrolling narrow column, for a drawing taller than most. */
   narrowHeight?: number;
+  /**
+   * The share of the lesson's height a pinned diagram takes on a narrow
+   * screen, for a drawing with more rows of devices than most (REQ-603). It
+   * still gives way to the action bar on a short screen.
+   */
+  pinnedShare?: number;
   children?: ReactNode;
 }) {
   const { isNarrow } = useViewport();
@@ -147,7 +164,13 @@ export function LessonCanvas({
       <>
         <div
           data-testid="lesson-diagram"
-          style={{ flex: PINNED_CANVAS, minHeight: 240, position: 'relative' }}
+          style={{
+            // Its share, and never less than the 240px it always had where
+            // that fits; it shrinks only to keep the action bar on screen.
+            flex: `0 1 max(${PINNED_DIAGRAM_HEIGHT}px, ${pinnedShare * 100}%)`,
+            minHeight: PINNED_DIAGRAM_MIN,
+            position: 'relative',
+          }}
         >
           {canvas}
         </div>
@@ -239,7 +262,7 @@ export function LessonPanel(props: ResizableSidebarProps) {
           display: 'block',
           width: '100%',
           flex: '1 1 0',
-          minHeight: 0,
+          minHeight: PINNED_PANEL_MIN,
           overflowY: 'auto',
         }}
       >

@@ -21,7 +21,9 @@ import { computeStp } from '../../src/layers/l2-datalink/stp/computeStp';
 import { SimulationProvider, useSimulation } from '../../src/simulation/SimulationContext';
 import type { NetworkTopology, SwitchPort } from '../../src/types/topology';
 import DemoShell from '../DemoShell';
-import { LESSON_CARD } from '../components/lessonStyles';
+import { LESSON_CARD, lessonChoice } from '../components/lessonStyles';
+import { useJourneyInFlight } from '../../src/components/simulation/usePacketInFlight';
+import { bpduExchange, STP_PRIORITIES, type Bpdu } from './stpBpdu';
 import { isNeighborLookupHop } from '../../src/types/simulation';
 import { LessonChallenges } from '../components/LessonChallenges';
 import { stpChallenges, stpLessonActions, stpObservation } from './stpChallenges';
@@ -296,6 +298,20 @@ export function markSpanningTreeLinks(topology: NetworkTopology): NetworkTopolog
   };
 }
 
+/**
+ * The topology as drawn before the learner has seen the election (REQ-610):
+ * no link marked blocked, so the diagram does not answer the question the
+ * lesson asks. A link with a shut port is still drawn down: the learner did that.
+ */
+export function hideElection(topology: NetworkTopology): NetworkTopology {
+  return {
+    ...topology,
+    edges: topology.edges.map((edge) =>
+      edge.data?.state === 'blocked' ? { ...edge, data: { ...edge.data, state: 'up' } } : edge,
+    ),
+  };
+}
+
 /** The triangle is four rows deep on a phone, and the key, zoom strip and overview stand over the canvas bottom: a taller canvas keeps it full size. */
 export const STP_NARROW_CANVAS_HEIGHT = 640;
 
@@ -415,7 +431,7 @@ export function stpCaption(topology: NetworkTopology): { en: string; ja: string 
   };
 }
 
-function StpStatusCard({ switchId }: { switchId: SwitchId }) {
+function StpStatusCard({ switchId, revealed }: { switchId: SwitchId; revealed: boolean }) {
   const t = useT();
   const { topology } = useNetlabContext();
   const node = topology.nodes.find((candidate) => candidate.id === switchId);
@@ -464,7 +480,8 @@ function StpStatusCard({ switchId }: { switchId: SwitchId }) {
             fontWeight: 700,
           }}
         >
-          {isRoot ? t('Root', 'ルート') : t('Non-root', 'ルート以外')}
+          {/* The election is the lesson's question: "?" until the learner has seen it (REQ-610). */}
+          {!revealed ? '?' : isRoot ? t('Root', 'ルート') : t('Non-root', 'ルート以外')}
         </div>
       </div>
       {ports.map((port) => {
@@ -490,29 +507,37 @@ function StpStatusCard({ switchId }: { switchId: SwitchId }) {
             <span style={{ color: 'var(--netlab-text-secondary)' }}>
               → {portNeighbourLabel(topology, switchId, port.id)}
             </span>
-            <span
-              style={{ color: runtime ? roleColor(runtime.role) : 'var(--netlab-text-primary)' }}
-            >
-              {linkDown
-                ? `DISABLED (${t('link down', 'リンクダウン')})`
-                : runtime
-                  ? `${runtime.role} (${runtime.state})`
-                  : 'FORWARDING'}
-              {runtime && (
-                <span
-                  data-testid={`stp-port-cost-${port.id}`}
-                  style={{ display: 'block', color: 'var(--netlab-text-secondary)', fontSize: 11 }}
-                >
-                  {/* The cost the goal explanations compare (REQ-506). */}
-                  {Number.isFinite(runtime.rootPathCost)
-                    ? t(
-                        `root path cost ${runtime.rootPathCost}`,
-                        `ルートパスコスト ${runtime.rootPathCost}`,
-                      )
-                    : t('no path to the root', 'ルートへの道なし')}
-                </span>
-              )}
-            </span>
+            {!revealed ? (
+              <span style={{ color: 'var(--netlab-text-secondary)' }}>?</span>
+            ) : (
+              <span
+                style={{ color: runtime ? roleColor(runtime.role) : 'var(--netlab-text-primary)' }}
+              >
+                {linkDown
+                  ? `DISABLED (${t('link down', 'リンクダウン')})`
+                  : runtime
+                    ? `${runtime.role} (${runtime.state})`
+                    : 'FORWARDING'}
+                {runtime && (
+                  <span
+                    data-testid={`stp-port-cost-${port.id}`}
+                    style={{
+                      display: 'block',
+                      color: 'var(--netlab-text-secondary)',
+                      fontSize: 11,
+                    }}
+                  >
+                    {/* The cost the goal explanations compare (REQ-506). */}
+                    {Number.isFinite(runtime.rootPathCost)
+                      ? t(
+                          `root path cost ${runtime.rootPathCost}`,
+                          `ルートパスコスト ${runtime.rootPathCost}`,
+                        )
+                      : t('no path to the root', 'ルートへの道なし')}
+                  </span>
+                )}
+              </span>
+            )}
           </div>
         );
       })}
@@ -520,10 +545,18 @@ function StpStatusCard({ switchId }: { switchId: SwitchId }) {
   );
 }
 
-function TracePanel({ lastScenario }: { lastScenario: string | null }) {
+function TracePanel({
+  lastScenario,
+  revealed,
+}: {
+  lastScenario: string | null;
+  revealed: boolean;
+}) {
   const t = useT();
   const { topology } = useNetlabContext();
   const { state, isRecomputing } = useSimulation();
+  // How the ping ended waits until the learner has seen it arrive (REQ-608).
+  const sending = useJourneyInFlight();
   const activeTrace = state.currentTraceId
     ? (state.traces.find((trace) => trace.packetId === state.currentTraceId) ?? null)
     : null;
@@ -580,7 +613,7 @@ function TracePanel({ lastScenario }: { lastScenario: string | null }) {
           lineHeight: 1.6,
         }}
       >
-        {hopLabels}
+        {activeTrace && sending ? t('Sending…', '送っています…') : hopLabels}
       </div>
       <div
         data-testid="stp-root-bridge"
@@ -591,7 +624,7 @@ function TracePanel({ lastScenario }: { lastScenario: string | null }) {
           fontSize: 12,
         }}
       >
-        {t('Root bridge', 'ルートブリッジ')}: {rootLabel}
+        {t('Root bridge', 'ルートブリッジ')}: {revealed ? rootLabel : '?'}
       </div>
       <div
         style={{
@@ -603,9 +636,13 @@ function TracePanel({ lastScenario }: { lastScenario: string | null }) {
       >
         <span data-testid="stp-blocked-link">
           {t('Blocked link', '遮断しているリンク')}:{' '}
-          {blocked.length > 0 ? blocked.map((link) => link.label).join(', ') : t('none', 'なし')}
+          {!revealed
+            ? '?'
+            : blocked.length > 0
+              ? blocked.map((link) => link.label).join(', ')
+              : t('none', 'なし')}
         </span>
-        {blockedEnds && (
+        {revealed && blockedEnds && (
           <span data-testid="stp-blocked-end">{t(` (${blockedEnds})`, `（${blockedEnds}）`)}</span>
         )}
       </div>
@@ -623,7 +660,7 @@ function TracePanel({ lastScenario }: { lastScenario: string | null }) {
           'なぜリンクを遮断するのか: 三角形はループなので、遮断しないとブロードキャストのフレームは左回りと右回りに 1 つずつ、いつまでも回り続けます。Ethernet のフレームには止める TTL がないからです。一周するたびに各ホストへ新しいコピーが届き、新しいブロードキャストが出るたびに回るフレームが増え、やがてリンクが埋まります（ブロードキャストストーム）。また、同じ送信元 MAC が別々のポートから届くため、各スイッチの MAC テーブルが書き換わり続けます（フラッピング）。',
         )}
       </p>
-      {activeTrace && (
+      {activeTrace && !sending && (
         <div
           data-testid="stp-blocked-segment"
           style={{
@@ -639,7 +676,7 @@ function TracePanel({ lastScenario }: { lastScenario: string | null }) {
           {usedBlockedSegment ? t('yes', 'はい') : t('no', 'いいえ')}
         </div>
       )}
-      {activeTrace?.status && (
+      {activeTrace?.status && !sending && (
         <div
           data-testid="stp-trace-status"
           style={{
@@ -673,12 +710,234 @@ function TracePanel({ lastScenario }: { lastScenario: string | null }) {
   );
 }
 
+/** The links a learner can predict spanning tree blocks, by the canvas's edge id (REQ-610). */
+const LINK_CHOICES = [
+  { id: 'e-ab', label: 'A – B' },
+  { id: 'e-ac', label: 'A – C' },
+  { id: 'e-bc', label: 'B – C' },
+  { id: 'none', label: null },
+] as const;
+
+/** What the learner predicted and how far the BPDU exchange has been stepped, for one setting. */
+export interface ElectionAsk {
+  /** The priorities and shut ports this ask is for. */
+  readonly setting: string;
+  readonly root: SwitchId | null;
+  readonly link: string | null;
+  /** BPDUs shown so far; null before "Exchange BPDUs". */
+  readonly shown: number | null;
+  readonly done: boolean;
+}
+
+export function freshAsk(setting: string): ElectionAsk {
+  return { setting, root: null, link: null, shown: null, done: false };
+}
+
+function bpduText(bpdu: Bpdu, t: (en: string, ja: string) => string): string {
+  const fields = t(
+    `root ID ${bpdu.rootId}, root path cost ${bpdu.cost}, sender ${bpdu.sender}`,
+    `ルート ID ${bpdu.rootId}、ルートパスコスト ${bpdu.cost}、送り主 ${bpdu.sender}`,
+  );
+  const to = bpdu.to.join(', ');
+  return bpdu.claim
+    ? t(
+        `${bpdu.from} → ${to} (claims to be root): ${fields}`,
+        `${bpdu.from} → ${to}（自分がルートだと名乗る）: ${fields}`,
+      )
+    : `${bpdu.from} → ${to}: ${fields}`;
+}
+
+/**
+ * Ask which switch becomes root and which link blocks, then step through the
+ * BPDUs that decide it, then the result (REQ-610).
+ */
+function StpElectionCard({
+  ask,
+  onAsk,
+  topology,
+}: {
+  ask: ElectionAsk;
+  onAsk: (next: ElectionAsk) => void;
+  /** The topology with the election marked, whether or not it is shown yet. */
+  topology: NetworkTopology;
+}) {
+  const t = useT();
+  const exchange = useMemo(() => bpduExchange(topology), [topology]);
+  const rootLabel = exchange.root;
+  const blockedEdge = topology.edges.find((edge) => edge.data?.state === 'blocked')?.id ?? 'none';
+  const rootRight = ask.root !== null && NODE_LABELS[ask.root] === rootLabel;
+  const linkRight = ask.link === blockedEdge;
+  const linkWord = (choice: (typeof LINK_CHOICES)[number]) =>
+    choice.label ?? t('no link', 'どのリンクも遮断しない');
+  const shown = ask.shown ?? 0;
+  const last = exchange.bpdus.length;
+  const picked = ask.root !== null && ask.link !== null;
+
+  return (
+    <div style={CARD_STYLE} data-testid="stp-election">
+      <div style={SECTION_TITLE_STYLE}>{t('Root election', 'ルートの選出')}</div>
+      <p style={{ margin: '0 0 8px', fontSize: 12, lineHeight: 1.6 }}>
+        {t(
+          'Predict first, from the bridge IDs below: the lowest bridge ID becomes root, and one link of the loop stops forwarding.',
+          '下のブリッジ ID から先に予想してください。ブリッジ ID のいちばん小さいスイッチがルートになり、ループのリンクのうち 1 本が転送をやめます。',
+        )}
+      </p>
+      <div style={{ fontSize: 12, fontWeight: 700, marginBottom: 4 }}>
+        {t('Which switch becomes root?', 'どのスイッチがルートになる？')}
+      </div>
+      <div
+        role="radiogroup"
+        aria-label={t('Which switch becomes root?', 'どのスイッチがルートになる？')}
+        style={{ display: 'flex', flexWrap: 'wrap', gap: 6, marginBottom: 8 }}
+      >
+        {(['switch-a', 'switch-b', 'switch-c'] as SwitchId[]).map((id) => (
+          <button
+            key={id}
+            type="button"
+            role="radio"
+            aria-checked={ask.root === id}
+            data-testid={`stp-predict-root-${id}`}
+            disabled={ask.shown !== null}
+            onClick={() => onAsk({ ...ask, root: id })}
+            style={lessonChoice(ask.root === id)}
+          >
+            {NODE_LABELS[id]}
+          </button>
+        ))}
+      </div>
+      <div style={{ fontSize: 12, fontWeight: 700, marginBottom: 4 }}>
+        {t('Which link is blocked?', 'どのリンクが遮断される？')}
+      </div>
+      <div
+        role="radiogroup"
+        aria-label={t('Which link is blocked?', 'どのリンクが遮断される？')}
+        style={{ display: 'flex', flexWrap: 'wrap', gap: 6, marginBottom: 10 }}
+      >
+        {LINK_CHOICES.map((choice) => (
+          <button
+            key={choice.id}
+            type="button"
+            role="radio"
+            aria-checked={ask.link === choice.id}
+            data-testid={`stp-predict-link-${choice.id.replace('e-', '')}`}
+            disabled={ask.shown !== null}
+            onClick={() => onAsk({ ...ask, link: choice.id })}
+            style={lessonChoice(ask.link === choice.id)}
+          >
+            {linkWord(choice)}
+          </button>
+        ))}
+      </div>
+      {ask.shown === null ? (
+        <button
+          type="button"
+          data-testid="stp-exchange"
+          disabled={!picked}
+          onClick={() => onAsk({ ...ask, shown: Math.min(1, last), done: last === 0 })}
+          style={{ ...PRIMARY_BUTTON, opacity: picked ? 1 : 0.5 }}
+        >
+          {t('Exchange BPDUs', 'BPDU を交換する')}
+        </button>
+      ) : (
+        <div>
+          <p
+            data-testid="stp-bpdu-note"
+            style={{ margin: '0 0 6px', color: 'var(--netlab-text-secondary)', fontSize: 11 }}
+          >
+            {t(
+              'The lesson’s illustration of the BPDUs (Bridge Protocol Data Units) the switches send; the simulator works the tree out without sending them.',
+              'スイッチが送る BPDU（ブリッジどうしの制御メッセージ）を、レッスンが図解したものです。シミュレータは BPDU を送らずに木を計算しています。',
+            )}
+          </p>
+          <ol
+            data-testid="stp-bpdu-list"
+            style={{
+              margin: 0,
+              paddingLeft: 18,
+              display: 'grid',
+              gap: 4,
+              fontFamily: 'monospace',
+              fontSize: 11,
+              lineHeight: 1.5,
+            }}
+          >
+            {exchange.bpdus.slice(0, ask.done ? last : shown).map((bpdu, index) => (
+              <li key={index} data-testid="stp-bpdu">
+                {bpduText(bpdu, t)}
+              </li>
+            ))}
+          </ol>
+          {!ask.done && (
+            <div style={{ display: 'flex', flexWrap: 'wrap', gap: 6, marginTop: 8 }}>
+              <button
+                type="button"
+                data-testid="stp-bpdu-next"
+                onClick={() => onAsk({ ...ask, shown: shown + 1, done: shown + 1 >= last })}
+                style={PRIMARY_BUTTON}
+              >
+                {t('Next BPDU', '次の BPDU')}
+              </button>
+              <button
+                type="button"
+                data-testid="stp-bpdu-skip"
+                onClick={() => onAsk({ ...ask, shown: last, done: true })}
+                style={SECONDARY_BUTTON}
+              >
+                {t('Skip to the result', '結果へ進む')}
+              </button>
+            </div>
+          )}
+          {ask.done && (
+            <div
+              data-testid="stp-election-result"
+              style={{ marginTop: 10, display: 'grid', gap: 4, fontSize: 12, lineHeight: 1.6 }}
+            >
+              <div data-testid="stp-verdict-root" data-right={String(rootRight)}>
+                {`${rootRight ? '✓' : '✗'} `}
+                {t(
+                  `Root: ${rootLabel ?? '—'} (you predicted ${ask.root ? NODE_LABELS[ask.root] : '—'}). Every switch accepted its BPDU because its root ID was the lowest.`,
+                  `ルート: ${rootLabel ?? '—'}（予想は ${ask.root ? NODE_LABELS[ask.root] : '—'}）。ルート ID がいちばん小さいので、どのスイッチもこの BPDU を受け入れました。`,
+                )}
+              </div>
+              <div data-testid="stp-verdict-link" data-right={String(linkRight)}>
+                {`${linkRight ? '✓' : '✗'} `}
+                {t(
+                  `Blocked: ${linkWord(LINK_CHOICES.find((c) => c.id === blockedEdge) ?? LINK_CHOICES[3])} (you predicted ${linkWord(LINK_CHOICES.find((c) => c.id === ask.link) ?? LINK_CHOICES[3])}).`,
+                  `遮断: ${linkWord(LINK_CHOICES.find((c) => c.id === blockedEdge) ?? LINK_CHOICES[3])}（予想は ${linkWord(LINK_CHOICES.find((c) => c.id === ask.link) ?? LINK_CHOICES[3])}）。`,
+                )}
+              </div>
+              {exchange.blocked.map((port) => {
+                const tie = port.beatenBy.cost === port.ownCost;
+                return (
+                  <div key={`${port.at}-${port.toward}`} data-testid="stp-blocked-why">
+                    {t(
+                      `${port.at}’s port to ${port.toward} blocks: it hears ${port.toward}’s BPDU (root path cost ${port.beatenBy.cost}, sender ${port.beatenBy.sender}), better than what ${port.at} would send there (cost ${port.ownCost}, sender ${port.ownSender}) — ${tie ? 'the costs tie, so the lower sender bridge ID wins' : 'the lower root path cost wins'}.`,
+                      `${port.at} の ${port.toward} 側のポートが遮断します。${port.toward} の BPDU（ルートパスコスト ${port.beatenBy.cost}、送り主 ${port.beatenBy.sender}）が、${port.at} がそこで送るもの（コスト ${port.ownCost}、送り主 ${port.ownSender}）より優れているからです — ${tie ? 'コストが同じなので、送り主のブリッジ ID が小さいほうが勝ちます' : 'ルートパスコストが小さいほうが勝ちます'}。`,
+                    )}
+                  </div>
+                );
+              })}
+            </div>
+          )}
+        </div>
+      )}
+    </div>
+  );
+}
+
 function StpLoopDemoInner({
   priorities,
   setPriorities,
   disabledPorts,
   setDisabledPorts,
+  ask,
+  onAsk,
+  elected,
 }: {
+  ask: ElectionAsk;
+  onAsk: (next: ElectionAsk) => void;
+  /** The topology with the election marked, shown or not. */
+  elected: NetworkTopology;
   priorities: Record<SwitchId, number>;
   setPriorities: React.Dispatch<React.SetStateAction<Record<SwitchId, number>>>;
   disabledPorts: Record<SwitchId, string[]>;
@@ -691,6 +950,8 @@ function StpLoopDemoInner({
   // The same pings the challenge tests send: each keeps what the switches learned.
   const actions = stpLessonActions(engine, sendPacket, topology);
   const caption = stpCaption(topology);
+  const revealed = ask.done;
+  const sending = useJourneyInFlight();
 
   const runPing = async (srcNodeId: HostId, dstNodeId: HostId, label: string) => {
     setLastScenario(label);
@@ -742,7 +1003,12 @@ function StpLoopDemoInner({
             lineHeight: 1.6,
           }}
         >
-          {t(caption.en, caption.ja)}
+          {revealed
+            ? t(caption.en, caption.ja)
+            : t(
+                'Which switch becomes root, and which link will spanning tree block? Predict in the panel, then exchange BPDUs to find out.',
+                'どのスイッチがルートになり、スパニングツリーはどのリンクを遮断するでしょうか？パネルで予想してから、BPDU を交換して確かめてください。',
+              )}
         </LessonNote>
       </LessonCanvas>
 
@@ -759,13 +1025,27 @@ function StpLoopDemoInner({
             gap: 14,
           }}
         >
+          <StpElectionCard ask={ask} onAsk={onAsk} topology={elected} />
+
           <div style={CARD_STYLE}>
             <div style={SECTION_TITLE_STYLE}>{t('Ping Controls', 'ping の操作')}</div>
+            {!revealed && (
+              <p
+                data-testid="stp-ping-locked"
+                style={{ margin: '0 0 8px', color: 'var(--netlab-text-secondary)', fontSize: 12 }}
+              >
+                {t(
+                  'Predict the election above first; the pings follow the tree it builds.',
+                  '先に上でルートの選出を予想してください。ping はその結果の木に沿って流れます。',
+                )}
+              </p>
+            )}
             <div style={{ display: 'flex', flexWrap: 'wrap', gap: 8 }}>
               <button
                 type="button"
                 data-testid="stp-ping-ab"
-                style={PRIMARY_BUTTON}
+                disabled={!revealed}
+                style={{ ...PRIMARY_BUTTON, opacity: revealed ? 1 : 0.5 }}
                 onClick={() => void runPing('host-a', 'host-b', 'A → B')}
               >
                 A → B
@@ -773,7 +1053,8 @@ function StpLoopDemoInner({
               <button
                 type="button"
                 data-testid="stp-ping-ac"
-                style={PRIMARY_BUTTON}
+                disabled={!revealed}
+                style={{ ...PRIMARY_BUTTON, opacity: revealed ? 1 : 0.5 }}
                 onClick={() => void runPing('host-a', 'host-c', 'A → C')}
               >
                 A → C
@@ -781,7 +1062,8 @@ function StpLoopDemoInner({
               <button
                 type="button"
                 data-testid="stp-ping-bc"
-                style={PRIMARY_BUTTON}
+                disabled={!revealed}
+                style={{ ...PRIMARY_BUTTON, opacity: revealed ? 1 : 0.5 }}
                 onClick={() => void runPing('host-b', 'host-c', 'B → C')}
               >
                 B → C
@@ -789,11 +1071,13 @@ function StpLoopDemoInner({
             </div>
           </div>
 
-          <TracePanel lastScenario={lastScenario} />
+          <TracePanel lastScenario={lastScenario} revealed={revealed} />
 
-          {/* From the start: a goal is reached only by a ping the engine forwarded. */}
+          {/* From the start: a goal is reached only by a ping the engine forwarded,
+              and ticked once the learner has seen it arrive (REQ-608). */}
           <LessonChallenges
             lessonId="stp"
+            pending={sending}
             challenges={stpChallenges(stpObservation(state, topology))}
           />
 
@@ -828,13 +1112,14 @@ function StpLoopDemoInner({
                 }}
               >
                 <span>{NODE_LABELS[switchId]}</span>
-                <input
-                  type="number"
+                {/* 802.1D-2004 priorities only: multiples of 4096 (REQ-609). */}
+                <select
                   data-testid={`stp-priority-${switchId}`}
                   value={priorities[switchId]}
                   onChange={(event) => updatePriority(switchId, event.target.value)}
                   style={{
                     width: 112,
+                    minHeight: 32,
                     background: 'var(--netlab-bg-primary)',
                     border: '1px solid var(--netlab-border)',
                     borderRadius: 6,
@@ -843,7 +1128,13 @@ function StpLoopDemoInner({
                     fontFamily: 'monospace',
                     fontSize: 12,
                   }}
-                />
+                >
+                  {STP_PRIORITIES.map((value) => (
+                    <option key={value} value={value}>
+                      {value}
+                    </option>
+                  ))}
+                </select>
               </label>
             ))}
             <button
@@ -902,9 +1193,9 @@ function StpLoopDemoInner({
           </div>
 
           <div style={{ display: 'flex', flexDirection: 'column', gap: 12 }}>
-            <StpStatusCard switchId="switch-a" />
-            <StpStatusCard switchId="switch-b" />
-            <StpStatusCard switchId="switch-c" />
+            <StpStatusCard switchId="switch-a" revealed={revealed} />
+            <StpStatusCard switchId="switch-b" revealed={revealed} />
+            <StpStatusCard switchId="switch-c" revealed={revealed} />
           </div>
         </div>
       </LessonPanel>
@@ -916,10 +1207,15 @@ export default function StpLoopDemo() {
   const [priorities, setPriorities] = useState<Record<SwitchId, number>>(DEFAULT_PRIORITIES);
   const [disabledPorts, setDisabledPorts] =
     useState<Record<SwitchId, string[]>>(DEFAULT_DISABLED_PORTS);
-  const topology = useMemo(
+  const elected = useMemo(
     () => markSpanningTreeLinks(buildTopology(priorities, disabledPorts)),
     [priorities, disabledPorts],
   );
+  // Every new setting asks again before the election is shown (REQ-610).
+  const setting = JSON.stringify([priorities, disabledPorts]);
+  const [asked, setAsked] = useState<ElectionAsk>(() => freshAsk(setting));
+  const ask = asked.setting === setting ? asked : freshAsk(setting);
+  const topology = useMemo(() => (ask.done ? elected : hideElection(elected)), [ask.done, elected]);
   const phone = usePhoneTopology(topology, STP_PHONE_POSITIONS);
 
   return (
@@ -934,6 +1230,9 @@ export default function StpLoopDemo() {
             setPriorities={setPriorities}
             disabledPorts={disabledPorts}
             setDisabledPorts={setDisabledPorts}
+            ask={ask}
+            onAsk={setAsked}
+            elected={elected}
           />
         </SimulationProvider>
       </NetlabProvider>

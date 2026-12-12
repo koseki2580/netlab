@@ -1026,7 +1026,7 @@ function EnterpriseDemoInner({
   const t = useT();
 
   return (
-    <LessonSplit>
+    <LessonSplit pinned>
       <LessonCanvas
         canvas={<NetlabCanvas nodeDetailsEditable onTopologyChange={onTopologyChange} />}
       >

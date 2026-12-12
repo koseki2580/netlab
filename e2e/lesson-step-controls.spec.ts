@@ -122,7 +122,9 @@ test('the idle step control points at the lesson, not at a missing button', asyn
   demoPage,
 }) => {
   await page.setViewportSize({ width: 1366, height: 768 });
-  await demoPage.goto('/simulation/tcp-handshake');
+  // The DHCP & DNS lesson shows its step control before anything is sent (the
+  // TCP lesson shows it only once its handshake has been watched, REQ-613).
+  await demoPage.goto('/services/dhcp-dns');
 
   await expect(page.getByTestId(TID.idleHint)).toHaveText(
     'まだ何も送っていません。この画面のボタンで通信を始めると、ここから 1 つずつ進められます。',
