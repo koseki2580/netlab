@@ -189,8 +189,11 @@ test.describe('every lesson pinned on a phone', () => {
       await demoPage.dismissBrief();
       await expect(page.getByTestId(P.diagram)).toBeVisible();
       const panel = page.getByTestId(P.panel);
-      await panel.evaluate((el) => el.scrollTo(0, el.scrollHeight));
-      expect(await panel.evaluate((el) => el.scrollTop)).toBeGreaterThan(0);
+      // The notes are placed in the panel after it first renders: scroll once there is something to.
+      await expect(async () => {
+        await panel.evaluate((el) => el.scrollTo(0, el.scrollHeight));
+        expect(await panel.evaluate((el) => el.scrollTop)).toBeGreaterThan(0);
+      }).toPass();
       expect(await canvasInView(page)).toBeGreaterThanOrEqual(0.99);
       const scroll = await page.evaluate(() => {
         const el = document.scrollingElement ?? document.documentElement;
