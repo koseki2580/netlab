@@ -6,6 +6,37 @@ release may change the public API.
 
 ## Unreleased
 
+- Feature: the Hop Inspector shows an IPv4 fragment's own header fields —
+  Identification, Flags (MF, DF), Fragment Offset (value and byte) and Total
+  Length — read from the packet recorded at the hop (RFC 791). New i18n keys
+  `simulation.hop.field.identification`, `.flags`, `.fragmentOffset`,
+  `.totalLength`, `.flagsValue`, `.mfMore`, `.mfLast`, `.fragmentOffsetValue`,
+  `.totalLengthValue`.
+- Fix: `StepControls` with `continueAcrossTraces` counts the steps of the message
+  on screen and the messages in all ("This message has 3 steps; 4 messages in
+  all") instead of "3 steps in all" beside "Message 1 of 4". New i18n key
+  `simulation.steps.logLoadedExchange`.
+- Fix: `FakeDeterministicProvider.signEd25519` returns a 64-byte signature, the
+  size of an Ed25519 signature (RFC 8032); it returned 32 bytes, so the TLS
+  model's CertificateVerify was half its real size.
+
+- Fix: `SessionDetail` says the ARP and NDP rows of a session's request and
+  response paths in the interface language ("who has {{ip}}?" /
+  「{{ip}} を持っているのは誰？」, "{{ip}} is at {{mac}}" / 「{{ip}} は {{mac}} です」);
+  they were English in every locale. New i18n keys `simulation.session.whoHas` and
+  `simulation.session.isAt`.
+
+- Fix: in a VLAN network the switches now learn from the ARP exchange the way
+  802.1D/802.1Q switches do. The question was steered toward the destination of
+  the packet waiting behind it, so a host's question to its router-on-a-stick
+  gateway was not copied to the other hosts of its VLAN. The answer also carried
+  the wrong 802.1Q tag: a host's answer was refused at its access port, and a
+  router's was learned in the trunk's native VLAN. As a result, frames the
+  switch should have sent out of one port (SW1 → R1, SW1 → B1 in the VLAN
+  lesson) were copied to every port of the VLAN. A broadcast now reaches every
+  other port of its VLAN (trunks tagged, the native VLAN untagged) and only
+  those, and a learned unicast leaves by one port.
+
 ## 0.3.0
 
 Next.js App Router pages can render `NetlabApp` without `dynamic(..., { ssr: false })`;

@@ -384,6 +384,54 @@ exports[`public API > exports the same names from ./layers/l3-network 1`] = `
 ]
 `;
 
+exports[`public API > exports the same names from ./layers/l3-network 2`] = `
+[
+  "BgpProtocol",
+  "NatProcessor",
+  "OspfProtocol",
+  "OspfV3Protocol",
+  "RipProtocol",
+  "RouterForwarder",
+  "RouterNode",
+  "StaticProtocol",
+  "VrrpOrchestrator",
+  "advertiseType2",
+  "advertiseType5",
+  "answerArpFromEvpnCache",
+  "bgpProtocol",
+  "convergeLdp",
+  "decapGre",
+  "decapVxlan",
+  "decodeMpReachNlri",
+  "electVrrpMaster",
+  "encapGre",
+  "encapVxlan",
+  "encodeMpReachNlri",
+  "inferRouteAddressFamily",
+  "installVpnv4Route",
+  "learnType2",
+  "lookupVrfRoute",
+  "masterDownIntervalMs",
+  "ospfProtocol",
+  "ospfV3Protocol",
+  "parseGreHeader",
+  "parseMplsStack",
+  "parseVxlanHeader",
+  "popMplsLabel",
+  "pushMplsLabel",
+  "replicateBum",
+  "ripProtocol",
+  "routeResolutionKey",
+  "serializeGreHeader",
+  "serializeMplsStack",
+  "serializeVxlanHeader",
+  "staticProtocol",
+  "swapMplsLabel",
+  "transitionVrrpState",
+  "virtualRouterMac",
+]
+`;
+
 exports[`public API > exports the same names from ./layers/l4-transport 1`] = `
 [
   "QuicHandshake",

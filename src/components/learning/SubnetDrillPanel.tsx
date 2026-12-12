@@ -14,6 +14,7 @@ import type { GradeResult, SubnetProblem } from '../../learning/subnetting';
 import { parseCidr } from '../../utils/cidr';
 import { subnetExplanation, subnetKindLabelKey, subnetPrompt } from './drillI18n';
 import { SubnetVisual } from './SubnetVisual';
+import { AndBitGrid } from './AndBitGrid';
 import {
   ConceptCallout,
   DrillFeedback,
@@ -28,8 +29,6 @@ import {
 
 function placeholderKeyFor(problem: SubnetProblem): string {
   switch (problem.kind) {
-    case 'contains-host':
-      return 'learning.subnet.placeholder.yesNo';
     case 'prefix-from-mask':
       return 'learning.subnet.placeholder.prefix';
     case 'usable-host-count':
@@ -62,7 +61,8 @@ export function SubnetDrillPanel({ seed = Date.now() }: { seed?: number }) {
   const done = isComplete(session);
   const index = currentIndex(session);
   const isLast = index === session.length - 1;
-  const inputRef = useQuestionFocus<HTMLInputElement>(done ? 'done' : index);
+  // The question's first control — the field, or 「はい」 — takes focus on a new question.
+  const inputRef = useQuestionFocus<HTMLInputElement & HTMLButtonElement>(done ? 'done' : index);
   const summaryRef = useFocusWhen<HTMLHeadingElement>(done);
   useDrillCompletion(
     'subnet-drill',
@@ -76,17 +76,30 @@ export function SubnetDrillPanel({ seed = Date.now() }: { seed?: number }) {
     if (result || answer.trim() === '') return;
     setResult(grade(problem, answer));
   }, [answer, problem, result]);
+  // A membership question is answered with a button, graded at once (REQ-621).
+  const isYesNo = problem.kind === 'contains-host';
+  const [pressed, setPressed] = useState<'yes' | 'no' | null>(null);
+  const answerWith = useCallback(
+    (choice: 'yes' | 'no') => {
+      if (result) return;
+      setPressed(choice);
+      setResult(grade(problem, choice));
+    },
+    [problem, result],
+  );
 
   const advance = useCallback(() => {
     if (!result) return;
     setSession((current) => recordAnswer(current, problem, result.correct));
     setAnswer('');
+    setPressed(null);
     setResult(null);
   }, [problem, result]);
 
   const restart = useCallback(() => {
     setSession(startSession(seed + session.length));
     setAnswer('');
+    setPressed(null);
     setResult(null);
   }, [seed, session.length]);
 
@@ -99,7 +112,12 @@ export function SubnetDrillPanel({ seed = Date.now() }: { seed?: number }) {
   const localizedResult = useMemo(() => {
     if (!result) return null;
     const { key, params } = subnetExplanation(problem, facts, result.expected);
-    return { ...result, explanation: t(key, params) };
+    // "yes" / "no" are said in the learner's words: 「はい」 / 「いいえ」.
+    const expected =
+      problem.kind === 'contains-host'
+        ? t(`learning.subnet.answer.${result.expected}`)
+        : result.expected;
+    return { ...result, expected, explanation: t(key, params) };
   }, [facts, problem, result, t]);
 
   if (done) {
@@ -188,48 +206,99 @@ export function SubnetDrillPanel({ seed = Date.now() }: { seed?: number }) {
           </div>
         </ConceptCallout>
 
-        <label
-          htmlFor="subnet-drill-answer"
-          data-testid="subnet-drill-prompt"
-          style={{ color: 'var(--netlab-text-primary)', fontSize: 16, lineHeight: 1.5 }}
-        >
-          {promptText}
-        </label>
+        {isYesNo ? (
+          <>
+            <p
+              id="subnet-drill-prompt"
+              data-testid="subnet-drill-prompt"
+              style={{
+                margin: 0,
+                color: 'var(--netlab-text-primary)',
+                fontSize: 16,
+                lineHeight: 1.5,
+              }}
+            >
+              {promptText}
+            </p>
+            <div
+              role="group"
+              aria-labelledby="subnet-drill-prompt"
+              style={{ display: 'flex', gap: 8, flexWrap: 'wrap' }}
+            >
+              {(['yes', 'no'] as const).map((choice) => (
+                <button
+                  key={choice}
+                  ref={choice === 'yes' ? inputRef : undefined}
+                  type="button"
+                  data-testid={`subnet-drill-${choice}`}
+                  aria-pressed={pressed === choice}
+                  disabled={result !== null}
+                  onClick={() => answerWith(choice)}
+                  style={{
+                    ...pillButton(
+                      pressed === choice
+                        ? 'var(--netlab-accent-blue)'
+                        : 'var(--netlab-text-secondary)',
+                    ),
+                    minWidth: 96,
+                    border:
+                      pressed === choice
+                        ? '2px solid var(--netlab-accent-blue)'
+                        : '1px solid var(--netlab-learning-surface-border)',
+                    cursor: result ? 'default' : 'pointer',
+                  }}
+                >
+                  {t(`learning.subnet.answer.${choice}`)}
+                </button>
+              ))}
+            </div>
+          </>
+        ) : (
+          <>
+            <label
+              htmlFor="subnet-drill-answer"
+              data-testid="subnet-drill-prompt"
+              style={{ color: 'var(--netlab-text-primary)', fontSize: 16, lineHeight: 1.5 }}
+            >
+              {promptText}
+            </label>
 
-        <input
-          id="subnet-drill-answer"
-          data-testid="subnet-drill-input"
-          ref={inputRef}
-          value={answer}
-          onChange={(event) => setAnswer(event.target.value)}
-          onKeyDown={(event) => {
-            if (event.key === 'Enter') {
-              event.preventDefault();
-              if (result) advance();
-              else check();
-            }
-          }}
-          placeholder={t(placeholderKeyFor(problem))}
-          aria-label={t('learning.subnet.answerLabel')}
-          autoComplete="off"
-          spellCheck={false}
-          style={drillInputStyle}
-        />
+            <input
+              id="subnet-drill-answer"
+              data-testid="subnet-drill-input"
+              ref={inputRef}
+              value={answer}
+              onChange={(event) => setAnswer(event.target.value)}
+              onKeyDown={(event) => {
+                if (event.key === 'Enter') {
+                  event.preventDefault();
+                  if (result) advance();
+                  else check();
+                }
+              }}
+              placeholder={t(placeholderKeyFor(problem))}
+              aria-label={t('learning.subnet.answerLabel')}
+              autoComplete="off"
+              spellCheck={false}
+              style={drillInputStyle}
+            />
 
-        {result === null && (
-          <button
-            type="button"
-            data-testid="subnet-drill-check"
-            onClick={check}
-            disabled={answer.trim() === ''}
-            style={{
-              ...pillButton('var(--netlab-accent-blue)'),
-              justifySelf: 'start',
-              opacity: answer.trim() === '' ? 0.5 : 1,
-            }}
-          >
-            {t('learning.drill.check')}
-          </button>
+            {result === null && (
+              <button
+                type="button"
+                data-testid="subnet-drill-check"
+                onClick={check}
+                disabled={answer.trim() === ''}
+                style={{
+                  ...pillButton('var(--netlab-accent-blue)'),
+                  justifySelf: 'start',
+                  opacity: answer.trim() === '' ? 0.5 : 1,
+                }}
+              >
+                {t('learning.drill.check')}
+              </button>
+            )}
+          </>
         )}
 
         <DrillFeedback idPrefix="subnet-drill" result={localizedResult} />
@@ -247,6 +316,11 @@ export function SubnetDrillPanel({ seed = Date.now() }: { seed?: number }) {
 
         {/* Every answer ends as a visual lesson: the block, its usable range,
             and (for membership questions) where the asked address falls. */}
+        {/* The AND, bit by bit, once the learner has answered (REQ-622). */}
+        {result && problem.kind === 'network-address' ? (
+          <AndBitGrid host={problem.givenCidr.split('/')[0] ?? '0.0.0.0'} prefix={facts.prefix} />
+        ) : null}
+
         {result && (
           <SubnetVisual
             facts={facts}

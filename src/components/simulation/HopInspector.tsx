@@ -9,6 +9,7 @@ import {
   type PacketHop,
   type RoutingDecision,
 } from '../../types/simulation';
+import type { InFlightPacket, IpPacket } from '../../types/packets';
 import type { NetworkTopology } from '../../types/topology';
 import { CARD, FIELD_ROW, MONO_FONT_STACK, SECTION_HEADER, TEXT } from '../_styles/tokens';
 import { useNetlabContext } from '../NetlabContext';
@@ -87,10 +88,13 @@ function FieldRow({
   label,
   value,
   valueColor,
+  labelWidth,
 }: {
   label: string;
   value: string;
   valueColor?: string;
+  /** A wider label column, for a card whose field names are long. */
+  labelWidth?: number;
 }) {
   // In Japanese the field names load with the lazy words (REQ-355).
   const { locale } = useI18n();
@@ -99,6 +103,7 @@ function FieldRow({
     <div
       style={{
         ...FIELD_ROW,
+        ...(labelWidth ? { gridTemplateColumns: `${labelWidth}px minmax(0, 1fr)` } : {}),
         alignItems: 'start',
       }}
     >
@@ -195,6 +200,70 @@ function usesVlans(nodes: NetworkTopology['nodes']): boolean {
     (node) =>
       (node.data.ports ?? []).some((port) => port.vlanMode !== undefined) ||
       (node.data.interfaces ?? []).some((iface) => (iface.subInterfaces ?? []).length > 0),
+  );
+}
+
+/**
+ * The recorded packet's IPv4 header when it is a fragment: MF set or a
+ * non-zero offset (RFC 791 §3.1). Anything else, or no packet, is null.
+ */
+function ipv4Fragment(packet: InFlightPacket | null): IpPacket | null {
+  const ip = packet?.frame.payload;
+  if (!ip || ip.layer !== 'L3' || ip.version === 6) return null;
+  return ip.flags?.mf || (ip.fragmentOffset ?? 0) > 0 ? ip : null;
+}
+
+type Translate = ReturnType<typeof useI18n>['t'];
+
+/** A fragment's own header fields, as R1 wrote them (REQ-617). */
+function fragmentHeaderRows(ip: IpPacket, t: Translate): { label: string; value: string }[] {
+  const rows: { label: string; value: string }[] = [];
+  if (ip.identification !== undefined) {
+    rows.push({
+      label: t('simulation.hop.field.identification'),
+      value: `0x${ip.identification.toString(16).padStart(4, '0')} (${ip.identification})`,
+    });
+  }
+  const mf = ip.flags?.mf ?? false;
+  rows.push({
+    label: t('simulation.hop.field.flags'),
+    value: t('simulation.hop.field.flagsValue', {
+      mf: mf ? 1 : 0,
+      mfWords: t(mf ? 'simulation.hop.field.mfMore' : 'simulation.hop.field.mfLast'),
+      df: ip.flags?.df ? 1 : 0,
+    }),
+  });
+  const offset = ip.fragmentOffset ?? 0;
+  rows.push({
+    label: t('simulation.hop.field.fragmentOffset'),
+    value: t('simulation.hop.field.fragmentOffsetValue', { value: offset, bytes: offset * 8 }),
+  });
+  if (ip.totalLength !== undefined) {
+    const header = (ip.ihl ?? 5) * 4;
+    rows.push({
+      label: t('simulation.hop.field.totalLength'),
+      value: t('simulation.hop.field.totalLengthValue', {
+        bytes: ip.totalLength,
+        header,
+        data: ip.totalLength - header,
+      }),
+    });
+  }
+  return rows;
+}
+
+/** The fragment's IPv4 header, in a card of its own: its field names are long (REQ-617). */
+function FragmentHeaderSection({ ip }: { ip: IpPacket }) {
+  const { t } = useI18n();
+  return (
+    <section style={CARD} data-testid="hop-fragment-header">
+      <div style={SECTION_HEADER}>{t('simulation.hop.fragmentHeader')}</div>
+      <div style={{ display: 'flex', flexDirection: 'column', gap: 8, fontSize: 12 }}>
+        {fragmentHeaderRows(ip, t).map((field) => (
+          <FieldRow key={field.label} label={field.label} value={field.value} labelWidth={128} />
+        ))}
+      </div>
+    </section>
   );
 }
 
@@ -555,9 +624,10 @@ export const HopInspector = memo(function HopInspector() {
   const { t } = useI18n();
   const { topology } = useNetlabContext();
   const { state } = useSimulation();
-  const { selectedHop, traces, currentTraceId } = state;
+  const { selectedHop, selectedPacket, traces, currentTraceId } = state;
   const trace = traces.find((item) => item.packetId === currentTraceId);
   const totalHops = trace?.hops.length ?? 0;
+  const fragmentIp = ipv4Fragment(selectedPacket);
 
   if (!selectedHop) {
     return (
@@ -665,6 +735,7 @@ export const HopInspector = memo(function HopInspector() {
         ) : (
           <HopFields hop={selectedHop} nodes={topology.nodes} />
         )}
+        {fragmentIp && <FragmentHeaderSection ip={fragmentIp} />}
         {selectedHop.natTranslation && !selectedHop.arpFrame && (
           <NatTranslationSection translation={selectedHop.natTranslation} />
         )}

@@ -96,7 +96,7 @@ export function generateProblem(seed: number, seq = 0): SubnetProblem {
       kind,
       givenCidr: `${network}/${prefix}`,
       probeHost: intToIp(hostInt),
-      prompt: `Is the host ${intToIp(hostInt)} part of the subnet ${network}/${prefix}? (yes/no)`,
+      prompt: `Is the host ${intToIp(hostInt)} part of the subnet ${network}/${prefix}?`,
     };
   }
 

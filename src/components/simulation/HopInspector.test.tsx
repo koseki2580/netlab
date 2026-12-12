@@ -3,6 +3,7 @@ import { describe, expect, it } from 'vitest';
 import { HookEngine } from '../../hooks/HookEngine';
 import { SimulationContext } from '../../simulation/SimulationContext';
 import { SimulationEngine } from '../../simulation/SimulationEngine';
+import type { InFlightPacket, IpPacket } from '../../types/packets';
 import type { PacketHop, PacketTrace, SimulationState } from '../../types/simulation';
 import type { NetworkTopology } from '../../types/topology';
 import { NetlabContext } from '../NetlabContext';
@@ -63,6 +64,7 @@ function renderHopInspector(
   selectedHop: PacketHop,
   locale = 'en',
   topology: NetworkTopology = TOPOLOGY,
+  selectedPacket: InFlightPacket | null = null,
 ): string {
   const hookEngine = new HookEngine();
   const engine = new SimulationEngine(topology, hookEngine);
@@ -83,7 +85,7 @@ function renderHopInspector(
     highlightMode: 'path',
     traceColors: {},
     selectedHop,
-    selectedPacket: null,
+    selectedPacket,
     nodeArpTables: {},
     natTables: [],
     connTrackTables: [],
@@ -410,5 +412,108 @@ describe('HopInspector: the 802.1Q tag of a forwarded frame (TC-3211)', () => {
     expect(renderHopInspector(forward({ nodeId: 'router-1', nodeLabel: 'R-1' }))).not.toContain(
       '802.1Q',
     );
+  });
+});
+
+// TC-3480, TC-3481: a fragment's own IPv4 header fields, read from the packet
+// recorded at the hop (REQ-617, RFC 791 §3.1).
+describe('HopInspector: the IPv4 fragment fields (TC-3480, TC-3481)', () => {
+  const fragmentHop: PacketHop = {
+    step: 11,
+    nodeId: 'router-1',
+    nodeLabel: 'R-1',
+    srcIp: '10.0.0.10',
+    dstIp: '203.0.113.10',
+    ttl: 63,
+    protocol: 'ICMP',
+    event: 'forward',
+    toNodeId: 'server-1',
+    action: 'fragment',
+    fragmentIndex: 1,
+    fragmentCount: 3,
+    identification: 0x1a2b,
+    nextHopMtu: 604,
+    timestamp: 11,
+  };
+  const packetWith = (ip: Partial<IpPacket>): InFlightPacket => ({
+    id: 'pkt',
+    srcNodeId: 'client-1',
+    dstNodeId: 'server-1',
+    currentDeviceId: 'router-1',
+    ingressPortId: 'eth0',
+    path: [],
+    timestamp: 11,
+    frame: {
+      layer: 'L2',
+      srcMac: '00:00:00:01:00:01',
+      dstMac: '00:00:00:02:00:00',
+      etherType: 0x0800,
+      payload: {
+        layer: 'L3',
+        srcIp: '10.0.0.10',
+        dstIp: '203.0.113.10',
+        ttl: 63,
+        protocol: 1,
+        payload: { layer: 'raw', data: '' },
+        ...ip,
+      } as IpPacket,
+    },
+  });
+
+  it('TC-3480: shows Identification, Flags, Fragment Offset and Total Length of the fragment', () => {
+    const html = renderHopInspector(
+      fragmentHop,
+      'en',
+      TOPOLOGY,
+      packetWith({
+        identification: 0x1a2b,
+        flags: { df: false, mf: true },
+        fragmentOffset: 73,
+        totalLength: 604,
+      }),
+    );
+
+    expect(html).toContain('Identification');
+    expect(html).toContain('0x1a2b (6699)');
+    expect(html).toContain('MF=1 (more fragments follow), DF=0');
+    expect(html).toContain('Fragment Offset');
+    expect(html).toContain('73 (× 8 = byte 584)');
+    expect(html).toContain('Total Length');
+    expect(html).toContain('604 bytes (20 header + 584 data)');
+  });
+
+  it('TC-3480: the last fragment says so, and Japanese names the fields', () => {
+    const html = renderHopInspector(
+      { ...fragmentHop, fragmentIndex: 2 },
+      'ja',
+      TOPOLOGY,
+      packetWith({
+        identification: 0x1a2b,
+        flags: { df: false, mf: false },
+        fragmentOffset: 146,
+        totalLength: 60,
+      }),
+    );
+
+    expect(html).toContain('MF=0（最後の断片）、DF=0');
+    expect(html).toContain('146（× 8 = 1168 バイト目から）');
+    expect(html).toContain('60 バイト（ヘッダ 20 + データ 40）');
+  });
+
+  it('TC-3481: no fragment rows without a recorded packet, or for a packet that is not a fragment', () => {
+    const withoutPacket = renderHopInspector(fragmentHop);
+    const { action: _fragment, ...forwardHop } = fragmentHop;
+    const whole = renderHopInspector(
+      forwardHop,
+      'en',
+      TOPOLOGY,
+      packetWith({ identification: 7, flags: { df: true, mf: false }, fragmentOffset: 0 }),
+    );
+
+    for (const html of [withoutPacket, whole]) {
+      expect(html).not.toContain('Identification');
+      expect(html).not.toContain('Fragment Offset');
+      expect(html).not.toContain('Total Length');
+    }
   });
 });

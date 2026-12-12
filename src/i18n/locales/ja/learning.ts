@@ -28,7 +28,6 @@ export const learning: Catalog = {
   'learning.subnet.answerLabel': 'あなたの答え',
   'learning.subnet.mastered': '習得済み',
   'learning.subnet.review': '次に復習しよう',
-  'learning.subnet.placeholder.yesNo': 'yes / no',
   'learning.subnet.placeholder.prefix': '例: /24',
   'learning.subnet.placeholder.count': '例: 254',
   'learning.subnet.placeholder.address': '例: 192.168.1.0',
@@ -50,8 +49,33 @@ export const learning: Catalog = {
   'learning.subnet.prompt.usableHostCount': '{{cidr}} の使用可能ホスト数は？',
   'learning.subnet.prompt.firstUsableHost': '{{cidr}} の最初の使用可能ホストは？',
   'learning.subnet.prompt.lastUsableHost': '{{cidr}} の最後の使用可能ホストは？',
-  'learning.subnet.prompt.containsHost':
-    'ホスト {{probe}} はサブネット {{cidr}} に含まれますか？(yes/no)',
+  'learning.subnet.prompt.containsHost': 'ホスト {{probe}} はサブネット {{cidr}} に含まれますか？',
+  'learning.subnet.answer.yes': 'はい',
+  'learning.subnet.answer.no': 'いいえ',
+  'learning.subnet.and.title': 'AND を 1 ビットずつ',
+  'learning.subnet.and.octet':
+    'マスクが区切るのは {{position}}の数です。結果の行を 1 ビットずつ書いて、たしかめましょう。',
+  'learning.subnet.and.host': 'ホスト {{value}}',
+  'learning.subnet.and.mask': 'マスク {{value}}',
+  'learning.subnet.and.column.bit': 'ビット',
+  'learning.subnet.and.column.host': 'ホスト',
+  'learning.subnet.and.column.mask': 'マスク',
+  'learning.subnet.and.answerRow': 'あなたの結果',
+  'learning.subnet.and.cell': '結果の {{index}} ビット目：{{value}}',
+  'learning.subnet.and.empty': '未入力',
+  'learning.subnet.and.tapHint': 'マスを 1 回押すと 1、もう 1 回押すと 0。',
+  'learning.subnet.and.check': 'ビットをたしかめる',
+  'learning.subnet.and.result':
+    '{{hostValue}} ({{host}}) AND {{maskValue}} ({{mask}}) = {{result}} = {{value}}',
+  'learning.subnet.and.rest':
+    'それより前の数はそのまま（マスク 255）、後ろの数は 0（マスク 0）になります。',
+  'learning.subnet.and.allRight': 'すべてのビットが正解です。',
+  'learning.subnet.and.someWrong':
+    '8 ビット中 {{count}} ビットがちがいます。結果が 1 になるのは、上の 2 つがどちらも 1 のところだけです。',
+  'learning.subnet.and.position.octet1': '1 つ目',
+  'learning.subnet.and.position.octet2': '2 つ目',
+  'learning.subnet.and.position.octet3': '3 つ目',
+  'learning.subnet.and.position.octet4': '4 つ目',
   'learning.subnet.explain.networkAddress':
     'ホストとマスク {{mask}} の AND を取り、ホストビットを0にします。',
   'learning.subnet.explain.broadcastAddress':

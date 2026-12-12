@@ -83,6 +83,8 @@ export const lessonPanels: Catalog = {
 
   // Step control walking an exchange recorded as several traces.
   'simulation.steps.exchangePosition': 'Message {{current}} of {{total}}: {{label}}',
+  'simulation.steps.logLoadedExchange':
+    'Each press shows one step. This message has {{total}} steps; {{count}} messages in all.',
   'simulation.steps.statusNextTrace':
     'This message is done ({{total}} hops). Next step goes on to {{label}}.',
 

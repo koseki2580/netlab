@@ -48,6 +48,8 @@ describe('FakeDeterministicProvider', () => {
     const sig = await provider.signEd25519(key.priv, msg);
 
     await expect(provider.verifyEd25519(key.pub, sig, msg)).resolves.toBe(true);
+    // TC-3488: as long as a real Ed25519 signature (RFC 8032 §5.1.6).
+    expect(sig.length).toBe(64);
     await expect(provider.verifyEd25519(key.pub, sig, encoder.encode('tampered'))).resolves.toBe(
       false,
     );

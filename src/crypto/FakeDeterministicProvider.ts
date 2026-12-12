@@ -183,7 +183,8 @@ export class FakeDeterministicProvider implements CryptoProvider {
   }
 
   async signEd25519(privKey: Uint8Array, msg: Uint8Array): Promise<Uint8Array> {
-    return xorTo(privKey, hashStub(msg, 32), 32);
+    // An Ed25519 signature is 64 bytes on the wire (RFC 8032 §5.1.6).
+    return xorTo(privKey, hashStub(msg, 64), 64);
   }
 
   async verifyEd25519(pubKey: Uint8Array, sig: Uint8Array, msg: Uint8Array): Promise<boolean> {

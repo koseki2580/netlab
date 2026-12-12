@@ -78,16 +78,16 @@ function describeHop(
     return t('simulation.session.delivered');
   }
   if (hop.event === 'arp-request') {
-    return `who has ${hop.dstIp}?`;
+    return t('simulation.session.whoHas', { ip: hop.dstIp });
   }
   if (hop.event === 'arp-reply') {
-    return `${hop.srcIp} is at ${hop.arpFrame?.srcMac ?? 'unknown'}`;
+    return t('simulation.session.isAt', { ip: hop.srcIp, mac: hop.arpFrame?.srcMac ?? '?' });
   }
   if (hop.ndpFrame) {
     const target = hop.ndpFrame.payload.payload.targetAddress;
     return hop.event === 'ndp-solicit'
-      ? `who has ${target}?`
-      : `${target} is at ${hop.ndpFrame.srcMac}`;
+      ? t('simulation.session.whoHas', { ip: target })
+      : t('simulation.session.isAt', { ip: target, mac: hop.ndpFrame.srcMac });
   }
 
   const parts: string[] = [];

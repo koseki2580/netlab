@@ -3,6 +3,7 @@ import { beforeEach, describe, expect, it, vi } from 'vitest';
 import type { NetworkSession } from '../../types/session';
 import type { PacketHop } from '../../types/simulation';
 import type { NetworkTopology } from '../../types/topology';
+import { I18nProvider } from '../../i18n/I18nProvider';
 import { SessionDetail } from './SessionDetail';
 
 const netlabMock = vi.hoisted(() => ({
@@ -254,6 +255,51 @@ describe('SessionDetail', () => {
 
     expect(html).toContain('who has 10.0.0.1?');
     expect(html).toContain('10.0.0.1 is at 00:00:00:00:00:01');
+  });
+
+  it('TC-3478: says the ARP and NDP rows in Japanese when the interface is Japanese', () => {
+    sessionMock.selectedSession = makeSession({
+      requestTrace: {
+        packetId: 'pkt-1',
+        srcNodeId: 'client-1',
+        dstNodeId: 'server-1',
+        status: 'delivered',
+        hops: [
+          makeHop({ event: 'arp-request', dstIp: '192.168.1.1' }),
+          makeHop({
+            event: 'arp-reply',
+            srcIp: '192.168.1.1',
+            arpFrame: {
+              layer: 'L2',
+              srcMac: '00:00:00:01:00:00',
+              dstMac: '00:00:00:00:00:03',
+              etherType: 0x0806,
+              payload: {
+                layer: 'ARP',
+                hardwareType: 1,
+                protocolType: 0x0800,
+                operation: 'reply',
+                senderMac: '00:00:00:01:00:00',
+                senderIp: '192.168.1.1',
+                targetMac: '00:00:00:00:00:03',
+                targetIp: '192.168.1.10',
+              },
+            },
+          }),
+        ],
+      },
+    });
+
+    const html = renderToStaticMarkup(
+      <I18nProvider locale="ja">
+        <SessionDetail />
+      </I18nProvider>,
+    );
+
+    expect(html).toContain('192.168.1.1 を持っているのは誰？');
+    expect(html).toContain('192.168.1.1 は 00:00:00:01:00:00 です');
+    expect(html).not.toContain('who has');
+    expect(html).not.toContain(' is at ');
   });
 
   it('describes forward hops with destination labels and interfaces', () => {

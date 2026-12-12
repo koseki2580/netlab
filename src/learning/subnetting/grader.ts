@@ -22,11 +22,14 @@ function normalizeInt(value: string): number | null {
   return Number.parseInt(digits, 10);
 }
 
-/** Map yes/no-style input to a canonical 'yes' | 'no', or null if unrecognized. */
+/**
+ * Map yes/no-style input to a canonical 'yes' | 'no', or null if unrecognized.
+ * Japanese learners answer はい / いいえ (REQ-621).
+ */
 function normalizeBoolean(value: string): 'yes' | 'no' | null {
   const v = value.trim().toLowerCase();
-  if (['yes', 'y', 'true', 't', 'in'].includes(v)) return 'yes';
-  if (['no', 'n', 'false', 'f', 'out'].includes(v)) return 'no';
+  if (['yes', 'y', 'true', 't', 'in', 'はい'].includes(v)) return 'yes';
+  if (['no', 'n', 'false', 'f', 'out', 'いいえ'].includes(v)) return 'no';
   return null;
 }
 

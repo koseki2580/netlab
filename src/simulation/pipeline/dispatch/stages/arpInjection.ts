@@ -152,6 +152,8 @@ function ask(
           targetMac,
           nextNodeId: next.nodeId,
           edgeId: next.edgeId,
+          targetIp: ctx.routing.arpTarget.targetIp,
+          senderIp: ctx.routing.arpTarget.senderIp.trim() || undefined,
         }).then((copies) => {
           if (
             copies.length > 0 &&

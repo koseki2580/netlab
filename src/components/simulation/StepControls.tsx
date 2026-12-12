@@ -477,7 +477,14 @@ export function StepControls({
               style={{ fontSize: 11, color: 'var(--netlab-text-secondary)', lineHeight: 1.5 }}
             >
               {status !== 'done'
-                ? t('simulation.steps.logLoaded', { total: totalHops })
+                ? showExchangePosition
+                  ? // Counted the way the position line counts: steps of this
+                    // message, and messages in all (REQ-619d).
+                    t('simulation.steps.logLoadedExchange', {
+                      total: totalHops,
+                      count: traces.length,
+                    })
+                  : t('simulation.steps.logLoaded', { total: totalHops })
                 : continuesToNext && nextTrace
                   ? t('simulation.steps.statusNextTrace', {
                       total: totalHops,

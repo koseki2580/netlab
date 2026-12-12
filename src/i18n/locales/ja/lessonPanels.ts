@@ -77,6 +77,8 @@ export const lessonPanels: Catalog = {
 
   // Step control walking an exchange recorded as several traces.
   'simulation.steps.exchangePosition': '{{total}} 通中 {{current}} 通目：{{label}}',
+  'simulation.steps.logLoadedExchange':
+    '押すたびに 1 ステップ進みます。この 1 通は {{total}} ステップ、全部で {{count}} 通。',
   'simulation.steps.statusNextTrace':
     'この通信は終わりました（全 {{total}} ホップ）。「次のステップ」で次の {{label}} へ進みます',
 

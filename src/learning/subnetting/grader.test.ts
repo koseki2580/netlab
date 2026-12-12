@@ -80,3 +80,28 @@ describe('grade', () => {
     expect(grade(problem, 'maybe').correct).toBe(false);
   });
 });
+
+// TC-3490: a Japanese learner answers a membership question in Japanese.
+describe('membership answers in Japanese (TC-3490)', () => {
+  const inside: SubnetProblem = {
+    id: 'p-ja',
+    kind: 'contains-host',
+    givenCidr: '10.0.0.0/16',
+    probeHost: '10.0.200.1',
+    prompt: 'in?',
+  };
+  const outside: SubnetProblem = { ...inside, id: 'p-ja-out', probeHost: '10.1.0.1' };
+
+  it('reads 「はい」 and 「いいえ」 as yes and no', () => {
+    expect(grade(inside, 'はい').correct).toBe(true);
+    expect(grade(inside, ' はい ').correct).toBe(true);
+    expect(grade(inside, 'いいえ').correct).toBe(false);
+    expect(grade(outside, 'いいえ').correct).toBe(true);
+    expect(grade(outside, 'はい').correct).toBe(false);
+  });
+
+  it('still reads Yes and no in any case', () => {
+    expect(grade(inside, 'Yes').correct).toBe(true);
+    expect(grade(outside, ' no ').correct).toBe(true);
+  });
+});

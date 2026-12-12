@@ -28,7 +28,6 @@ export const learning: Catalog = {
   'learning.subnet.answerLabel': 'Your answer',
   'learning.subnet.mastered': 'Mastered',
   'learning.subnet.review': 'Review these next',
-  'learning.subnet.placeholder.yesNo': 'yes / no',
   'learning.subnet.placeholder.prefix': 'e.g. /24',
   'learning.subnet.placeholder.count': 'e.g. 254',
   'learning.subnet.placeholder.address': 'e.g. 192.168.1.0',
@@ -50,8 +49,33 @@ export const learning: Catalog = {
   'learning.subnet.prompt.usableHostCount': 'How many usable hosts are in {{cidr}}?',
   'learning.subnet.prompt.firstUsableHost': 'What is the first usable host of {{cidr}}?',
   'learning.subnet.prompt.lastUsableHost': 'What is the last usable host of {{cidr}}?',
-  'learning.subnet.prompt.containsHost':
-    'Is the host {{probe}} part of the subnet {{cidr}}? (yes/no)',
+  'learning.subnet.prompt.containsHost': 'Is the host {{probe}} part of the subnet {{cidr}}?',
+  'learning.subnet.answer.yes': 'Yes',
+  'learning.subnet.answer.no': 'No',
+  'learning.subnet.and.title': 'The AND, bit by bit',
+  'learning.subnet.and.octet':
+    'The mask cuts the {{position}} number. Work it out: write the result row, one bit at a time.',
+  'learning.subnet.and.host': 'Host {{value}}',
+  'learning.subnet.and.mask': 'Mask {{value}}',
+  'learning.subnet.and.column.bit': 'Bit',
+  'learning.subnet.and.column.host': 'Host',
+  'learning.subnet.and.column.mask': 'Mask',
+  'learning.subnet.and.answerRow': 'Your result',
+  'learning.subnet.and.cell': 'Bit {{index}} of the result: {{value}}',
+  'learning.subnet.and.empty': 'not set',
+  'learning.subnet.and.tapHint': 'Tap a cell: 1, tap again: 0.',
+  'learning.subnet.and.check': 'Check the bits',
+  'learning.subnet.and.result':
+    '{{hostValue}} ({{host}}) AND {{maskValue}} ({{mask}}) = {{result}} = {{value}}',
+  'learning.subnet.and.rest':
+    'Numbers before it are copied (mask 255); numbers after it become 0 (mask 0).',
+  'learning.subnet.and.allRight': 'Every bit is right.',
+  'learning.subnet.and.someWrong':
+    '{{count}} of 8 bits differ. A result bit is 1 only where both bits above it are 1.',
+  'learning.subnet.and.position.octet1': 'first',
+  'learning.subnet.and.position.octet2': 'second',
+  'learning.subnet.and.position.octet3': 'third',
+  'learning.subnet.and.position.octet4': 'fourth',
   'learning.subnet.explain.networkAddress':
     'AND the host with the mask {{mask}} to clear the host bits.',
   'learning.subnet.explain.broadcastAddress':

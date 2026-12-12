@@ -1,5 +1,6 @@
 import { layerRegistry } from '../../../../registry/LayerRegistry';
 import type { FloodTarget } from '../../../../types/layers';
+import type { InFlightPacket } from '../../../../types/packets';
 import type { FloodCopy } from '../../../../types/simulation';
 import { topologyWithAddressView } from '../../../addressView';
 import type { ForwardLoopShared } from '../ForwardingLoop';
@@ -34,6 +35,7 @@ export async function followCopies(
   fromNodeId: string,
   targets: readonly FloodTarget[],
   visited: Set<string>,
+  arrived?: (target: FloodTarget) => void,
 ): Promise<FloodCopy[]> {
   const out: FloodCopy[] = [];
   for (const target of targets) {
@@ -46,6 +48,7 @@ export async function followCopies(
     const node = ctx.deps.ifaceResolver.findNode(target.nextNodeId);
     const factory = node ? layerRegistry.getForwarder(node.data.layerId) : undefined;
     if (!node || node.data.role !== 'switch' || !factory || visited.has(node.id)) {
+      if (node && node.data.role !== 'switch') arrived?.(target);
       out.push(notForMe(base));
       continue;
     }
@@ -67,10 +70,10 @@ export async function followCopies(
     if (decision.action === 'flood') {
       out.push({ ...base, outcome: 'flooded' });
       const onward = decision.forward ? [decision.forward, ...decision.copies] : decision.copies;
-      out.push(...(await followCopies(ctx, node.id, onward, visited)));
+      out.push(...(await followCopies(ctx, node.id, onward, visited, arrived)));
     } else if (decision.action === 'forward') {
       out.push({ ...base, outcome: 'forwarded' });
-      out.push(...(await followCopies(ctx, node.id, [decision], visited)));
+      out.push(...(await followCopies(ctx, node.id, [decision], visited, arrived)));
     } else if (decision.action === 'drop') {
       out.push({ ...base, outcome: 'dropped', reason: decision.reason });
     } else {
@@ -92,6 +95,9 @@ export interface ArpLeg {
   readonly edgeId: string;
   /** Where the question goes: broadcast for ARP, the solicited-node group's MAC for NDP. */
   readonly requestMac?: string;
+  /** The address asked for, and the asker's: what the switches steer the question and answer by. */
+  readonly targetIp?: string | undefined;
+  readonly senderIp?: string | undefined;
 }
 
 /**
@@ -102,11 +108,28 @@ export interface ArpLeg {
  * the one asked (and past the first link, which the trace already draws).
  */
 export async function passArpThroughSwitches(ctx: LoopContext, leg: ArpLeg): Promise<FloodCopy[]> {
-  const packetFor = (srcMac: string, dstMac: string, dstNodeId: string) => ({
+  // The exchange is not the packet waiting behind it: the switches steer the
+  // question by the address it asks for, and the answer by the asker's. Steered
+  // by the waiting packet's destination, a question for the gateway went toward
+  // a host of another VLAN and was dropped there, so nothing was learned.
+  const packetFor = (
+    frame: InFlightPacket['frame'],
+    srcMac: string,
+    dstMac: string,
+    dstNodeId: string,
+    dstIp: string | undefined,
+  ): InFlightPacket => ({
     ...ctx.workingPacket,
     dstNodeId,
-    frame: { ...ctx.workingPacket.frame, srcMac, dstMac },
+    frame: {
+      ...frame,
+      srcMac,
+      dstMac,
+      payload: dstIp ? { ...frame.payload, dstIp } : frame.payload,
+    },
   });
+  // The question leaves framed as the asker sends it (a router sub-interface's tag included).
+  let reachedTarget: FloodTarget | undefined;
   const request = await followCopies(
     ctx,
     leg.senderId,
@@ -115,13 +138,27 @@ export async function passArpThroughSwitches(ctx: LoopContext, leg: ArpLeg): Pro
         nextNodeId: leg.nextNodeId,
         edgeId: leg.edgeId,
         egressPort: '',
-        packet: packetFor(leg.senderMac, leg.requestMac ?? BROADCAST_MAC, leg.targetId),
+        packet: packetFor(
+          ctx.workingPacket.frame,
+          leg.senderMac,
+          leg.requestMac ?? BROADCAST_MAC,
+          leg.targetId,
+          leg.targetIp,
+        ),
       },
     ],
     new Set([leg.senderId]),
+    (target) => {
+      if (target.nextNodeId === leg.targetId) reachedTarget ??= target;
+    },
   );
   const asked = request.find((copy) => copy.toNodeId === leg.targetId);
   if (asked && asked.fromNodeId !== leg.senderId) {
+    // The answer goes back on the same cable in the same VLAN: framed as the
+    // question reached the answerer (untagged on an access port, tagged by a
+    // router sub-interface on a trunk). Carrying the waiting packet's tag
+    // instead, a host's answer was refused at its access port, and a router's
+    // untagged one was learned in the trunk's native VLAN.
     await followCopies(
       ctx,
       leg.targetId,
@@ -130,7 +167,13 @@ export async function passArpThroughSwitches(ctx: LoopContext, leg: ArpLeg): Pro
           nextNodeId: asked.fromNodeId,
           edgeId: asked.edgeId,
           egressPort: '',
-          packet: packetFor(leg.targetMac, leg.senderMac, leg.senderId),
+          packet: packetFor(
+            reachedTarget?.packet.frame ?? ctx.workingPacket.frame,
+            leg.targetMac,
+            leg.senderMac,
+            leg.senderId,
+            leg.senderIp,
+          ),
         },
       ],
       new Set([leg.targetId]),

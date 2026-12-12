@@ -36,7 +36,8 @@ export default [
   ]),
   // 26.3 kB once its English strings moved into the concept chunks.
   eager({ name: 'ui:concept-check', path: 'dist/ConceptCheckPanelInner-*.mjs', limit: '29 kB' }),
-  eager({ name: 'ui:graph-maxgraph', path: 'dist/MaxGraphEngineInner-*.mjs', limit: '138 kB' }),
+  // 138.3 kB with the hop inspector's IPv4 fragment fields and their English words (REQ-617).
+  eager({ name: 'ui:graph-maxgraph', path: 'dist/MaxGraphEngineInner-*.mjs', limit: '139 kB' }),
   eager({ name: 'ui:drill-kit', path: 'dist/drillKit-*.mjs', limit: '28 kB' }),
   eager({ path: 'dist/layers/l1-physical/index.js', limit: '4 kB' }),
   eager({ path: 'dist/layers/l2-datalink/index.js', limit: '7.5 kB' }),
@@ -50,7 +51,8 @@ export default [
   // The simulation worker, inlined with the wire tiers it loads on first use (REQ-540): one chunk the
   // entry imports only when an engine first starts a worker. 46.5 kB as a separate file before.
   eager({ name: 'worker', path: 'dist/startSimulationWorker.inline-*.mjs', limit: '59 kB' }),
-  eager({ name: 'ui:simulation-context', path: 'dist/SimulationContext-*.mjs', limit: '66 kB' }),
+  // 66.2 kB with the copies a switch makes of a VLAN's broadcast (REQ-606).
+  eager({ name: 'ui:simulation-context', path: 'dist/SimulationContext-*.mjs', limit: '67 kB' }),
   // The canvas and what it imports statically: what a static diagram downloads besides the root
   // entry (REQ-550). The sandbox, tutorials and assessments load in other chunks.
   eager({ name: 'ui:canvas', path: 'dist/NetlabCanvas-*.mjs', limit: '48 kB' }),
