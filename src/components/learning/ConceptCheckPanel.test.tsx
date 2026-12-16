@@ -221,6 +221,25 @@ describe('ConceptCheckPanel', () => {
     expect(testid('concept-check-prompt')).not.toBeNull();
   });
 
+  it('TC-3604: answering a deck right again at once masters nothing, and says when the review opens', () => {
+    render();
+    const total = getDeck('arp')!.questions.length;
+    for (let round = 0; round < 5; round += 1) {
+      click('concept-check-deck-arp');
+      for (let i = 0; i < total; i += 1) {
+        clickOption('arp', i, 'correct');
+        click('concept-check-next');
+      }
+      const summary = testid('concept-check-summary')?.textContent ?? '';
+      expect(summary).toMatch(/next review opens in about 10 minutes/i);
+      expect(testid('concept-check-summary-review')?.textContent).not.toMatch(/weak/i);
+      click('concept-check-back');
+    }
+    expect(testid('concept-check-mastery')?.textContent).toContain('0 / ');
+    // The picker says what "mastered" takes.
+    expect(testid('concept-check-picker')?.textContent).toMatch(/five right answers/i);
+  });
+
   it('filters the deck list by the search query', () => {
     render();
     // All decks visible initially.

@@ -10,6 +10,24 @@ import {
   type StageResult,
 } from './_shared';
 
+/**
+ * An echo request meant for another device with this one's address, framed to
+ * this one's MAC: it cannot tell, and answers (REQ-637). Anything else meant
+ * for the other one finds nothing here that waits for it.
+ */
+function isEchoForTwin(ctx: HopContext): boolean {
+  const { node, transport, ipPacket } = ctx.hop;
+  const { addresses, ifaceResolver } = ctx.deps;
+  const meantFor = ifaceResolver.findNode(ctx.workingPacket.dstNodeId);
+  if (!meantFor || !('type' in transport) || transport.type !== 8) return false;
+  const ownMac =
+    node.data.role === 'router'
+      ? ifaceResolver.getLogical(node).find((iface) => iface.ipAddress === ipPacket.dstIp)
+          ?.macAddress
+      : addresses.endpointMac(node);
+  return ctx.workingPacket.frame.dstMac === ownMac && addresses.ownsIp(meantFor, ipPacket.dstIp);
+}
+
 export function runDeliverToSelfStage(ctx: HopContext): StageResult {
   const node = ctx.hop.node;
   const hopBase = ctx.hop.base;
@@ -25,7 +43,7 @@ export function runDeliverToSelfStage(ctx: HopContext): StageResult {
   }
 
   if (
-    ctx.workingPacket.dstNodeId === ctx.current &&
+    (ctx.workingPacket.dstNodeId === ctx.current || isEchoForTwin(ctx)) &&
     node.data.role !== 'switch' &&
     ctx.deps.addresses.ownsIp(node, ipPacket.dstIp)
   ) {

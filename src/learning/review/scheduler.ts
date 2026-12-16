@@ -33,8 +33,11 @@ function intervalFor(box: number): number {
 }
 
 /**
- * Record an answer for `itemId`: a correct answer promotes one box (capped at
- * MAX_BOX), a wrong answer resets to box 1. Returns a new state.
+ * Record an answer for `itemId`: a correct answer to a new or due item promotes
+ * it one box (capped at MAX_BOX); a wrong answer resets it to box 1. A correct
+ * answer before the item is due changes nothing: repeating a question within
+ * the minute shows short-term memory, not that it was learned. Returns a new
+ * state.
  */
 export function gradeReview(
   state: ReviewState,
@@ -42,7 +45,9 @@ export function gradeReview(
   correct: boolean,
   now: number,
 ): ReviewState {
-  const prevBox = state[itemId]?.box ?? 0;
+  const previous = state[itemId];
+  if (correct && previous && previous.dueAt > now) return state;
+  const prevBox = previous?.box ?? 0;
   const box = correct ? Math.min(prevBox + 1, MAX_BOX) : 1;
   return { ...state, [itemId]: { box, dueAt: now + intervalFor(box) } };
 }

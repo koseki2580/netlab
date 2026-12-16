@@ -65,37 +65,35 @@ try {
   await rm(tempDir, { recursive: true, force: true });
 }
 
-// A static diagram (NetlabProvider + NetlabCanvas) built by a Vite app against dist/ must not
-// download the tutorials, scenarios, assessments or sandbox up front (REQ-550, TC-3330, TC-3331).
-// Limit: measured 55.6 kB gzip (2026-12-08) + ~10 %.
-try {
-  execFileSync(
-    process.execPath,
-    [
-      'scripts/measure-consumer-bundle.mjs',
-      '--max-eager-gzip-kb=62',
-      '--forbid=observe-arp-request,basic-arp,assessment/missing-provider,sandbox:edit-applied',
-    ],
-    { stdio: 'inherit' },
-  );
-} catch {
-  process.exitCode = 1;
-}
-
-// An app that renders only NetlabApp with `simulation` must not download the sandbox panel or the
-// before/after view up front (REQ-579, TC-3389). Limit: measured 147.2 kB gzip (2026-12-11; 157.8 kB
-// before the sandbox components loaded on first render) + ~10 %.
-try {
-  execFileSync(
-    process.execPath,
-    [
-      'scripts/measure-consumer-bundle.mjs',
-      '--app',
-      '--max-eager-gzip-kb=162',
-      '--forbid=sandbox-panel-header,before-after-view',
-    ],
-    { stdio: 'inherit' },
-  );
-} catch {
-  process.exitCode = 1;
+// What apps built as the README shows download up front (docs/dev/size-gate.md). `--entry=<path>`
+// measures another build's package entry, e.g. one made with `vite build --outDir <dir>`.
+const entry = process.argv.slice(2).filter((arg) => arg.startsWith('--entry='));
+const LEARNING_AND_SANDBOX =
+  '--forbid=observe-arp-request,basic-arp,assessment/missing-provider,sandbox:edit-applied,' +
+  'sandbox-panel-header,before-after-view';
+const CONSUMERS = [
+  // A static diagram, NetlabProvider + NetlabCanvas (REQ-550, TC-3330, TC-3331): 55.6 kB gzip
+  // measured 2026-12-08, + ~10 %.
+  ['--max-eager-gzip-kb=62'],
+  // NetlabApp with `simulation` (REQ-579, REQ-700, TC-3389, TC-3660): 120.9 kB gzip measured
+  // 2026-12-13 (150.8 kB while its code was in the package entry), + ~10 %.
+  ['--app', '--max-eager-gzip-kb=133'],
+  // The README's own layout that sends a ping and logs packets (TC-3661): 118.6 kB, + ~10 %.
+  [
+    '--import=NetlabProvider,NetlabCanvas,SimulationProvider,SimulationControls,useSimulation,buildPing,useNetlabHooks',
+    '--max-eager-gzip-kb=131',
+  ],
+  // The topology editor, whose own code loads on first render (TC-3662): 22.8 kB, + ~10 %.
+  ['--import=TopologyEditor', '--max-eager-gzip-kb=25'],
+];
+for (const consumer of CONSUMERS) {
+  try {
+    execFileSync(
+      process.execPath,
+      ['scripts/measure-consumer-bundle.mjs', ...consumer, ...entry, LEARNING_AND_SANDBOX],
+      { stdio: 'inherit' },
+    );
+  } catch {
+    process.exitCode = 1;
+  }
 }

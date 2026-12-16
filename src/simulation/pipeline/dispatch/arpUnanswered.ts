@@ -122,7 +122,7 @@ export async function askUnanswered(ctx: RoutedContext, next: Next): Promise<Sta
       frame: { ...frame, payload: { ...frame.payload, dstIp: targetIp } },
     },
   };
-  const copies = await passArpThroughSwitches(asking, {
+  const { copies } = await passArpThroughSwitches(asking, {
     senderId: ctx.current,
     senderMac,
     targetId: '',
@@ -259,7 +259,7 @@ export async function routerAsksUnanswered(
         frame: { ...frame, payload: { ...frame.payload, dstIp: target } },
       },
     };
-    const copies = await passArpThroughSwitches(asking, {
+    const { copies } = await passArpThroughSwitches(asking, {
       senderId: ctx.current,
       senderMac,
       targetId: '',

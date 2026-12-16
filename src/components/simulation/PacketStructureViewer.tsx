@@ -11,7 +11,7 @@ const LAYER_COLORS: Record<LayerTag, string> = {
   L2: 'var(--netlab-accent-cyan)', // sky-300   — matches existing CREATE event badge
   L3: 'var(--netlab-accent-purple)', // violet-400
   L4: 'var(--netlab-accent-green)', // green-400 — matches existing FORWARD event badge
-  L7: '#f472b6', // pink-400
+  L7: 'color-mix(in srgb, #f472b6 45%, var(--netlab-text-primary))', // pink, readable in both themes
   ARP: 'var(--netlab-accent-orange)', // amber-500 — matches ARP event badges
   raw: 'var(--netlab-text-secondary)', // slate-400
 };
@@ -204,6 +204,8 @@ function FieldTable({
         {t('simulation.packet.fieldDetails')}
       </div>
       <div
+        role="table"
+        aria-label={t('simulation.packet.fieldDetails')}
         style={{
           border: '1px solid var(--netlab-bg-surface)',
           borderRadius: 6,
@@ -214,6 +216,7 @@ function FieldTable({
       >
         {/* Header row */}
         <div
+          role="row"
           style={{
             display: 'grid',
             gridTemplateColumns: '60px 110px 1fr 30px',
@@ -225,15 +228,23 @@ function FieldTable({
             letterSpacing: 0.5,
           }}
         >
-          <span>{t('simulation.packet.column.layer')}</span>
-          <span>{t('simulation.packet.column.field')}</span>
-          <span>{t('simulation.packet.column.value')}</span>
-          <span style={{ textAlign: 'right' }}>B</span>
+          <span role="columnheader">{t('simulation.packet.column.layer')}</span>
+          <span role="columnheader">{t('simulation.packet.column.field')}</span>
+          <span role="columnheader">{t('simulation.packet.column.value')}</span>
+          <span
+            role="columnheader"
+            aria-label={t('simulation.packet.column.bytes')}
+            style={{ textAlign: 'right' }}
+          >
+            B
+          </span>
         </div>
         {/* Data rows */}
         {fields.map((field, idx) => (
           <div
             key={idx}
+            role="row"
+            data-changed={changedFieldSet.has(field.name) ? 'true' : undefined}
             style={{
               display: 'grid',
               gridTemplateColumns: '60px 110px 1fr 30px',
@@ -248,8 +259,11 @@ function FieldTable({
               alignItems: 'center',
             }}
           >
-            <span style={layerBadgeStyle(field.layer)}>{field.layer}</span>
+            <span role="cell">
+              <span style={layerBadgeStyle(field.layer)}>{field.layer}</span>
+            </span>
             <span
+              role="cell"
               style={{
                 color: 'var(--netlab-text-secondary)',
                 overflow: 'hidden',
@@ -263,6 +277,7 @@ function FieldTable({
               {field.name}
             </span>
             <span
+              role="cell"
               style={{
                 color: 'var(--netlab-text-primary)',
                 overflow: 'hidden',
@@ -271,9 +286,25 @@ function FieldTable({
               }}
               title={field.displayValue}
             >
+              {changedFieldSet.has(field.name) && (
+                // In words: the tint alone said it only to those who see it.
+                <span
+                  style={{
+                    marginRight: 6,
+                    padding: '0 4px',
+                    borderRadius: 3,
+                    border: '1px solid var(--netlab-accent-orange)',
+                    color: 'var(--netlab-accent-orange)',
+                    fontSize: 10,
+                    fontWeight: 'bold',
+                  }}
+                >
+                  {t('simulation.packet.changed')}
+                </span>
+              )}
               {field.displayValue}
             </span>
-            <span style={{ color: 'var(--netlab-text-secondary)', textAlign: 'right' }}>
+            <span role="cell" style={{ color: 'var(--netlab-text-secondary)', textAlign: 'right' }}>
               {field.byteLength}
             </span>
           </div>
@@ -318,6 +349,8 @@ export function PacketStructureViewer() {
   return (
     <div
       tabIndex={0}
+      role="region"
+      aria-label={t('simulation.packet.heading')}
       style={{
         height: 320,
         overflowY: 'auto',

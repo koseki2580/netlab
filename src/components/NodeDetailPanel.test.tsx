@@ -1782,3 +1782,47 @@ describe('NodeDetailPanel — a host reads like the IP settings screen a learner
     expect(leaseMask).toContain('255.255.255.0');
   });
 });
+
+describe('NodeDetailPanel — the keyboard goes in and comes back out (REQ-711)', () => {
+  it('TC-3685: opened from a focused device the panel takes the focus, and closing gives it back', () => {
+    const device = document.createElement('div');
+    device.tabIndex = 0;
+    device.dataset.id = 'router-1';
+    document.body.appendChild(device);
+    netlabMock.topology = makeTopology([makeRouterNode()]);
+    renderDom(); // mounted with nothing selected, as on a page
+    device.focus();
+    // Enter on the device; the canvas redraws it as it is selected, and it loses the focus.
+    window.dispatchEvent(new KeyboardEvent('keydown', { key: 'Enter' }));
+    device.blur();
+    uiMock.selectedNodeId = 'router-1';
+    renderDom();
+    const panel = container!.querySelector<HTMLElement>('[data-netlab-dp]')!;
+    expect(document.activeElement).toBe(panel);
+
+    uiMock.selectedNodeId = null;
+    renderDom();
+    expect(container!.querySelector('[data-netlab-dp]')).toBeNull();
+    expect(document.activeElement).toBe(device);
+    device.remove();
+  });
+
+  it('TC-3686: focus elsewhere, or a click, is left alone when a device is selected', () => {
+    const field = document.createElement('input');
+    document.body.appendChild(field);
+    field.focus();
+    netlabMock.topology = makeTopology([makeRouterNode()]);
+    window.dispatchEvent(new KeyboardEvent('keydown', { key: 'a' }));
+    uiMock.selectedNodeId = 'router-1';
+    renderDom();
+    expect(document.activeElement).toBe(field);
+    field.remove();
+
+    uiMock.selectedNodeId = null;
+    renderDom();
+    window.dispatchEvent(new Event('pointerdown'));
+    uiMock.selectedNodeId = 'router-1';
+    renderDom();
+    expect(document.activeElement).toBe(document.body);
+  });
+});

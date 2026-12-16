@@ -436,7 +436,9 @@ function RoutingSection({ decision }: { decision: RoutingDecision }) {
           fontSize: 12,
           color: decision.winner ? 'var(--netlab-accent-green)' : 'var(--netlab-accent-yellow)',
           padding: '8px 10px',
-          background: decision.winner ? '#052e1644' : '#45190344',
+          background: decision.winner
+            ? 'color-mix(in srgb, var(--netlab-accent-green) 8%, transparent)'
+            : 'color-mix(in srgb, var(--netlab-accent-yellow) 8%, transparent)',
           borderRadius: 6,
           border: `1px solid ${decision.winner ? 'color-mix(in srgb, var(--netlab-accent-green) 18%, transparent)' : 'color-mix(in srgb, var(--netlab-accent-yellow) 18%, transparent)'}`,
           marginBottom: 10,
@@ -446,6 +448,8 @@ function RoutingSection({ decision }: { decision: RoutingDecision }) {
       </div>
 
       <div
+        role="table"
+        aria-label={t('simulation.hop.routing')}
         style={{
           border: '1px solid var(--netlab-border-subtle)',
           borderRadius: 6,
@@ -454,6 +458,7 @@ function RoutingSection({ decision }: { decision: RoutingDecision }) {
         }}
       >
         <div
+          role="row"
           style={{
             display: 'grid',
             gridTemplateColumns: 'minmax(120px, 1.5fr) minmax(84px, 1fr) 72px 40px 56px 68px',
@@ -467,19 +472,23 @@ function RoutingSection({ decision }: { decision: RoutingDecision }) {
             alignItems: 'center',
           }}
         >
-          <span>{t('simulation.steps.column.destination')}</span>
-          <span>{t('simulation.steps.column.nextHop')}</span>
-          <span>{t('simulation.hop.column.protocol')}</span>
-          <span title={t('simulation.panelGloss.ad.title')} style={{ cursor: 'help' }}>
+          <span role="columnheader">{t('simulation.steps.column.destination')}</span>
+          <span role="columnheader">{t('simulation.steps.column.nextHop')}</span>
+          <span role="columnheader">{t('simulation.hop.column.protocol')}</span>
+          <span
+            role="columnheader"
+            title={t('simulation.panelGloss.ad.title')}
+            style={{ cursor: 'help' }}
+          >
             AD
           </span>
-          <span>{t('simulation.steps.column.metric')}</span>
-          <span></span>
+          <span role="columnheader">{t('simulation.steps.column.metric')}</span>
+          <span role="columnheader" aria-label={t('simulation.steps.column.result')}></span>
         </div>
 
         {decision.candidates.length === 0 ? (
-          <div style={{ padding: '10px 8px', color: 'var(--netlab-text-secondary)' }}>
-            {t('simulation.hop.noCandidates')}
+          <div role="row" style={{ padding: '10px 8px', color: 'var(--netlab-text-secondary)' }}>
+            <span role="cell">{t('simulation.hop.noCandidates')}</span>
           </div>
         ) : (
           decision.candidates.map((candidate, index) => {
@@ -503,6 +512,7 @@ function RoutingSection({ decision }: { decision: RoutingDecision }) {
             return (
               <div
                 key={`${candidate.destination}-${candidate.nextHop}-${index}`}
+                role="row"
                 style={{
                   display: 'grid',
                   gridTemplateColumns: 'minmax(120px, 1.5fr) minmax(84px, 1fr) 72px 40px 56px 68px',
@@ -516,12 +526,16 @@ function RoutingSection({ decision }: { decision: RoutingDecision }) {
                   alignItems: 'center',
                 }}
               >
-                <span style={{ wordBreak: 'break-word' }}>{candidate.destination}</span>
-                <span style={{ wordBreak: 'break-word' }}>{candidate.nextHop}</span>
-                <span>{candidate.protocol}</span>
-                <span>{candidate.adminDistance}</span>
-                <span>{candidate.metric}</span>
-                <span>
+                <span role="cell" style={{ wordBreak: 'break-word' }}>
+                  {candidate.destination}
+                </span>
+                <span role="cell" style={{ wordBreak: 'break-word' }}>
+                  {candidate.nextHop}
+                </span>
+                <span role="cell">{candidate.protocol}</span>
+                <span role="cell">{candidate.adminDistance}</span>
+                <span role="cell">{candidate.metric}</span>
+                <span role="cell">
                   {badgeText && (
                     <span
                       style={{
@@ -553,7 +567,7 @@ function DropReasonBlock({ reason }: { reason: string }) {
   return (
     <section
       style={{
-        background: '#450a0a44',
+        background: 'color-mix(in srgb, var(--netlab-accent-red) 8%, transparent)',
         border: '1px solid color-mix(in srgb, var(--netlab-accent-red) 30%, transparent)',
         borderRadius: 8,
         padding: 12,
@@ -570,8 +584,8 @@ function DropReasonBlock({ reason }: { reason: string }) {
       >
         {t('simulation.hop.dropReason')}
       </div>
-      <div style={{ color: '#fecaca', fontSize: 12 }}>{formatDropReason(reason)}</div>
-      {words && <div style={{ color: '#fecaca', fontSize: 12, marginTop: 4 }}>{words}</div>}
+      <div style={{ color: TEXT.primary, fontSize: 12 }}>{formatDropReason(reason)}</div>
+      {words && <div style={{ color: TEXT.primary, fontSize: 12, marginTop: 4 }}>{words}</div>}
     </section>
   );
 }
@@ -607,7 +621,7 @@ function ChangedFieldsBlock({ fields }: { fields: string[] }) {
               fontSize: 10,
               fontWeight: 'bold',
               background: 'color-mix(in srgb, var(--netlab-accent-orange) 18%, transparent)',
-              border: '1px solid #92400e',
+              border: '1px solid color-mix(in srgb, var(--netlab-accent-orange) 60%, transparent)',
               color: 'var(--netlab-accent-yellow)',
               letterSpacing: 0.4,
             }}
@@ -720,6 +734,8 @@ export const HopInspector = memo(function HopInspector() {
 
       <div
         tabIndex={0}
+        role="region"
+        aria-label={t('simulation.hop.heading')}
         style={{
           flex: 1,
           minHeight: 0,

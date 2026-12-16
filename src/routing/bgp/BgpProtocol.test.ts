@@ -856,3 +856,96 @@ describe('the BGP decision order (RFC 4271 §9.1.2.2)', () => {
     expect(exitOf(makeTopology({ nodes: [r1, i1, i2, origin] }))).toBe('10.0.2.2');
   });
 });
+
+// RFC 4271 §9.1.2.2 (e), REQ-633
+describe('the IGP cost to the next hop', () => {
+  const R2 = '10.0.12.2';
+  const R3 = '10.0.13.2';
+
+  /**
+   * One AS: r1 with iBGP to r2 (Identifier 2.2.2.2) and r3 (3.3.3.3), which both
+   * learn PREFIX from AS 65004 over eBGP. OSPF runs inside the AS unless
+   * `costTowardR2` is null.
+   */
+  function oneAs(costTowardR2: number | null, maxEcmpPaths?: number): NetworkTopology {
+    const ospf = (node: NetlabNode, areas: { networks: string[]; cost: number }[]): NetlabNode =>
+      costTowardR2 === null
+        ? node
+        : {
+            ...node,
+            data: {
+              ...node.data,
+              ospfConfig: {
+                routerId: node.data.bgpConfig!.routerId,
+                areas: areas.map((area) => ({ areaId: '0.0.0.0', ...area })),
+              },
+            },
+          };
+    const r1 = makeRouter(
+      'r1',
+      65001,
+      '1.1.1.1',
+      [makeIface('12', '10.0.12.1'), makeIface('13', '10.0.13.1')],
+      [makeNeighbor(R2, 65001), makeNeighbor(R3, 65001)],
+    );
+    if (maxEcmpPaths !== undefined) r1.data.bgpConfig!.maxEcmpPaths = maxEcmpPaths;
+    const exit = (id: string, routerId: string, link: string, out: string) =>
+      ospf(
+        makeRouter(
+          id,
+          65001,
+          routerId,
+          [makeIface(link, `10.0.${link}.2`), makeIface(out, `10.0.${out}.1`)],
+          [makeNeighbor(`10.0.${link}.1`, 65001), makeNeighbor(`10.0.${out}.2`, 65004)],
+        ),
+        [{ networks: [`10.0.${link}.0/30`, `10.0.${out}.0/30`], cost: 1 }],
+      );
+    return makeTopology({
+      nodes: [
+        ospf(r1, [
+          { networks: ['10.0.12.0/30'], cost: costTowardR2 ?? 1 },
+          { networks: ['10.0.13.0/30'], cost: 3 },
+        ]),
+        exit('r2', '2.2.2.2', '12', '24'),
+        exit('r3', '3.3.3.3', '13', '34'),
+        makeRouter(
+          'r4',
+          65004,
+          '4.4.4.4',
+          [makeIface('24', '10.0.24.2'), makeIface('34', '10.0.34.2')],
+          [makeNeighbor('10.0.24.1', 65001), makeNeighbor('10.0.34.1', 65001)],
+          [PREFIX],
+        ),
+      ],
+      edges: [
+        { id: 'e12', source: 'r1', target: 'r2', sourceHandle: '12', targetHandle: '12' },
+        { id: 'e13', source: 'r1', target: 'r3', sourceHandle: '13', targetHandle: '13' },
+        { id: 'e24', source: 'r2', target: 'r4', sourceHandle: '24', targetHandle: '24' },
+        { id: 'e34', source: 'r3', target: 'r4', sourceHandle: '34', targetHandle: '34' },
+      ],
+    });
+  }
+
+  it('TC-3510: between iBGP routes the nearer exit wins, before the BGP Identifier', () => {
+    expect(exitOf(oneAs(1))).toBe(R2);
+    // r2 has the lower Identifier; OSPF makes r3 the nearer exit.
+    expect(exitOf(oneAs(5))).toBe(R3);
+    // Equal costs (3 and 3): the Identifier decides.
+    expect(exitOf(oneAs(3))).toBe(R2);
+  });
+
+  it('TC-3511: with no IGP route to the next hops the step is skipped', () => {
+    expect(exitOf(oneAs(null))).toBe(R2);
+  });
+
+  it('TC-3511: routes share the load only at the same IGP cost', () => {
+    const hops = (cost: number) =>
+      findRoute(
+        new BgpProtocol().computeRoutes(oneAs(cost, 2)),
+        'r1',
+        PREFIX,
+      )?.equalCostNextHops?.map((hop) => hop.nextHop) ?? [];
+    expect(hops(3)).toEqual([R2, R3]);
+    expect(hops(5)).toEqual([]);
+  });
+});

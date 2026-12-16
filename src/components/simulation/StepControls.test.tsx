@@ -555,3 +555,39 @@ describe('the hop line of an ARP or NDP hop (TC-1479)', () => {
     expect(container?.textContent).not.toContain('TTL 255');
   });
 });
+
+describe('StepControls in the accessibility tree (REQ-712)', () => {
+  it('TC-3688: the history is a named region and the routing candidates a table of rows and cells', () => {
+    const base = makeState({ currentStep: 0 });
+    const hop = makeHop({
+      step: 0,
+      routingDecision: {
+        dstIp: '203.0.113.10',
+        candidates: [
+          {
+            destination: '203.0.113.0/24',
+            nextHop: 'direct',
+            protocol: 'connected',
+            adminDistance: 0,
+            metric: 0,
+            matched: true,
+            selectedByLpm: true,
+          },
+        ],
+        winner: null,
+        explanation: '',
+      },
+    });
+    simulationMock.state = { ...base, traces: [{ ...base.traces[0]!, hops: [hop] }] };
+    render();
+    const history = container!.querySelector('[data-testid="step-history"]')!;
+    expect(history.getAttribute('role')).toBe('region');
+    expect(history.getAttribute('aria-label')).toBe('Steps so far');
+    const table = history.querySelector('[role="table"]')!;
+    const rows = [...table.querySelectorAll('[role="row"]')];
+    const cells = (row: Element) => row.querySelectorAll('[role="columnheader"], [role="cell"]');
+    expect(rows).toHaveLength(2);
+    expect(cells(rows[0]!)).toHaveLength(6);
+    expect(cells(rows[1]!)).toHaveLength(6);
+  });
+});

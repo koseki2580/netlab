@@ -59,6 +59,8 @@ export function TraceSelector() {
             <button
               key={trace.packetId}
               type="button"
+              aria-pressed={active}
+              className="netlab-focus-ring"
               onClick={() => playback.selectTrace(trace.packetId)}
               style={{
                 padding: '4px 8px',

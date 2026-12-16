@@ -66,9 +66,16 @@ describe('concept-check string chunks', () => {
     );
     const ofLessonDeck = (key: string) =>
       lessonIds.some((id) => key.startsWith(`learning.concept.${id}.`));
+    // Panel strings added after the split (REQ-672: when the next review opens); they hold no review progress.
+    const addedPanelKeys = new Set([
+      'learning.concept.review.next.minutes',
+      'learning.concept.review.next.hours',
+      'learning.concept.review.next.days',
+      'learning.concept.review.onlyDue',
+    ]);
     for (const catalog of [enMerged, jaMerged]) {
       const keys = Object.keys(catalog).sort();
-      const before = keys.filter((key) => !ofLessonDeck(key));
+      const before = keys.filter((key) => !ofLessonDeck(key) && !addedPanelKeys.has(key));
       expect(before).toHaveLength(1464);
       expect(before.filter((key) => key.endsWith('.prompt'))).toHaveLength(198);
       expect(createHash('sha256').update(before.join('\n')).digest('hex')).toBe(

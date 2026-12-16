@@ -109,6 +109,27 @@ tsn) moved to a new `l2infra` chunk. `l2` is now 9.48 / 11.42 kB under its 13 / 
 `l2infra` is 6.23 / 7.67 kB with limits 6.9 / 8.5 kB. Keys did not change, so saved review progress
 is unaffected.
 
+## What the README's apps download (REQ-700; measured 2026-12-13)
+
+A consumer's bundler (Rolldown in Vite) loads up front every chunk that a used file imports, even
+an import that file does not need. The package entry imports the sandbox, the scenarios and the
+tutorials for the names it re-exports, so any code left in the entry itself (`NetlabApp`,
+`buildPing`, `useNetlabHooks`, the editor's lazy wrapper) brought all of them along. Those four are
+now built as internal entries (`dist/internal/*.js`, `INTERNAL_ENTRIES` in `vite.config.ts`): not in
+`exports`, re-exported by the package entry, each with chunks of its own. A new component the README
+tells apps to import belongs in that list.
+
+| App (Vite, React external)                     | Before (gzip) | After (gzip) | Limit  |
+| ---------------------------------------------- | ------------- | ------------ | ------ |
+| `NetlabApp` with `simulation`                  | 150.8 kB      | 120.9 kB     | 133 kB |
+| README layout + `buildPing` + `useNetlabHooks` | 149.4 kB      | 118.6 kB     | 131 kB |
+| `TopologyEditor` alone                         | 100.4 kB      | 22.8 kB      | 25 kB  |
+| `NetlabProvider` + `NetlabCanvas`              | 58.5 kB       | 58.5 kB      | 62 kB  |
+
+`npm run tree-shake:check` builds each and fails over its limit or when its eager chunks hold a
+scenario, tutorial, assessment or sandbox marker. `--entry=<dir>/netlab.es.js` measures another build
+(`vite build --outDir <dir>`); put `package.json` beside that `dist`, or its `sideEffects` are lost.
+
 ## A static diagram (REQ-550; measured 2026-12-08)
 
 `npm run tree-shake:check` also runs

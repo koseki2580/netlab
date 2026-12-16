@@ -13,28 +13,47 @@ import {
 const T0 = 1_700_000_000_000;
 
 describe('spaced-repetition scheduler', () => {
-  it('a correct answer promotes the box and pushes the due date out', () => {
+  /** `count` right answers to `id`, each given when the question is due. */
+  const climb = (state: ReviewState, id: string, count: number, from = T0): ReviewState => {
+    let now = from;
+    let next = state;
+    for (let i = 0; i < count; i += 1) {
+      next = gradeReview(next, id, true, now);
+      now = next[id]!.dueAt;
+    }
+    return next;
+  };
+
+  it('a correct answer to a due item promotes the box and pushes the due date out', () => {
     const s1 = gradeReview({}, 'arp:q1', true, T0);
     expect(s1['arp:q1']?.box).toBe(1);
     expect(s1['arp:q1']?.dueAt).toBe(T0 + BOX_INTERVAL_MS[1]!);
 
-    const s2 = gradeReview(s1, 'arp:q1', true, T0);
+    const due = s1['arp:q1']!.dueAt;
+    const s2 = gradeReview(s1, 'arp:q1', true, due);
     expect(s2['arp:q1']?.box).toBe(2);
-    expect(s2['arp:q1']?.dueAt).toBe(T0 + BOX_INTERVAL_MS[2]!);
+    expect(s2['arp:q1']?.dueAt).toBe(due + BOX_INTERVAL_MS[2]!);
     expect(BOX_INTERVAL_MS[2]!).toBeGreaterThan(BOX_INTERVAL_MS[1]!);
   });
 
+  it('TC-3603: right answers before the item is due change nothing; five due ones master it', () => {
+    let rushed: ReviewState = {};
+    for (let i = 0; i < 5; i += 1) rushed = gradeReview(rushed, 'arp:q1', true, T0 + i);
+    expect(rushed['arp:q1']).toEqual({ box: 1, dueAt: T0 + BOX_INTERVAL_MS[1]! });
+
+    expect(isMastered(climb({}, 'arp:q1', 4), 'arp:q1')).toBe(false);
+    expect(isMastered(climb({}, 'arp:q1', 5), 'arp:q1')).toBe(true);
+  });
+
   it('a wrong answer resets the item to box 1', () => {
-    let s: ReviewState = {};
-    for (let i = 0; i < 4; i += 1) s = gradeReview(s, 'tcp:q1', true, T0); // climb to box 4
+    let s = climb({}, 'tcp:q1', 4);
     expect(s['tcp:q1']?.box).toBe(4);
     s = gradeReview(s, 'tcp:q1', false, T0);
     expect(s['tcp:q1']?.box).toBe(1);
   });
 
   it('caps promotion at the top box (mastered)', () => {
-    let s: ReviewState = {};
-    for (let i = 0; i < 10; i += 1) s = gradeReview(s, 'dns:q1', true, T0);
+    const s = climb({}, 'dns:q1', 10);
     expect(s['dns:q1']?.box).toBe(MAX_BOX);
     expect(isMastered(s, 'dns:q1')).toBe(true);
   });
@@ -49,9 +68,8 @@ describe('spaced-repetition scheduler', () => {
   it('reviewQueue surfaces weakest-and-most-overdue first and excludes mastered', () => {
     let s: ReviewState = {};
     s = gradeReview(s, 'weak', false, T0); // box 1
-    s = gradeReview(s, 'mid', true, T0); // box 1
-    s = gradeReview(s, 'mid', true, T0); // box 2
-    for (let i = 0; i < 6; i += 1) s = gradeReview(s, 'done', true, T0); // mastered
+    s = climb(s, 'mid', 2); // box 2
+    s = climb(s, 'done', 5); // mastered
 
     const queue = reviewQueue(s);
     expect(queue).toContain('weak');
@@ -65,8 +83,7 @@ describe('spaced-repetition scheduler', () => {
     // Without a clock, a pile of just-missed box-1 items (not due for 10 minutes)
     // fills every capped session and overdue box-2 items never surface again.
     let s: ReviewState = {};
-    s = gradeReview(s, 'overdue', true, T0); // box 2, due T0 + 1d
-    s = gradeReview(s, 'overdue', true, T0);
+    s = climb(s, 'overdue', 2, T0 - BOX_INTERVAL_MS[1]!); // box 2, due T0 + 1d
     for (let i = 0; i < 12; i += 1) s = gradeReview(s, `fresh${i}`, false, T0); // box 1
 
     // 'overdue' (box 2, +1d) is due; the box-1 backlog (+10m) was graded later so
@@ -94,7 +111,7 @@ describe('spaced-repetition scheduler', () => {
   it('reports stats: seen, mastered, due, inReview', () => {
     let s: ReviewState = {};
     s = gradeReview(s, 'a', false, T0); // box1
-    for (let i = 0; i < 6; i += 1) s = gradeReview(s, 'b', true, T0); // mastered
+    s = climb(s, 'b', 5, T0 - 30 * DAY()); // mastered
     const stats = reviewStats(s, T0 + 30 * DAY());
     expect(stats.seen).toBe(2);
     expect(stats.mastered).toBe(1);

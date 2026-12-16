@@ -219,6 +219,14 @@ function formatHopAnnotation(
   return parts.length > 0 ? parts.join(' · ') : null;
 }
 
+/** The keys that go from row to row, as a listbox does (WAI-ARIA APG). */
+const ROW_KEYS: Record<string, 'previous' | 'next' | 'first' | 'last' | undefined> = {
+  ArrowUp: 'previous',
+  ArrowDown: 'next',
+  Home: 'first',
+  End: 'last',
+};
+
 function HopRow({
   hop,
   trace,
@@ -226,6 +234,8 @@ function HopRow({
   isActive,
   onClick,
   onEdit,
+  onMove,
+  isTabStop,
   ttl = null,
 }: {
   hop: PacketHop;
@@ -236,6 +246,10 @@ function HopRow({
   ttl?: string | null;
   onClick: () => void;
   onEdit: (anchorElement: HTMLElement) => void;
+  /** Go to another row of the list, from the keyboard. */
+  onMove: (to: 'previous' | 'next' | 'first' | 'last') => void;
+  /** The one row Tab stops at (REQ-710). */
+  isTabStop: boolean;
 }) {
   const { locale, has } = useI18n();
   const t = useNdpT();
@@ -256,7 +270,7 @@ function HopRow({
       data-event={hop.event}
       {...(hop.flood ? { 'data-flooded': hop.flood.copies.length } : {})}
       aria-selected={isActive}
-      tabIndex={0}
+      tabIndex={isTabStop ? 0 : -1}
       onClick={onClick}
       onContextMenu={(event) => {
         event.preventDefault();
@@ -264,6 +278,13 @@ function HopRow({
         onEdit(event.currentTarget);
       }}
       onKeyDown={(e) => {
+        const move = e.target === e.currentTarget ? ROW_KEYS[e.key] : undefined;
+        if (move && !e.altKey && !e.ctrlKey && !e.metaKey) {
+          e.preventDefault();
+          e.stopPropagation();
+          onMove(move);
+          return;
+        }
         if (e.key === 'Enter' || e.key === ' ') {
           e.preventDefault();
           onClick();
@@ -459,6 +480,25 @@ export const PacketTimeline = memo(function PacketTimeline({
   const visibleHops = trace ? trace.hops.filter(activeFilter) : [];
   const scrollRef = useRef<HTMLDivElement>(null);
   const activeStep = selectedHop?.step ?? currentStep;
+  // One Tab stop for the whole list: the hop being shown, else the first row.
+  const tabStop =
+    (visibleHops.find((hop) => hop.step === activeStep) ?? visibleHops[0])?.step ?? -1;
+  const moveRow = (from: number, to: 'previous' | 'next' | 'first' | 'last') => {
+    const last = visibleHops.length - 1;
+    const target =
+      visibleHops[
+        to === 'first'
+          ? 0
+          : to === 'last'
+            ? last
+            : Math.max(0, Math.min(last, from + (to === 'next' ? 1 : -1)))
+      ];
+    if (!target) return;
+    playback.jump(target.step);
+    scrollRef.current
+      ?.querySelector<HTMLElement>(`[data-step="${target.step}"] [role="option"]`)
+      ?.focus({ preventScroll: true });
+  };
   const handleParseFilter = useCallback((result: TraceFilterResult) => {
     if (result.ok) {
       setInputFilter(() => result.predicate);
@@ -651,7 +691,8 @@ export const PacketTimeline = memo(function PacketTimeline({
         ref={scrollRef}
         role={trace ? 'listbox' : 'region'}
         aria-label={t('simulation.timeline.hops')}
-        tabIndex={0}
+        // The rows are the stops; an empty list has none, and may still scroll.
+        tabIndex={visibleHops.length > 0 ? undefined : 0}
         className="netlab-grow"
         style={{ flex: 1, overflowY: 'auto', padding: '6px 4px' }}
       >
@@ -660,8 +701,8 @@ export const PacketTimeline = memo(function PacketTimeline({
             {t('simulation.timeline.empty')}
           </div>
         ) : (
-          visibleHops.map((hop) => (
-            <div key={hop.step} data-step={hop.step}>
+          visibleHops.map((hop, index) => (
+            <div key={hop.step} data-step={hop.step} role="presentation">
               <HopRow
                 hop={hop}
                 trace={trace}
@@ -673,6 +714,8 @@ export const PacketTimeline = memo(function PacketTimeline({
                 }
                 isActive={hop.step === activeStep}
                 ttl={showTtl ? ttlBadge(trace, trace.hops.indexOf(hop)) : null}
+                isTabStop={hop.step === tabStop}
+                onMove={(to) => moveRow(index, to)}
                 onClick={() => playback.jump(hop.step)}
                 onEdit={(anchorElement) => {
                   sandbox?.openEditPopover({

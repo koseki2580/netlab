@@ -332,7 +332,8 @@ The wrapper element gets `data-netlab-palette="academic" data-netlab-density="re
 
 ### Reading axes from descendants
 
-Use `useNetlabTheme()` to read the resolved axes (plus `theme` and `colorMode`) from any descendant of `NetlabThemeScope`:
+Use `useNetlabTheme()` to read the resolved axes (plus `theme` and `colorMode`) from any descendant of `NetlabThemeScope`. It throws a `NetlabError` (`config/missing-provider`)
+outside one; `NetlabApp` does not mount a scope, so wrap it in one to use the hook beside it:
 
 ```tsx
 import { useNetlabTheme } from '@koseki2580/netlab';

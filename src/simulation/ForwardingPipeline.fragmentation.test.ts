@@ -3,7 +3,7 @@ import { MINIMAL_DEMO_TOPOLOGY } from '../../demo/basic/MinimalDemo';
 import { THREE_TIER_DEMO_TOPOLOGY } from '../../demo/basic/ThreeTierDemo';
 import { STAR_DEMO_TOPOLOGY } from '../../demo/basic/StarDemo';
 import { CLIENT_SERVER_INITIAL_TOPOLOGY } from '../../demo/routing/ClientServerDemo';
-import { buildDynamicRoutingTopology } from '../../demo/routing/DynamicRoutingDemo';
+import { buildDynamicRoutingTopology } from '../../demo/routing/dynamicRoutingNetwork';
 import { MULTI_HOP_DEMO_TOPOLOGY } from '../../demo/routing/MultiHopDemo';
 import { VLAN_DEMO_TOPOLOGY } from '../../demo/networking/VlanDemo';
 import { buildStpDemoTopology } from '../../demo/networking/StpLoopDemo';
@@ -206,9 +206,9 @@ const DEMO_REGRESSION_SCENARIOS: [string, NetworkTopology][] = [
   ['Three-Tier LAN', THREE_TIER_DEMO_TOPOLOGY],
   ['Star Topology', STAR_DEMO_TOPOLOGY],
   ['Client–Server', CLIENT_SERVER_INITIAL_TOPOLOGY],
-  ['Dynamic Routing (RIP)', buildDynamicRoutingTopology('rip')],
-  ['Dynamic Routing (OSPF)', buildDynamicRoutingTopology('ospf')],
-  ['Dynamic Routing (BGP)', buildDynamicRoutingTopology('bgp')],
+  ['Dynamic Routing (RIP)', buildDynamicRoutingTopology({ protocol: 'rip' })],
+  ['Dynamic Routing (OSPF)', buildDynamicRoutingTopology({ protocol: 'ospf' })],
+  ['Dynamic Routing (BGP)', buildDynamicRoutingTopology({ protocol: 'bgp' })],
   ['Multi-Hop', MULTI_HOP_DEMO_TOPOLOGY],
   ['VLAN Segmentation', VLAN_DEMO_TOPOLOGY],
   ['Spanning Tree', buildStpDemoTopology()],

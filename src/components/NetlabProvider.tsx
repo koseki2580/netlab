@@ -8,6 +8,7 @@ import { warnMissingLayers } from '../registry/missingLayers';
 import { protocolRegistry } from '../registry/ProtocolRegistry';
 import { isDevelopment } from '../utils/isDevelopment';
 import { logger } from '../utils/logger';
+import { warnTopologyMistakes } from '../utils/topologyMistakes';
 import type { NetlabEmbedMode, ParentOrigin } from '../embed/protocol';
 import type { NetworkTopology, NetworkTopologyInput, TopologySnapshot } from '../types/topology';
 import {
@@ -199,10 +200,12 @@ export function NetlabProvider({
 
   // A device whose layer was never imported draws as a plain box and drops
   // packets with no other sign; say which import is missing (REQ-575).
-  const resolvedNodes = resolvedTopology.nodes;
+  const { nodes: resolvedNodes, edges: resolvedEdges } = resolvedTopology;
   useEffect(() => {
-    if (isDevelopment()) warnMissingLayers(resolvedNodes);
-  }, [resolvedNodes]);
+    if (!isDevelopment()) return;
+    warnMissingLayers(resolvedNodes);
+    warnTopologyMistakes({ nodes: resolvedNodes, edges: resolvedEdges });
+  }, [resolvedNodes, resolvedEdges]);
 
   const routeTable = useMemo(
     () => protocolRegistry.resolveRouteTable(resolvedTopology),

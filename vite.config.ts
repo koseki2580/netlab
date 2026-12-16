@@ -35,6 +35,19 @@ function inlineWorkers(): Plugin {
   };
 }
 
+/**
+ * What the README has an app import, each built apart from the package entry (REQ-700). Not public:
+ * `exports` does not name them, and the package entry re-exports them. A consumer's bundler loads up
+ * front every chunk that a file it uses imports, needed or not, and the package entry imports the
+ * sandbox, the scenarios and the tutorials: code left in it brought all of them along.
+ */
+const INTERNAL_ENTRIES = {
+  'internal/app': resolve(__dirname, 'src/components/NetlabApp.tsx'),
+  'internal/ping': resolve(__dirname, 'src/simulation/buildPing.ts'),
+  'internal/hooks': resolve(__dirname, 'src/hooks/useNetlabHooks.ts'),
+  'internal/editor': resolve(__dirname, 'src/editor/components/TopologyEditorLazy.tsx'),
+};
+
 /** Entries a React Server Component may import only as client modules (REQ-571). */
 const isClientEntry = (name: string) => name === 'netlab' || name.startsWith('layers/');
 
@@ -61,7 +74,7 @@ export default defineConfig(({ command }) => {
             // Build-only modules, which reference Vite's client types.
             'src/**/*.inline.ts',
           ],
-          outDir: 'dist',
+          // No outDir: the types go where the build goes (`--outDir`), `dist` by default.
           insertTypesEntry: true,
         }),
       ],
@@ -80,6 +93,7 @@ export default defineConfig(({ command }) => {
         lib: {
           entry: {
             netlab: resolve(__dirname, 'src/index.ts'),
+            ...INTERNAL_ENTRIES,
             'layers/l1-physical/index': resolve(__dirname, 'src/layers/l1-physical/index.ts'),
             'layers/l2-datalink/index': resolve(__dirname, 'src/layers/l2-datalink/index.ts'),
             'layers/l3-network/index': resolve(__dirname, 'src/layers/l3-network/index.ts'),

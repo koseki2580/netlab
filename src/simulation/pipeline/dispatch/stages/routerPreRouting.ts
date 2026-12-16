@@ -22,10 +22,12 @@ export function runRouterPreRoutingStage(ctx: HopContext): StageResult {
     node.data.role === 'router' ? null : ctx.ingressFrom,
     ctx.shared.failureState,
   );
-  const multicastTable =
+  const learnedGroups =
     node.data.role === 'switch'
       ? ctx.deps.services.processors.getMulticastTable(ctx.current)
       : null;
+  // A probe teaches the switch nothing: it works on a copy.
+  const multicastTable = ctx.shared.options.probe ? learnedGroups?.copy() : learnedGroups;
   const routed: RoutedContext = Object.assign(ctx, {
     routing: freshRouting(ctx.workingPacket, neighbors, {
       neighbors,

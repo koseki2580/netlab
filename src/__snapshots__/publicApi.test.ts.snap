@@ -286,6 +286,7 @@ exports[`public API > exports the same names from . 1`] = `
   "useI18n",
   "useNetlabContext",
   "useNetlabHooks",
+  "useNetlabTheme",
   "useNetlabUI",
   "useOptionalDataTransfer",
   "useOptionalFailure",

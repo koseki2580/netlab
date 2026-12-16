@@ -83,6 +83,31 @@ export async function followCopies(
   return out;
 }
 
+/**
+ * A frame of an ARP exchange. The exchange is not the packet waiting behind it:
+ * the switches steer the question by the address it asks for, and the answer by
+ * the asker's. Steered by the waiting packet's destination, a question for the
+ * gateway went toward a host of another VLAN and was dropped there, so nothing
+ * was learned.
+ */
+const packetFor = (
+  ctx: LoopContext,
+  frame: InFlightPacket['frame'],
+  srcMac: string,
+  dstMac: string,
+  dstNodeId: string,
+  dstIp: string | undefined,
+): InFlightPacket => ({
+  ...ctx.workingPacket,
+  dstNodeId,
+  frame: {
+    ...frame,
+    srcMac,
+    dstMac,
+    payload: dstIp ? { ...frame.payload, dstIp } : frame.payload,
+  },
+});
+
 const BROADCAST_MAC = 'ff:ff:ff:ff:ff:ff';
 
 /** Who asks whom in an ARP exchange, and the link the question leaves by. */
@@ -100,36 +125,28 @@ export interface ArpLeg {
   readonly senderIp?: string | undefined;
 }
 
+/** Where an ARP request went. */
+export interface ArpHeard {
+  /**
+   * Its copies that reached a device other than the one asked (and past the
+   * first link, which the trace already draws).
+   */
+  readonly copies: FloodCopy[];
+  /** Every copy, the ones above included. */
+  readonly all: readonly FloodCopy[];
+  /** The question as it reached each host and router, by device id. */
+  readonly arrivals: ReadonlyMap<string, FloodTarget>;
+}
+
 /**
  * An ARP exchange through the switches between the two devices. The request
  * is a broadcast: it is copied through them, and each learns where the asker
  * is. The reply goes back by what they learned, and each learns where the
- * answerer is. Returns the request's copies that reached a device other than
- * the one asked (and past the first link, which the trace already draws).
+ * answerer is.
  */
-export async function passArpThroughSwitches(ctx: LoopContext, leg: ArpLeg): Promise<FloodCopy[]> {
-  // The exchange is not the packet waiting behind it: the switches steer the
-  // question by the address it asks for, and the answer by the asker's. Steered
-  // by the waiting packet's destination, a question for the gateway went toward
-  // a host of another VLAN and was dropped there, so nothing was learned.
-  const packetFor = (
-    frame: InFlightPacket['frame'],
-    srcMac: string,
-    dstMac: string,
-    dstNodeId: string,
-    dstIp: string | undefined,
-  ): InFlightPacket => ({
-    ...ctx.workingPacket,
-    dstNodeId,
-    frame: {
-      ...frame,
-      srcMac,
-      dstMac,
-      payload: dstIp ? { ...frame.payload, dstIp } : frame.payload,
-    },
-  });
+export async function passArpThroughSwitches(ctx: LoopContext, leg: ArpLeg): Promise<ArpHeard> {
   // The question leaves framed as the asker sends it (a router sub-interface's tag included).
-  let reachedTarget: FloodTarget | undefined;
+  const arrivals = new Map<string, FloodTarget>();
   const request = await followCopies(
     ctx,
     leg.senderId,
@@ -139,6 +156,7 @@ export async function passArpThroughSwitches(ctx: LoopContext, leg: ArpLeg): Pro
         edgeId: leg.edgeId,
         egressPort: '',
         packet: packetFor(
+          ctx,
           ctx.workingPacket.frame,
           leg.senderMac,
           leg.requestMac ?? BROADCAST_MAC,
@@ -149,39 +167,55 @@ export async function passArpThroughSwitches(ctx: LoopContext, leg: ArpLeg): Pro
     ],
     new Set([leg.senderId]),
     (target) => {
-      if (target.nextNodeId === leg.targetId) reachedTarget ??= target;
+      if (!arrivals.has(target.nextNodeId)) arrivals.set(target.nextNodeId, target);
     },
   );
-  const asked = request.find((copy) => copy.toNodeId === leg.targetId);
-  if (asked && asked.fromNodeId !== leg.senderId) {
-    // The answer goes back on the same cable in the same VLAN: framed as the
-    // question reached the answerer (untagged on an access port, tagged by a
-    // router sub-interface on a trunk). Carrying the waiting packet's tag
-    // instead, a host's answer was refused at its access port, and a router's
-    // untagged one was learned in the trunk's native VLAN.
-    await followCopies(
-      ctx,
-      leg.targetId,
-      [
-        {
-          nextNodeId: asked.fromNodeId,
-          edgeId: asked.edgeId,
-          egressPort: '',
-          packet: packetFor(
-            reachedTarget?.packet.frame ?? ctx.workingPacket.frame,
-            leg.targetMac,
-            leg.senderMac,
-            leg.senderId,
-            leg.senderIp,
-          ),
-        },
-      ],
-      new Set([leg.targetId]),
-    );
-  }
-  return request.filter(
-    (copy) =>
-      copy.toNodeId !== leg.targetId &&
-      !(copy.fromNodeId === leg.senderId && copy.edgeId === leg.edgeId),
+  await passArpAnswer(ctx, leg, request, arrivals, leg.targetId, leg.targetMac);
+  return {
+    copies: request.filter(
+      (copy) =>
+        copy.toNodeId !== leg.targetId &&
+        !(copy.fromNodeId === leg.senderId && copy.edgeId === leg.edgeId),
+    ),
+    all: request,
+    arrivals,
+  };
+}
+
+/** One holder's answer on its way back to the asker: the switches learn where the holder is. */
+export async function passArpAnswer(
+  ctx: LoopContext,
+  leg: ArpLeg,
+  request: readonly FloodCopy[],
+  arrivals: ReadonlyMap<string, FloodTarget>,
+  holderId: string,
+  holderMac: string,
+): Promise<void> {
+  const asked = request.find((copy) => copy.toNodeId === holderId);
+  if (!asked || asked.fromNodeId === leg.senderId) return;
+  // The answer goes back on the same cable in the same VLAN: framed as the
+  // question reached the answerer (untagged on an access port, tagged by a
+  // router sub-interface on a trunk). Carrying the waiting packet's tag
+  // instead, a host's answer was refused at its access port, and a router's
+  // untagged one was learned in the trunk's native VLAN.
+  await followCopies(
+    ctx,
+    holderId,
+    [
+      {
+        nextNodeId: asked.fromNodeId,
+        edgeId: asked.edgeId,
+        egressPort: '',
+        packet: packetFor(
+          ctx,
+          arrivals.get(holderId)?.packet.frame ?? ctx.workingPacket.frame,
+          holderMac,
+          leg.senderMac,
+          leg.senderId,
+          leg.senderIp,
+        ),
+      },
+    ],
+    new Set([holderId]),
   );
 }

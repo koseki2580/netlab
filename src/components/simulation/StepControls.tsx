@@ -93,6 +93,8 @@ function RoutingTable({ decision }: RoutingTableProps) {
       </div>
 
       <div
+        role="table"
+        aria-label={t('simulation.steps.lpmHeading')}
         style={{
           border: '1px solid var(--netlab-bg-surface)',
           borderRadius: 6,
@@ -103,6 +105,7 @@ function RoutingTable({ decision }: RoutingTableProps) {
       >
         {/* Header row */}
         <div
+          role="row"
           style={{
             display: 'grid',
             gridTemplateColumns: ROUTE_GRID_COLUMNS,
@@ -115,18 +118,19 @@ function RoutingTable({ decision }: RoutingTableProps) {
             fontSize: 10,
           }}
         >
-          <span>{t('simulation.steps.column.destination')}</span>
-          <span>{t('simulation.steps.column.nextHop')}</span>
-          <span>{t('simulation.steps.column.protocol')}</span>
+          <span role="columnheader">{t('simulation.steps.column.destination')}</span>
+          <span role="columnheader">{t('simulation.steps.column.nextHop')}</span>
+          <span role="columnheader">{t('simulation.steps.column.protocol')}</span>
           <span
+            role="columnheader"
             data-testid="step-route-ad-header"
             title={t('simulation.panelGloss.ad.title')}
             style={{ cursor: 'help', textDecoration: 'underline dotted' }}
           >
             AD
           </span>
-          <span>{t('simulation.steps.column.metric')}</span>
-          <span></span>
+          <span role="columnheader">{t('simulation.steps.column.metric')}</span>
+          <span role="columnheader" aria-label={t('simulation.steps.column.result')}></span>
         </div>
 
         {/* Data rows */}
@@ -151,6 +155,7 @@ function RoutingTable({ decision }: RoutingTableProps) {
           return (
             <div
               key={i}
+              role="row"
               style={{
                 display: 'grid',
                 gridTemplateColumns: ROUTE_GRID_COLUMNS,
@@ -162,16 +167,26 @@ function RoutingTable({ decision }: RoutingTableProps) {
                 alignItems: 'center',
               }}
             >
-              <span data-testid="step-route-destination" style={{ overflowWrap: 'anywhere' }}>
+              <span
+                role="cell"
+                data-testid="step-route-destination"
+                style={{ overflowWrap: 'anywhere' }}
+              >
                 {c.destination}
               </span>
-              <span data-testid="step-route-next-hop" style={{ overflowWrap: 'anywhere' }}>
+              <span
+                role="cell"
+                data-testid="step-route-next-hop"
+                style={{ overflowWrap: 'anywhere' }}
+              >
                 {c.nextHop}
               </span>
-              <span style={{ overflowWrap: 'anywhere' }}>{c.protocol}</span>
-              <span>{c.adminDistance}</span>
-              <span>{c.metric}</span>
-              <span>
+              <span role="cell" style={{ overflowWrap: 'anywhere' }}>
+                {c.protocol}
+              </span>
+              <span role="cell">{c.adminDistance}</span>
+              <span role="cell">{c.metric}</span>
+              <span role="cell">
                 {badgeText && (
                   <span
                     style={{
@@ -207,7 +222,9 @@ function RoutingTable({ decision }: RoutingTableProps) {
           fontSize: 11,
           color: winner ? 'var(--netlab-accent-green)' : 'var(--netlab-accent-yellow)',
           padding: '6px 8px',
-          background: winner ? '#052e1644' : '#45190344',
+          background: winner
+            ? 'color-mix(in srgb, var(--netlab-accent-green) 8%, transparent)'
+            : 'color-mix(in srgb, var(--netlab-accent-yellow) 8%, transparent)',
           borderRadius: 4,
           border: `1px solid ${winner ? 'color-mix(in srgb, var(--netlab-accent-green) 18%, transparent)' : 'color-mix(in srgb, var(--netlab-accent-yellow) 18%, transparent)'}`,
         }}
@@ -500,6 +517,8 @@ export function StepControls({
       <div
         ref={logRef}
         tabIndex={0}
+        role="region"
+        aria-label={t('simulation.steps.history')}
         data-testid="step-history"
         style={{
           flex: 1,

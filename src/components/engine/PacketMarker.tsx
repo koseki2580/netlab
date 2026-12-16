@@ -1,7 +1,8 @@
-import { useLayoutEffect, useRef, useState } from 'react';
+import { useEffect, useLayoutEffect, useRef, useState } from 'react';
 import type { Graph } from '@maxgraph/core';
 import type { NetlabEdge } from '../../types/topology';
 import type { CanvasPacket } from './canvasEngine';
+import { factTag, factTrail } from './packetFacts';
 import type { HopBubble, HopBubbleKind, PacketStop } from './packetStory';
 
 /**
@@ -36,6 +37,15 @@ const STOP_MS = 900;
  */
 const STOPPING_JOURNEY_MAX_MS = 5600;
 const STOPPING_LINK_MIN_MS = 180;
+/** How long the packet waits where a device changes it: two MAC addresses are read there. */
+const FACTS_MS = { first: 1300, again: 700 } as const;
+/** The most a journey showing those waits may take, on top of its links. */
+const FACTS_WAIT_MAX_MS = 8000;
+/** How long a packet is still before it counts as at rest. */
+const REST_MS = 120;
+/** The tag over the packet: its height, and how far its foot stays clear of the dot. */
+const TAG_HEIGHT = 16;
+const TAG_GAP = 4;
 
 const BUBBLE_ACCENT: Record<HopBubbleKind, string> = {
   arpRequest: 'var(--netlab-accent-yellow)',
@@ -44,6 +54,23 @@ const BUBBLE_ACCENT: Record<HopBubbleKind, string> = {
   nat: 'var(--netlab-accent-purple)',
   drop: 'var(--netlab-accent-red)',
   icmpError: 'var(--netlab-accent-orange)',
+  rewrite: 'var(--netlab-accent-cyan)',
+};
+
+const TAG_STYLE: React.CSSProperties = {
+  position: 'absolute',
+  boxSizing: 'border-box',
+  height: TAG_HEIGHT,
+  padding: '0 5px',
+  borderRadius: 4,
+  background: 'var(--netlab-bg-elevated)',
+  color: 'var(--netlab-text-primary)',
+  fontFamily: 'monospace',
+  fontSize: 11,
+  fontWeight: 700,
+  lineHeight: `${TAG_HEIGHT - 2}px`,
+  whiteSpace: 'nowrap',
+  pointerEvents: 'none',
 };
 
 function stateOf(graph: Graph, id: string) {
@@ -120,6 +147,18 @@ interface StoppingJourney {
   waits: { start: number; end: number }[];
   /** Each copy's own frames, by stop then copy, null for one that cannot be drawn. */
   copies: (Keyframe[] | null)[][];
+  /** When the packet gets to each device of the route, and when it goes on. */
+  arrive: number[];
+  leave: number[];
+}
+
+/** How long the packet waits at each stop. */
+function waitTimes(stops: readonly PacketStop[]): number[] {
+  const times = stops.map((stop) => (stop.facts ? FACTS_MS[stop.facts] : STOP_MS));
+  const total = times.reduce((sum, time) => sum + time, 0);
+  return total > FACTS_WAIT_MAX_MS && stops.some((stop) => stop.facts)
+    ? times.map((time) => (time * FACTS_WAIT_MAX_MS) / total)
+    : times;
 }
 
 /**
@@ -137,10 +176,15 @@ export function stoppingJourney(
   const rests = route.map((id) => restPoint(graph, id));
   if (rests.some((rest) => rest === null)) return null;
   const links = route.length - 1;
+  const waitMs = waitTimes(stops);
+  // Asked to show what changes, the page waits for it: the links keep their pace.
+  const budget = stops.some((stop) => stop.facts)
+    ? JOURNEY_MAX_MS
+    : STOPPING_JOURNEY_MAX_MS - stops.length * STOP_MS;
   const moving = Math.min(
     links * JOURNEY_LINK_MS,
     JOURNEY_MAX_MS,
-    Math.max(links * STOPPING_LINK_MIN_MS, STOPPING_JOURNEY_MAX_MS - stops.length * STOP_MS),
+    Math.max(links * STOPPING_LINK_MIN_MS, budget),
   );
   const linkMs = links > 0 ? moving / links : 0;
   const stopAt = new Map(stops.map((stop, index) => [stop.routeIndex, index]));
@@ -162,8 +206,8 @@ export function stoppingJourney(
     arrive[index] = now;
     const stop = stopAt.get(index);
     if (stop !== undefined) {
-      waits[stop] = { start: now, end: now + STOP_MS };
-      now += STOP_MS;
+      waits[stop] = { start: now, end: now + waitMs[stop]! };
+      now += waitMs[stop]!;
       packet.push({ point: rests[index]!, at: now });
     }
     leave[index] = now;
@@ -196,8 +240,8 @@ export function stoppingJourney(
           transform: translate(point),
           offset: offset(at),
         })),
-        { opacity: 1, transform: translate(end), offset: offset(arrives + STOP_MS) },
-        { opacity: 0, transform: translate(end), offset: offset(arrives + STOP_MS) },
+        { opacity: 1, transform: translate(end), offset: offset(leave[stop.routeIndex]!) },
+        { opacity: 0, transform: translate(end), offset: offset(leave[stop.routeIndex]!) },
         { opacity: 0, transform: translate(end), offset: 1 },
       ];
     }),
@@ -207,6 +251,8 @@ export function stoppingJourney(
     packet,
     waits,
     copies,
+    arrive,
+    leave,
   };
 }
 
@@ -216,11 +262,14 @@ function Bubble({
   bubble,
   text,
   testId,
+  lift = 0,
 }: {
   graph: Graph;
   bubble: HopBubble;
   text: string;
   testId: string;
+  /** Room kept under the bubble for the tag over the packet. */
+  lift?: number;
 }) {
   const ref = useRef<HTMLDivElement>(null);
   // Moved sideways as far as it takes to stay inside the canvas: over a
@@ -248,14 +297,15 @@ function Bubble({
       data-testid={testId}
       data-kind={bubble.kind}
       data-at={bubble.nodeId}
-      role="status"
       style={{
         position: 'absolute',
         left: at.getCenterX(),
-        top: at.y - MARKER_SIZE,
+        top: at.y - MARKER_SIZE - lift,
         transform: `translate(calc(-50% + ${shift}px), -100%)`,
         width: 'max-content',
-        maxWidth: 260,
+        maxWidth: bubble.kind === 'rewrite' ? 290 : 260,
+        // The new frame's two addresses are a line each.
+        whiteSpace: 'pre-line',
         padding: '5px 10px',
         borderRadius: 8,
         border: `2px solid ${BUBBLE_ACCENT[bubble.kind]}`,
@@ -283,23 +333,40 @@ export function PacketMarker({
   label,
   bubbleText,
   wordsFor,
+  onRest,
 }: {
   graph: Graph;
   edges: readonly NetlabEdge[];
   packet: CanvasPacket;
   /** Changes whenever the view moves or the cells are redrawn. */
   revision: number;
-  label: string;
+  /** The packet's name on the diagram, while it travels and once it rests. */
+  label: { moving: string; resting: string };
   bubbleText: string | null;
   /** The words for a bubble said at a stop on the way. */
   wordsFor: (bubble: HopBubble) => string | null;
+  /** Told which showing has come to rest, or null while one travels. */
+  onRest: (packetId: string | null) => void;
 }) {
   const markerRef = useRef<HTMLDivElement>(null);
   const copiesRef = useRef<HTMLDivElement>(null);
   const [moving, setMoving] = useState(false);
   /** The stop the packet is waiting at, while it waits. */
   const [waitingAt, setWaitingAt] = useState<number | null>(null);
+  /** Where on the route the packet is, or is on its way into, while it travels. */
+  const [place, setPlace] = useState<{ index: number; when: 'arriving' | 'at' }>({
+    index: 0,
+    when: 'at',
+  });
   void revision;
+
+  // A showing starts still, then moves: what is said at its rest waits a moment.
+  useEffect(() => {
+    onRest(null);
+    if (moving) return undefined;
+    const timer = setTimeout(() => onRest(packet.id), REST_MS);
+    return () => clearTimeout(timer);
+  }, [moving, packet.id, onRest]);
 
   const rest = restPoint(graph, packet.route[packet.route.length - 1] ?? packet.at);
   const hasRest = rest !== null;
@@ -309,7 +376,7 @@ export function PacketMarker({
   useLayoutEffect(() => {
     const element = markerRef.current;
     if (!element || !hasRest) return undefined;
-    if (stops.length > 0) return playStops(element);
+    if (stops.length > 0 || packet.facts) return playStops(element);
     const path = travelPath(graph, edges, packet.route);
     if (!packet.animate || path.length < 2 || typeof element.animate !== 'function') {
       setMoving(false);
@@ -382,6 +449,14 @@ export function PacketMarker({
           shown = next;
           setWaitingAt(next);
         }
+        if (packet.facts) {
+          const index = journey.leave.findIndex((leaves) => time < leaves);
+          const at = index < 0 ? journey.leave.length - 1 : index;
+          const when = time >= journey.arrive[at]! ? 'at' : 'arriving';
+          setPlace((known) =>
+            known.index === at && known.when === when ? known : { index: at, when },
+          );
+        }
         frame = requestAnimationFrame(follow);
       };
       setMoving(true);
@@ -405,6 +480,12 @@ export function PacketMarker({
   }, [packet.id, packet.animate, hasRest]);
 
   if (!rest) return null;
+  const tag = packet.facts
+    ? moving
+      ? factTag(packet.facts, place.index, place.when)
+      : factTag(packet.facts, packet.route.length - 1, 'at')
+    : null;
+  const lift = tag ? TAG_HEIGHT + TAG_GAP : 0;
   return (
     <>
       <div
@@ -413,7 +494,7 @@ export function PacketMarker({
         data-at={packet.at}
         data-moving={moving ? 'true' : 'false'}
         role="img"
-        aria-label={label}
+        aria-label={moving ? label.moving : label.resting}
         style={{
           position: 'absolute',
           left: 0,
@@ -429,7 +510,47 @@ export function PacketMarker({
           pointerEvents: 'none',
           zIndex: 1,
         }}
-      />
+      >
+        {tag ? (
+          // Part of the dot, so it travels with it.
+          <div
+            data-testid="canvas-packet-facts"
+            aria-hidden="true"
+            style={{
+              ...TAG_STYLE,
+              left: '50%',
+              bottom: `calc(100% + ${TAG_GAP}px)`,
+              transform: 'translateX(-50%)',
+              border: `1px solid ${packet.color}`,
+            }}
+          >
+            {tag}
+          </div>
+        ) : null}
+      </div>
+      {/* What each router took off, kept once the packet rests (REQ-708). */}
+      {moving
+        ? null
+        : factTrail(packet).map(({ nodeId, text }) => {
+            const at = stateOf(graph, nodeId);
+            return at ? (
+              <div
+                key={nodeId}
+                data-testid="canvas-packet-trail"
+                data-at={nodeId}
+                aria-hidden="true"
+                style={{
+                  ...TAG_STYLE,
+                  left: at.getCenterX(),
+                  top: at.y - TAG_GAP,
+                  transform: 'translate(-50%, -100%)',
+                  border: '1px dashed var(--netlab-text-secondary)',
+                }}
+              >
+                {text}
+              </div>
+            ) : null;
+          })}
       {/* The copies of a flooded question, hidden until they travel. */}
       {stops.some((stop) => stop.copies.length > 0) ? (
         <div ref={copiesRef} aria-hidden="true">
@@ -468,12 +589,19 @@ export function PacketMarker({
                 bubble={bubble}
                 text={text}
                 testId="canvas-stop-bubble"
+                lift={lift}
               />
             ) : null;
           })
         : null}
       {packet.bubble && bubbleText && !moving ? (
-        <Bubble graph={graph} bubble={packet.bubble} text={bubbleText} testId="canvas-hop-bubble" />
+        <Bubble
+          graph={graph}
+          bubble={packet.bubble}
+          text={bubbleText}
+          testId="canvas-hop-bubble"
+          lift={lift}
+        />
       ) : null}
     </>
   );

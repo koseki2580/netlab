@@ -1,5 +1,5 @@
 import { CANVAS_LAYER } from '../canvasLayers';
-import { memo, useContext, useEffect } from 'react';
+import { memo, useContext, useEffect, useRef } from 'react';
 import { useI18n } from '../../i18n/useI18n';
 import { SimulationContext } from '../../simulation/SimulationContext';
 import type { TopologySnapshot } from '../../types/topology';
@@ -54,6 +54,48 @@ export const NodeDetailPanel = memo(function NodeDetailPanel({
     return () => window.removeEventListener('keydown', handler);
   }, [activeSelectionId, setSelectedEdgeId, setSelectedNodeId]);
 
+  // Opened from the keyboard, the panel takes the focus; closed, it gives it back
+  // to the device rather than dropping it at the top of the page (REQ-711).
+  // The canvas may redraw the device as it is selected, so the device is found
+  // again by its id rather than kept.
+  const panelRef = useRef<HTMLDivElement>(null);
+  const keyboardRef = useRef(false);
+  const openerRef = useRef<{ id: string; scope: ParentNode } | null>(null);
+  useEffect(() => {
+    const keyboard = () => {
+      keyboardRef.current = true;
+    };
+    const pointer = () => {
+      keyboardRef.current = false;
+    };
+    window.addEventListener('keydown', keyboard, true);
+    window.addEventListener('pointerdown', pointer, true);
+    return () => {
+      window.removeEventListener('keydown', keyboard, true);
+      window.removeEventListener('pointerdown', pointer, true);
+    };
+  }, []);
+  useEffect(() => {
+    const focused = document.activeElement;
+    const lost = !focused || focused === document.body;
+    if (activeSelectionId) {
+      const onDevice = focused instanceof HTMLElement && focused.dataset.id === activeSelectionId;
+      if (!keyboardRef.current || !(onDevice || lost)) return;
+      openerRef.current = {
+        id: activeSelectionId,
+        scope: panelRef.current?.closest("[data-testid='netlab-canvas']") ?? document,
+      };
+      panelRef.current?.focus();
+      return;
+    }
+    const opener = openerRef.current;
+    openerRef.current = null;
+    if (!opener || !lost) return;
+    Array.from(opener.scope.querySelectorAll<HTMLElement>('[data-id][tabindex]'))
+      .find((device) => device.dataset.id === opener.id)
+      ?.focus();
+  }, [activeSelectionId]);
+
   if (!selectedNodeId && !selectedEdgeId) return null;
 
   const panelTarget = resolvePanelTarget(topology, selectedNodeId, selectedEdgeId, t);
@@ -101,6 +143,7 @@ export const NodeDetailPanel = memo(function NodeDetailPanel({
         />
       )}
       <div
+        ref={panelRef}
         role="dialog"
         aria-modal="false"
         aria-label={panelTarget.ariaLabel}

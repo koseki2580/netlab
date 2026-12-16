@@ -228,6 +228,18 @@ export default function ConceptCheckPanelInner({
     [queuedIds, liveReview, now],
   );
 
+  // When the next question still to be mastered opens for review, said at the
+  // end of a session in which nothing is due.
+  const nextReview = useMemo(() => {
+    if (queuedCount === 0 || queuedDueCount > 0) return null;
+    const dueAt = Math.min(...queuedIds.map((id) => liveReview[id]?.dueAt ?? Infinity));
+    const minutes = Math.max(1, Math.round((dueAt - now) / 60_000));
+    if (minutes < 60) return { unit: 'minutes', count: minutes };
+    const hours = Math.round(minutes / 60);
+    if (hours < 24) return { unit: 'hours', count: hours };
+    return { unit: 'days', count: Math.round(hours / 24) };
+  }, [queuedCount, queuedDueCount, queuedIds, liveReview, now]);
+
   const sessionToken = useRef(0);
   const start = useCallback((next: Omit<Session, 'token'>) => {
     sessionToken.current += 1;
@@ -311,6 +323,7 @@ export default function ConceptCheckPanelInner({
 
   const next = useCallback(() => {
     if (qIdx + 1 >= total) {
+      setNow(Date.now());
       setComplete(true);
       return;
     }
@@ -556,6 +569,20 @@ export default function ConceptCheckPanelInner({
           >
             {correct} / {total}
           </div>
+          {nextReview ? (
+            <p
+              data-testid="concept-check-next-review"
+              style={{
+                margin: 0,
+                color: 'var(--netlab-text-secondary)',
+                fontSize: 14,
+                lineHeight: 1.6,
+              }}
+            >
+              {t(`learning.concept.review.next.${nextReview.unit}`, { count: nextReview.count })}{' '}
+              {t('learning.concept.review.onlyDue')}
+            </p>
+          ) : null}
           <div style={{ display: 'flex', flexWrap: 'wrap', gap: 8 }}>
             {/* Closes the loop: missed items just seeded the review pool, so offer
                 to drill them immediately rather than hunting on the picker. */}
@@ -566,7 +593,9 @@ export default function ConceptCheckPanelInner({
                 onClick={startReview}
                 style={pillButton('var(--netlab-accent-yellow)')}
               >
-                {t('learning.concept.review.start', { count: queuedCount })}
+                {queuedDueCount > 0
+                  ? t('learning.concept.review.due', { count: queuedDueCount })
+                  : t('learning.concept.review.start', { count: queuedCount })}
               </button>
             )}
             {deckId && getDeck(deckId) ? (

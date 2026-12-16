@@ -258,4 +258,16 @@ describe('PacketStructureViewer', () => {
       expect(serializerMock.serializeArpFrame).not.toHaveBeenCalled();
     });
   });
+
+  it('TC-3687: a changed field says so in words, in a named table inside a named region', () => {
+    simulationMock.state.selectedPacket = { frame: {} };
+    simulationMock.state.selectedHop = { changedFields: ['Dst MAC'] };
+    const html = renderViewer();
+    const row = (name: string) =>
+      html.split('role="row"').find((part) => part.includes(`>${name}<`)) ?? '';
+    expect(row('Dst MAC')).toContain('changed here');
+    expect(row('Src IP')).not.toContain('changed here');
+    expect(html).toContain('role="region" aria-label="PACKET STRUCTURE"');
+    expect(html).toMatch(/role="table" aria-label="[^"]+"/);
+  });
 });

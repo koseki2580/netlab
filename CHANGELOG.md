@@ -6,6 +6,64 @@ release may change the public API.
 
 ## Unreleased
 
+- Feature: `NetlabCanvas` accepts `showPacketFacts` (default `false`): the moving packet carries
+  its TTL (IPv6: Hop Limit), waits at each router where it drops by one and the new frame's MAC
+  addresses are said, and each router keeps a note of it once the packet rests. New i18n keys
+  `simulation.packetStory.markerAt`, `.newFrame`, `.newPacket`.
+- Fix (accessibility): the canvas announces, in a status region, how a packet ended once it rests;
+  the packet timeline is one Tab stop walked with the arrow keys, Home and End; a device opened from
+  the keyboard moves the focus into its panel and gets it back on close, and says its role, address
+  and whether its panel is open; the step history, hop details and packet structure are named regions
+  with real tables, a changed field says "changed here", trace chips say which is chosen; the hop
+  panels' verdict and drop boxes meet AA contrast in the light theme. New i18n keys
+  `simulation.steps.history`, `simulation.steps.column.result`, `simulation.packet.changed`,
+  `simulation.packet.column.bytes`.
+- Demo: Minimal, Three-Tier, Star, DMZ, Interface-Aware and Failure Injection ask a question before their
+  packet goes and answer it from the trace once the packet has stopped; the interface and failure lessons no
+  longer send by themselves. The enterprise diagram is no longer folded at 1280×720, UDP keeps its diagram
+  pinned on a phone, and UDP, Enterprise and Client–Server say how a send went only after it arrived.
+- Fix: an app that renders only `NetlabApp` no longer downloads the sandbox, the
+  scenarios and the tutorials up front: 120.9 kB gzip instead of 150.8 kB (Vite,
+  React external). The same holds for the README's own layout with `buildPing` and
+  `useNetlabHooks` (149.4 → 118.6 kB) and for `TopologyEditor` alone (100.4 →
+  22.8 kB). Public names and `exports` are unchanged.
+- Feature: in development, `NetlabProvider` warns about a topology that cannot work:
+  a link to a device id that does not exist, two devices with one id, a `type` or
+  `role` netlab does not know (`'Router'`), a router without `interfaces`, and a
+  host `ip` with a prefix length.
+- Fix: `NetlabApp` without a topology (or without `nodes`/`edges`) throws a
+  `NetlabError` (`config/missing-topology`) instead of a `TypeError`.
+- Feature: `useNetlabTheme` and the `NetlabThemeScopeValue` type are exported, as
+  the theming docs described.
+
+- Change: `gradeReview` promotes an item on a correct answer only when the item
+  is new or due; a correct answer before that returns the state unchanged. Five
+  right answers within a minute used to "master" a question. `ConceptCheckPanel`
+  explains this and says when the next review opens. New i18n keys
+  `learning.concept.review.next.minutes`, `.hours`, `.days` and
+  `learning.concept.review.onlyDue`.
+- Fix: BGP now compares the IGP cost to the next hop, after eBGP over iBGP and
+  before the BGP Identifier (RFC 4271 §9.1.2.2 (e)): the metric of the router's
+  own best non-BGP route to the NEXT_HOP, which iBGP passes on unchanged. The
+  step is skipped when a route's cost is unknown. A router with two iBGP exits
+  now uses the nearer one instead of the one with the lower Identifier, and
+  routes share load (`maxEcmpPaths`) only at the same IGP cost.
+- Feature: `BgpProtocol.explainDecision(topology, nodeId, destination)` returns
+  the routes a router holds and each step of the decision between them.
+
+- Fix: a switch's IGMP snooping table (`getMulticastTableSnapshot`, the node panel's
+  multicast list) is filled by the IGMP Reports and Leaves that cross the switch
+  (RFC 4541), on both engines. The switch wrote them into a table that was thrown away
+  after each hop, so only `addMulticastMembership` ever filled it. A Leave takes one host
+  off a port; the port stays while another host that reported the group is behind it.
+  Entries added by hand stay until removed by hand. A learned group is also sent out of
+  ports that lead to a router.
+- Fix: devices on one segment that hold the same IPv4 address all answer an ARP request
+  for it, each as its own `arp-reply` hop, and the asker keeps the last answer (RFC 826).
+  Only one answered before. The order is fixed (nearest first, then the topology's order),
+  an echo request is answered by the device it really reached, and other packets that
+  reach the wrong holder are dropped there.
+
 ## 0.4.1
 
 0.4.0 was tagged but never published; this is its content.

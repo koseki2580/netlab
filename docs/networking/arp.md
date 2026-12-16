@@ -57,6 +57,14 @@ The per-run ARP cache is pre-seeded from explicit topology metadata:
 
 Pre-seeded entries are treated as already known and do not generate ARP request/reply hops.
 
+## Several Devices With One Address
+
+When devices on one segment hold the address asked for, with different MACs, each of them that
+hears the request answers with its own `arp-reply` hop, and the asker keeps the last answer
+(RFC 826). The order is fixed: fewest links away first, then the order of `topology.nodes`; on a
+real network it is a race. An echo request is answered by the device whose MAC was kept; any other
+packet meant for another holder is dropped there.
+
 ## Scope and Limits
 
 - ARP cache lifetime is limited to a single `send()` / `precompute()` run.

@@ -183,6 +183,20 @@ export class SwitchForwarder implements Forwarder {
     );
   }
 
+  /** Whether a router is reached out of `portId`, next to this switch or behind other switches. */
+  private leadsToRouter(portId: string): boolean {
+    const edge = this.resolveConnectedEdgeForPort(portId);
+    if (!edge) return false;
+    return reachesFrom(
+      this.topology,
+      this.nodeId,
+      edge.source === this.nodeId ? edge.target : edge.source,
+      (nodeId) =>
+        this.topology.nodes.find((candidate) => candidate.id === nodeId)?.data.role === 'router',
+      (candidate) => !this.isEdgeBlocked(candidate),
+    );
+  }
+
   /** Whether either end of `edge` has been put out of forwarding by STP. */
   private isEdgeBlocked(edge: NetlabEdge): boolean {
     const states = this.topology.stpStates;
@@ -225,7 +239,10 @@ export class SwitchForwarder implements Forwarder {
       }
       if (table.hasLearnedGroup(vlanId, dstMac)) {
         const joinedPorts = table.getJoinedPorts(vlanId, dstMac);
-        return eligiblePortIds.filter((portId) => joinedPorts.has(portId));
+        // The members' ports and the routers' (RFC 4541 §2.1.2).
+        return eligiblePortIds.filter(
+          (portId) => joinedPorts.has(portId) || this.leadsToRouter(portId),
+        );
       }
       // Unlearned group → flood within VLAN
       return eligiblePortIds;
@@ -294,7 +311,12 @@ export class SwitchForwarder implements Forwarder {
     });
 
     // IGMP snooping: learn from transit IGMP Reports and Leaves
-    const isIgmpControl = this.snoopIgmp(frame, ingressPortId, vlanId);
+    const isIgmpControl = this.snoopIgmp(
+      frame,
+      ingressPortId,
+      vlanId,
+      ctx.multicastTable ?? this.multicastTable,
+    );
 
     // IGMP control messages are always flooded (snooping is transparent)
     const effectiveDstMac = isIgmpControl ? BROADCAST_MAC : frame.dstMac;
@@ -389,11 +411,15 @@ export class SwitchForwarder implements Forwarder {
     };
   }
 
-  /** Snoop on IGMP Reports and Leaves. Returns true if the frame is an IGMP control message. */
+  /**
+   * Snoop on IGMP Reports and Leaves, into the table the engine keeps for this
+   * switch. Returns true if the frame is an IGMP control message.
+   */
   private snoopIgmp(
     frame: InFlightPacket['frame'],
     ingressPortId: string,
     vlanId: number,
+    table: MulticastTable,
   ): boolean {
     const ip = frame.payload;
     if (ip.protocol !== IGMP_PROTOCOL) return false;
@@ -405,9 +431,9 @@ export class SwitchForwarder implements Forwarder {
     );
 
     if (igmp.igmpType === 'v2-membership-report') {
-      this.multicastTable.addMembership(vlanId, groupMac, ingressPortId);
+      table.addMembership(vlanId, groupMac, ingressPortId, frame.srcMac);
     } else if (igmp.igmpType === 'v2-leave-group') {
-      this.multicastTable.removeMembership(vlanId, groupMac, ingressPortId);
+      table.removeMembership(vlanId, groupMac, ingressPortId, frame.srcMac);
     }
     return true;
   }

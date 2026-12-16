@@ -9,7 +9,7 @@ export const catalog: Catalog = {
   'learning.concept.title': 'プロトコルの理解度チェック',
   'learning.concept.primer.title': '遊び方',
   'learning.concept.primer.body':
-    'トピックを選び、いくつかの問いに答えて理解度を確認します。誤答の場合はまず「その選択肢がなぜ誤りか」を示してから一般的な解説が続き、セッション終了時にスコアが出ます。トピックは L2 からセキュリティまでスタックを横断します。',
+    'トピックを選び、いくつかの問いに答えて理解度を確認します。誤答の場合はまず「その選択肢がなぜ誤りか」を示してから一般的な解説が続き、セッション終了時にスコアが出ます。トピックは L2 からセキュリティまでスタックを横断します。答えた問題は、10 分後、1 日後、3 日後、7 日後に復習に戻ってきます。復習の時間になってから正解することを重ね、正解が 5 回になると「習得」です。',
   'learning.concept.pickDeck': 'ドリルするトピックを選択',
   'learning.concept.search': 'トピックを絞り込み（例: BGP、TLS）',
   'learning.concept.searchEmpty': '「{{query}}」に一致するトピックがありません。',
@@ -24,10 +24,15 @@ export const catalog: Catalog = {
   'learning.concept.layer.routing': 'ルーティング',
   'learning.concept.layer.fundamentals': '基礎',
   'learning.concept.review.title': '復習',
-  'learning.concept.review.start': '弱点を復習（{{count}}）',
+  'learning.concept.review.start': 'まだ復習の時間になっていない問題を解く（{{count}} 問）',
   'learning.concept.review.mastered': '{{mastered}} / {{total}} 習得',
   'learning.concept.review.empty':
     'まず問題に答えてください — 弱点がここに集まり、間隔をあけて復習できます。',
+  'learning.concept.review.next.minutes': '次の復習は、約 {{count}} 分後に始められます。',
+  'learning.concept.review.next.hours': '次の復習は、約 {{count}} 時間後に始められます。',
+  'learning.concept.review.next.days': '次の復習は、約 {{count}} 日後に始められます。',
+  'learning.concept.review.onlyDue':
+    'それまでも何度でも練習できますが、「習得」に近づくのは、復習の時間になった問題に正解したときだけです。',
   'learning.concept.review.deckProgress': '{{mastered}}/{{total}}',
   'learning.concept.review.due': '復習する（{{count}} 問）',
   'learning.concept.arp.name': 'ARP',

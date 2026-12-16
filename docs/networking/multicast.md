@@ -51,14 +51,14 @@ Following RFC 1112 §6.4:
 
 Per-switch table tracking which ports have joined which multicast MAC within each VLAN.
 
-| Method                                  | Description                                                                            |
-| --------------------------------------- | -------------------------------------------------------------------------------------- |
-| `addMembership(vlanId, mac, portId)`    | Registers a port as a receiver for a group                                             |
-| `removeMembership(vlanId, mac, portId)` | Unregisters a port; deletes the group entry when the last port leaves (flood fallback) |
-| `getJoinedPorts(vlanId, mac)`           | Returns the `Set<portId>` of interested ports                                          |
-| `hasLearnedGroup(vlanId, mac)`          | `true` if at least one port is registered                                              |
-| `snapshot()`                            | Returns `MulticastTableEntry[]` for UI display                                         |
-| `clear()`                               | Removes all entries                                                                    |
+| Method                                             | Description                                                                                                                              |
+| -------------------------------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------- |
+| `addMembership(vlanId, mac, portId, reporter?)`    | Registers a port for a group: for the host whose Report came in on it, else as a static entry                                            |
+| `removeMembership(vlanId, mac, portId, reporter?)` | Takes one host (`reporter`) or the whole port out; the port goes with its last host, the group entry with its last port (flood fallback) |
+| `getJoinedPorts(vlanId, mac)`                      | Returns the `Set<portId>` of interested ports                                                                                            |
+| `hasLearnedGroup(vlanId, mac)`                     | `true` if at least one port is registered                                                                                                |
+| `snapshot()`                                       | Returns `MulticastTableEntry[]` for UI display                                                                                           |
+| `clear()`                                          | Removes all entries                                                                                                                      |
 
 ### Flood Fallback
 
@@ -81,16 +81,16 @@ Router-side IGMP state machine:
 
 `SwitchForwarder` integrates multicast into its existing L2 forwarding logic:
 
-1. **`snoopIgmp(frame, ingressPortId, vlanId)`** — Inspects transit IGMP Reports and Leaves. On Report → `addMembership`; on Leave → `removeMembership`. Returns `true` for IGMP control messages.
+1. **`snoopIgmp(frame, ingressPortId, vlanId)`** — Inspects transit IGMP Reports and Leaves. On Report → `addMembership`; on Leave → `removeMembership`, both for the host that sent it, in the table the engine keeps for the switch. Returns `true` for IGMP control messages.
 2. **IGMP control flooding** — All IGMP messages (Query, Report, Leave) are flooded regardless of snooping state. This makes snooping transparent to endpoints.
 3. **`forward()` multicast branch** — When `dstMac` is multicast:
    - **Link-local** (`224.0.0.0/24`): always flooded
-   - **Learned group** (`hasLearnedGroup`): forwarded only to joined ports
+   - **Learned group** (`hasLearnedGroup`): forwarded to joined ports and to ports that lead to a router (RFC 4541 §2.1.2)
    - **Unlearned group**: flooded to all VLAN ports (fallback)
 
 ### External MulticastTable Injection
 
-`SwitchForwarder.forward()` accepts an optional `externalMulticastTable` parameter. When provided (via `ForwardContext.multicastTable`), the persistent table from `ServiceOrchestrator` takes priority over the forwarder's internal table. This enables demo-driven join/leave without relying on actual IGMP packet exchange.
+`SwitchForwarder.forward()` accepts an optional `externalMulticastTable` parameter. When provided (via `ForwardContext.multicastTable`), the persistent table from `ServiceOrchestrator` takes priority over the forwarder's internal table, for learning and for forwarding alike. `getMulticastTableSnapshot` reads that table. A what-if probe gets a copy, so it teaches nothing.
 
 ## ForwardingPipeline Integration
 
@@ -143,7 +143,7 @@ Sender ──[p1]── SW1 ──[p2]── Receiver-A  (VLAN 10)
 
 - Sender and Receivers A/B are on VLAN 10 (access ports p1, p2, p3)
 - Receiver-C is on VLAN 20 (access port p4) — isolated from VLAN 10 multicast
-- Join/Leave buttons manipulate snooping entries via `SimulationEngine` API
+- Join/Leave buttons send an IGMP Report or Leave from the receiver; SW1's table changes only by that message
 - Sending multicast to `224.1.2.3` shows delivery restricted by snooping state
 
 ## Related

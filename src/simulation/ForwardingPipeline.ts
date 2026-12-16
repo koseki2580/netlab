@@ -161,15 +161,18 @@ export class ForwardingPipeline {
 
   /**
    * The cache a send works with. Per send, a new one. Persisted, the engine's
-   * own, after dropping any entry whose address no longer belongs to the device
-   * whose MAC it records; a probe gets a copy, so it learns nothing for later.
+   * own, after dropping any entry whose address no longer belongs to a device
+   * with the MAC it records (two may hold one address); a probe gets a copy, so it learns nothing for later.
    */
   private arpCacheForSend(options: PrecomputeOptions): Map<string, string> {
     const learned = this.learnedArp;
     if (!learned) return new Map();
     for (const [key, mac] of learned) {
-      const owner = this.addresses.findOwner(key.slice(key.lastIndexOf(' ') + 1));
-      if (!owner || !this.macsOf(owner).includes(mac)) learned.delete(key);
+      const ip = key.slice(key.lastIndexOf(' ') + 1);
+      const held = this.topology.nodes.some(
+        (node) => this.addresses.ownsIp(node, ip) && this.macsOf(node).includes(mac),
+      );
+      if (!held) learned.delete(key);
     }
     return options.probe ? new Map(learned) : learned;
   }
@@ -285,6 +288,14 @@ export class ForwardingPipeline {
     return this.precomputeDetailed(packet, failureState, options);
   }
 
+  /** The host with `ip` that took the echo request: with two of them, not always the first (REQ-637). */
+  private echoedBy(trace: PrecomputeResult['trace'], ip: string): string | undefined {
+    return trace.hops.find((hop) => {
+      const node = hop.event === 'deliver' ? this.findNode(hop.nodeId) : null;
+      return node !== null && this.addresses.ownsIp(node, ip);
+    })?.nodeId;
+  }
+
   async ping(
     srcNodeId: string,
     dstIp: string,
@@ -325,7 +336,7 @@ export class ForwardingPipeline {
 
     if (result.trace.status === 'delivered' && dstNode) {
       const replyPacket = this.icmpBuilder.buildEchoReply(
-        dstNode.id,
+        this.echoedBy(result.trace, dstIp) ?? dstNode.id,
         srcNodeId,
         dstIp,
         srcIp,
@@ -398,10 +409,7 @@ export class ForwardingPipeline {
       const traceResult = await this.ping(srcNodeId, dstIp, { ttl });
       traces.push(traceResult);
 
-      if (
-        dstNode &&
-        traceResult.trace.hops.some((hop) => hop.nodeId === dstNode.id && hop.event === 'deliver')
-      ) {
+      if (dstNode && this.echoedBy(traceResult.trace, dstIp) !== undefined) {
         break;
       }
       // A router that reports the destination unreachable ends it, as `!N` and `!H` do.

@@ -8,6 +8,14 @@ import {
   type SimulationState,
 } from '../../types/simulation';
 import type { CanvasPacket, CanvasPacketSource } from './canvasEngine';
+import {
+  drawnFacts,
+  hopFacts,
+  journeyFacts,
+  newFrameBubble,
+  type PacketFacts,
+  type PlacedHop,
+} from './packetFacts';
 
 /**
  * What the canvas draws of a packet's journey: where the packet is, the way it
@@ -21,7 +29,14 @@ import type { CanvasPacket, CanvasPacketSource } from './canvasEngine';
  */
 
 /** Something that happened at a device, said in words rather than a code. */
-export type HopBubbleKind = 'arpRequest' | 'arpReply' | 'notForMe' | 'nat' | 'drop' | 'icmpError';
+export type HopBubbleKind =
+  | 'arpRequest'
+  | 'arpReply'
+  | 'notForMe'
+  | 'nat'
+  | 'drop'
+  | 'icmpError'
+  | 'rewrite';
 
 export interface HopBubble {
   kind: HopBubbleKind;
@@ -42,12 +57,16 @@ export interface PacketStory {
    * ending with `at`. One entry means it simply appears there.
    */
   route: string[];
+  /** True for a whole journey, false for one hop being shown. */
+  journey: boolean;
   bubble: HopBubble | null;
   /**
    * Where the marker waits on its way, so what happened there can be read:
    * empty unless the journey shows the neighbour lookups (REQ-454).
    */
   stops: PacketStop[];
+  /** The header facts shown with the packet; null unless asked for (REQ-707). */
+  facts: PacketFacts | null;
 }
 
 /** A wait on the way, at `route[routeIndex]`. */
@@ -60,6 +79,11 @@ export interface PacketStop {
    * device while the marker travels to this stop, arriving with it.
    */
   copies: { from: string; to: string }[];
+  /**
+   * Set on a wait that shows what a device changed in the packet (REQ-708):
+   * read for longer the first time than on the way back.
+   */
+  facts?: 'first' | 'again';
 }
 
 /** How a journey is told. */
@@ -69,6 +93,8 @@ export interface StoryOptions {
    * asked device and back, waiting with the question and the answer (REQ-454).
    */
   showNeighborLookups?: boolean;
+  /** Show the TTL on the packet, and wait where a device changes it (REQ-707). */
+  showPacketFacts?: boolean;
 }
 
 /** Drop reasons, as the forwarding pipeline names them, to the words for them. */
@@ -194,6 +220,13 @@ function pushNode(route: string[], nodeId: string): void {
   if (route[route.length - 1] !== nodeId) route.push(nodeId);
 }
 
+/** A leg of the journey as told: its route, its waits, and its own hops placed on the route. */
+interface ToldLeg {
+  route: string[];
+  stops: PacketStop[];
+  placed: Omit<PlacedHop, 'outbound'>[];
+}
+
 /**
  * The devices a question from `asker` crosses to reach `asked`: the way the
  * packet itself goes there next, which runs through the same switches; the two
@@ -208,12 +241,12 @@ function wayBetween(onPath: readonly PacketHop[], asker: string, asked: string):
 }
 
 /** The whole journey with each neighbour lookup gone to and come back from. */
-function journeyWithLookups(leg: readonly PacketHop[]): {
-  route: string[];
-  stops: PacketStop[];
-} {
+function journeyWithLookups(leg: readonly PacketHop[]): ToldLeg {
   const route: string[] = [];
   const stops: PacketStop[] = [];
+  const placed: ToldLeg['placed'] = [];
+  // Where the packet got to the device that now asks for a neighbour.
+  let arrivedAt: number | null = null;
   const stopHere = (bubbles: HopBubble[], copies: PacketStop['copies'] = []) => {
     const routeIndex = route.length - 1;
     const last = stops[stops.length - 1];
@@ -228,6 +261,7 @@ function journeyWithLookups(leg: readonly PacketHop[]): {
     const bubble = bubbleForHop(hop);
     if (hop.event === 'arp-request' || hop.event === 'ndp-solicit') {
       pushNode(route, hop.nodeId);
+      arrivedAt ??= route.length - 1;
       if (bubble) stopHere([bubble]);
       if (!hop.toNodeId) return;
       const way = wayBetween(leg.slice(index + 1).filter(isOnPath), hop.nodeId, hop.toNodeId);
@@ -251,10 +285,13 @@ function journeyWithLookups(leg: readonly PacketHop[]): {
       return;
     }
     pushNode(route, hop.nodeId);
+    const routeIndex = route.length - 1;
+    placed.push({ hop, routeIndex, arrivedAt: arrivedAt ?? routeIndex });
+    arrivedAt = null;
   });
   // A wait that says nothing (a question no copy of which was thrown away
   // waits for its answer's bubble) is not kept.
-  return { route, stops: stops.filter((stop) => stop.bubbles.length > 0) };
+  return { route, stops: stops.filter((stop) => stop.bubbles.length > 0), placed };
 }
 
 /**
@@ -271,7 +308,7 @@ function journeyWithLookups(leg: readonly PacketHop[]): {
  */
 export function packetStoryFrom(
   state: StoryState,
-  { showNeighborLookups = false }: StoryOptions = {},
+  { showNeighborLookups = false, showPacketFacts = false }: StoryOptions = {},
 ): PacketStory | null {
   const trace = state.traces.find((candidate) => candidate.packetId === state.currentTraceId);
   if (!trace || trace.hops.length === 0) return null;
@@ -280,19 +317,31 @@ export function packetStoryFrom(
     state.selectedHop ?? (state.currentStep >= 0 ? trace.hops[state.currentStep] : undefined);
   if (hop) {
     const from = hop.fromNodeId && hop.fromNodeId !== hop.nodeId ? hop.fromNodeId : null;
+    const route = from ? [from, hop.nodeId] : [hop.nodeId];
+    const index = showPacketFacts ? trace.hops.findIndex((other) => other.step === hop.step) : -1;
     return {
       id: `${trace.packetId}:${hop.step}`,
       at: hop.nodeId,
-      route: from ? [from, hop.nodeId] : [hop.nodeId],
-      bubble: bubbleForHop(hop),
+      route,
+      journey: false,
+      bubble: bubbleForHop(hop) ?? (index >= 0 ? newFrameBubble(trace.hops, index) : null),
       stops: [],
+      facts: index >= 0 ? hopFacts(trace.hops, index, route) : null,
     };
   }
 
   const leg = packetLeg(trace);
-  const tell = (hops: readonly PacketHop[]) =>
-    showNeighborLookups ? journeyWithLookups(hops) : { route: plainRoute(hops), stops: [] };
-  const { route, stops } = tell(leg);
+  const tell = showNeighborLookups ? journeyWithLookups : plainJourney;
+  const { route, stops, placed: sent } = tell(leg);
+  const replyFrom = sent.findIndex(({ hop: own }, at) => at > 0 && own.event === 'create');
+  const placed: PlacedHop[] = sent.map((own, at) => ({
+    ...own,
+    outbound: replyFrom < 0 || at < replyFrom,
+  }));
+  const withFacts = (told: PacketStop[]) =>
+    showPacketFacts
+      ? journeyFacts(trace.hops, placed, route, told, bubbleForHop)
+      : { facts: null, stops: told };
   const last = leg[leg.length - 1]!;
   if (route.length === 0) route.push(last.nodeId);
   const reply = icmpErrorLeg(trace, leg);
@@ -310,13 +359,22 @@ export function packetStoryFrom(
       at.push(route.length - 1);
     }
     for (const stop of back.stops) stops.push({ ...stop, routeIndex: at[stop.routeIndex]! });
+    for (const own of back.placed) {
+      placed.push({
+        hop: own.hop,
+        routeIndex: at[own.routeIndex]!,
+        arrivedAt: at[own.arrivedAt]!,
+        outbound: false,
+      });
+    }
     const end = reply[reply.length - 1]!;
     return {
       id: `${trace.packetId}:journey`,
       at: route[route.length - 1]!,
       route,
+      journey: true,
       bubble: end.event === 'drop' ? bubbleForHop(end) : icmpErrorBubble(last, reply[0]!, end),
-      stops,
+      ...withFacts(stops),
     };
   }
   const drop = last.event === 'drop' ? bubbleForHop(last) : null;
@@ -325,8 +383,9 @@ export function packetStoryFrom(
     id: `${trace.packetId}:journey`,
     at: route[route.length - 1]!,
     route,
+    journey: true,
     bubble: drop ?? (rewrite ? bubbleForHop(rewrite) : null),
-    stops,
+    ...withFacts(stops),
   };
 }
 
@@ -370,10 +429,14 @@ function icmpErrorBubble(drop: PacketHop, sent: PacketHop, end: PacketHop): HopB
 }
 
 /** The devices the packet itself passes, the neighbour lookups left out. */
-function plainRoute(leg: readonly PacketHop[]): string[] {
+function plainJourney(leg: readonly PacketHop[]): ToldLeg {
   const route: string[] = [];
-  for (const candidate of leg.filter(isOnPath)) pushNode(route, candidate.nodeId);
-  return route;
+  const placed: ToldLeg['placed'] = [];
+  for (const hop of leg.filter(isOnPath)) {
+    pushNode(route, hop.nodeId);
+    placed.push({ hop, routeIndex: route.length - 1, arrivedAt: route.length - 1 });
+  }
+  return { route, stops: [], placed };
 }
 
 /**
@@ -387,6 +450,7 @@ export function canvasPacketFrom(
 ): CanvasPacket | null {
   const story = packetStoryFrom(source.state, {
     showNeighborLookups: source.showNeighborLookups ?? false,
+    showPacketFacts: source.showPacketFacts ?? false,
   });
   if (!story) return null;
   const drawnId = (id: string): string | null => {
@@ -424,15 +488,19 @@ export function canvasPacketFrom(
     if (last?.routeIndex === routeIndex) {
       last.bubbles.push(...bubbles);
       last.copies.push(...copies);
-    } else if (bubbles.length > 0) stops.push({ routeIndex, bubbles, copies });
+    } else if (bubbles.length > 0 || stop.facts) {
+      stops.push({ routeIndex, bubbles, copies, ...(stop.facts ? { facts: stop.facts } : {}) });
+    }
   }
   const bubbleAt = story.bubble ? drawnId(story.bubble.nodeId) : null;
   return {
     id: story.id,
     at: story.at,
     route,
+    journey: story.journey,
     bubble: story.bubble && bubbleAt ? { ...story.bubble, nodeId: bubbleAt } : null,
     stops,
+    facts: story.facts ? drawnFacts(story.facts, drawnIndex, route.length) : null,
     color: source.color,
     animate: source.animate,
   };

@@ -9,7 +9,7 @@ export const catalog: Catalog = {
   'learning.concept.title': 'Protocol Concept Checks',
   'learning.concept.primer.title': 'How this works',
   'learning.concept.primer.body':
-    'Pick a topic and answer a few quick questions to check what you really understand. A wrong answer explains why that choice is wrong before it gives the general one, and a session ends with your score. Topics span the stack from L2 to security.',
+    'Pick a topic and answer a few quick questions to check what you really understand. A wrong answer explains why that choice is wrong before it gives the general one, and a session ends with your score. Topics span the stack from L2 to security. Each question you answer comes back for review after 10 minutes, then 1, 3 and 7 days: five right answers, each given when the question is due, make it “mastered”.',
   'learning.concept.pickDeck': 'Choose a topic to drill',
   'learning.concept.search': 'Filter topics (e.g. BGP, TLS)',
   'learning.concept.searchEmpty': 'No topics match “{{query}}”.',
@@ -24,10 +24,15 @@ export const catalog: Catalog = {
   'learning.concept.layer.routing': 'Routing',
   'learning.concept.layer.fundamentals': 'Foundations',
   'learning.concept.review.title': 'Review',
-  'learning.concept.review.start': 'Review weak spots ({{count}})',
+  'learning.concept.review.start': 'Practise questions not due yet ({{count}})',
   'learning.concept.review.mastered': '{{mastered}} / {{total}} mastered',
   'learning.concept.review.empty':
     'Answer some questions first — your weak spots will collect here for spaced review.',
+  'learning.concept.review.next.minutes': 'The next review opens in about {{count}} minutes.',
+  'learning.concept.review.next.hours': 'The next review opens in about {{count}} hours.',
+  'learning.concept.review.next.days': 'The next review opens in about {{count}} days.',
+  'learning.concept.review.onlyDue':
+    'Until then you can practise as often as you like, but only a right answer to a question that is due brings it closer to “mastered”.',
   'learning.concept.review.deckProgress': '{{mastered}}/{{total}}',
   'learning.concept.review.due': 'Review due now ({{count}})',
   'learning.concept.arp.name': 'ARP',

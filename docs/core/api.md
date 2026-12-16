@@ -2,7 +2,7 @@
 
 > **Status**: ✅ Implemented
 
-The root `netlab` package is the facade for React components, contexts, registries, shared types,
+The root `@koseki2580/netlab` package is the facade for React components, contexts, registries, shared types,
 and core utilities. Concrete layer and protocol implementations live behind explicit subpath
 imports so consumers can opt into only the OSI stacks they use.
 
@@ -17,22 +17,22 @@ import '@koseki2580/netlab/layers/l4-transport';
 import '@koseki2580/netlab/layers/l7-application';
 ```
 
-Layer imports are intentionally side-effectful. Importing `netlab` alone does not register built-in
-layers or routing protocols; importing `netlab/layers/l3-network`, for example, registers the L3
+Layer imports are intentionally side-effectful. Importing `@koseki2580/netlab` alone does not register built-in
+layers or routing protocols; importing `@koseki2580/netlab/layers/l3-network`, for example, registers the L3
 plugin and the built-in routing protocols.
 
-| Import path                    | Runtime contract                                                                  |
-| ------------------------------ | --------------------------------------------------------------------------------- |
-| `netlab`                       | Facade components, contexts, registries, shared types, and core utilities         |
-| `netlab/layers/l1-physical`    | Registers L1 devices and exports physical/wireless helpers                        |
-| `netlab/layers/l2-datalink`    | Registers L2 devices and exports switching, STP, VLAN, and LACP helpers           |
-| `netlab/layers/l3-network`     | Registers L3 devices and exports routing, NAT, HA, tunneling, and routing helpers |
-| `netlab/layers/l4-transport`   | Registers L4 and exports TCP, UDP, and QUIC helpers                               |
-| `netlab/layers/l7-application` | Registers L7 devices and exports HTTP/2 and HTTP/3 helpers                        |
-| `netlab/protocols/tls`         | Exports TLS orchestration helpers without registering a layer                     |
-| `netlab/protocols/quic`        | Exports QUIC helpers without registering a layer                                  |
-| `netlab/protocols/http2`       | Exports HTTP/2 helpers without registering a layer                                |
-| `netlab/protocols/http3`       | Exports HTTP/3 helpers without registering a layer                                |
+| Import path                                | Runtime contract                                                                  |
+| ------------------------------------------ | --------------------------------------------------------------------------------- |
+| `@koseki2580/netlab`                       | Facade components, contexts, registries, shared types, and core utilities         |
+| `@koseki2580/netlab/layers/l1-physical`    | Registers L1 devices and exports physical/wireless helpers                        |
+| `@koseki2580/netlab/layers/l2-datalink`    | Registers L2 devices and exports switching, STP, VLAN, and LACP helpers           |
+| `@koseki2580/netlab/layers/l3-network`     | Registers L3 devices and exports routing, NAT, HA, tunneling, and routing helpers |
+| `@koseki2580/netlab/layers/l4-transport`   | Registers L4 and exports TCP, UDP, and QUIC helpers                               |
+| `@koseki2580/netlab/layers/l7-application` | Registers L7 devices and exports HTTP/2 and HTTP/3 helpers                        |
+| `@koseki2580/netlab/protocols/tls`         | Exports TLS orchestration helpers without registering a layer                     |
+| `@koseki2580/netlab/protocols/quic`        | Exports QUIC helpers without registering a layer                                  |
+| `@koseki2580/netlab/protocols/http2`       | Exports HTTP/2 helpers without registering a layer                                |
+| `@koseki2580/netlab/protocols/http3`       | Exports HTTP/3 helpers without registering a layer                                |
 
 `installFetchInterceptor()` is intentionally excluded from this page's runnable examples because it
 is still a planned API and is not exported in the current package build.
@@ -55,17 +55,21 @@ import { NetlabApp } from '@koseki2580/netlab';
 import type { NetlabAppProps, NetworkTopology } from '@koseki2580/netlab';
 ```
 
-| Prop                 | Type                   | Notes                                                   |
-| -------------------- | ---------------------- | ------------------------------------------------------- |
-| `topology`           | `NetworkTopology`      | Required topology including `routeTables`               |
-| `width`              | `number \| string`     | Defaults to `'100%'`                                    |
-| `height`             | `number \| string`     | Defaults to `500`                                       |
-| `simulation`         | `boolean`              | Enables toolbar, packet overlay, and simulation context |
-| `timeline`           | `boolean`              | Controls the `PacketTimeline` sidebar                   |
-| `routeTable`         | `boolean`              | Controls the `RouteTable` overlay                       |
-| `areaLegend`         | `boolean`              | Controls the `AreaLegend` overlay                       |
-| `theme`              | `Partial<NetlabTheme>` | Merged with `NETLAB_DARK_THEME`                         |
-| `style`, `className` | DOM props              | Applied to the outer container                          |
+| Prop                        | Type                   | Notes                                                                       |
+| --------------------------- | ---------------------- | --------------------------------------------------------------------------- |
+| `topology`                  | `NetworkTopologyInput` | Required; `areas` and `routeTables` may be left out                         |
+| `width`                     | `number \| string`     | Defaults to `'100%'`                                                        |
+| `height`                    | `number \| string`     | Defaults to `500`                                                           |
+| `simulation`                | `boolean`              | Enables toolbar, packet overlay, and simulation context                     |
+| `timeline`                  | `boolean`              | Controls the `PacketTimeline` sidebar                                       |
+| `routeTable`                | `boolean`              | Controls the `RouteTable` overlay                                           |
+| `areaLegend`                | `boolean`              | Controls the `AreaLegend` overlay                                           |
+| `theme`                     | `Partial<NetlabTheme>` | Merged with `NETLAB_DARK_THEME`                                             |
+| `style`, `className`        | DOM props              | Applied to the outer container                                              |
+| `useMainThread`             | `boolean`              | Run the simulation without a worker (e.g. a CSP without `worker-src blob:`) |
+| `sandboxEnabled`            | `boolean`              | Turns on the sandbox editing surface                                        |
+| `sandboxControlMode`        | `SandboxControlMode`   | Who owns sandbox edits; defaults to `'sandbox-owns'`                        |
+| `embedMode`, `parentOrigin` | iframe props           | See [Embedding the sandbox](../deployment/embed-sandbox.md)                 |
 
 ### `<NetlabProvider>`
 
@@ -73,20 +77,25 @@ Context provider for topology, computed route tables, and the per-tree `HookEngi
 
 ```typescript
 import { NetlabProvider } from '@koseki2580/netlab';
-import type { NetlabProviderProps, NetworkTopology, TopologySnapshot } from '@koseki2580/netlab';
+import type { NetlabProviderProps } from '@koseki2580/netlab';
 
-type NetlabProviderProps =
-  | {
-      topology: NetworkTopology;
-      defaultTopology?: TopologySnapshot;
-      children: React.ReactNode;
-    }
-  | {
-      topology?: undefined;
-      defaultTopology: TopologySnapshot;
-      children: React.ReactNode;
-    };
+// Give one of the two:
+//   topology: NetworkTopologyInput      (you own it; `areas` and `routeTables` may be left out)
+//   defaultTopology: TopologySnapshot   (read once, on the first render)
 ```
+
+| Prop                                                     | Notes                                                                  |
+| -------------------------------------------------------- | ---------------------------------------------------------------------- |
+| `locale`                                                 | `'en'` or `'ja'`; defaults to an enclosing `I18nProvider`, else `'en'` |
+| `sandboxEnabled`, `sandboxControlMode`, `sandboxIntroId` | The sandbox, inside a `SimulationProvider`                             |
+| `tutorialId`, `assessmentScenarioId`                     | A registered tutorial, or a scenario's assessment, to run              |
+| `onTopologyChange`, `onSandboxEditProposed`              | Sandbox edits reported to you                                          |
+| `cryptoProvider`                                         | `'auto'` (default), `'webcrypto'`, `'fake-deterministic'` or your own  |
+
+In development the provider warns on the console about a topology that cannot work: a layer that
+is not imported, a link to a device id that does not exist, two devices with one id, a `type` or
+`role` netlab does not know (`'Router'` for `'router'`), a router without `interfaces`, and a host
+`ip` written with a prefix length.
 
 Use `topology` for parent-owned state. Use `defaultTopology` when you want an initial
 snapshot and want `NetlabProvider` to own the internal route-table recomputation.
@@ -468,7 +477,12 @@ callback receives the id of a conclusion action button so the host can route it.
 ### Theming
 
 ```typescript
-import { NETLAB_DARK_THEME, NETLAB_LIGHT_THEME, themeToVars } from '@koseki2580/netlab';
+import {
+  NETLAB_DARK_THEME,
+  NETLAB_LIGHT_THEME,
+  themeToVars,
+  useNetlabTheme,
+} from '@koseki2580/netlab';
 import type { NetlabTheme } from '@koseki2580/netlab';
 ```
 
@@ -477,6 +491,7 @@ import type { NetlabTheme } from '@koseki2580/netlab';
 | `NetlabTheme`        | Theme token interface used by `NetlabApp` and `NetlabThemeScope` |
 | `NETLAB_DARK_THEME`  | Default dark palette                                             |
 | `NETLAB_LIGHT_THEME` | Built-in light palette                                           |
+| `useNetlabTheme()`   | The axes and `colorMode` of the enclosing `NetlabThemeScope`     |
 | `themeToVars(theme)` | Converts theme tokens into `--netlab-*` CSS variables            |
 
 ## Packet Serialization

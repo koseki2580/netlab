@@ -4,7 +4,7 @@ import { arpKey } from '../ArpDispatcher';
 import type { injectNdpExchange } from '../ndpExchange';
 
 type NdpInjector = typeof injectNdpExchange;
-import { passArpThroughSwitches } from './floodCopies';
+import { passArpThroughSwitches, type ArpLeg } from './floodCopies';
 import {
   appendHop,
   BROADCAST_IP,
@@ -144,7 +144,8 @@ function ask(
       if (ctx.deps.ifaceResolver.findNode(next.nodeId)?.data.role === 'switch') {
         const requestHop = ctx.shared.hops[ctx.shared.hops.length - 2];
         const request = requestHop?.dstMac;
-        throughSwitches = passArpThroughSwitches(ctx, {
+        const targetIp = ctx.routing.arpTarget.targetIp;
+        const leg: ArpLeg = {
           ...(v6 && request ? { requestMac: request } : {}),
           senderId: ctx.current,
           senderMac: ctx.routing.arpTarget.senderMac,
@@ -152,9 +153,24 @@ function ask(
           targetMac,
           nextNodeId: next.nodeId,
           edgeId: next.edgeId,
-          targetIp: ctx.routing.arpTarget.targetIp,
+          targetIp,
           senderIp: ctx.routing.arpTarget.senderIp.trim() || undefined,
-        }).then((copies) => {
+        };
+        throughSwitches = passArpThroughSwitches(ctx, leg).then(async (heard) => {
+          let { copies } = heard;
+          // Another device that heard the question holds the address too: it answers as well.
+          const alsoHolds = (nodeId: string) => {
+            const holder = ctx.deps.ifaceResolver.findNode(nodeId);
+            return holder !== null && ctx.deps.addresses.ownsIp(holder, targetIp);
+          };
+          if (
+            !v6 &&
+            copies.some((copy) => heard.arrivals.has(copy.toNodeId) && alsoHolds(copy.toNodeId))
+          ) {
+            copies = await (
+              await import('../arpDuplicates')
+            ).everyHolderAnswers(ctx, leg, heard, targetIp);
+          }
           if (
             copies.length > 0 &&
             (requestHop?.event === 'arp-request' || requestHop?.event === 'ndp-solicit')

@@ -730,7 +730,8 @@ export type { NetlabTheme } from './theme';
 export { NetlabApp } from './components/NetlabApp';
 export type { NetlabAppProps } from './components/NetlabApp';
 export { NetlabThemeScope } from './components/NetlabThemeScope';
-export type { NetlabThemeScopeProps } from './components/NetlabThemeScope';
+export type { NetlabThemeScopeProps, NetlabThemeScopeValue } from './components/NetlabThemeScope';
+export { useNetlabTheme } from './hooks/useNetlabTheme';
 
 // Components
 export { PreFlightBrief } from './components/PreFlightBrief';

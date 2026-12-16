@@ -13,7 +13,8 @@ const concept = (locale, chunk, limit) =>
   });
 /** [chunk, en limit, ja limit]: measured + ~10 % (docs/dev/size-gate.md). */
 const CONCEPT_CHUNK_LIMITS = [
-  ['core', '2 kB', '2.6 kB'],
+  // core: + when the next review opens ("about 10 minutes", REQ-672).
+  ['core', '2.2 kB', '2.8 kB'],
   ['fundamentals', '6.5 kB', '7.8 kB'],
   ['l2', '13 kB', '15.7 kB'],
   ['l2infra', '6.9 kB', '8.5 kB'],
@@ -41,7 +42,8 @@ export default [
   eager({ name: 'ui:drill-kit', path: 'dist/drillKit-*.mjs', limit: '28 kB' }),
   eager({ path: 'dist/layers/l1-physical/index.js', limit: '4 kB' }),
   eager({ path: 'dist/layers/l2-datalink/index.js', limit: '7.5 kB' }),
-  eager({ path: 'dist/layers/l3-network/index.js', limit: '20 kB' }),
+  // 20.1 kB with BGP's IGP-cost step and explainDecision (REQ-630..634).
+  eager({ path: 'dist/layers/l3-network/index.js', limit: '20.5 kB' }),
   eager({ path: 'dist/layers/l4-transport/index.js', limit: '8 kB' }),
   eager({ path: 'dist/layers/l7-application/index.js', limit: '5 kB' }),
   eager({ path: 'dist/protocols/tls/index.js', limit: '4 kB' }),

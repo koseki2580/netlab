@@ -1,4 +1,4 @@
-import { useCallback, useMemo, useRef, type ComponentType } from 'react';
+import { useCallback, useEffect, useMemo, useRef, useState, type ComponentType } from 'react';
 import { createPortal } from 'react-dom';
 import { Cell, Graph, Outline, type PanningHandler, type TooltipHandler } from '@maxgraph/core';
 import { AREA_CLUSTER_NODE_TYPE } from '../../areas/areaLod';
@@ -36,8 +36,9 @@ import {
 } from './simulatorBehaviours';
 import { offersGridSnap } from './canvasOffers';
 import { PacketMarker } from './PacketMarker';
-import { canvasPacketFrom } from './packetStory';
+import { canvasPacketFrom, type HopBubble } from './packetStory';
 import { bubbleText, droppedReason, ownDropKey } from './bubbleText';
+import { canvasAnnouncement } from './canvasAnnouncement';
 import { frameDrawing } from './simulatorFraming';
 
 /**
@@ -54,6 +55,25 @@ import { frameDrawing } from './simulatorFraming';
  * last server of a 375px one — and a handful of devices needs no overview.
  */
 export const MINIMAP_MIN_CANVAS_HEIGHT = 400;
+
+/** What a device is and its address, as its drawing says them. */
+function deviceDescription(node: NetlabNode): string {
+  const { role, ip } = node.data as { role?: string; ip?: string };
+  return [role, ip].filter(Boolean).join(', ');
+}
+
+/** Read by a screen reader, not drawn. */
+const VISUALLY_HIDDEN: React.CSSProperties = {
+  position: 'absolute',
+  width: 1,
+  height: 1,
+  margin: -1,
+  padding: 0,
+  overflow: 'hidden',
+  clipPath: 'inset(50%)',
+  whiteSpace: 'nowrap',
+  border: 0,
+};
 
 /** What a link state is called and what it means, for the key and the hover. */
 const LINK_STATE_KEYS: Record<Exclude<LinkState, 'up'>, { label: string; hint: string }> = {
@@ -102,6 +122,35 @@ export default function SimulatorMaxGraphInner({
       return dropped !== undefined && !has?.(ownDropKey(dropped));
     }),
   );
+  const wordsFor = (bubble: HopBubble) => bubbleText(bubble, { locale, t, has, lazy });
+  const labelOf = (nodeId: string) =>
+    String(
+      (nodes.find((node) => node.id === nodeId)?.data as { label?: string } | undefined)?.label ??
+        nodeId,
+    );
+  // Which showing has come to rest; the canvas then says it once (REQ-709).
+  const [restedId, setRestedId] = useState<string | null>(null);
+  const [announcement, setAnnouncement] = useState('');
+  useEffect(() => {
+    setAnnouncement(
+      packet && restedId === packet.id
+        ? canvasAnnouncement(
+            packet,
+            packetSource?.state.traces.find(
+              (trace) => trace.packetId === packetSource.state.currentTraceId,
+            ),
+            {
+              t,
+              say: wordsFor,
+              labelOf,
+              outcomeSaid: document.querySelector('[data-testid="step-readout"]') !== null,
+            },
+          )
+        : '',
+    );
+    // Said when a showing rests (or its words arrive), not when a device is moved.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [restedId, packet?.id, locale, lazy]);
   const hostRef = useRef<HTMLDivElement>(null);
   const outlineHostRef = useRef<HTMLDivElement>(null);
   // The overview draws from the graph, so it has to go before the graph does.
@@ -321,6 +370,10 @@ export default function SimulatorMaxGraphInner({
                   tabIndex: 0,
                   role: 'button',
                   'aria-label': String((node.data as { label?: string }).label ?? node.id),
+                  // The label alone hid the role and the address drawn inside it.
+                  'aria-description': deviceDescription(node),
+                  'aria-haspopup': 'dialog',
+                  'aria-expanded': node.id === selectedNodeId,
                   onKeyDown: (event: React.KeyboardEvent<HTMLDivElement>) => {
                     if (event.key !== 'Enter' && event.key !== ' ') return;
                     event.preventDefault();
@@ -347,11 +400,21 @@ export default function SimulatorMaxGraphInner({
           edges={edges}
           packet={packet}
           revision={viewRevision}
-          label={t('simulation.packetStory.marker')}
-          wordsFor={(bubble) => bubbleText(bubble, { locale, t, has, lazy })}
+          label={{
+            moving: t('simulation.packetStory.marker'),
+            resting: t('simulation.packetStory.markerAt', {
+              node: labelOf(packet.route[packet.route.length - 1] ?? packet.at),
+            }),
+          }}
+          wordsFor={wordsFor}
+          onRest={setRestedId}
           bubbleText={bubbleText(packet.bubble, { locale, t, has, lazy })}
         />
       ) : null}
+      {/* Always on the page, so a screen reader hears what is put in it. */}
+      <div role="status" data-testid="canvas-announcer" style={VISUALLY_HIDDEN}>
+        {announcement}
+      </div>
       {showMinimap ? (
         <div
           ref={outlineHostRef}

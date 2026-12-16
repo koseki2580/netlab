@@ -14,19 +14,20 @@ A `LayerPlugin` provides:
 
 ## Built-in Plugins
 
-| Plugin         | Import                         | Status      |
-| -------------- | ------------------------------ | ----------- |
-| L1 Physical    | `netlab/layers/l1-physical`    | Stub        |
-| L2 Data Link   | `netlab/layers/l2-datalink`    | Implemented |
-| L3 Network     | `netlab/layers/l3-network`     | Implemented |
-| L4 Transport   | `netlab/layers/l4-transport`   | Stub        |
-| L7 Application | `netlab/layers/l7-application` | Visual only |
+| Plugin         | Import                                     | Status      |
+| -------------- | ------------------------------------------ | ----------- |
+| L1 Physical    | `@koseki2580/netlab/layers/l1-physical`    | Stub        |
+| L2 Data Link   | `@koseki2580/netlab/layers/l2-datalink`    | Implemented |
+| L3 Network     | `@koseki2580/netlab/layers/l3-network`     | Implemented |
+| L4 Transport   | `@koseki2580/netlab/layers/l4-transport`   | Stub        |
+| L7 Application | `@koseki2580/netlab/layers/l7-application` | Visual only |
 
 ## Registering Built-in Plugins
 
 Import as side-effects **before** rendering:
 
 ```typescript
+import '@koseki2580/netlab/layers/l1-physical';
 import '@koseki2580/netlab/layers/l2-datalink';
 import '@koseki2580/netlab/layers/l3-network';
 import '@koseki2580/netlab/layers/l7-application';
@@ -35,7 +36,8 @@ import '@koseki2580/netlab/layers/l7-application';
 ## Writing a Custom Plugin
 
 ```typescript
-import { registerLayerPlugin, LayerPlugin } from '@koseki2580/netlab';
+import { registerLayerPlugin } from '@koseki2580/netlab';
+import type { LayerPlugin } from '@koseki2580/netlab';
 import { MyFirewallNode } from './MyFirewallNode';
 import { FirewallForwarder } from './FirewallForwarder';
 

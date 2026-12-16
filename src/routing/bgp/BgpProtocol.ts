@@ -9,8 +9,13 @@ import type { NetworkTopology } from '../../types/topology';
 import { inferRouteAddressFamily, type AddressFamily } from '../AddressFamily';
 import { withEqualCostNextHops } from '../ecmp';
 import { isInterfaceOnDownLink } from '../graphBuilder';
-import { ipToInt } from '../../utils/cidr';
-import { isIpv6Address, parseIpv6 } from '../../utils/ipv6';
+import { ipToInt, isInSubnet, prefixLength } from '../../utils/cidr';
+import { isIpv6Address, parseIpv6, prefixLength6 } from '../../utils/ipv6';
+import { connectedProtocol } from '../connected/ConnectedProtocol';
+import { ospfProtocol } from '../ospf/OspfProtocol';
+import { ospfV3Protocol } from '../ospf/OspfV3Protocol';
+import { ripProtocol } from '../rip/RipProtocol';
+import { staticProtocol } from '../static/StaticProtocol';
 
 type SessionType = 'local' | 'ebgp' | 'ibgp';
 
@@ -19,6 +24,11 @@ interface BgpRouteState {
   destination: string;
   nextHop: string;
   nextHops: string[];
+  /**
+   * The NEXT_HOP attribute. Over eBGP it is the peer's address; over iBGP it is
+   * passed on unchanged (RFC 4271 §5.1.3), so it may lie beyond `nextHop`.
+   */
+  nextHopAttribute: string;
   attributes: BgpPathAttributes;
   sourceType: SessionType;
   advertiserRouterId: string;
@@ -42,11 +52,51 @@ export class BgpProtocol implements RoutingProtocol {
   adminDistance = ADMIN_DISTANCES.ebgp;
 
   computeRoutes(topology: NetworkTopology): RouteEntry[] {
+    return this.run(topology).entries;
+  }
+
+  /**
+   * The routes a router holds to one network and the decision between them,
+   * step by step, as `computeRoutes` takes it.
+   */
+  explainDecision(
+    topology: NetworkTopology,
+    nodeId: string,
+    destination: string,
+  ): BgpDecisionExplanation {
+    const { candidates, interiorCosts } = this.run(topology);
+    const routes = candidates.get(nodeId)?.get(destination) ?? [];
+    const costOf = interiorCosts(nodeId);
+    const steps: BgpDecisionStepResult[] = [];
+    let remaining: readonly BgpRouteState[] = routes;
+    for (const step of DECISION_STEPS) {
+      if (remaining.length <= 1) break;
+      const compared = remaining;
+      remaining = step.keep(compared, costOf);
+      steps.push({
+        id: step.id,
+        values: compared.map((route) => ({
+          nextHop: route.nextHop,
+          value: step.value(route, costOf),
+        })),
+        remaining: remaining.map((route) => route.nextHop),
+      });
+    }
+    return { candidates: routes.map((route) => route.nextHop), steps };
+  }
+
+  private run(topology: NetworkTopology): {
+    entries: RouteEntry[];
+    candidates: ReadonlyMap<string, ReadonlyMap<string, readonly BgpRouteState[]>>;
+    interiorCosts: (nodeId: string) => InteriorCost;
+  } {
+    const interiorCosts = interiorCostsOf(topology);
+    const held = new Map<string, Map<string, BgpRouteState[]>>();
     const bgpRouters = topology.nodes.filter(
       (node) => node.data.role === 'router' && node.data.bgpConfig,
     );
     if (bgpRouters.length === 0) {
-      return [];
+      return { entries: [], candidates: held, interiorCosts };
     }
 
     // An address on a failed link is unreachable, so the session to it is
@@ -109,6 +159,7 @@ export class BgpProtocol implements RoutingProtocol {
           destination: network,
           nextHop: 'direct',
           nextHops: ['direct'],
+          nextHopAttribute: 'direct',
           attributes: {
             asPath: [],
             localPref: 100,
@@ -162,6 +213,10 @@ export class BgpProtocol implements RoutingProtocol {
               destination: route.destination,
               nextHop: session.neighborAddress,
               nextHops: [session.neighborAddress],
+              nextHopAttribute:
+                session.sessionType === 'ibgp' && route.sourceType !== 'local'
+                  ? route.nextHopAttribute
+                  : session.neighborAddress,
               attributes: {
                 asPath: exportedAsPath,
                 // LOCAL_PREF never leaves its AS: over eBGP the receiver starts
@@ -183,10 +238,12 @@ export class BgpProtocol implements RoutingProtocol {
           }
         }
 
+        held.set(router.id, candidates);
+        const costOf = interiorCosts(router.id);
         const previous = snapshot.get(router.id);
         const routeTable = new Map<string, BgpRouteState>();
         for (const [destination, routes] of candidates) {
-          const best = decide(routes, receiverConfig.maxEcmpPaths ?? 1);
+          const best = decide(routes, receiverConfig.maxEcmpPaths ?? 1, costOf);
           routeTable.set(destination, best);
           const before = previous?.get(destination);
           if (!before || !sameDecision(before, best)) changed = true;
@@ -200,7 +257,7 @@ export class BgpProtocol implements RoutingProtocol {
       if (!changed) break;
     }
 
-    return Array.from(tables.entries())
+    const entries = Array.from(tables.entries())
       .flatMap(([nodeId, routeTable]) =>
         Array.from(routeTable.values()).map<RouteEntry>((route) => {
           const maxEcmpPaths =
@@ -226,6 +283,7 @@ export class BgpProtocol implements RoutingProtocol {
           left.nodeId.localeCompare(right.nodeId) ||
           left.destination.localeCompare(right.destination),
       );
+    return { entries, candidates: held, interiorCosts };
   }
 }
 
@@ -313,27 +371,166 @@ function addressValue(address: string): bigint | null {
   return /^\d+\.\d+\.\d+\.\d+$/.test(address) ? BigInt(ipToInt(address) >>> 0) : null;
 }
 
+/** The IGP cost to a route's NEXT_HOP, or null when no IGP route says one. */
+type InteriorCost = (route: BgpRouteState) => number | null;
+
+const INTERIOR_PROTOCOLS: readonly RoutingProtocol[] = [
+  connectedProtocol,
+  staticProtocol,
+  ospfProtocol,
+  ospfV3Protocol,
+  ripProtocol,
+];
+
+/**
+ * Each router's IGP cost to a NEXT_HOP: the metric of its best route there that
+ * is not from BGP (longest prefix, then administrative distance, then metric).
+ * The routes are computed only once a decision comes as far as needing them.
+ */
+function interiorCostsOf(topology: NetworkTopology): (nodeId: string) => InteriorCost {
+  let routes: RouteEntry[] | null = null;
+  const known = new Map<string, number | null>();
+  return (nodeId) => (route) => {
+    const address = route.nextHopAttribute;
+    const key = `${nodeId}>${address}`;
+    const cached = known.get(key);
+    if (cached !== undefined) return cached;
+    routes ??= INTERIOR_PROTOCOLS.flatMap((protocol) => protocol.computeRoutes(topology));
+    const v6 = isIpv6Address(address);
+    const lengthOf = (entry: RouteEntry) =>
+      v6 ? prefixLength6(entry.destination) : prefixLength(entry.destination);
+    const [best] = routes
+      .filter((entry) => entry.nodeId === nodeId && isInSubnet(address, entry.destination))
+      .sort(
+        (left, right) =>
+          lengthOf(right) - lengthOf(left) ||
+          left.adminDistance - right.adminDistance ||
+          left.metric - right.metric,
+      );
+    const cost = best?.metric ?? null;
+    known.set(key, cost);
+    return cost;
+  };
+}
+
+/** A step of the BGP decision, in the order `DECISION_STEPS` compares them. */
+export type BgpDecisionStepId =
+  | 'local-pref'
+  | 'as-path'
+  | 'origin'
+  | 'med'
+  | 'ebgp'
+  | 'igp-cost'
+  | 'identifier'
+  | 'peer-address';
+
+/** One step of a decision: what it compared, and what it left. Routes are named by next hop. */
+export interface BgpDecisionStepResult {
+  readonly id: BgpDecisionStepId;
+  readonly values: readonly { readonly nextHop: string; readonly value: number | string | null }[];
+  readonly remaining: readonly string[];
+}
+
+export interface BgpDecisionExplanation {
+  /** The next hop of every route held to the network. */
+  readonly candidates: readonly string[];
+  /** The steps taken, up to the one that leaves one route. */
+  readonly steps: readonly BgpDecisionStepResult[];
+}
+
+interface DecisionStep {
+  readonly id: BgpDecisionStepId;
+  readonly keep: (routes: readonly BgpRouteState[], costOf: InteriorCost) => BgpRouteState[];
+  readonly value: (route: BgpRouteState, costOf: InteriorCost) => number | string | null;
+}
+
+function lowestAddress(
+  routes: readonly BgpRouteState[],
+  addressOf: (route: BgpRouteState) => string,
+): BgpRouteState[] {
+  return routes.filter((route) =>
+    routes.every((other) => compareAddresses(addressOf(route), addressOf(other)) <= 0),
+  );
+}
+
 /**
  * The decision process of RFC 4271 §9.1: the highest LOCAL_PREF, then
  * §9.1.2.2's (a) AS_PATH, (b) ORIGIN, (c) MED, (d) a router's own network, then
- * eBGP, then iBGP. Step (e), the IGP cost to the next hop, is not modelled.
- * What survives (d) with the winner's MED shares the load, up to `maxEcmpPaths`.
+ * eBGP, then iBGP, (e) the IGP cost to the next hop, (f) the BGP Identifier and
+ * (g) the peer address.
  */
-function decide(routes: readonly BgpRouteState[], maxEcmpPaths: number): BgpRouteState {
-  let remaining = lowest(routes, (route) => -route.attributes.localPref);
-  remaining = lowest(remaining, (route) => route.attributes.asPath.length);
-  remaining = lowest(remaining, (route) => ORIGIN_RANK[route.attributes.origin]);
-  remaining = withLowestMedPerNeighbouringAs(remaining);
-  remaining = lowest(remaining, (route) => sourceRank(route.sourceType));
+const DECISION_STEPS: readonly DecisionStep[] = [
+  {
+    id: 'local-pref',
+    keep: (routes) => lowest(routes, (route) => -route.attributes.localPref),
+    value: (route) => route.attributes.localPref,
+  },
+  {
+    id: 'as-path',
+    keep: (routes) => lowest(routes, (route) => route.attributes.asPath.length),
+    value: (route) => route.attributes.asPath.length,
+  },
+  {
+    id: 'origin',
+    keep: (routes) => lowest(routes, (route) => ORIGIN_RANK[route.attributes.origin]),
+    value: (route) => route.attributes.origin,
+  },
+  {
+    id: 'med',
+    keep: (routes) => withLowestMedPerNeighbouringAs(routes),
+    value: (route) => route.attributes.med,
+  },
+  {
+    id: 'ebgp',
+    keep: (routes) => lowest(routes, (route) => sourceRank(route.sourceType)),
+    value: (route) => route.sourceType,
+  },
+  {
+    // "If … no cost can be determined, then this step should be skipped."
+    id: 'igp-cost',
+    keep: (routes, costOf) =>
+      routes.some((route) => costOf(route) === null)
+        ? [...routes]
+        : lowest(routes, (route) => costOf(route) ?? 0),
+    value: (route, costOf) => costOf(route),
+  },
+  {
+    id: 'identifier',
+    keep: (routes) => lowestAddress(routes, (route) => route.advertiserRouterId),
+    value: (route) => route.advertiserRouterId,
+  },
+  {
+    id: 'peer-address',
+    keep: (routes) => lowestAddress(routes, (route) => route.peerAddress ?? ''),
+    value: (route) => route.peerAddress,
+  },
+];
 
-  const [best, ...others] = [...remaining].sort(
-    (left, right) =>
-      compareAddresses(left.advertiserRouterId, right.advertiserRouterId) ||
-      compareAddresses(left.peerAddress ?? '', right.peerAddress ?? ''),
-  );
+/** The steps after which the routes left are equally good: any of them may carry traffic. */
+const TIE_BREAKS: ReadonlySet<BgpDecisionStepId> = new Set(['identifier', 'peer-address']);
+
+/**
+ * The route `DECISION_STEPS` leave. What still tied before the tie-breaks with
+ * the winner's MED shares the load, up to `maxEcmpPaths`.
+ */
+function decide(
+  routes: readonly BgpRouteState[],
+  maxEcmpPaths: number,
+  costOf: InteriorCost,
+): BgpRouteState {
+  let remaining = routes;
+  let equal = routes;
+  for (const step of DECISION_STEPS) {
+    if (remaining.length <= 1) break;
+    remaining = step.keep(remaining, costOf);
+    if (!TIE_BREAKS.has(step.id)) equal = remaining;
+  }
+  const [best] = remaining;
   if (!best) throw new Error('decide: no routes');
   if (maxEcmpPaths <= 1) return best;
-  const shared = others.filter((route) => route.attributes.med === best.attributes.med);
+  const shared = equal.filter(
+    (route) => route !== best && route.attributes.med === best.attributes.med,
+  );
   if (shared.length === 0) return best;
   return {
     ...best,

@@ -229,7 +229,6 @@ export class ArpDispatcher {
     baseTs: number,
   ): number {
     const senderNode = this.ifaceResolver.findNode(senderNodeId);
-    const targetNode = this.ifaceResolver.findNode(targetNodeId);
 
     const arpRequestFrame = this.arpBuilder.buildRequestFrame(
       { ip: senderIp, mac: senderMac },
@@ -259,9 +258,34 @@ export class ArpDispatcher {
       stepCounter,
     );
 
+    return this.appendReply(
+      { nodeId: targetNodeId, mac: targetMac },
+      { nodeId: senderNodeId, ip: senderIp, mac: senderMac },
+      targetIp,
+      edgeId,
+      workingPacket,
+      stepCounter,
+      hops,
+      snapshots,
+      baseTs,
+    );
+  }
+
+  /** One device's answer to the question for `targetIp`, as a hop. */
+  appendReply(
+    holder: { nodeId: string; mac: string },
+    asker: { nodeId: string; ip: string; mac: string },
+    targetIp: string,
+    edgeId: string,
+    workingPacket: InFlightPacket,
+    stepCounter: number,
+    hops: PacketHop[],
+    snapshots: InFlightPacket[],
+    baseTs: number,
+  ): number {
     const arpReplyFrame = this.arpBuilder.buildReplyFrame(
-      { ip: targetIp, mac: targetMac },
-      { ip: senderIp, mac: senderMac },
+      { ip: targetIp, mac: holder.mac },
+      { ip: asker.ip, mac: asker.mac },
     );
 
     return this.traceRecorder.appendHop(
@@ -269,14 +293,14 @@ export class ArpDispatcher {
       snapshots,
       this.frameMaterializer.withArpFrameMacs(
         {
-          nodeId: targetNodeId,
-          nodeLabel: targetNode?.data.label ?? targetNodeId,
+          nodeId: holder.nodeId,
+          nodeLabel: this.ifaceResolver.findNode(holder.nodeId)?.data.label ?? holder.nodeId,
           srcIp: targetIp,
-          dstIp: senderIp,
+          dstIp: asker.ip,
           ttl: 0,
           protocol: 'ARP',
           event: 'arp-reply',
-          toNodeId: senderNodeId,
+          toNodeId: asker.nodeId,
           activeEdgeId: edgeId,
           arpFrame: arpReplyFrame,
           timestamp: baseTs,

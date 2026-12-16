@@ -163,4 +163,34 @@ describe('PacketTimeline a11y', () => {
     const selected = container.querySelectorAll('[role="option"][aria-selected="true"]');
     expect(selected.length).toBeGreaterThan(0);
   });
+
+  it('TC-3684: the list is one Tab stop, and the arrow keys, Home and End show and focus a row', () => {
+    const ctx = makeCtx();
+    const shown: number[] = [];
+    ctx.engine.selectHop = (step: number) => {
+      shown.push(step);
+    };
+    renderTimeline(ctx);
+    const rows = [...container.querySelectorAll<HTMLElement>('[role="option"]')];
+    // The hop being shown (step 1) is the stop; the list itself is not a second one.
+    expect(rows.map((row) => row.tabIndex)).toEqual([-1, 0]);
+    expect(container.querySelector('[role="listbox"]')?.hasAttribute('tabindex')).toBe(false);
+
+    const press = (key: string) =>
+      act(() => {
+        document.activeElement?.dispatchEvent(
+          new KeyboardEvent('keydown', { key, bubbles: true, cancelable: true }),
+        );
+      });
+    rows[1]!.focus();
+    press('ArrowUp');
+    expect(document.activeElement).toBe(rows[0]);
+    press('ArrowUp'); // already first: stays
+    expect(document.activeElement).toBe(rows[0]);
+    press('End');
+    expect(document.activeElement).toBe(rows[1]);
+    press('Home');
+    expect(document.activeElement).toBe(rows[0]);
+    expect(shown).toEqual([0, 0, 1, 0]);
+  });
 });

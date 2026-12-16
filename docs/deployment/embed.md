@@ -19,32 +19,51 @@ import '@koseki2580/netlab/layers/l3-network';
 import '@koseki2580/netlab/layers/l4-transport';
 import '@koseki2580/netlab/layers/l7-application';
 import { NetlabApp } from '@koseki2580/netlab';
-import type { NetworkTopology } from '@koseki2580/netlab';
+import type { NetworkTopologyInput } from '@koseki2580/netlab';
+import '@koseki2580/netlab/netlab.css';
 
-const topology: NetworkTopology = { nodes: [...], edges: [...] };
+const topology: NetworkTopologyInput = {
+  nodes: [
+    {
+      id: 'client-1',
+      type: 'client',
+      position: { x: 60, y: 120 },
+      data: { label: 'Client', role: 'client', layerId: 'l7', ip: '10.0.0.10' },
+    },
+    {
+      id: 'server-1',
+      type: 'server',
+      position: { x: 360, y: 120 },
+      data: { label: 'Server', role: 'server', layerId: 'l7', ip: '10.0.0.20' },
+    },
+  ],
+  edges: [{ id: 'e1', source: 'client-1', target: 'server-1' }],
+};
 
 // Static topology viewer, 100% wide, 500px tall
-<NetlabApp topology={topology} width="100%" height={500} />
+export const Viewer = () => <NetlabApp topology={topology} width="100%" height={500} />;
 
 // With simulation controls and packet timeline
-<NetlabApp topology={topology} width={900} height={600} simulation />
+export const Simulator = () => (
+  <NetlabApp topology={topology} width={900} height={600} simulation />
+);
 ```
 
 ---
 
 ## Props Reference
 
-| Prop         | Type                  | Default      | Description                                                                 |
-| ------------ | --------------------- | ------------ | --------------------------------------------------------------------------- |
-| `topology`   | `NetworkTopology`     | required     | The network topology to display                                             |
-| `width`      | `number \| string`    | `'100%'`     | Container width (pixels or CSS string)                                      |
-| `height`     | `number \| string`    | `500`        | Container height (pixels or CSS string)                                     |
-| `simulation` | `boolean`             | `false`      | Enable simulation mode: adds toolbar, packet viewer, and timeline sidebar   |
-| `timeline`   | `boolean`             | `simulation` | Show the resizable `PacketTimeline` sidebar                                 |
-| `routeTable` | `boolean`             | auto         | Show the `RouteTable` overlay (auto-enabled when topology contains routers) |
-| `areaLegend` | `boolean`             | auto         | Show the `AreaLegend` overlay (auto-enabled when topology has areas)        |
-| `style`      | `React.CSSProperties` | —            | Additional styles merged into the outer container                           |
-| `className`  | `string`              | —            | CSS class applied to the outer container                                    |
+| Prop         | Type                   | Default      | Description                                                                 |
+| ------------ | ---------------------- | ------------ | --------------------------------------------------------------------------- |
+| `topology`   | `NetworkTopologyInput` | required     | The network topology to display; `areas` and `routeTables` may be left out  |
+| `width`      | `number \| string`     | `'100%'`     | Container width (pixels or CSS string)                                      |
+| `height`     | `number \| string`     | `500`        | Container height (pixels or CSS string)                                     |
+| `simulation` | `boolean`              | `false`      | Enable simulation mode: adds toolbar, packet viewer, and timeline sidebar   |
+| `timeline`   | `boolean`              | `simulation` | Show the resizable `PacketTimeline` sidebar                                 |
+| `routeTable` | `boolean`              | auto         | Show the `RouteTable` overlay (auto-enabled when topology contains routers) |
+| `areaLegend` | `boolean`              | auto         | Show the `AreaLegend` overlay (auto-enabled when topology has areas)        |
+| `style`      | `React.CSSProperties`  | —            | Additional styles merged into the outer container                           |
+| `className`  | `string`               | —            | CSS class applied to the outer container                                    |
 
 ### Auto-detection
 

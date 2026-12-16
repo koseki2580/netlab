@@ -115,7 +115,12 @@ a Content-Security-Policy without `worker-src blob:`), and the sandbox props
 or `NetlabProvider` (a topology read from JSON has no `Map`): type it
 `NetworkTopologyInput`. Without the layer imports, devices draw as plain boxes
 and packets are dropped; in development netlab warns on the console with the
-import to add.
+import to add. It also warns about a topology that cannot work, such as a link
+to a device id that does not exist, or `type: 'Router'` for `'router'`.
+
+`NetlabApp` throws a `NetlabError` (`config/missing-topology`) without a
+topology, so while yours loads, render something else:
+`topology ? <NetlabApp topology={topology} /> : <p>Loading…</p>`.
 
 ## Compose your own layout
 
@@ -212,7 +217,8 @@ export function Simulator() {
 `sendPacket` computes the packet's whole path at once; the canvas then plays it
 hop by hop as you press play or step. `buildPing` throws a `NetlabError`
 (`invariant/not-found`) for an unknown `from` node, and (`invariant/no-ip`) when
-it has no IPv4 address. `engine.ping(from, to)` from `useSimulation()` also
+it has no IPv4 address. `to` is an address, not a device id: a ping to anything
+no device owns is sent and dropped. `engine.ping(from, to)` from `useSimulation()` also
 sends the echo reply back.
 
 ## Next.js and server rendering

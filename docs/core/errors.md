@@ -22,10 +22,10 @@ try {
 
 User-supplied configuration is invalid or missing.
 
-| Code                      | Thrown By            | Description                                           |
-| ------------------------- | -------------------- | ----------------------------------------------------- |
-| `config/missing-topology` | `NetlabProvider.tsx` | Neither `topology` nor `defaultTopology` was provided |
-| `config/missing-provider` | Context hooks        | Hook used outside its required provider               |
+| Code                      | Thrown By                             | Description                                                                             |
+| ------------------------- | ------------------------------------- | --------------------------------------------------------------------------------------- |
+| `config/missing-topology` | `NetlabProvider.tsx`, `NetlabApp.tsx` | No topology was given, or (`NetlabApp`) it has no `nodes` or `edges`, as while it loads |
+| `config/missing-provider` | Context hooks                         | Hook used outside its required provider                                                 |
 
 ### `invariant/*` — Internal Invariant Violations
 

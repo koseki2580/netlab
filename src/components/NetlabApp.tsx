@@ -1,4 +1,5 @@
 import type React from 'react';
+import { NetlabError } from '../errors';
 import { NetlabProvider } from './NetlabProvider';
 import { NetlabCanvas } from './NetlabCanvas';
 import { ThemeVarsSetContext } from './themeVarsContext';
@@ -162,6 +163,17 @@ export function NetlabApp({
   parentOrigin,
   useMainThread = false,
 }: NetlabAppProps) {
+  // Types rule this out, but a topology that is still loading, or JSON of another shape, arrives
+  // here at run time (REQ-702).
+  const given = topology as Partial<NetworkTopologyInput> | null | undefined;
+  if (!given?.nodes || !given.edges) {
+    throw new NetlabError({
+      code: 'config/missing-topology',
+      message:
+        'NetlabApp: `topology` must be an object with `nodes` and `edges` arrays. While it loads, render something else.',
+    });
+  }
+
   const hasRouters = topology.nodes.some((n) => n.data.role === 'router');
   const hasAreas = (topology.areas ?? []).length > 0;
   const resolvedTheme: NetlabTheme = { ...NETLAB_DARK_THEME, ...theme };

@@ -30,8 +30,10 @@ Scenarios are exported separately through:
 Wrap a topology with `NetlabProvider` and pass `tutorialId` only when the caller wants guided mode:
 
 ```tsx
-import { NetlabProvider, SimulationProvider } from '@koseki2580/netlab';
-import { basicArp } from '@koseki2580/netlab';
+import { NetlabProvider, SimulationProvider, scenarioRegistry } from '@koseki2580/netlab';
+
+// The topology the tutorial is written for: look it up by the tutorial's `scenarioId`.
+const basicArp = scenarioRegistry.get('basic-arp')!;
 
 export function ArpDemo({ tutorialId }: { tutorialId?: string }) {
   return (

@@ -166,6 +166,13 @@ export interface NetlabCanvasProps {
    * journey shows the packet's own path.
    */
   showNeighborLookups?: boolean;
+  /**
+   * Show the TTL (IPv6: Hop Limit) on the packet as it travels. The packet
+   * waits at each router, where the TTL drops by one and the new frame's MAC
+   * addresses are said, and each router keeps a note of it once the packet
+   * rests. Default `false`.
+   */
+  showPacketFacts?: boolean;
 }
 
 /** A canvas pan and zoom. */
@@ -201,6 +208,7 @@ export function NetlabCanvas({
   controls = true,
   interactiveGraph = true,
   showNeighborLookups = false,
+  showPacketFacts = false,
 }: NetlabCanvasProps) {
   const { topology, areas } = useNetlabContext();
   const reducedMotion = usePrefersReducedMotion();
@@ -370,9 +378,17 @@ export function NetlabCanvas({
             color: currentTraceColor,
             animate: !reducedMotion,
             showNeighborLookups,
+            showPacketFacts,
           }
         : null,
-    [simState, topology.areas, currentTraceColor, reducedMotion, showNeighborLookups],
+    [
+      simState,
+      topology.areas,
+      currentTraceColor,
+      reducedMotion,
+      showNeighborLookups,
+      showPacketFacts,
+    ],
   );
 
   const handleNodeClick = useCallback(

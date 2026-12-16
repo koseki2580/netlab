@@ -5,15 +5,18 @@
 // external: it is the app's, not netlab's. Gate: REQ-550 (docs/dev/size-gate.md).
 //
 //   node scripts/measure-consumer-bundle.mjs [--json] [--top=N] [--entry=dist/netlab.es.js]
-//     [--max-eager-gzip-kb=N] [--forbid=marker,marker,...] [--app]
+//     [--max-eager-gzip-kb=N] [--forbid=marker,marker,...] [--app | --import=Name,Name,...]
 //
 // --app measures a NetlabApp-only consumer instead (`<NetlabApp topology simulation />`).
+// --import measures a consumer that imports those names from the package root and uses nothing else.
+// --entry may be an absolute path, e.g. a build made with `vite build --outDir <dir>`; keep a copy of
+// package.json next to that dist, or its `sideEffects` are lost and everything counts as eager.
 //
 // --forbid fails the run when the eager chunks contain one of the markers: string literals that
 // survive minification and belong to code a static diagram must not download (a tutorial step id,
 // a scenario id, an assessment or sandbox error code, a routing protocol's name).
 import { mkdir, mkdtemp, rm, writeFile } from 'node:fs/promises';
-import { join } from 'node:path';
+import { join, resolve } from 'node:path';
 import { gzipSync } from 'node:zlib';
 import { build } from 'vite';
 
@@ -26,9 +29,12 @@ const maxEagerGzipKb = option('max-eager-gzip-kb')
   : undefined;
 const forbidden = (option('forbid') ?? '').split(',').filter(Boolean);
 const app = args.includes('--app');
-const consumer = app
-  ? 'NetlabApp-only consumer (NetlabApp with simulation'
-  : 'Minimal consumer (NetlabProvider + NetlabCanvas';
+const names = option('import');
+const consumer = names
+  ? `Consumer importing ${names} (nothing rendered`
+  : app
+    ? 'NetlabApp-only consumer (NetlabApp with simulation'
+    : 'Minimal consumer (NetlabProvider + NetlabCanvas';
 
 const root = process.cwd();
 const cacheDir = join(root, '.cache');
@@ -37,27 +43,30 @@ const tempDir = await mkdtemp(join(cacheDir, 'netlab-consumer-'));
 
 await writeFile(
   join(tempDir, 'main.jsx'),
-  [
-    "import { createRoot } from 'react-dom/client';",
-    app
-      ? "import { NetlabApp } from '@koseki2580/netlab';"
-      : "import { NetlabProvider, NetlabCanvas } from '@koseki2580/netlab';",
-    'const topology = {',
-    '  nodes: [',
-    "    { id: 'a', type: 'client', position: { x: 0, y: 0 }, data: { label: 'A', role: 'client', layerId: 'l7' } },",
-    "    { id: 'b', type: 'server', position: { x: 200, y: 0 }, data: { label: 'B', role: 'server', layerId: 'l7' } },",
-    '  ],',
-    "  edges: [{ id: 'e', source: 'a', target: 'b' }],",
-    '  areas: [],',
-    '  routeTables: new Map(),',
-    '};',
-    "createRoot(document.getElementById('root')).render(",
-    app
-      ? '  <NetlabApp topology={topology} simulation />,'
-      : '  <NetlabProvider topology={topology}><NetlabCanvas /></NetlabProvider>,',
-    ');',
-    '',
-  ].join('\n'),
+  (names
+    ? [`import { ${names} } from '@koseki2580/netlab';`, `console.log(${names});`]
+    : [
+        "import { createRoot } from 'react-dom/client';",
+        app
+          ? "import { NetlabApp } from '@koseki2580/netlab';"
+          : "import { NetlabProvider, NetlabCanvas } from '@koseki2580/netlab';",
+        'const topology = {',
+        '  nodes: [',
+        "    { id: 'a', type: 'client', position: { x: 0, y: 0 }, data: { label: 'A', role: 'client', layerId: 'l7' } },",
+        "    { id: 'b', type: 'server', position: { x: 200, y: 0 }, data: { label: 'B', role: 'server', layerId: 'l7' } },",
+        '  ],',
+        "  edges: [{ id: 'e', source: 'a', target: 'b' }],",
+        '  areas: [],',
+        '  routeTables: new Map(),',
+        '};',
+        "createRoot(document.getElementById('root')).render(",
+        app
+          ? '  <NetlabApp topology={topology} simulation />,'
+          : '  <NetlabProvider topology={topology}><NetlabCanvas /></NetlabProvider>,',
+        ');',
+        '',
+      ]
+  ).join('\n'),
 );
 
 const isReact = (id) => /^react(-dom)?(\/|$)/.test(id);
@@ -68,7 +77,7 @@ try {
     root: tempDir,
     logLevel: 'silent',
     resolve: {
-      alias: { '@koseki2580/netlab': join(root, option('entry') ?? 'dist/netlab.es.js') },
+      alias: { '@koseki2580/netlab': resolve(root, option('entry') ?? 'dist/netlab.es.js') },
     },
     esbuild: { jsx: 'automatic' },
     build: {
