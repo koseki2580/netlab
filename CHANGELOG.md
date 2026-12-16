@@ -6,6 +6,11 @@ release may change the public API.
 
 ## Unreleased
 
+## 0.5.0
+
+Lessons ask before they show: the canvas can carry a packet's TTL and MAC rewrites, switches
+learn IGMP for real, BGP weighs the IGP cost, and `NetlabApp` alone loads 30 kB less.
+
 - Feature: `NetlabCanvas` accepts `showPacketFacts` (default `false`): the moving packet carries
   its TTL (IPv6: Hop Limit), waits at each router where it drops by one and the new frame's MAC
   addresses are said, and each router keeps a note of it once the packet rests. New i18n keys
