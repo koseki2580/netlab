@@ -1,0 +1,1 @@
+import{a as e,n as t}from"./jsx-runtime-D57Vegw5.js";var n=e(t());function r(e,t){let r=(0,n.useRef)(e);return(0,n.useEffect)(()=>{t||(r.current=e)}),t?r.current:e}export{r as t};

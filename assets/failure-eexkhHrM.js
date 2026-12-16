@@ -1,0 +1,1 @@
+function e(e,t){return`${e}:${t}`}var t={downNodeIds:new Set,downEdgeIds:new Set,downInterfaceIds:new Set};export{e as n,t};
