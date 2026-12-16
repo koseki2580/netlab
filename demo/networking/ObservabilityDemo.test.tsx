@@ -12,7 +12,7 @@ describe('ObservabilityDemo', () => {
     );
 
     expect(html).toContain('Flow Observability');
-    expect(html).toContain('Send observed flow');
+    expect(html).toContain('Send one DNS query');
     expect(html).toContain('Flow collector');
   });
 });

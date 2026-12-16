@@ -1,4 +1,5 @@
 import { describe, expect, it } from 'vitest';
+import { OFFERED } from './voip';
 import { answerRuleResult, voipRuleBreak } from './voipRuleBreak';
 
 describe('TC-3016: answering outside the offer connects a call with no voice', () => {
@@ -33,5 +34,20 @@ describe('TC-3016: answering outside the offer connects a call with no voice', (
   it('exactly one option is the answer', () => {
     expect(spec.options.filter((option) => option.id === spec.answer)).toHaveLength(1);
     expect(spec.options.length).toBeGreaterThanOrEqual(3);
+  });
+});
+
+describe('TC-3626: the rule is the one RFC 3264 §6.1 has', () => {
+  const { rule, withoutRule } = voipRuleBreak();
+  it('asks for at least one offered codec and does not forbid naming others', () => {
+    expect(rule.en).toContain('at least one codec');
+    expect(rule.en).not.toMatch(/only codecs/);
+    expect(rule.ja).toContain('少なくとも 1 つ');
+    expect(rule.ja).not.toContain('だけです');
+  });
+  it('without it the answer names no offered codec at all', () => {
+    const { setup } = answerRuleResult(false);
+    expect(setup.answered.some((codec) => OFFERED.includes(codec))).toBe(false);
+    expect(withoutRule.en).toContain('G.722');
   });
 });

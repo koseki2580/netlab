@@ -15,7 +15,7 @@ describe('WirelessDemo', () => {
 
     expect(html).toContain('Wireless 802.11');
     expect(html).toContain('Radio model');
-    expect(html).toContain('Association');
+    expect(html).toContain('Joining the network');
     expect(html).toContain('CSMA/CA');
   });
 });

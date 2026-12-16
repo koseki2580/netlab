@@ -1,6 +1,7 @@
 import type { NetworkTopology } from '../../src/types/topology';
 import { TaskLesson } from '../components/LessonTask';
 import DemoShell from '../DemoShell';
+import { THREE_TIER_PREDICTION } from './basicLessons';
 
 const TOPOLOGY: NetworkTopology = {
   nodes: [
@@ -58,6 +59,7 @@ export default function ThreeTierDemo() {
         topology={TOPOLOGY}
         from="client-1"
         to="server-1"
+        prediction={THREE_TIER_PREDICTION}
         goal={{
           en: 'Client and Server meet through a switch. Send a packet and watch it pass through the switch.',
           ja: 'Client と Server はスイッチを通してつながっています。パケットを送り、スイッチを通っていくのを見ましょう。',

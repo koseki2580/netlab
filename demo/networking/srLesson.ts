@@ -16,6 +16,28 @@ export const POLICIES: Record<SrPolicy, readonly number[]> = {
   'via-r3': [SID.r3, SID.r4],
 };
 
+export type SrRouter = keyof typeof SID;
+
+/** The links' IGP costs: the label tables below follow the lowest total. */
+export const IGP_LINKS: readonly {
+  readonly ends: readonly [SrRouter, SrRouter];
+  readonly cost: number;
+}[] = [
+  { ends: ['r1', 'r2'], cost: 10 },
+  { ends: ['r2', 'r4'], cost: 10 },
+  { ends: ['r1', 'r3'], cost: 10 },
+  { ends: ['r3', 'r4'], cost: 20 },
+];
+
+/** The total IGP cost along a path, or Infinity where two routers share no link. */
+export function pathCost(path: readonly SrRouter[]): number {
+  return path.slice(1).reduce((total, router, at) => {
+    const previous = path[at]!;
+    const link = IGP_LINKS.find(({ ends }) => ends.includes(router) && ends.includes(previous));
+    return total + (link?.cost ?? Infinity);
+  }, 0);
+}
+
 const iface = (id: string, cidr: string, mac: string) => {
   const [ipAddress = '', length = '30'] = cidr.split('/');
   return { id, name: id, ipAddress, prefixLength: Number(length), macAddress: mac };

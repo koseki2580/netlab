@@ -7,21 +7,20 @@
  * RFC 4271 §9.1.1: the highest LOCAL_PREF is preferred first. §9.1.2.2: on a
  * tie, (a) the shortest AS_PATH, (b) the lowest ORIGIN, (c) the lowest MED
  * among routes from the same neighbouring AS, (d) eBGP over iBGP, (e) the
- * lowest IGP cost to the next hop (not modelled), (f) the lowest BGP Identifier.
+ * lowest IGP cost to the next hop, (f) the lowest BGP Identifier.
  */
 import type { Challenge } from '../components/LessonChallenges';
 import { BgpProtocol } from '../../src/routing/bgp/BgpProtocol';
 import type { NetworkTopology } from '../../src/types/topology';
+import { C2_NETWORK, START_R3_LOCAL_PREF } from './dynamicRoutingNetwork';
+
+export { START_R3_LOCAL_PREF };
 
 /** The LOCAL_PREF input for the session to R3. */
 export const LOCAL_PREF_RANGE = { min: 0, max: 400, step: 1 } as const;
-/** What R1 sets on routes from R3 until the learner changes it. */
-export const START_R3_LOCAL_PREF = 100;
 
 /** The BGP topology for a LOCAL_PREF on R1's session to R3. */
 export type TopologyFor = (r3LocalPref: number) => NetworkTopology;
-
-const C2_NETWORK = '10.4.0.0/24';
 
 interface R1View {
   /** R1's chosen next hop toward C2's network. */
@@ -152,8 +151,8 @@ export function dynamicRoutingChallenges(
       reached: tieReached,
       why: tieReached
         ? {
-            en: `Both routes have LOCAL_PREF ${r3LocalPref}. Their AS_PATHs are both ${view?.asPathLength} long, ORIGIN is the same, MED is compared only between routes from the same neighbouring AS (AS${viaR2.remoteAs} and AS${viaR3.remoteAs} differ), and both are eBGP. The lowest BGP Identifier decides: ${viaR2.peerRouterId} (R2) against ${viaR3.peerRouterId} (R3), so the next hop stays ${view?.nextHop}. A real router compares the IGP cost to the next hop just before this; the simulator does not.`,
-            ja: `どちらの経路も LOCAL_PREF は ${r3LocalPref} です。AS_PATH はどちらも長さ ${view?.asPathLength}、ORIGIN も同じで、MED は同じ隣の AS から来た経路どうしでしか比べません（AS${viaR2.remoteAs} と AS${viaR3.remoteAs} は別）。どちらも eBGP です。最後に BGP Identifier の小さいほうが選ばれます。R2 は ${viaR2.peerRouterId}、R3 は ${viaR3.peerRouterId} なので、次ホップは ${view?.nextHop} のままです。実際のルータはこの直前に次ホップまでの IGP コストも比べますが、このシミュレータでは比べません。`,
+            en: `Both routes have LOCAL_PREF ${r3LocalPref}. Their AS_PATHs are both ${view?.asPathLength} long, ORIGIN is the same, MED is compared only between routes from the same neighbouring AS (AS${viaR2.remoteAs} and AS${viaR3.remoteAs} differ), both are eBGP, and both next hops are on R1’s own links, so the IGP cost to them is 0. The lowest BGP Identifier decides: ${viaR2.peerRouterId} (R2) against ${viaR3.peerRouterId} (R3), so the next hop stays ${view?.nextHop}.`,
+            ja: `どちらの経路も LOCAL_PREF は ${r3LocalPref} です。AS_PATH はどちらも長さ ${view?.asPathLength}、ORIGIN も同じで、MED は同じ隣の AS から来た経路どうしでしか比べません（AS${viaR2.remoteAs} と AS${viaR3.remoteAs} は別）。どちらも eBGP で、次ホップはどちらも R1 自身のリンクの上にあるので IGP コストも 0 で同じです。最後に BGP Identifier の小さいほうが選ばれます。R2 は ${viaR2.peerRouterId}、R3 は ${viaR3.peerRouterId} なので、次ホップは ${view?.nextHop} のままです。`,
           }
         : {
             en: 'Not yet: the two routes do not have the same LOCAL_PREF.',

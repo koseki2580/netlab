@@ -4,10 +4,11 @@
  * did when it sent the Client's request again under the failures — the path,
  * the routes the routers chose, and where and why the packet ended.
  */
-import type { Challenge } from '../components/LessonChallenges';
+import type { Bilingual, Challenge } from '../components/LessonChallenges';
 import type { InFlightPacket } from '../../src/types/packets';
 import type { PacketTrace, SimulationState } from '../../src/types/simulation';
 import type { NetworkTopology } from '../../src/types/topology';
+import { packetEnd } from '../../src/types/simulation';
 import {
   currentTrace,
   failoverHop,
@@ -241,4 +242,69 @@ export function failureSimChallenges(observation: FailureObservation): Challenge
       },
     }),
   ];
+}
+
+/** What becomes of the Client's next request, with the network as it is now (REQ-693)? */
+export const FAILURE_OPTIONS = [
+  { id: 'via-r2', label: { en: 'It arrives by way of R-2', ja: 'R-2 を通って届く' } },
+  { id: 'via-r3', label: { en: 'It arrives by way of R-3', ja: 'R-3 を通って届く' } },
+  { id: 'dropped', label: { en: 'It is dropped on the way', ja: '途中で捨てられる' } },
+  {
+    id: 'loop',
+    label: { en: 'It goes round until its TTL runs out', ja: 'TTL が尽きるまで回り続ける' },
+  },
+] as const;
+
+export function failureAnswer({ trace }: FailureObservation): string | undefined {
+  if (!trace) return undefined;
+  if (packetEndsWith(trace, 'drop', 'ttl-exceeded')) return 'loop';
+  if (!packetEndsWith(trace, 'deliver')) return 'dropped';
+  return trace.hops.some((hop) => hop.event === 'forward' && hop.nodeId === 'router-3')
+    ? 'via-r3'
+    : 'via-r2';
+}
+
+/** Where the request went and why, from the routes and the drop the trace recorded. */
+export function failureWhy(observation: FailureObservation): Bilingual | undefined {
+  const { trace, topology } = observation;
+  const end = trace && packetEnd(trace);
+  if (!trace || !end) return undefined;
+  const choice = trace.hops.find((hop) => hop.nodeId === 'router-1' && hop.routingDecision)
+    ?.routingDecision?.winner;
+  const route = choice ? `${choice.destination} → ${choice.nextHop}` : null;
+  if (end.event === 'deliver') {
+    const path = packetPath(trace, topology).join(' → ');
+    const fallback = failoverHop(trace) !== undefined;
+    return fallback
+      ? {
+          en: `It went ${path}. R-1’s longer match, the /24 by way of R-2, could not be used, so it took the other route that matches: ${route}.`,
+          ja: `${path} と進みました。R-1 がふだん使う、より長く一致する /24 の経路（R-2 経由）は使えなかったので、宛先に合うもう 1 つの経路 ${route} を使いました。`,
+        }
+      : {
+          en: `It went ${path}. Two of R-1’s routes match the Server’s address, and it used the longer match, ${route}; the way by R-3 is the 0.0.0.0/0 it keeps in reserve.`,
+          ja: `${path} と進みました。Server のアドレスに合う経路は R-1 に 2 つあり、より長く一致する ${route} を使いました。R-3 経由の 0.0.0.0/0 は控えです。`,
+        };
+  }
+  if (end.reason === 'ttl-exceeded') {
+    return {
+      en: `Two routers each sent it to the other until the TTL reached 0 at ${end.nodeLabel}, which dropped it. Each followed its own route table; neither could see the loop.`,
+      ja: `2 台のルータがおたがいに相手へ送り続け、${end.nodeLabel} で TTL が 0 になって捨てられました。どちらも自分の経路表に従っただけで、ループには気づけません。`,
+    };
+  }
+  if (end.reason === 'node-down' && isRouter(topology, end.nodeId)) {
+    return {
+      en: `It was lost at ${end.nodeLabel}, which is off. The link to ${end.nodeLabel} still counts as up here, as it does when a switch stands in between, so R-1 kept its best route. A static route does not notice that the router behind it has died; cut the link instead and R-1 changes its route.`,
+      ja: `止まっている ${end.nodeLabel} で失われました。この図では ${end.nodeLabel} へのリンクは生きたままです（あいだにスイッチがあるときと同じです）。そのため R-1 は一番よい経路を使い続けました。静的ルートは、その先のルータが止まったことに気づけません。かわりにリンクを切ると、R-1 は経路を変えます。`,
+    };
+  }
+  if (end.reason === 'node-down') {
+    return {
+      en: `${end.nodeLabel} is off, so the request ended there. No route can help when an end of the conversation is down.`,
+      ja: `${end.nodeLabel} が止まっているので、リクエストはそこで終わりました。通信の端の機器が止まっていると、経路を変えても届きません。`,
+    };
+  }
+  return {
+    en: `${end.nodeLabel} dropped it${end.reason ? ` (${end.reason})` : ''}: it had no working way on toward the Server.`,
+    ja: `${end.nodeLabel} が捨てました${end.reason ? `（${end.reason}）` : ''}。Server へ向かう使える道がなかったからです。`,
+  };
 }

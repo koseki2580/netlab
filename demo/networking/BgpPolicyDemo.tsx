@@ -7,6 +7,7 @@ import {
   LESSON_TEAL_BUTTON,
   LESSON_TEAL_BUTTON_DISABLED,
   lessonChoice,
+  predictionMark,
 } from '../components/lessonStyles';
 import DemoShell from '../DemoShell';
 import { useT } from '../localeContext';
@@ -183,6 +184,7 @@ function BgpPolicyLesson() {
     name: (value: T) => string,
     prefix: string,
     locked: boolean,
+    answer: T,
   ) => (
     <div
       role="radiogroup"
@@ -200,7 +202,7 @@ function BgpPolicyLesson() {
           onClick={() => choose(option)}
           style={{ ...lessonChoice(chosen === option), textAlign: 'left', minHeight: 44 }}
         >
-          {chosen === option ? '✓ ' : ''}
+          {predictionMark(option, chosen, answer, locked)}
           {name(option)}
         </button>
       ))}
@@ -281,7 +283,7 @@ function BgpPolicyLesson() {
         <p style={{ margin: '0 0 8px', lineHeight: 1.7 }}>
           {t('Which path does R1 choose?', 'R1 が選ぶのはどの経路？')}
         </p>
-        {choices(PATH_IDS, guess, setGuess, pathName, 'bgp-guess', revealed)}
+        {choices(PATH_IDS, guess, setGuess, pathName, 'bgp-guess', revealed, base.winner)}
         {revealed ? (
           <p
             data-testid="bgp-reveal"
@@ -317,7 +319,15 @@ function BgpPolicyLesson() {
               'ISP-A はトラフィックを引き込みたくて、MED を 0（どの経路よりも小さい値）にして送ってきました。ほかは何も変わりません。R1 が選ぶのはどの経路？',
             )}
           </p>
-          {choices(MED_PATH_IDS, medGuess, setMedGuess, pathName, 'bgp-guess-med', medRevealed)}
+          {choices(
+            MED_PATH_IDS,
+            medGuess,
+            setMedGuess,
+            pathName,
+            'bgp-guess-med',
+            medRevealed,
+            afterMed.winner,
+          )}
           {medRevealed ? (
             <p
               data-testid="bgp-med-reveal"
@@ -433,6 +443,7 @@ function BgpPolicyLesson() {
           spreadName,
           'bgp-guess-spread',
           spreadRevealed,
+          spreadTruth,
         )}
         {spreadRevealed ? (
           <p

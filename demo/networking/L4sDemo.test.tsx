@@ -36,7 +36,7 @@ function mount() {
 /** Reveals the three senders, then turns the L4S sender's loss response off. */
 function breakTheRule() {
   const view = mount();
-  view.click('l4s-guess-l4s');
+  view.click('l4s-guess-62');
   view.click('l4s-reveal-button');
   view.click('rulebreak-l4s-guess-drops-pile-up');
   view.click('rulebreak-l4s-toggle');

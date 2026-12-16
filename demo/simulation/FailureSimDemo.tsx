@@ -1,8 +1,16 @@
-import { useEffect } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { NetlabCanvas } from '../../src/components/NetlabCanvas';
 import { useNetlabContext } from '../../src/components/NetlabContext';
-import { NetlabProvider } from '../components/PhoneNetlabProvider';
-import { LessonCanvas, LessonPanel, LessonSplit } from '../components/LessonPanel';
+import { NetlabProvider } from '../../src/components/NetlabProvider';
+import {
+  LessonCanvas,
+  LessonPanel,
+  LessonSplit,
+  usePhoneTopology,
+  type PhonePositions,
+} from '../components/LessonPanel';
+import { useJourneyInFlight } from '../../src/components/simulation/usePacketInFlight';
+import { LessonText, PredictAndSend } from '../networking/PredictAndSend';
 import { RouteTablePanel } from '../../src/components/controls/RouteTable';
 import { FailureTogglePanel } from '../../src/components/simulation/FailureTogglePanel';
 import { StepControls } from '../../src/components/simulation/StepControls';
@@ -13,9 +21,11 @@ import DemoShell from '../DemoShell';
 import { useT } from '../localeContext';
 import { LessonChallenges } from '../components/LessonChallenges';
 import {
+  FAILURE_OPTIONS,
+  failureAnswer,
   failureLessonActions,
-  failureObservation,
   failureSimChallenges,
+  failureWhy,
 } from '../networking/failureSimChallenges';
 
 // ────────────────────────────────────────────────────────────────────────────
@@ -175,10 +185,22 @@ const TOPOLOGY: NetworkTopology = {
 export const FAILURE_SIM_DEMO_TOPOLOGY = TOPOLOGY;
 
 /**
+ * The diamond on a phone. Three to a row in reading order put the Client
+ * between R-2 and R-1, and their link was drawn through it. Close enough that
+ * the diamond, as wide as the phone, is drawn with its names 7.5px high or
+ * more: 125 apart it was too wide, and they were about 6px.
+ */
+const PHONE_POSITIONS: PhonePositions = {
+  'client-1': { x: 0, y: 55 },
+  'router-1': { x: 110, y: 55 },
+  'router-2': { x: 220, y: 0 },
+  'router-3': { x: 220, y: 110 },
+  'server-1': { x: 330, y: 55 },
+};
+
+/**
  * How the lesson builds its engine: on the main thread, the same engine the
- * challenge tests drive headless. (Toggling a failure sends the last request
- * again under `autoRecompute`; the worker engine now remembers that request too,
- * REQ-452, so the main thread is a choice for parity with the tests, not a fix.)
+ * challenge tests drive headless.
  */
 export const FAILURE_SIM_ENGINE_OPTIONS = { useMainThread: true } as const;
 
@@ -186,21 +208,46 @@ export const FAILURE_SIM_ENGINE_OPTIONS = { useMainThread: true } as const;
 
 function FailureSimDemoInner() {
   const t = useT();
-  const { sendPacket, state, animationSpeed, setAnimationSpeed } = useSimulation();
+  const { engine, sendPacket, state, animationSpeed, setAnimationSpeed } = useSimulation();
   const { topology } = useNetlabContext();
   const { failureState } = useFailure();
+  // The learner's send, and the failures it was sent under: toggling another
+  // one makes it a different question (REQ-693).
+  const [run, setRun] = useState<{ id: string | null; failures: typeof failureState } | null>(null);
+  const inFlight = useJourneyInFlight();
+  const current = run?.failures === failureState ? run : null;
+  const trace = current
+    ? state.traces.find((candidate) => candidate.packetId === current.id)
+    : undefined;
+  const revealed = trace !== undefined && !inFlight;
+  const sending = current !== null && !revealed;
+  const observation = { trace: trace ?? null, topology };
 
-  // The Client's request, sent once as the lesson opens; each failure toggled
-  // sends it again. The same action the challenge tests call.
+  // The last request's path leaves the diagram once the network has changed.
+  const firstFailures = useRef(failureState);
   useEffect(() => {
-    if (state.status !== 'idle') return;
-    void failureLessonActions(topology, sendPacket).send();
-  }, []);
+    if (firstFailures.current === failureState) return;
+    firstFailures.current = failureState;
+    engine.reset();
+  }, [engine, failureState]);
+
+  // The same action the challenge tests call.
+  const send = async () => {
+    const failures = failureState;
+    setRun({ id: null, failures });
+    engine.reset();
+    await failureLessonActions(topology, sendPacket).send();
+    setRun({ id: engine.getState().currentTraceId, failures });
+  };
 
   const downCount =
     failureState.downNodeIds.size +
     failureState.downEdgeIds.size +
     failureState.downInterfaceIds.size;
+  const [round, setRound] = useState({ failures: failureState, count: 0 });
+  if (round.failures !== failureState) {
+    setRound({ failures: failureState, count: round.count + 1 });
+  }
 
   return (
     <LessonSplit pinned>
@@ -230,63 +277,72 @@ function FailureSimDemoInner() {
       />
 
       <LessonPanel
-        defaultWidth={320}
+        defaultWidth={380}
+        maxWidth={640}
         style={{
           background: 'var(--netlab-bg-primary)',
           borderLeft: '1px solid var(--netlab-bg-surface)',
-          display: 'flex',
-          flexDirection: 'column',
         }}
       >
-        <div style={{ flex: 1, overflow: 'hidden', padding: 12 }}>
+        <div style={{ display: 'grid', gap: 12, padding: 12, alignContent: 'start' }}>
+          <LessonText testId="lesson-brief">
+            {t(
+              'R-1 knows two ways to the Server. Switch off a device, a link or an interface, read R-1’s routes below, and predict where the Client’s request ends. The first time, try it with nothing broken.',
+              'R-1 は Server への道を 2 つ知っています。機器・リンク・インタフェースのどれかを切り、下の R-1 の経路を読んで、Client のリクエストがどうなるかを予想してください。最初は、何も壊さずに試しましょう。',
+            )}
+          </LessonText>
           <FailureTogglePanel />
-        </div>
-
-        {/* Goals from the start, and the routers' tables the hints ask about. */}
-        <div
-          style={{
-            flexShrink: 0,
-            maxHeight: '45%',
-            overflowY: 'auto',
-            padding: 12,
-            borderTop: '1px solid var(--netlab-bg-surface)',
-            display: 'grid',
-            gap: 12,
-          }}
-        >
-          <LessonChallenges
-            lessonId="failure"
-            challenges={failureSimChallenges(failureObservation(state, topology))}
+          <PredictAndSend
+            key={round.count}
+            prefix="failure"
+            questions={[
+              {
+                id: 'end',
+                question: {
+                  en: 'With the network as it is now, what happens to the Client’s next request?',
+                  ja: '今のネットワークで、Client が次に送るリクエストはどうなるでしょう？',
+                },
+                options: FAILURE_OPTIONS,
+                answer: failureAnswer(observation),
+              },
+            ]}
+            sendLabel={{ en: 'Send the request', ja: 'リクエストを送る' }}
+            onSend={() => void send()}
+            onAgain={() => setRun(null)}
+            revealed={revealed}
+            sending={sending}
+            why={failureWhy(observation)}
           />
           <RouteTablePanel />
-        </div>
-
-        <div style={{ height: 1, background: 'var(--netlab-bg-surface)', flexShrink: 0 }} />
-
-        <div style={{ padding: '8px 12px', borderBottom: '1px solid var(--netlab-bg-surface)' }}>
-          <label
-            style={{
-              display: 'block',
-              fontSize: 10,
-              color: 'var(--netlab-text-secondary)',
-              fontFamily: 'monospace',
-            }}
-          >
-            {t('SPEED:', '速さ:')} {animationSpeed}ms
-            <input
-              type="range"
-              min={50}
-              max={2000}
-              step={50}
-              value={animationSpeed}
-              onChange={(event) => setAnimationSpeed(Number(event.target.value))}
-              style={{ width: '100%', marginTop: 4 }}
-            />
-          </label>
-        </div>
-
-        <div style={{ flex: 1, overflow: 'hidden' }}>
-          <StepControls />
+          <LessonChallenges
+            lessonId="failure"
+            pending={sending}
+            challenges={failureSimChallenges(observation)}
+          />
+          {revealed && (
+            <div>
+              <StepControls />
+              <label
+                style={{
+                  display: 'block',
+                  padding: '8px 12px',
+                  fontSize: 12,
+                  color: 'var(--netlab-text-secondary)',
+                }}
+              >
+                {t('Playback, per step:', '再生の速さ（1 ステップ）:')} {animationSpeed}ms
+                <input
+                  type="range"
+                  min={50}
+                  max={2000}
+                  step={50}
+                  value={animationSpeed}
+                  onChange={(event) => setAnimationSpeed(Number(event.target.value))}
+                  style={{ width: '100%', marginTop: 4 }}
+                />
+              </label>
+            </div>
+          )}
         </div>
       </LessonPanel>
     </LessonSplit>
@@ -296,17 +352,15 @@ function FailureSimDemoInner() {
 // ── Main export ──────────────────────────────────────────────────────────────
 
 export default function FailureSimDemo() {
+  const arranged = usePhoneTopology(TOPOLOGY, PHONE_POSITIONS);
   return (
     <DemoShell
       title="Failure Injection"
-      desc="Toggle failures and watch packets recompute, reroute, or drop"
+      desc="Break a device or a link, predict where the request ends, and send it"
     >
-      <NetlabProvider topology={TOPOLOGY}>
+      <NetlabProvider key={arranged.layout} topology={arranged.topology}>
         <FailureProvider>
-          <SimulationProvider
-            autoRecompute
-            useMainThread={FAILURE_SIM_ENGINE_OPTIONS.useMainThread}
-          >
+          <SimulationProvider useMainThread={FAILURE_SIM_ENGINE_OPTIONS.useMainThread}>
             <FailureSimDemoInner />
           </SimulationProvider>
         </FailureProvider>

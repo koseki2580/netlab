@@ -6,14 +6,15 @@ import { describe, expect, it } from 'vitest';
 import '../../src/layers/l3-network/index';
 import { NetlabProvider } from '../../src/components/NetlabProvider';
 import { GalleryLocaleProvider, type GalleryLocale } from '../localeContext';
-import { buildDynamicRoutingTopology, DynamicRouteTable } from './DynamicRoutingDemo';
+import { DynamicRouteTable } from './DynamicRoutingDemo';
+import { buildDynamicRoutingTopology } from './dynamicRoutingNetwork';
 
 type Protocol = 'rip' | 'ospf' | 'bgp';
 
 function table(protocol: Protocol, locale: GalleryLocale): HTMLElement {
   const html = renderToString(
     <GalleryLocaleProvider locale={locale}>
-      <NetlabProvider topology={buildDynamicRoutingTopology(protocol)}>
+      <NetlabProvider topology={buildDynamicRoutingTopology({ protocol })}>
         <DynamicRouteTable protocol={protocol} />
       </NetlabProvider>
     </GalleryLocaleProvider>,
@@ -106,7 +107,9 @@ describe('the Dynamic Routing lesson route tables', () => {
   });
 
   it('TC-271: the note matches the configuration and the tables it sits above', () => {
-    const routers = buildDynamicRoutingTopology('bgp').nodes.filter((node) => node.data.bgpConfig);
+    const routers = buildDynamicRoutingTopology({ protocol: 'bgp' }).nodes.filter(
+      (node) => node.data.bgpConfig,
+    );
     const originated = routers.flatMap((node) => node.data.bgpConfig?.networks ?? []);
     expect(originated).toEqual(['10.1.0.0/24', '10.4.0.0/24']);
     // No inter-router /30 is originated, and no BGP-learned row is to one.
@@ -142,9 +145,12 @@ describe('the BGP decision order in the Dynamic Routing lesson', () => {
   it('lists ORIGIN before MED, and says MED stays within one neighbouring AS', () => {
     const en = table('bgp', 'en').querySelector('[data-testid="dynamic-bgp-decision"]');
     const steps = [...(en?.querySelectorAll('li') ?? [])].map((step) => step.textContent);
-    expect(steps).toHaveLength(7);
+    expect(steps).toHaveLength(8);
     expect(steps[2]).toContain('ORIGIN');
     expect(steps[3]).toContain('only among routes from the same neighbouring AS');
+    // The IGP cost comes after eBGP over iBGP and before the Identifier (REQ-633).
+    expect(steps[5]).toContain('IGP cost to the next hop');
+    expect(steps[6]).toContain('BGP Identifier');
     const ja = table('bgp', 'ja').querySelector('[data-testid="dynamic-bgp-med"]');
     expect(ja?.textContent).toContain('別の AS どうしでは意味がなく');
   });

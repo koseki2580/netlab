@@ -483,8 +483,8 @@ function LldpPart() {
       </div>
       <p style={{ margin: '0 0 8px', lineHeight: 1.7 }}>
         {t(
-          'Every 30 seconds each device sends an LLDP frame out of each port: its chassis ID, the port it left by, its name, and a time to live of 120 s (30 s × 4) after which the neighbour is forgotten if nothing more arrives. Cabling: core-1 Gi1/0/1 → access-1 Gi1/0/48, core-1 Gi1/0/2 → access-2 Gi1/0/48, access-2 Gi1/0/17 → ap-3f eth0. Pick a device to see what it has learned.',
-          '各機器は 30 秒ごとに、ポートごとに LLDP フレームを送ります。中身はシャーシ ID、送り出したポート、機器名、そして 120 秒（30 秒 × 4）の TTL で、それまでに次が届かなければその隣接機器は忘れられます。配線は core-1 Gi1/0/1 → access-1 Gi1/0/48、core-1 Gi1/0/2 → access-2 Gi1/0/48、access-2 Gi1/0/17 → ap-3f eth0 です。機器を選ぶと、その機器が知った内容が表示されます。',
+          'Every 30 seconds each device sends an LLDP frame out of each port: its chassis ID, the port it left by, its name, and a time to live of 121 s (30 s × 4 + 1) after which the neighbour is forgotten if nothing more arrives. Cabling: core-1 Gi1/0/1 → access-1 Gi1/0/48, core-1 Gi1/0/2 → access-2 Gi1/0/48, access-2 Gi1/0/17 → ap-3f eth0. Pick a device to see what it has learned.',
+          '各機器は 30 秒ごとに、ポートごとに LLDP フレームを送ります。中身はシャーシ ID、送り出したポート、機器名、そして 121 秒（30 秒 × 4 ＋ 1）の TTL で、それまでに次が届かなければその隣接機器は忘れられます。配線は core-1 Gi1/0/1 → access-1 Gi1/0/48、core-1 Gi1/0/2 → access-2 Gi1/0/48、access-2 Gi1/0/17 → ap-3f eth0 です。機器を選ぶと、その機器が知った内容が表示されます。',
         )}
       </p>
       <div

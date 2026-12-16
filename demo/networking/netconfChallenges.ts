@@ -56,6 +56,13 @@ export function confirmedFor(trial: Trial, timeoutS: number) {
   });
 }
 
+/** The changes R2 still runs once every timeout is over: those whose confirmation arrived in time. */
+export function survivingTrials(timeoutS: number): Trial[] {
+  return (['mtu', 'shut-mgmt'] as const).filter(
+    (trial) => confirmedFor(trial, timeoutS).confirmedAtS !== null,
+  );
+}
+
 const outcomesFor = (state: NetconfChallengeState) =>
   pushAll(
     DEVICES,

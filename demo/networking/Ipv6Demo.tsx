@@ -3,6 +3,7 @@ import { NetlabCanvas } from '../../src/components/NetlabCanvas';
 import { NetlabProvider } from '../components/PhoneNetlabProvider';
 import { PacketTimeline } from '../../src/components/simulation/PacketTimeline';
 import { TraceSummary } from '../../src/components/simulation/TraceSummary';
+import { useJourneyInFlight } from '../../src/components/simulation/usePacketInFlight';
 import { SimulationProvider, useSimulation } from '../../src/simulation/SimulationContext';
 import type { RouteEntry } from '../../src/types/routing';
 import type { NetworkTopology } from '../../src/types/topology';
@@ -19,6 +20,7 @@ import {
   ipv6Observation,
   type Ipv6EchoTarget,
 } from './ipv6Challenges';
+import { useSettled } from './settledState';
 
 function route(nodeId: string, destination: string, nextHop: string): RouteEntry {
   return {
@@ -120,7 +122,10 @@ export function buildIpv6DualStackTopology(): NetworkTopology {
 
 function DemoInner() {
   const t = useT();
-  const { engine, state } = useSimulation();
+  const { engine, state: latest } = useSimulation();
+  const inFlight = useJourneyInFlight();
+  // The list waits for the packet to stop (REQ-647).
+  const state = useSettled(latest, inFlight);
   // The same send the challenge tests call.
   const { sendEcho, forget } = useMemo(() => ipv6LessonActions(engine), [engine]);
   const [echoTarget, setEchoTarget] = useState<Ipv6EchoTarget>(IPV6_ECHO_TARGETS[0]);
@@ -195,9 +200,13 @@ function DemoInner() {
         <button type="button" data-testid="ipv6-forget" style={LESSON_BUTTON} onClick={forget}>
           {t('Forget the neighbour caches', '近隣キャッシュを消す')}
         </button>
-        <TraceSummary />
+        {inFlight ? null : <TraceSummary />}
         {/* Goals reached by what the engine did with the last echo; shown from the start. */}
-        <LessonChallenges lessonId="ipv6" challenges={ipv6Challenges(ipv6Observation(state))} />
+        <LessonChallenges
+          lessonId="ipv6"
+          challenges={ipv6Challenges(ipv6Observation(latest))}
+          pending={inFlight}
+        />
         <div
           data-testid="demo-trace-log"
           style={{

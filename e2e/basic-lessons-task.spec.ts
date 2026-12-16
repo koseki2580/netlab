@@ -20,7 +20,10 @@ for (const path of ['/basic/minimal', '/basic/three-tier', '/basic/star']) {
     );
     await expect(page.getByTestId(SEL.lessonTask.outcome)).toHaveCount(0);
 
-    await demoPage.pressStart();
+    // The send waits for a prediction (REQ-690).
+    await expect(page.getByTestId('lesson-task-send')).toBeDisabled();
+    await page.locator('[data-testid^="lesson-task-guess-"]').first().click();
+    await page.getByTestId('lesson-task-send').click();
 
     const outcome = page.getByTestId(SEL.lessonTask.outcome);
     await expect(outcome, 'pressing it produces a result').toBeVisible();

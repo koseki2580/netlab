@@ -1,5 +1,7 @@
 /* @vitest-environment jsdom */
+import { act } from 'react';
 import { afterEach, describe, expect, it, vi } from 'vitest';
+import { TEMPLATES as PACKET_TEMPLATES } from '../packet-lab/templates';
 import { ExerciseHubBody } from './ExerciseHub';
 import { ExercisePageBody } from './ExercisePage';
 import {
@@ -15,6 +17,7 @@ import { ReportPageBody } from './ReportPage';
 import { EXERCISE_LEVELS, explain, headline, levelSummary } from './store/estimate';
 import { postSet } from './store/studyCycle';
 import { attempt, clearingRun, failed, solved, solvedRun } from './store/testSupport';
+import { lessonTitle } from './ui/lessonTitle';
 import { englishProse, hasJapanese, render, testStore, type Screen } from './ui/testSupport';
 
 vi.mock('./ui/ExerciseDiagram', () => ({
@@ -211,13 +214,12 @@ describe('where the learner stands at a level, in two short lines', () => {
     expect(view.find('exercises-level-next-1')).toBeNull();
   });
 
-  it('says what is next once the level is cleared, with the way to the final test', () => {
+  it('TC-3606: says what its stage asks for next once the level is cleared', () => {
     const view = openLevel(clearingRun(1));
     expect(view.get('exercises-level-headline-1').textContent).toBe('レベル 1 達成です');
-    expect(view.get('exercises-level-next-1').textContent).toContain(
-      'つぎは修了テスト（10 問）か、レベル 2 へ。',
-    );
-    expect(view.get('exercises-level-exam-1').getAttribute('href')).toBe('/course/exam');
+    const next = view.get('exercises-level-next-1');
+    expect(next.textContent).toContain('パケットの問題 レベル 1');
+    expect(next.getAttribute('href')).toBe('/exercises/packet/level/1');
     expect(view.find('exercises-level-missing-1')).toBeNull();
   });
 
@@ -589,5 +591,101 @@ describe('what "next" opens, and what the level page counts', () => {
     expect(view.get('exercises-level-headline-1').textContent).toContain(
       '直近 10 問のうち、いま 4 問',
     );
+  });
+});
+
+describe('the record page and levels without exercises', () => {
+  const SAVED = () => storeWith(clearingRun(1)).exportJson();
+  const loadFile = async (view: Screen, text: string) => {
+    const input = view.get('report-load-file') as HTMLInputElement;
+    Object.defineProperty(input, 'files', {
+      configurable: true,
+      value: [new File([text], 'record.json', { type: 'application/json' })],
+    });
+    await act(async () => {
+      input.dispatchEvent(new Event('change', { bubbles: true }));
+    });
+  };
+
+  it('TC-3608: lists the levels that have exercises, both tracks, each as a link', () => {
+    screen = render(<ReportPageBody store={testStore()} />);
+    const view = screen;
+    for (const level of [1, 2, 3]) {
+      expect(view.get(`report-level-link-${level}`).getAttribute('href')).toBe(
+        `/exercises/level/${level}`,
+      );
+    }
+    expect(view.find('report-level-4')).toBeNull();
+    for (const level of [1, 2, 3, 4, 5]) {
+      expect(view.get(`report-packet-link-${level}`).getAttribute('href')).toBe(
+        `/exercises/packet/level/${level}`,
+      );
+    }
+    // The button is named by its own words.
+    expect(view.get('report-cycles').textContent).toContain('勉強の前にはかる');
+  });
+
+  it('TC-3608: level 4 says it has no exercises and where that practice is; level 9 is no level', () => {
+    const at = (level: number) =>
+      render(<LevelPageBody store={testStore()} />, {
+        path: `/exercises/level/${level}`,
+        route: '/exercises/level/:level',
+      });
+    screen = at(4);
+    const none = screen.get('exercises-level-none');
+    expect(none.textContent).not.toContain('あと 5 問');
+    expect([...none.querySelectorAll('a')].map((link) => link.getAttribute('href'))).toEqual([
+      '/exercises/packet/level/4',
+      '/exercises/level/3',
+    ]);
+    expect(screen.find('exercises-level-headline-4')).toBeNull();
+    screen.unmount();
+    screen = at(9);
+    expect(screen.get('exercises-level-none').textContent).toContain('そのレベルはありません');
+    expect(screen.find('exercises-level-headline-1')).toBeNull();
+  });
+
+  it('TC-3610: a saved record can be loaded again in an empty browser', async () => {
+    const store = testStore();
+    screen = render(<ReportPageBody store={store} />);
+    const view = screen;
+    await loadFile(view, SAVED());
+    await view.until(() => view.get('report-load-status').textContent !== '');
+    expect(store.getState().attempts).toHaveLength(clearingRun(1).length);
+    expect(view.get('report-load-status').textContent).toContain(`${clearingRun(1).length} 回分`);
+    expect(view.get('report-estimate').dataset.level).toBe('1');
+  });
+
+  it('TC-3610: it asks before replacing a record, and a wrong file changes nothing', async () => {
+    const store = storeWith([attempt(VLAN_ID, 0, 2)]);
+    screen = render(<ReportPageBody store={store} />);
+    const view = screen;
+    await loadFile(view, 'not a record');
+    await view.until(() => view.get('report-load-status').textContent !== '');
+    expect(view.get('report-load-status').textContent).toContain('記録のファイルではありません');
+    expect(store.getState().attempts).toHaveLength(1);
+
+    await loadFile(view, SAVED());
+    await view.until(() => view.find('report-load-confirm') !== null);
+    expect(store.getState().attempts).toHaveLength(1);
+    await view.click('report-load-no');
+    expect(store.getState().attempts).toHaveLength(1);
+    await loadFile(view, SAVED());
+    await view.until(() => view.find('report-load-confirm') !== null);
+    await view.click('report-load-yes');
+    expect(store.getState().attempts).toHaveLength(clearingRun(1).length);
+  });
+
+  it('TC-3602: every lesson an exercise links to has a title in both languages', () => {
+    const paths = [
+      ...([1, 2, 3] as const).flatMap((level) => levelTemplates(level).flatMap((t) => t.lessons)),
+      ...PACKET_TEMPLATES.flatMap((template) => template.generate(0).lessons),
+    ];
+    for (const path of new Set(paths)) {
+      const title = lessonTitle(path);
+      expect(title.en, path).not.toContain(path);
+      expect(title.en, path).not.toMatch(/^Lesson$/);
+      expect(title.ja, path).not.toBe('レッスン');
+    }
   });
 });

@@ -1,17 +1,39 @@
-import { useEffect, useMemo, useState, type CSSProperties } from 'react';
+import { useEffect, useMemo, useState, type CSSProperties, type ReactNode } from 'react';
 import { LinkDetailPanel } from '../../src/components/LinkDetailPanel';
 import { NetlabCanvas } from '../../src/components/NetlabCanvas';
 import { NetlabProvider } from '../components/PhoneNetlabProvider';
 import { PacketTimeline } from '../../src/components/simulation/PacketTimeline';
 import { TraceSummary } from '../../src/components/simulation/TraceSummary';
 import { buildUdpPacket } from '../../src/layers/l4-transport/udpPacketBuilder';
+import { useJourneyInFlight } from '../../src/components/simulation/usePacketInFlight';
 import { SimulationProvider, useSimulation } from '../../src/simulation/SimulationContext';
 import type { LinkQosConfig, LinkShaperClass, LinkShaperConfig } from '../../src/types/link';
 import type { PacketTrace } from '../../src/types/simulation';
 import type { NetworkTopology } from '../../src/types/topology';
 import DemoShell from '../DemoShell';
 import { useT } from '../localeContext';
-import { LESSON_BUTTON } from '../components/lessonStyles';
+import { LessonChallenges } from '../components/LessonChallenges';
+import { LessonCanvas, LessonPanel, LessonPinned, LessonSplit } from '../components/LessonPanel';
+import {
+  LESSON_BUTTON,
+  LESSON_CARD,
+  LESSON_LABEL,
+  LESSON_TEAL_BUTTON,
+  LESSON_TEAL_BUTTON_DISABLED,
+  lessonChoice,
+  predictionMark,
+} from '../components/lessonStyles';
+import { stepsToPropagate, stepsToTransmit } from '../../src/simulation/LinkQueue';
+import {
+  ASKED_QUEUE,
+  BURST_PACKETS,
+  BURST_QUEUES,
+  burstWhy,
+  linkQosChallenges,
+  runBurst,
+  type BurstLink,
+  type BurstRun,
+} from './linkQosBurst';
 
 /** The IP packet the burst sends, and the bandwidth the link starts with. */
 export const BURST_PACKET_BYTES = 1500;
@@ -423,22 +445,50 @@ export function burstSettings(link: LinkQosConfig, t: (en: string, ja: string) =
   );
 }
 
-/**
- * The lesson's brief, one paragraph per entry. The worked example is computed
- * from the packet the burst sends and the bandwidth the link starts with.
- */
+/** The two parts of one packet's time on the link, as the simulator counts them. */
+export function packetTime(link: LinkQosConfig): {
+  readonly sending: number;
+  readonly propagation: number;
+  readonly total: number;
+} {
+  const sending = stepsToTransmit(BURST_PACKET_BYTES, link.bandwidthBps);
+  const propagation = stepsToPropagate(link.propagationDelayMs);
+  return { sending, propagation, total: sending + propagation };
+}
+
+/** The times offered before the first packet: each part alone, both, and one times the other. */
+export function packetTimeOptions(link: LinkQosConfig): number[] {
+  const { sending, propagation, total } = packetTime(link);
+  return [...new Set([sending, propagation, total, sending * propagation])].sort((a, b) => a - b);
+}
+
+/** What the learner needs to work the time out, and not the time itself (REQ-660). */
 export function linkQosBrief(t: (en: string, ja: string) => string): string[] {
-  const bits = (BURST_PACKET_BYTES * 8).toLocaleString('en-US');
-  const bps = DEFAULT_BANDWIDTH_BPS.toLocaleString('en-US');
-  const ms = (BURST_PACKET_BYTES * 8 * 1000) / DEFAULT_BANDWIDTH_BPS;
   return [
     t(
-      'The time a packet takes to cross one link is the time to send its bits onto the wire (serialisation) plus the link’s propagation delay. The button below sends one packet across the R2 → R3 link and shows both parts.',
-      'パケットが 1 本のリンクを渡る時間は、そのビットを回線に送り出す時間（シリアル化）に、リンクの伝搬遅延を足したものです。下のボタンで R2 → R3 のリンクにパケットを 1 個送ると、その 2 つが表示されます。',
+      'The time a packet takes to cross one link is the time to send its bits onto the wire (serialisation) plus the link’s propagation delay, the time the last bit then travels to the other end.',
+      'パケットが 1 本のリンクを渡る時間は、そのビットを回線に送り出す時間（シリアル化）に、リンクの伝搬遅延を足したものです。伝搬遅延は、送り出した最後のビットが反対側に着くまでの時間です。',
     ),
     t(
-      `Sending time = packet size × 8 ÷ bandwidth. The packet here is ${BURST_PACKET_BYTES} bytes: ${BURST_PACKET_BYTES} × 8 = ${bits} bits, and ${bits} bits ÷ ${bps} bps = ${ms} ms. The lesson rounds the result up to a whole millisecond.`,
-      `送り出し時間 ＝ パケットサイズ × 8 ÷ 帯域。ここで送るパケットは ${BURST_PACKET_BYTES} バイトです。${BURST_PACKET_BYTES} × 8 ＝ ${bits} ビット、${bits} ビット ÷ ${bps} bps ＝ ${ms} ms。このレッスンでは結果を 1 ms 単位に切り上げます。`,
+      'Sending time = packet size × 8 ÷ bandwidth. The lesson rounds it up to a whole millisecond.',
+      '送り出し時間 ＝ パケットサイズ × 8 ÷ 帯域。このレッスンでは 1 ms 単位に切り上げます。',
+    ),
+  ];
+}
+
+/** The same formula with the numbers of the packet just measured, shown after it. */
+export function linkQosWorked(
+  link: LinkQosConfig,
+  t: (en: string, ja: string) => string,
+): string[] {
+  const bandwidth = link.bandwidthBps ?? DEFAULT_BANDWIDTH_BPS;
+  const bits = (BURST_PACKET_BYTES * 8).toLocaleString('en-US');
+  const bps = bandwidth.toLocaleString('en-US');
+  const { sending } = packetTime(link);
+  return [
+    t(
+      `${BURST_PACKET_BYTES} × 8 = ${bits} bits, and ${bits} bits ÷ ${bps} bps = ${sending} ms.`,
+      `${BURST_PACKET_BYTES} × 8 ＝ ${bits} ビット、${bits} ビット ÷ ${bps} bps ＝ ${sending} ms。`,
     ),
     t(
       'Changes to bandwidth, propagation delay and loss take effect only after you press “Apply to the link”; then send the packet again.',
@@ -447,10 +497,6 @@ export function linkQosBrief(t: (en: string, ja: string) => string): string[] {
     t(
       `The ${BURST_PACKET_BYTES} bytes are the IP packet only. Real Ethernet also sends its header and checksum, a preamble and an inter-frame gap (38 more bytes), so a real link takes slightly longer.`,
       `この ${BURST_PACKET_BYTES} バイトは IP パケットだけの大きさです。実際のイーサネットでは、ヘッダとチェックサム、プリアンブル、フレーム間ギャップ（合わせて 38 バイト）も送るので、実際のリンクではもう少し長くかかります。`,
-    ),
-    t(
-      'A class’s weight is its share of the link when several classes have packets waiting at the same time. A packet with no competition is not slowed by a low weight, and this lesson sends one packet at a time, so changing the weights does not change the time shown.',
-      'クラスの重みは、複数のクラスのパケットが同時に待っているときに、リンクを分け合う割合です。競合する相手がいないパケットは、重みが小さくても遅くなりません。このレッスンではパケットを 1 個ずつ送るので、重みを変えても表示される時間は変わりません。',
     ),
   ];
 }
@@ -610,6 +656,12 @@ export function QosFields({
         <div style={{ fontSize: 12, fontWeight: 700 }}>
           {t('Traffic classes', 'トラフィックのクラス')}
         </div>
+        <div data-testid="link-qos-weight-note" style={{ fontSize: 12, lineHeight: 1.6 }}>
+          {t(
+            'A class’s weight is its share of the link when several classes have packets waiting at the same time. A packet with no competition is not slowed by a low weight, so changing the weights does not change the time of the one packet this lesson sends.',
+            'クラスの重みは、複数のクラスのパケットが同時に待っているときに、リンクを分け合う割合です。競合する相手がいないパケットは、重みが小さくても遅くなりません。そのため、重みを変えても、このレッスンで送る 1 個のパケットの時間は変わりません。',
+          )}
+        </div>
         {drafts.map((draft, index) => (
           <fieldset
             key={index}
@@ -743,6 +795,229 @@ export function QosFields({
   );
 }
 
+/** One packet as it was measured: the engine's trace, and the link as that send saw it. */
+interface Measured {
+  readonly trace: PacketTrace | null;
+  readonly link: LinkQosConfig;
+}
+
+const RADIOS: CSSProperties = { display: 'flex', flexWrap: 'wrap', gap: 6 };
+
+/** One question answered with a choice of short values. */
+function Choices<Value extends number>({
+  testId,
+  label,
+  options,
+  chosen,
+  answer,
+  revealed,
+  disabled,
+  onChoose,
+  show,
+}: {
+  testId: string;
+  label: string;
+  options: readonly Value[];
+  chosen: Value | null;
+  answer?: Value;
+  revealed: boolean;
+  disabled: boolean;
+  onChoose: (value: Value) => void;
+  show: (value: Value) => ReactNode;
+}) {
+  return (
+    <div role="radiogroup" aria-label={label} style={RADIOS}>
+      {options.map((option) => (
+        <button
+          key={option}
+          type="button"
+          role="radio"
+          aria-checked={chosen === option}
+          data-testid={`${testId}-${option}`}
+          disabled={disabled}
+          onClick={() => onChoose(option)}
+          style={{ ...lessonChoice(chosen === option), minWidth: 64 }}
+        >
+          {predictionMark(option, chosen, answer, revealed)}
+          {show(option)}
+        </button>
+      ))}
+    </div>
+  );
+}
+
+const BAR = { wait: 'var(--netlab-border-strong)', send: '#0f766e', travel: '#0369a1' } as const;
+
+/** The burst drawn over time: who waits, who is being sent, who is travelling, who is dropped. */
+function BurstTimeline({ run }: { readonly run: BurstRun }) {
+  const t = useT();
+  const percent = (ms: number) => `${(100 * ms) / Math.max(1, run.lastArrivalMs)}%`;
+  return (
+    <div data-testid="link-qos-queue-timeline" style={{ display: 'grid', gap: 4, marginTop: 10 }}>
+      <div style={{ display: 'flex', flexWrap: 'wrap', gap: 10, fontSize: 11 }}>
+        {(
+          [
+            ['wait', t('waiting in the queue', 'キューで待つ')],
+            ['send', t('being sent', '送り出し中')],
+            ['travel', t('propagation', '伝搬')],
+          ] as const
+        ).map(([part, label]) => (
+          <span key={part}>
+            <span
+              aria-hidden="true"
+              style={{ display: 'inline-block', width: 10, height: 10, background: BAR[part] }}
+            />{' '}
+            {label}
+          </span>
+        ))}
+      </div>
+      {run.packets.map((packet) => (
+        <div
+          key={packet.number}
+          data-testid={`link-qos-queue-packet-${packet.number}`}
+          data-dropped={String(packet.dropped)}
+          style={{
+            display: 'grid',
+            gridTemplateColumns: '18px minmax(0, 1fr) 62px',
+            alignItems: 'center',
+            gap: 6,
+            fontFamily: 'monospace',
+            fontSize: 12,
+          }}
+        >
+          <span>{packet.number}</span>
+          <span style={{ display: 'flex', height: 12 }}>
+            {packet.sendFrom !== null && packet.sendTo !== null && packet.arrives !== null ? (
+              <>
+                <span style={{ width: percent(packet.sendFrom), background: BAR.wait }} />
+                <span
+                  style={{
+                    width: percent(packet.sendTo - packet.sendFrom),
+                    background: BAR.send,
+                  }}
+                />
+                <span
+                  style={{
+                    width: percent(packet.arrives - packet.sendTo),
+                    background: BAR.travel,
+                  }}
+                />
+              </>
+            ) : (
+              <span style={{ fontSize: 11, color: 'var(--netlab-accent-red)' }}>
+                {t('queue full: dropped', 'キューがいっぱいで破棄')}
+              </span>
+            )}
+          </span>
+          <span>{packet.arrives === null ? '—' : `${packet.arrives} ms`}</span>
+        </div>
+      ))}
+    </div>
+  );
+}
+
+/**
+ * Eight packets at once (REQ-660). The engine sends every packet on an empty
+ * link, so the burst is worked out by the simulator's link queue itself.
+ */
+function BurstCard({ link }: { readonly link: LinkQosConfig }) {
+  const t = useT();
+  const [guess, setGuess] = useState<number | null>(null);
+  const [queue, setQueue] = useState<(typeof BURST_QUEUES)[number]>(ASKED_QUEUE);
+  const [ran, setRan] = useState<BurstLink | null>(null);
+  const [first, setFirst] = useState<number | null>(null);
+  const run = ran ? runBurst(ran) : null;
+  const answered = first !== null;
+  const send = () => {
+    const next: BurstLink = {
+      bandwidthBps: link.bandwidthBps ?? DEFAULT_BANDWIDTH_BPS,
+      propagationDelayMs: link.propagationDelayMs ?? 0,
+      queuePackets: queue,
+    };
+    setRan(next);
+    setFirst((now) => now ?? runBurst(next).arrived);
+  };
+  const ready = guess !== null;
+  const why = ran ? burstWhy(ran) : null;
+  return (
+    <>
+      <section data-testid="link-qos-queue" style={{ ...LESSON_CARD, fontSize: 13 }}>
+        <div style={LESSON_LABEL}>{t('2. Eight packets at once', '2. 8 個が同時に来たら')}</div>
+        <p style={{ margin: '0 0 8px', lineHeight: 1.6 }}>
+          {t(
+            `R2 sends one packet at a time. The others wait in the link’s queue, and a packet that finds the queue full is dropped. ${BURST_PACKETS} packets of ${BURST_PACKET_BYTES} bytes reach R2 at the same moment, and the queue holds ${ASKED_QUEUE}. How many get across? (Random loss is left out here.)`,
+            `R2 が送り出せるのは一度に 1 個です。残りはリンクのキューで待ち、キューがいっぱいのときに来たパケットは捨てられます。${BURST_PACKET_BYTES} バイトのパケット ${BURST_PACKETS} 個が同時に R2 に着き、キューには ${ASKED_QUEUE} 個まで入ります。何個届くでしょう。（ここではランダムな損失は考えません。）`,
+          )}
+        </p>
+        <Choices
+          testId="link-qos-queue-guess"
+          label={t('How many arrive', '届く個数')}
+          options={[1, 4, 5, 8]}
+          chosen={guess}
+          {...(first === null ? {} : { answer: first })}
+          revealed={answered}
+          disabled={answered}
+          onChoose={setGuess}
+          show={(value) => value}
+        />
+        {answered ? (
+          <div style={{ marginTop: 10 }}>
+            <div style={{ marginBottom: 6 }}>{t('Places in the queue', 'キューに入る個数')}</div>
+            <Choices
+              testId="link-qos-queue-size"
+              label={t('Places in the queue', 'キューに入る個数')}
+              options={BURST_QUEUES}
+              chosen={queue}
+              revealed={false}
+              disabled={false}
+              onChoose={setQueue}
+              show={(value) => value}
+            />
+          </div>
+        ) : null}
+        <button
+          type="button"
+          data-testid="link-qos-queue-send"
+          disabled={!ready}
+          onClick={send}
+          style={{
+            ...(ready ? LESSON_TEAL_BUTTON : LESSON_TEAL_BUTTON_DISABLED),
+            marginTop: 10,
+          }}
+        >
+          {ready
+            ? t(`Send the burst of ${BURST_PACKETS}`, `${BURST_PACKETS} 個を一度に送る`)
+            : t('Predict first', '先に予想を選んでください')}
+        </button>
+        {run && why ? (
+          <>
+            <BurstTimeline run={run} />
+            <div
+              role="status"
+              data-testid="link-qos-queue-verdict"
+              data-right={String(guess === first)}
+              style={{ marginTop: 8, lineHeight: 1.7 }}
+            >
+              {/* The guess was about the first burst; later ones are for trying things out. */}
+              {ran?.queuePackets === ASKED_QUEUE ? (
+                <strong>
+                  {guess === first
+                    ? t('As you predicted. ', '予想どおりです。')
+                    : t('Not what you predicted. ', '予想とちがいました。')}
+                </strong>
+              ) : null}
+              {t(why.en, why.ja)}
+            </div>
+          </>
+        ) : null}
+      </section>
+      {answered ? (
+        <LessonChallenges lessonId="link-qos" challenges={linkQosChallenges(ran)} />
+      ) : null}
+    </>
+  );
+}
+
 function DemoInner({
   topology,
   onQosChange,
@@ -752,9 +1027,12 @@ function DemoInner({
 }) {
   const t = useT();
   const { sendPacket, state, engine } = useSimulation();
-  const [burstResult, setBurstResult] = useState<string | null>(null);
-  const [burstParts, setBurstParts] = useState<string | null>(null);
-  const [burstMeasuredWith, setBurstMeasuredWith] = useState<string | null>(null);
+  const inFlight = useJourneyInFlight();
+  const [measured, setMeasured] = useState<Measured | null>(null);
+  const [guess, setGuess] = useState<number | null>(null);
+  // The first packet that arrived answers the question; later ones are for trying things out.
+  const [answer, setAnswer] = useState<number | null>(null);
+  const [askedOptions, setAskedOptions] = useState<number[] | null>(null);
   // Applying settings rebuilds the simulation engine a render or two later. A
   // packet sent in between went to the engine being replaced and showed no
   // result, so sending waits until the new engine is in place.
@@ -776,8 +1054,9 @@ function DemoInner({
     () => topology.edges.find((candidate) => candidate.id === 'e-r2-r3') ?? topology.edges[0],
     [topology.edges],
   );
+  const link = edge?.data?.link ?? {};
 
-  const sendBurst = async () => {
+  const sendOne = async () => {
     const packet = buildUdpPacket({
       srcNodeId: 'client-1',
       dstNodeId: 'server-1',
@@ -802,111 +1081,149 @@ function DemoInner({
       },
     });
     const trace = engine.getState().traces.find((candidate) => candidate.packetId === id) ?? null;
-    setBurstResult(burstOutcome(trace, t));
-    setBurstParts(burstBreakdown(trace, t));
     // The link as this send saw it, not as the fields read now.
-    setBurstMeasuredWith(trace ? burstSettings(edge?.data?.link ?? {}, t) : null);
+    setMeasured({ trace, link });
+    if (trace?.status === 'delivered' && answer === null) {
+      setAnswer(packetTime(link).total);
+      setAskedOptions(packetTimeOptions(link));
+    }
   };
 
+  const options = packetTimeOptions(link);
+  const answered = answer !== null && !inFlight;
+  const sending = measured !== null && inFlight;
+  const ready = answer !== null || (guess !== null && options.includes(guess));
+  const shown = sending ? null : measured;
+  const delivered = shown?.trace?.status === 'delivered';
+  const bandwidth = (link.bandwidthBps ?? DEFAULT_BANDWIDTH_BPS).toLocaleString('en-US');
+
   return (
-    <main
-      data-lesson-grid=""
-      style={{ display: 'grid', gridTemplateColumns: 'minmax(0, 1fr) 380px', height: '100%' }}
-    >
-      <div style={{ position: 'relative', minWidth: 0 }}>
-        <NetlabCanvas />
-      </div>
-      <aside
-        aria-label={t('Link QoS controls', 'リンクの QoS の操作')}
+    <LessonSplit pinned>
+      <LessonCanvas canvas={<NetlabCanvas />} />
+      <LessonPanel
+        defaultWidth={420}
+        maxWidth={640}
         style={{
           borderLeft: '1px solid var(--netlab-border-subtle)',
           background: 'var(--netlab-bg-panel)',
           color: 'var(--netlab-text-primary)',
-          overflow: 'auto',
-          padding: 14,
         }}
       >
         <div
-          data-testid="lesson-brief"
-          style={{
-            border: '1px solid var(--netlab-border-subtle)',
-            borderRadius: 8,
-            padding: '10px 12px',
-            marginBottom: 12,
-            fontSize: 12,
-            lineHeight: 1.7,
-          }}
+          style={{ display: 'grid', gridTemplateColumns: 'minmax(0, 1fr)', gap: 12, padding: 14 }}
         >
-          <strong>{t('What the time to cross a link is made of', 'リンクを渡る時間の内訳')}</strong>
-          {linkQosBrief(t).map((paragraph) => (
-            <div key={paragraph}>{paragraph}</div>
-          ))}
+          <div data-testid="lesson-brief" style={{ fontSize: 13, lineHeight: 1.7 }}>
+            <strong>
+              {t('What the time to cross a link is made of', 'リンクを渡る時間の内訳')}
+            </strong>
+            {linkQosBrief(t).map((paragraph) => (
+              <div key={paragraph}>{paragraph}</div>
+            ))}
+          </div>
+          <section style={{ ...LESSON_CARD, fontSize: 13 }}>
+            <div style={LESSON_LABEL}>{t('1. One packet', '1. パケット 1 個')}</div>
+            {answered ? null : (
+              <p style={{ margin: '0 0 8px', lineHeight: 1.6 }}>
+                {t(
+                  `The R2 → R3 link is set to ${bandwidth} bps with ${link.propagationDelayMs ?? 0} ms of propagation delay. How long does one ${BURST_PACKET_BYTES}-byte packet take to cross it?`,
+                  `R2 → R3 のリンクの設定は、帯域 ${bandwidth} bps、伝搬遅延 ${link.propagationDelayMs ?? 0} ms です。${BURST_PACKET_BYTES} バイトのパケット 1 個は、何 ms で渡るでしょう。`,
+                )}
+              </p>
+            )}
+            <Choices
+              testId="link-qos-guess"
+              label={t('Time to cross the link', 'リンクを渡る時間')}
+              options={askedOptions ?? options}
+              chosen={guess}
+              {...(answered && answer !== null ? { answer } : {})}
+              revealed={answered}
+              disabled={sending || answer !== null}
+              onChoose={setGuess}
+              show={(value) => `${value} ms`}
+            />
+            <div style={{ marginTop: 10 }}>
+              <LessonPinned>
+                <button
+                  type="button"
+                  data-testid="link-qos-burst"
+                  onClick={() => void sendOne()}
+                  disabled={applying || sending || !ready}
+                  style={
+                    applying || sending || !ready ? LESSON_TEAL_BUTTON_DISABLED : LESSON_TEAL_BUTTON
+                  }
+                >
+                  {sending
+                    ? t('Sending…', '送信中…')
+                    : ready
+                      ? t('Send one packet', 'パケットを 1 個送る')
+                      : t('Predict first', '先に予想を選んでください')}
+                </button>
+              </LessonPinned>
+            </div>
+            {shown ? (
+              <div style={{ marginTop: 10, lineHeight: 1.6 }}>
+                {delivered && answered ? (
+                  <strong data-testid="link-qos-verdict" data-right={String(guess === answer)}>
+                    {guess === answer
+                      ? t(`You predicted ${guess} ms: right.`, `予想は ${guess} ms。当たりです。`)
+                      : t(
+                          `You predicted ${guess} ms: it was ${answer} ms.`,
+                          `予想は ${guess} ms。実際は ${answer} ms でした。`,
+                        )}
+                  </strong>
+                ) : null}
+                <div role="status" data-testid="link-qos-burst-result">
+                  {burstOutcome(shown.trace, t)}
+                </div>
+                {delivered ? (
+                  <div data-testid="link-qos-burst-breakdown" style={{ fontFamily: 'monospace' }}>
+                    {burstBreakdown(shown.trace, t)}
+                  </div>
+                ) : null}
+                <div
+                  data-testid="link-qos-burst-settings"
+                  style={{ color: 'var(--netlab-text-secondary)' }}
+                >
+                  {burstSettings(shown.link, t)}
+                </div>
+              </div>
+            ) : null}
+            {shown && delivered ? (
+              <div data-testid="link-qos-worked" style={{ marginTop: 8, lineHeight: 1.7 }}>
+                {linkQosWorked(shown.link, t).map((paragraph) => (
+                  <div key={paragraph}>{paragraph}</div>
+                ))}
+              </div>
+            ) : null}
+          </section>
+          {answered ? <BurstCard link={link} /> : null}
+          <div>
+            {edge && (
+              // Re-read the fields whenever the link changes, including from the
+              // advanced editor below.
+              <QosFields key={JSON.stringify(link)} link={link} onQosChange={applyQos} />
+            )}
+            {/* The text form for the whole configuration stays, for a reader who
+                already knows the grammar; a beginner uses the fields above. */}
+            <details data-testid="link-qos-advanced" style={{ marginTop: 14 }}>
+              <summary
+                data-testid="link-qos-advanced-toggle"
+                style={{ cursor: 'pointer', fontSize: 12 }}
+              >
+                {t('Advanced: every setting as text', '詳細設定 (上級者向け・テキストで編集)')}
+              </summary>
+              {edge && <LinkDetailPanel edge={edge} onQosChange={applyQos} />}
+            </details>
+          </div>
+          {shown ? (
+            <div>
+              <TraceSummary />
+              <PacketTimeline />
+            </div>
+          ) : null}
         </div>
-        <button
-          type="button"
-          data-testid="link-qos-burst"
-          onClick={sendBurst}
-          disabled={applying}
-          style={LESSON_BUTTON}
-        >
-          {t('Send QoS burst', 'QoS を試すパケットを送る')}
-        </button>
-        {burstResult && (
-          <div
-            role="status"
-            data-testid="link-qos-burst-result"
-            style={{ marginTop: 8, fontSize: 12, lineHeight: 1.5 }}
-          >
-            {burstResult}
-          </div>
-        )}
-        {burstResult && burstParts && (
-          <div
-            data-testid="link-qos-burst-breakdown"
-            style={{ marginTop: 2, fontSize: 12, lineHeight: 1.5, fontFamily: 'monospace' }}
-          >
-            {burstParts}
-          </div>
-        )}
-        {burstResult && burstMeasuredWith && (
-          <div
-            data-testid="link-qos-burst-settings"
-            style={{
-              marginTop: 2,
-              fontSize: 12,
-              lineHeight: 1.5,
-              color: 'var(--netlab-text-secondary)',
-            }}
-          >
-            {burstMeasuredWith}
-          </div>
-        )}
-        {edge && (
-          // Re-read the fields whenever the link changes, including from the
-          // advanced editor below.
-          <QosFields
-            key={JSON.stringify(edge.data?.link ?? {})}
-            link={edge.data?.link ?? {}}
-            onQosChange={applyQos}
-          />
-        )}
-        {/* The text form for the whole configuration stays, for a reader who
-            already knows the grammar; a beginner uses the fields above. */}
-        <details data-testid="link-qos-advanced" style={{ marginTop: 14 }}>
-          <summary
-            data-testid="link-qos-advanced-toggle"
-            style={{ cursor: 'pointer', fontSize: 12 }}
-          >
-            {t('Advanced: every setting as text', '詳細設定 (上級者向け・テキストで編集)')}
-          </summary>
-          {edge && <LinkDetailPanel edge={edge} onQosChange={applyQos} />}
-        </details>
-        <div style={{ marginTop: 14 }}>
-          <TraceSummary />
-          <PacketTimeline />
-        </div>
-      </aside>
-    </main>
+      </LessonPanel>
+    </LessonSplit>
   );
 }
 
@@ -916,7 +1233,7 @@ export default function LinkQosDemo() {
   return (
     <DemoShell
       title="Per-Link QoS"
-      desc="Bandwidth, propagation delay, seeded loss, and drop-tail queue annotations on one bottleneck link."
+      desc="How long one packet takes to cross a link, and what happens when eight arrive at once."
     >
       <NetlabProvider topology={topology}>
         <SimulationProvider>

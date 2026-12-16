@@ -5,7 +5,7 @@
 import * as templates from './templates';
 import { checksToCount } from './model/closedSet';
 import type { AttemptMeta } from './store/attemptStore';
-import { isAttempted, levelSummary } from './store/estimate';
+import { EXERCISE_LEVELS, isAttempted, levelSummary } from './store/estimate';
 import type { AttemptRecord } from './store/types';
 import type {
   Exercise,
@@ -95,6 +95,12 @@ export function levelTemplates(level: ExerciseLevel): readonly TemplateInfo[] {
 export function exercisePool(level: ExerciseLevel): readonly string[] {
   return templates.buildPool(level);
 }
+
+/**
+ * The levels that have exercises. A level with none is not offered: "no
+ * exercises at this level yet" read as a dead end (REQ-624, REQ-675).
+ */
+export const OFFERED_LEVELS = EXERCISE_LEVELS.filter((level) => exercisePool(level).length > 0);
 
 /**
  * The exercise to do next at a level: not from a template to avoid (the one

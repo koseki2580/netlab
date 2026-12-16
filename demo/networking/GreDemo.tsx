@@ -1,17 +1,26 @@
 import { useState } from 'react';
 import { NetlabCanvas } from '../../src/components/NetlabCanvas';
-import { PacketStructureViewer } from '../../src/components/simulation/PacketStructureViewer';
+import { useJourneyInFlight } from '../../src/components/simulation/usePacketInFlight';
 import { SimulationProvider, useSimulation } from '../../src/simulation/SimulationContext';
 import type { RouterInterface } from '../../src/types/routing';
-import type { HopTunnel } from '../../src/types/simulation';
+import type { PacketTrace } from '../../src/types/simulation';
 import type { NetlabNode, NetworkTopology } from '../../src/types/topology';
 import { NetlabProvider } from '../components/PhoneNetlabProvider';
 import DemoShell from '../DemoShell';
 import { useT } from '../localeContext';
-import { LESSON_PANEL } from '../components/lessonStyles';
-
-const SITE_A_KEY = 100;
-const OTHER_KEY = 200;
+import { LessonChallenges } from '../components/LessonChallenges';
+import { LessonCanvas, LessonPanel, LessonSplit, LessonStepBar } from '../components/LessonPanel';
+import { LESSON_CARD, LESSON_LABEL } from '../components/lessonStyles';
+import {
+  GRE_KEYS,
+  GRE_START_KEY,
+  GRE_TARGET,
+  greChallenges,
+  greLessonActions,
+  greWhy,
+  readGreRun,
+} from './greLesson';
+import { LessonText, PacketBytes, PredictAndSend } from './PredictAndSend';
 
 const iface = (
   id: string,
@@ -42,10 +51,13 @@ const router = (
 });
 
 /** Host A — Site A CE — Underlay — Site B CE — Host B, with a GRE tunnel between the CEs. */
-export function greTopology(siteBKey: number): NetworkTopology {
+export function greTopology(
+  siteBKey: number = GRE_START_KEY,
+  siteAKey: number = GRE_START_KEY,
+): NetworkTopology {
   return {
     nodes: [
-      host('host-a', 'Host A', '10.0.0.10', 20, 110),
+      host('host-a', 'Host A', '10.0.0.10', 170, 110),
       router(
         'r1',
         'Site A CE',
@@ -57,7 +69,7 @@ export function greTopology(siteBKey: number): NetworkTopology {
             greTunnel: {
               sourceIp: '198.51.100.1',
               destinationIp: '198.51.100.6',
-              key: SITE_A_KEY,
+              key: siteAKey,
             },
           }),
         ],
@@ -105,7 +117,7 @@ export function greTopology(siteBKey: number): NetworkTopology {
           { destination: '10.0.0.0/24', nextHop: '172.16.0.1', metric: 10 },
         ],
       ),
-      host('host-b', 'Host B', '10.0.1.10', 780, 110),
+      host('host-b', 'Host B', '10.0.1.10', 630, 110),
     ],
     edges: [
       { id: 'a-r1', source: 'host-a', target: 'r1', targetHandle: 'r1-lan' },
@@ -131,101 +143,279 @@ export function greTopology(siteBKey: number): NetworkTopology {
 }
 
 export default function GreDemo() {
-  const [siteBKey, setSiteBKey] = useState(SITE_A_KEY);
+  const [siteAKey, setSiteAKey] = useState<number>(GRE_START_KEY);
+  const [siteBKey, setSiteBKey] = useState<number>(GRE_START_KEY);
   return (
-    <DemoShell title="GRE Tunnel" desc="Send a ping through a GRE tunnel over an IPv4 underlay.">
-      <NetlabProvider key={siteBKey} topology={greTopology(siteBKey)}>
+    <DemoShell
+      title="GRE Tunnel"
+      desc="Send a ping between two sites across a network that knows neither of them."
+    >
+      <NetlabProvider key={`${siteAKey}-${siteBKey}`} topology={greTopology(siteBKey, siteAKey)}>
         <SimulationProvider>
-          <GreDemoInner siteBKey={siteBKey} onChangeKey={setSiteBKey} />
+          <GreDemoInner
+            siteAKey={siteAKey}
+            siteBKey={siteBKey}
+            onSiteAKey={setSiteAKey}
+            onSiteBKey={setSiteBKey}
+          />
         </SimulationProvider>
       </NetlabProvider>
     </DemoShell>
   );
 }
 
-interface Result {
-  readonly tunnel: HopTunnel;
-  readonly delivered: boolean;
+/** One end's key. Each choice builds the network again, with nothing sent on it yet. */
+function KeyChoice({
+  testId,
+  label,
+  value,
+  onChange,
+  disabled,
+}: {
+  testId: string;
+  label: string;
+  value: number;
+  onChange: (key: number) => void;
+  disabled: boolean;
+}) {
+  return (
+    <label style={{ display: 'flex', alignItems: 'center', gap: 8, fontSize: 13 }}>
+      {label}
+      <select
+        data-testid={testId}
+        value={value}
+        disabled={disabled}
+        style={{ minHeight: 44, minWidth: 72, fontSize: 13 }}
+        onChange={(event) => onChange(Number(event.target.value))}
+      >
+        {GRE_KEYS.map((key) => (
+          <option key={key} value={key}>
+            {key}
+          </option>
+        ))}
+      </select>
+    </label>
+  );
 }
 
 function GreDemoInner({
+  siteAKey,
   siteBKey,
-  onChangeKey,
+  onSiteAKey,
+  onSiteBKey,
 }: {
+  siteAKey: number;
   siteBKey: number;
-  onChangeKey: (key: number) => void;
+  onSiteAKey: (key: number) => void;
+  onSiteBKey: (key: number) => void;
 }) {
   const t = useT();
   const { engine } = useSimulation();
-  const [result, setResult] = useState<Result | null>(null);
-
-  const send = async () => {
-    engine.clear();
-    const trace = await engine.ping('host-a', '10.0.1.10');
-    const wrap = trace.hops.find((hop) => hop.tunnel?.stage === 'encap');
-    const underlay = trace.hops.find((hop) => hop.nodeId === 'internet' && hop.protocol === 'GRE');
-    engine.selectTrace(trace.packetId);
-    if (underlay) engine.selectHop(underlay.step);
-    if (wrap?.tunnel) setResult({ tunnel: wrap.tunnel, delivered: trace.status === 'delivered' });
-  };
+  const inFlight = useJourneyInFlight();
+  const [trace, setTrace] = useState<PacketTrace | null>(null);
+  const run = readGreRun(trace, siteBKey);
+  const sending = run !== null && inFlight;
+  const revealed = run !== null && !inFlight;
+  const send = async () => setTrace(await greLessonActions(engine).send());
+  const stepOf = (nodeId: string, protocol: string) =>
+    trace?.hops.find(
+      (hop) => hop.nodeId === nodeId && hop.event === 'forward' && hop.protocol === protocol,
+    )?.step;
 
   return (
-    <div
-      data-lesson-grid=""
-      style={{
-        display: 'grid',
-        gridTemplateColumns: 'minmax(0, 1fr) 360px',
-        gap: 16,
-        minHeight: 620,
-      }}
-    >
-      <section style={{ minHeight: 560, border: '1px solid var(--netlab-border-subtle)' }}>
-        <NetlabCanvas style={{ height: 300 }} />
-        <div data-testid="gre-hex">
-          <PacketStructureViewer />
-        </div>
-      </section>
-      <aside style={{ display: 'flex', flexDirection: 'column', gap: 12 }}>
-        <button type="button" data-testid="gre-send" onClick={() => void send()}>
-          {t('Send a ping through the tunnel', 'トンネルに ping を送る')}
-        </button>
-        <button
-          type="button"
-          data-testid="gre-key-change"
-          onClick={() => onChangeKey(siteBKey === SITE_A_KEY ? OTHER_KEY : SITE_A_KEY)}
+    <LessonSplit pinned>
+      <LessonCanvas canvas={<NetlabCanvas />} />
+      <LessonStepBar step={false} />
+      <LessonPanel
+        defaultWidth={460}
+        maxWidth={720}
+        style={{
+          background: 'var(--netlab-bg-primary)',
+          borderLeft: '1px solid var(--netlab-bg-surface)',
+        }}
+      >
+        <div
+          style={{ display: 'grid', gridTemplateColumns: 'minmax(0, 1fr)', gap: 12, padding: 12 }}
         >
-          {siteBKey === SITE_A_KEY
-            ? t('Change Site B’s tunnel key', 'Site B のトンネルキーを変える')
-            : t('Restore Site B’s tunnel key', 'Site B のトンネルキーを元に戻す')}
-        </button>
-        <div style={LESSON_PANEL}>
-          <h3 style={{ marginTop: 0 }}>{t('Outer header', '外側のヘッダ')}</h3>
-          <div data-testid="gre-outer">
-            {result
-              ? `${t('Outer IP:', '外側 IP:')} ${result.tunnel.outerSrc} → ${result.tunnel.outerDst} / proto 47`
-              : t('Send a ping to see it.', 'ping を送ると表示されます。')}
+          <LessonText testId="lesson-brief">
+            <strong>
+              {t(
+                'Two sites, and a network between them that knows neither',
+                '2 つの拠点と、どちらも知らない途中のネットワーク',
+              )}
+            </strong>
+            <div>
+              {t(
+                'Host A (10.0.0.0/24) wants to reach Host B (10.0.1.0/24). The Underlay router between the sites has routes for 198.51.100.0/30 and 198.51.100.4/30 only. GRE (RFC 2784) puts the whole packet inside another IPv4 packet: Site A’s router adds a GRE header and a new outer IP header, and Site B’s router takes them off.',
+                'Host A（10.0.0.0/24）から Host B（10.0.1.0/24）へ送ります。拠点の間にある Underlay ルータが持つ経路は、198.51.100.0/30 と 198.51.100.4/30 だけです。GRE（RFC 2784）は、パケットを丸ごと別の IPv4 パケットの中に入れます。Site A のルータが GRE ヘッダと新しい外側の IP ヘッダを付け、Site B のルータがそれを外します。',
+              )}
+            </div>
+            <table
+              style={{ borderCollapse: 'collapse', marginTop: 6, width: '100%' }}
+              data-testid="gre-addresses"
+            >
+              <thead>
+                <tr style={{ textAlign: 'left', color: 'var(--netlab-text-secondary)' }}>
+                  <th style={CELL} />
+                  <th style={CELL}>{t('To the underlay', 'アンダーレイ側')}</th>
+                  <th style={CELL}>{t('Tunnel', 'トンネル')}</th>
+                </tr>
+              </thead>
+              <tbody style={{ fontFamily: 'monospace' }}>
+                <tr>
+                  <td style={CELL}>Site A CE</td>
+                  <td style={CELL}>198.51.100.1</td>
+                  <td style={CELL}>172.16.0.1</td>
+                </tr>
+                <tr>
+                  <td style={CELL}>Site B CE</td>
+                  <td style={CELL}>198.51.100.6</td>
+                  <td style={CELL}>172.16.0.2</td>
+                </tr>
+              </tbody>
+            </table>
+            <div style={{ marginTop: 6 }}>
+              {t(
+                'The GRE header can carry a key (RFC 2890), a number each end is set to. The sender writes its own.',
+                'GRE ヘッダにはキー（RFC 2890）という番号を入れられます。番号は両端にそれぞれ設定し、送る側は自分の番号を書きます。',
+              )}
+            </div>
+          </LessonText>
+          <div style={{ display: 'flex', flexWrap: 'wrap', gap: '6px 16px' }}>
+            <KeyChoice
+              testId="gre-key-a"
+              label={t('Site A’s key', 'Site A のキー')}
+              value={siteAKey}
+              onChange={onSiteAKey}
+              disabled={sending}
+            />
+            <KeyChoice
+              testId="gre-key-b"
+              label={t('Site B’s key', 'Site B のキー')}
+              value={siteBKey}
+              onChange={onSiteBKey}
+              disabled={sending}
+            />
           </div>
-          <div data-testid="gre-shim">GRE key: {result?.tunnel.key ?? '—'}</div>
-        </div>
-        <div style={LESSON_PANEL}>
-          <h3 style={{ marginTop: 0 }}>{t('Inner packet', '内側のパケット')}</h3>
-          <div data-testid="gre-inner">
-            {result
-              ? `${t('Inner IP:', '内側 IP:')} ${result.tunnel.innerSrc} → ${result.tunnel.innerDst}`
-              : '—'}
-          </div>
-          <div data-testid="gre-status">
-            {!result
-              ? '—'
-              : result.delivered
-                ? t('Tunnel delivers inner packet', 'トンネルが内側のパケットを届けます')
-                : t(
-                    'Tunnel isolated by key mismatch',
-                    'キーが一致しないため、トンネルは内側のパケットを届けません',
+          <PredictAndSend
+            prefix="gre"
+            questions={[
+              {
+                id: 'read',
+                question: {
+                  en: 'Host A pings Host B. Which destination address does the Underlay router read?',
+                  ja: 'Host A が Host B に ping します。Underlay ルータが読む宛先アドレスは？',
+                },
+                options: [
+                  {
+                    id: 'inner',
+                    label: { en: `${GRE_TARGET} (Host B)`, ja: `${GRE_TARGET}（Host B）` },
+                  },
+                  {
+                    id: 'tunnel',
+                    label: {
+                      en: '172.16.0.2 (the far end’s tunnel address)',
+                      ja: '172.16.0.2（反対側のトンネルのアドレス）',
+                    },
+                  },
+                  {
+                    id: 'outer',
+                    label: {
+                      en: '198.51.100.6 (the far end’s underlay address)',
+                      ja: '198.51.100.6（反対側のアンダーレイのアドレス）',
+                    },
+                  },
+                ],
+                answer: run?.read,
+              },
+              {
+                id: 'end',
+                question: {
+                  en: `With key ${siteAKey} at Site A and ${siteBKey} at Site B, where does the ping end?`,
+                  ja: `Site A のキーが ${siteAKey}、Site B のキーが ${siteBKey} のとき、ping はどこまで行く？`,
+                },
+                options: [
+                  {
+                    id: 'underlay',
+                    label: {
+                      en: 'At Underlay: it has no route to 10.0.1.0/24',
+                      ja: 'Underlay で止まる。10.0.1.0/24 への経路がない',
+                    },
+                  },
+                  {
+                    id: 'site-b',
+                    label: {
+                      en: 'At Site B’s router, which drops it',
+                      ja: 'Site B のルータで捨てられる',
+                    },
+                  },
+                  {
+                    id: 'host-b',
+                    label: { en: 'Host B gets it', ja: 'Host B に届く' },
+                  },
+                ],
+                answer: run?.end,
+              },
+            ]}
+            sendLabel={{ en: 'Send the ping', ja: 'ping を送る' }}
+            onSend={() => void send()}
+            onAgain={() => {
+              engine.clear();
+              setTrace(null);
+            }}
+            revealed={revealed}
+            sending={sending}
+            why={run ? greWhy(run) : undefined}
+          />
+          {run && revealed ? (
+            <>
+              <div style={LESSON_CARD}>
+                <div style={LESSON_LABEL}>
+                  {t(
+                    'On the underlay, from the outside in',
+                    'アンダーレイ上のパケット（外側から順に）',
                   )}
-          </div>
+                </div>
+                <ol style={{ margin: 0, paddingLeft: 20, lineHeight: 1.8 }}>
+                  <li data-testid="gre-outer">
+                    {t('Outer IP', '外側の IP')} {run.outerSrc} → {run.outerDst},{' '}
+                    {t('protocol 47 (GRE)', 'プロトコル 47（GRE）')}
+                  </li>
+                  <li data-testid="gre-shim">
+                    {t('GRE, key', 'GRE、キー')} {run.key}
+                  </li>
+                  <li data-testid="gre-inner">
+                    {t('Inner IP', '内側の IP')} {run.innerSrc} → {run.innerDst}
+                  </li>
+                </ol>
+              </div>
+              <PacketBytes
+                testId="gre-hex"
+                places={[
+                  {
+                    id: 'before',
+                    label: { en: 'Leaving Host A', ja: 'Host A を出たとき' },
+                    step: stepOf('host-a', 'ICMP'),
+                  },
+                  {
+                    id: 'tunnel',
+                    label: { en: 'In the underlay', ja: 'アンダーレイの中' },
+                    step: stepOf('internet', 'GRE'),
+                  },
+                ]}
+              />
+            </>
+          ) : null}
+          {/* From the start; reached only by the ping on this network. */}
+          <LessonChallenges
+            lessonId="gre"
+            challenges={greChallenges(trace, siteBKey)}
+            pending={inFlight}
+          />
         </div>
-      </aside>
-    </div>
+      </LessonPanel>
+    </LessonSplit>
   );
 }
+
+const CELL = { padding: '2px 10px 2px 0', fontWeight: 400 } as const;

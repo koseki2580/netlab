@@ -3,7 +3,7 @@ import { expect, test } from './fixtures/harness';
 /** REQ-382 — streaming telemetry: predict the poll's peak, then compare (TC-1863). */
 test.use({ appLocale: 'ja', viewportPreset: 'desktop' });
 
-test('TC-1863: the poll shows 20.7 % where the stream shows 100 %, and misses the outage ON_CHANGE reports', async ({
+test('TC-1863, TC-3635: the poll shows 20.7 % where the stream shows 100 %, and misses the outage ON_CHANGE reports', async ({
   page,
   demoPage,
 }) => {
@@ -15,6 +15,13 @@ test('TC-1863: the poll shows 20.7 % where the stream shows 100 %, and misses th
   await expect(page.getByTestId('telemetry-reveal')).toHaveAttribute('data-right', 'false');
   await expect(page.getByTestId('telemetry-poll')).toHaveAttribute('data-peak', '20.7');
   await expect(page.getByTestId('telemetry-stream')).toHaveAttribute('data-peak', '100');
+  // TC-3635: what each monitor recorded of the outage waits for its own answer.
+  await expect(page.getByTestId('telemetry-status')).toHaveCount(0);
+  await page.getByTestId('telemetry-outage-guess-polls-late').click();
+  await expect(page.getByTestId('telemetry-outage-send')).toBeDisabled();
+  await page.getByTestId('telemetry-outage-guess-stream-2').click();
+  await page.getByTestId('telemetry-outage-send').click();
+  await expect(page.getByTestId('telemetry-outage-verdict')).toHaveAttribute('data-right', 'false');
   await expect(page.getByTestId('telemetry-polled')).toHaveText('5:00 UP, 10:00 UP');
   await expect(page.getByTestId('telemetry-changes')).toHaveText('6:40 DOWN, 7:10 UP');
 });

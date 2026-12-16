@@ -33,6 +33,15 @@ import { localiseTopology } from '../model/text';
 
 export const PACKET_LEVELS: readonly ExerciseLevel[] = [1, 2, 3, 4, 5];
 
+/** What each packet level is about. */
+export const PACKET_LEVEL_NAMES: Readonly<Record<ExerciseLevel, Localised>> = {
+  1: { en: 'Addresses: where a packet goes', ja: 'アドレス：パケットはどこへ行くか' },
+  2: { en: 'TTL, MAC, ports and lists', ja: 'TTL・MAC・ポートと一覧' },
+  3: { en: 'MTU, splitting, and the frame on each cable', ja: 'MTU・分割・区間ごとのフレーム' },
+  4: { en: 'Whole splits and several faults', ja: '分割のすべてと、いくつもの原因' },
+  5: { en: 'Tunnels and labels: GRE, VXLAN, MPLS', ja: 'トンネルとラベル：GRE・VXLAN・MPLS' },
+};
+
 export const tracked = (id: string): string => `${PACKET_TRACK_PREFIX}${id}`;
 export const untracked = (id: string): string =>
   id.startsWith(PACKET_TRACK_PREFIX) ? id.slice(PACKET_TRACK_PREFIX.length) : id;

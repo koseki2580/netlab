@@ -1,6 +1,7 @@
 import { useEffect, useMemo, useState } from 'react';
 import { NetlabCanvas } from '../../src/components/NetlabCanvas';
 import { PacketTimeline } from '../../src/components/simulation/PacketTimeline';
+import { useJourneyInFlight } from '../../src/components/simulation/usePacketInFlight';
 import { SimulationProvider, useSimulation } from '../../src/simulation/SimulationContext';
 import { LessonChallenges } from '../components/LessonChallenges';
 import { RuleBreak } from '../components/RuleBreak';
@@ -71,12 +72,18 @@ const ALGORITHMS: readonly {
   },
 ];
 
+interface SentRequest {
+  readonly backend: number;
+  readonly port: number;
+  readonly clientIp: string;
+}
+
 /** Sends one request through the simulator when asked, inside the provider of its server. */
 function Sender({
   request,
   onSent,
 }: {
-  request: { backend: number; port: number } | null;
+  request: SentRequest | null;
   onSent: (text: string) => void;
 }) {
   const { engine } = useSimulation();
@@ -85,7 +92,7 @@ function Sender({
     if (!request) return;
     let live = true;
     void (async () => {
-      const packet = synToVip(request.backend, request.port);
+      const packet = synToVip(request.backend, request.port, request.clientIp);
       await engine.send(packet);
       const trace = engine.getState().traces.find((candidate) => candidate.packetId === packet.id);
       const rewrite = trace?.hops.find((hop) => hop.natTranslation)?.natTranslation;
@@ -106,6 +113,21 @@ function Sender({
   return null;
 }
 
+/** Where the request went, once its packet has stopped on the diagram (REQ-591). */
+function SentResult({ text }: { text: string }) {
+  const t = useT();
+  const inFlight = useJourneyInFlight();
+  return (
+    <p
+      data-testid={inFlight ? 'lb-sending' : 'lb-sent'}
+      role="status"
+      style={{ margin: '8px 0 0', lineHeight: 1.7 }}
+    >
+      {inFlight ? t('Sending…', '送信中…') : text}
+    </p>
+  );
+}
+
 /** The lesson, inside DemoShell so it reads the page's language (L023). */
 function LoadBalancerLesson() {
   const t = useT();
@@ -114,7 +136,7 @@ function LoadBalancerLesson() {
   const [guess, setGuess] = useState<Algorithm | null>(null);
   const [revealed, setRevealed] = useState(false);
   const [selected, setSelected] = useState(0);
-  const [sending, setSending] = useState<{ backend: number; port: number } | null>(null);
+  const [sending, setSending] = useState<SentRequest | null>(null);
   const [sentText, setSentText] = useState<string | null>(null);
   const [broken, setBroken] = useState(false);
   const ruleBreak = loadBalancerRuleBreak();
@@ -137,10 +159,12 @@ function LoadBalancerLesson() {
       ? 'least-connections'
       : 'round-robin';
   const backend = sending?.backend ?? assignments[selected]?.server ?? 0;
-  const topology = useMemo(() => lbTopology(backend), [backend]);
+  const clientIp =
+    sending?.clientIp ?? assignments[selected]?.request.clientIp ?? REQUESTS[0]!.clientIp;
+  const topology = useMemo(() => lbTopology(backend, clientIp), [backend, clientIp]);
 
   return (
-    <NetlabProvider key={backend} topology={topology}>
+    <NetlabProvider key={`${backend}/${clientIp}`} topology={topology}>
       <SimulationProvider useMainThread>
         <Sender request={sending} onSent={setSentText} />
         <LessonSplit pinned>
@@ -218,149 +242,151 @@ function LoadBalancerLesson() {
                   }}
                   onClick={() => setRevealed(true)}
                 >
-                  {t('Compare them below', '下で比べる')}
+                  {t('Compare them', '比べてみる')}
                 </button>
               )}
             </div>
 
-            <div style={LESSON_CARD} data-testid="lb-algorithms">
-              <div role="tablist" style={{ display: 'flex', gap: 6, flexWrap: 'wrap' }}>
-                {ALGORITHMS.map((a) => (
-                  <button
-                    key={a.id}
-                    type="button"
-                    role="tab"
-                    aria-selected={shownAlgorithm === a.id}
-                    data-testid={`lb-algorithm-${a.id}`}
-                    disabled={broken}
-                    onClick={() => setAlgorithm(a.id)}
-                    style={lessonChoice(shownAlgorithm === a.id)}
-                  >
-                    {t(a.en, a.ja)}
-                  </button>
-                ))}
-              </div>
-              <p style={{ margin: '8px 0' }}>
-                {t(...ALGORITHMS.find((a) => a.id === shownAlgorithm)!.how)}
-              </p>
-              {broken ? (
-                <p
-                  data-testid="lb-rule-off"
-                  style={{
-                    margin: '0 0 8px',
-                    fontSize: 13,
-                    fontWeight: 700,
-                    color: 'var(--netlab-accent-red)',
-                  }}
-                >
-                  {t(
-                    'Rule off: no health check. As in the question, web2 has crashed and refuses every connection, but stays in the choice. The algorithm and the checkboxes are locked until the rule is restored.',
-                    '規則なし：ヘルスチェックがありません。問題と同じく web2 は故障して接続をすべて拒否しますが、選ぶ対象に残っています。規則を元に戻すまで割り当て方とチェックボックスは変えられません。',
-                  )}
-                </p>
-              ) : null}
-              <div style={{ display: 'flex', gap: 12, flexWrap: 'wrap', marginBottom: 8 }}>
-                {SERVERS.map((name, index) => (
-                  <label
-                    key={name}
-                    style={{ display: 'flex', alignItems: 'center', gap: 4, minHeight: 44 }}
-                  >
-                    <input
-                      type="checkbox"
-                      data-testid={`lb-up-${name}`}
-                      checked={broken ? true : up[index]}
+            {revealed ? (
+              <div style={LESSON_CARD} data-testid="lb-algorithms">
+                <div role="tablist" style={{ display: 'flex', gap: 6, flexWrap: 'wrap' }}>
+                  {ALGORITHMS.map((a) => (
+                    <button
+                      key={a.id}
+                      type="button"
+                      role="tab"
+                      aria-selected={shownAlgorithm === a.id}
+                      data-testid={`lb-algorithm-${a.id}`}
                       disabled={broken}
-                      onChange={() =>
-                        setUp((previous) =>
-                          previous.map((value, i) => (i === index ? !value : value)),
-                        )
-                      }
-                      style={{ width: 20, height: 20 }}
-                    />
-                    {broken && DEAD[index]
-                      ? t(
-                          `${name}: crashed, no health check`,
-                          `${name}：故障中、ヘルスチェックなし`,
-                        )
-                      : t(`${name} passes its health check`, `${name} はヘルスチェックに合格`)}
-                  </label>
-                ))}
-              </div>
-              <div
-                data-testid="lb-servers"
-                data-broken={String(broken)}
-                style={{ display: 'grid', gap: 4 }}
-              >
-                {SERVERS.map((name, index) => (
-                  <div
-                    key={name}
-                    data-server={name}
-                    data-requests={counts[index]}
-                    data-peak={peaks[index]}
-                    data-failed={failedOn[index]}
-                  >
-                    <span style={{ fontFamily: 'monospace' }}>{name}</span>{' '}
-                    <span
-                      aria-hidden
-                      style={{
-                        display: 'inline-block',
-                        height: 10,
-                        width: `${(peaks[index] ?? 0) * 24}px`,
-                        background: 'var(--netlab-accent-cyan)',
-                        verticalAlign: 'middle',
-                      }}
-                    />{' '}
-                    {failedOn[index]
-                      ? t(
-                          `${counts[index]} requests, all ${failedOn[index]} refused`,
-                          `${counts[index]} 件、${failedOn[index]} 件すべて拒否`,
-                        )
-                      : t(
-                          `${counts[index]} requests, at most ${peaks[index]} open at once`,
-                          `${counts[index]} 件、同時に最大 ${peaks[index]} 接続`,
-                        )}
-                  </div>
-                ))}
-              </div>
-              <table
-                style={{ width: '100%', borderCollapse: 'collapse', fontSize: 13, marginTop: 8 }}
-              >
-                <thead>
-                  <tr style={{ textAlign: 'left', color: 'var(--netlab-text-secondary)' }}>
-                    <th style={{ padding: 2 }}>#</th>
-                    <th style={{ padding: 2 }}>{t('Client', 'クライアント')}</th>
-                    <th style={{ padding: 2 }}>{t('Long?', '長い？')}</th>
-                    <th style={{ padding: 2 }}>{t('Server', 'サーバ')}</th>
-                  </tr>
-                </thead>
-                <tbody>
-                  {assignments.map((assignment, index) => (
-                    <tr
-                      key={assignment.request.id}
-                      data-testid={`lb-row-${assignment.request.id}`}
-                      aria-selected={selected === index}
-                      onClick={() => setSelected(index)}
-                      style={{
-                        cursor: 'pointer',
-                        background: selected === index ? 'var(--netlab-bg-surface)' : undefined,
-                      }}
+                      onClick={() => setAlgorithm(a.id)}
+                      style={lessonChoice(shownAlgorithm === a.id)}
                     >
-                      <td style={{ padding: 2 }}>{assignment.request.id}</td>
-                      <td style={{ padding: 2, fontFamily: 'monospace' }}>
-                        {assignment.request.clientIp}
-                      </td>
-                      <td style={{ padding: 2 }}>
-                        {assignment.request.duration > 2 ? t('long', '長い') : ''}
-                      </td>
-                      <td style={{ padding: 2, fontFamily: 'monospace' }}>
-                        {SERVERS[assignment.server]}
-                        {assignment.failed ? t(' ✕ refused', ' ✕ 拒否') : ''}
-                      </td>
-                    </tr>
+                      {t(a.en, a.ja)}
+                    </button>
                   ))}
-                </tbody>
-              </table>
-            </div>
+                </div>
+                <p style={{ margin: '8px 0' }}>
+                  {t(...ALGORITHMS.find((a) => a.id === shownAlgorithm)!.how)}
+                </p>
+                {broken ? (
+                  <p
+                    data-testid="lb-rule-off"
+                    style={{
+                      margin: '0 0 8px',
+                      fontSize: 13,
+                      fontWeight: 700,
+                      color: 'var(--netlab-accent-red)',
+                    }}
+                  >
+                    {t(
+                      'Rule off: no health check. As in the question, web2 has crashed and refuses every connection, but stays in the choice. The algorithm and the checkboxes are locked until the rule is restored.',
+                      '規則なし：ヘルスチェックがありません。問題と同じく web2 は故障して接続をすべて拒否しますが、選ぶ対象に残っています。規則を元に戻すまで割り当て方とチェックボックスは変えられません。',
+                    )}
+                  </p>
+                ) : null}
+                <div style={{ display: 'flex', gap: 12, flexWrap: 'wrap', marginBottom: 8 }}>
+                  {SERVERS.map((name, index) => (
+                    <label
+                      key={name}
+                      style={{ display: 'flex', alignItems: 'center', gap: 4, minHeight: 44 }}
+                    >
+                      <input
+                        type="checkbox"
+                        data-testid={`lb-up-${name}`}
+                        checked={broken ? true : up[index]}
+                        disabled={broken}
+                        onChange={() =>
+                          setUp((previous) =>
+                            previous.map((value, i) => (i === index ? !value : value)),
+                          )
+                        }
+                        style={{ width: 20, height: 20 }}
+                      />
+                      {broken && DEAD[index]
+                        ? t(
+                            `${name}: crashed, no health check`,
+                            `${name}：故障中、ヘルスチェックなし`,
+                          )
+                        : t(`${name} passes its health check`, `${name} はヘルスチェックに合格`)}
+                    </label>
+                  ))}
+                </div>
+                <div
+                  data-testid="lb-servers"
+                  data-broken={String(broken)}
+                  style={{ display: 'grid', gap: 4 }}
+                >
+                  {SERVERS.map((name, index) => (
+                    <div
+                      key={name}
+                      data-server={name}
+                      data-requests={counts[index]}
+                      data-peak={peaks[index]}
+                      data-failed={failedOn[index]}
+                    >
+                      <span style={{ fontFamily: 'monospace' }}>{name}</span>{' '}
+                      <span
+                        aria-hidden
+                        style={{
+                          display: 'inline-block',
+                          height: 10,
+                          width: `${(peaks[index] ?? 0) * 24}px`,
+                          background: 'var(--netlab-accent-cyan)',
+                          verticalAlign: 'middle',
+                        }}
+                      />{' '}
+                      {failedOn[index]
+                        ? t(
+                            `${counts[index]} requests, all ${failedOn[index]} refused`,
+                            `${counts[index]} 件、${failedOn[index]} 件すべて拒否`,
+                          )
+                        : t(
+                            `${counts[index]} requests, at most ${peaks[index]} open at once`,
+                            `${counts[index]} 件、同時に最大 ${peaks[index]} 接続`,
+                          )}
+                    </div>
+                  ))}
+                </div>
+                <table
+                  style={{ width: '100%', borderCollapse: 'collapse', fontSize: 13, marginTop: 8 }}
+                >
+                  <thead>
+                    <tr style={{ textAlign: 'left', color: 'var(--netlab-text-secondary)' }}>
+                      <th style={{ padding: 2 }}>#</th>
+                      <th style={{ padding: 2 }}>{t('Client', 'クライアント')}</th>
+                      <th style={{ padding: 2 }}>{t('Long?', '長い？')}</th>
+                      <th style={{ padding: 2 }}>{t('Server', 'サーバ')}</th>
+                    </tr>
+                  </thead>
+                  <tbody>
+                    {assignments.map((assignment, index) => (
+                      <tr
+                        key={assignment.request.id}
+                        data-testid={`lb-row-${assignment.request.id}`}
+                        aria-selected={selected === index}
+                        onClick={() => setSelected(index)}
+                        style={{
+                          cursor: 'pointer',
+                          background: selected === index ? 'var(--netlab-bg-surface)' : undefined,
+                        }}
+                      >
+                        <td style={{ padding: 2 }}>{assignment.request.id}</td>
+                        <td style={{ padding: 2, fontFamily: 'monospace' }}>
+                          {assignment.request.clientIp}
+                        </td>
+                        <td style={{ padding: 2 }}>
+                          {assignment.request.duration > 2 ? t('long', '長い') : ''}
+                        </td>
+                        <td style={{ padding: 2, fontFamily: 'monospace' }}>
+                          {SERVERS[assignment.server]}
+                          {assignment.failed ? t(' ✕ refused', ' ✕ 拒否') : ''}
+                        </td>
+                      </tr>
+                    ))}
+                  </tbody>
+                </table>
+              </div>
+            ) : null}
 
             {revealed ? (
               <RuleBreak
@@ -385,44 +411,41 @@ function LoadBalancerLesson() {
               />
             ) : null}
 
-            <div style={LESSON_CARD} data-testid="lb-send">
-              <div style={LESSON_LABEL}>
-                {t('One request, on the simulator', '1 件を、シミュレータで')}
-              </div>
-              <button
-                type="button"
-                data-testid="lb-send-button"
-                disabled={broken}
-                style={broken ? LESSON_TEAL_BUTTON_DISABLED : LESSON_TEAL_BUTTON}
-                onClick={() => {
-                  setSentText(null);
-                  setSending({
-                    backend: assignments[selected]?.server ?? 0,
-                    port: 50000 + selected,
-                  });
-                }}
-              >
-                {t(
-                  `Send request ${assignments[selected]?.request.id ?? 1} to the VIP`,
-                  `リクエスト ${assignments[selected]?.request.id ?? 1} を VIP に送る`,
-                )}
-              </button>
-              {sentText ? (
-                <p
-                  data-testid="lb-sent"
-                  role="status"
-                  style={{ margin: '8px 0 0', lineHeight: 1.7 }}
+            {revealed ? (
+              <div style={LESSON_CARD} data-testid="lb-send">
+                <div style={LESSON_LABEL}>
+                  {t('One request, on the simulator', '1 件を、シミュレータで')}
+                </div>
+                <button
+                  type="button"
+                  data-testid="lb-send-button"
+                  disabled={broken}
+                  style={broken ? LESSON_TEAL_BUTTON_DISABLED : LESSON_TEAL_BUTTON}
+                  onClick={() => {
+                    setSentText(null);
+                    setSending({
+                      backend: assignments[selected]?.server ?? 0,
+                      port: 50000 + selected,
+                      clientIp: assignments[selected]?.request.clientIp ?? REQUESTS[0]!.clientIp,
+                    });
+                  }}
                 >
-                  {sentText}
+                  {t(
+                    `Send request ${assignments[selected]?.request.id ?? 1} to the VIP`,
+                    `リクエスト ${assignments[selected]?.request.id ?? 1} を VIP に送る`,
+                  )}
+                </button>
+                {sentText ? <SentResult text={sentText} /> : null}
+                <p
+                  style={{ margin: '8px 0 0', color: 'var(--netlab-text-secondary)', fontSize: 13 }}
+                >
+                  {t(
+                    `Servers: ${SERVER_IPS.join(', ')}. The simulator has no clock, so “open at once” counts requests, one arriving per step.`,
+                    `サーバ：${SERVER_IPS.join('、')}。シミュレータには時計がないので、「同時に」は 1 歩に 1 件ずつ届くとして数えています。`,
+                  )}
                 </p>
-              ) : null}
-              <p style={{ margin: '8px 0 0', color: 'var(--netlab-text-secondary)', fontSize: 13 }}>
-                {t(
-                  `Servers: ${SERVER_IPS.join(', ')}. The simulator has no clock, so “open at once” counts requests, one arriving per step.`,
-                  `サーバ：${SERVER_IPS.join('、')}。シミュレータには時計がないので、「同時に」は 1 歩に 1 件ずつ届くとして数えています。`,
-                )}
-              </p>
-            </div>
+              </div>
+            ) : null}
             <PacketTimeline />
           </LessonPanel>
         </LessonSplit>

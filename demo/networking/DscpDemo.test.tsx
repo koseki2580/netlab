@@ -12,7 +12,7 @@ describe('DscpDemo', () => {
     );
 
     expect(html).toContain('DSCP Shaping');
-    expect(html).toContain('Send shaped packets');
-    expect(html).toContain('Shaper Decisions');
+    expect(html).toContain('Predict first');
+    expect(html).toContain('What R1 decided');
   });
 });

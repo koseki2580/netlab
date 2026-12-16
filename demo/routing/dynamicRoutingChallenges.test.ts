@@ -1,13 +1,14 @@
 /** REQ-449, REQ-450 — the Dynamic Routing lesson's BGP challenges, checked by the simulator's BGP decision (TC-3128). */
 import { describe, expect, it } from 'vitest';
-import { buildDynamicRoutingTopology } from './DynamicRoutingDemo';
+import { buildDynamicRoutingTopology } from './dynamicRoutingNetwork';
 import {
   START_R3_LOCAL_PREF,
   dynamicRoutingChallenges,
   smallestLocalPrefViaR3,
 } from './dynamicRoutingChallenges';
 
-const topologyFor = (lp: number) => buildDynamicRoutingTopology('bgp', lp);
+const topologyFor = (lp: number) =>
+  buildDynamicRoutingTopology({ protocol: 'bgp', r3LocalPref: lp });
 
 const challenge = (lp: number, id: string) => {
   const found = dynamicRoutingChallenges(lp, topologyFor).find((c) => c.id === id);

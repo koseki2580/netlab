@@ -27,6 +27,8 @@ import {
   MULTICAST_GROUP,
   MULTICAST_MAC,
   MULTICAST_PORT,
+  MULTICAST_SWITCH,
+  portLearned,
   lastSendOutcomes,
   multicastChallenges,
   multicastDiagramNotes,
@@ -250,6 +252,8 @@ const RECEIVERS: ReceiverInfo[] = [
 interface IgmpMessageSent {
   receiver: ReceiverInfo;
   join: boolean;
+  /** The simulator has run it; before that, SW1's table cannot have changed. */
+  run: boolean;
 }
 
 /* ── Educational captions ───────────────────────── */
@@ -325,8 +329,11 @@ function MulticastDemoInner() {
       else next.delete(receiver.id);
       return next;
     });
-    setMessage({ receiver, join });
-    void actions.announce(receiver, join);
+    const sent: IgmpMessageSent = { receiver, join, run: false };
+    setMessage(sent);
+    void actions
+      .announce(receiver, join)
+      .finally(() => setMessage((last) => (last === sent ? { ...sent, run: true } : last)));
   };
 
   // One datagram per VLAN-10 receiver, to trace the path to each.
@@ -337,11 +344,13 @@ function MulticastDemoInner() {
   const currentTrace = state.traces.find((trace) => trace.packetId === state.currentTraceId);
   // Whatever is on the diagram, the lesson waits for it to arrive (REQ-608, REQ-611).
   const flying = useJourneyInFlight() && currentTrace !== undefined;
-  const messageFlying = flying && currentTrace !== undefined && isIgmpTrace(currentTrace);
-  const sendFlying = flying && !messageFlying;
+  const igmpFlying = flying && currentTrace !== undefined && isIgmpTrace(currentTrace);
+  const sendFlying = flying && !igmpFlying;
+  const messageFlying = igmpFlying || message?.run === false;
   const outcomes = sendFlying ? null : lastSendOutcomes(observation);
-  // What SW1 has learned: the last message's change only once it has reached SW1.
-  const learned = new Set(joined);
+  // SW1's own table (REQ-636), the last message's change only once it has come to rest.
+  const table = engine.getMulticastTableSnapshot(MULTICAST_SWITCH);
+  const learned = new Set(RECEIVERS.filter((r) => portLearned(table, r)).map((r) => r.id));
   if (messageFlying && message) {
     if (message.join) learned.delete(message.receiver.id);
     else learned.add(message.receiver.id);
@@ -692,7 +701,7 @@ function MulticastDemoInner() {
   );
 }
 
-/** SW1's snooping table as the lesson's IGMP messages taught it, and the last message (REQ-611). */
+/** SW1's snooping table as the simulator has it, and the last IGMP message (REQ-611, REQ-636). */
 function SnoopingTable({
   learned,
   message,

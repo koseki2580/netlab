@@ -228,17 +228,27 @@ test('a tap on a cable of the diagram, or just beside it, plugs it in and unplug
   await openExercise(page, id);
   const cable = page.locator(`g.netlab-edge[data-edge-id="${fix.edgeId}"]`);
   await expect(cable).toHaveAttribute('data-edge-state', 'down');
+  // Halfway along the drawn line, and which way is across it: a cable drawn
+  // along one row and then down has no line at the middle of its box.
   const line = await cable
     .locator('path')
     .first()
     .evaluate((path) => {
-      const drawn = path.getBoundingClientRect();
-      return { x: drawn.x + drawn.width / 2, y: drawn.y + drawn.height / 2 };
+      const svg = path as SVGPathElement;
+      const half = svg.getTotalLength() / 2;
+      const matrix = svg.getScreenCTM()!;
+      const at = (length: number) => svg.getPointAtLength(length).matrixTransform(matrix);
+      const [before, middle, after] = [at(half - 2), at(half), at(half + 2)];
+      const across =
+        Math.abs(after.x - before.x) >= Math.abs(after.y - before.y)
+          ? { x: 0, y: 1 }
+          : { x: 1, y: 0 };
+      return { x: middle.x, y: middle.y, across };
     });
   const toggle = page.getByTestId(`exercise-setting-link-state-${fix.edgeId}-toggle`);
 
   // 10px off the line: outside the line the canvas draws, inside the band.
-  await page.touchscreen.tap(line.x, line.y + 10);
+  await page.touchscreen.tap(line.x + 10 * line.across.x, line.y + 10 * line.across.y);
   await expect(cable).toHaveAttribute('data-edge-state', 'up');
   await expect(toggle).toHaveAttribute('aria-checked', 'true');
 
@@ -247,8 +257,11 @@ test('a tap on a cable of the diagram, or just beside it, plugs it in and unplug
     .locator('path')
     .first()
     .evaluate((path) => {
-      const drawn = path.getBoundingClientRect();
-      return { x: drawn.x + drawn.width / 2, y: drawn.y + drawn.height / 2 };
+      const svg = path as SVGPathElement;
+      const { x, y } = svg
+        .getPointAtLength(svg.getTotalLength() / 2)
+        .matrixTransform(svg.getScreenCTM()!);
+      return { x, y };
     });
   await page.touchscreen.tap(again.x, again.y);
   await expect(cable).toHaveAttribute('data-edge-state', 'down');

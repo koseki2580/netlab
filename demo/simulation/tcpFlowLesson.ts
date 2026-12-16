@@ -9,6 +9,7 @@ import type { SimulationEngine } from '../../src/simulation/SimulationEngine';
 import type { InFlightPacket, TcpHeaderOptions } from '../../src/types/packets';
 import type { PacketTrace } from '../../src/types/simulation';
 import type { TcpNegotiatedOptions } from '../../src/types/tcp';
+import type { Bilingual } from '../components/LessonChallenges';
 import type { NetworkTopology } from '../../src/types/topology';
 
 export const TRANSFER_BYTES = 8000;
@@ -56,6 +57,62 @@ export interface FlowRun {
   readonly probes: number;
   readonly updates: number;
   readonly sawZeroWindow: boolean;
+}
+
+export type FlowEnding = 'never' | 'once' | 'several';
+
+/**
+ * How often a closed window made the sender wait. A window that reaches 0 with
+ * the last byte makes nobody wait: there is nothing left to send.
+ */
+export function flowEnding(run: Pick<FlowRun, 'updates'>): FlowEnding {
+  if (run.updates === 0) return 'never';
+  return run.updates > 1 ? 'several' : 'once';
+}
+
+export const FLOW_OPTIONS = [
+  {
+    id: 'never',
+    label: { en: 'Never: the Client can keep sending', ja: '閉じない：Client は送り続けられる' },
+  },
+  {
+    id: 'once',
+    label: { en: 'It closes, and opens again once', ja: '閉じて、1 回だけ開き直す' },
+  },
+  {
+    id: 'several',
+    label: {
+      en: 'It closes and opens again several times',
+      ja: '閉じては開く、を何度もくり返す',
+    },
+  },
+] as const;
+
+/** Why the window did that, from the run's own numbers. */
+export function flowWhy(run: FlowRun): Bilingual {
+  const updates = `${run.updates} window ${run.updates === 1 ? 'update' : 'updates'}`;
+  switch (flowEnding(run)) {
+    case 'never':
+      return run.sawZeroWindow
+        ? {
+            en: 'The Client never had to wait. The window shrank as bytes piled up in the buffer, but it reached 0 only with the last byte, when nothing was left to send.',
+            ja: 'Client が待たされることはありませんでした。バッファにデータがたまってウィンドウは小さくなりましたが、0 になったのは最後のバイトが届いたときで、もう送るものはありませんでした。',
+          }
+        : {
+            en: 'The Client never had to wait. The application emptied the buffer every round, so each ACK offered room again.',
+            ja: 'Client が待たされることはありませんでした。アプリが毎回バッファを空にするので、どの ACK も空きがあることを知らせました。',
+          };
+    case 'once':
+      return {
+        en: `The unread bytes filled the ${SERVER_BUFFER}-byte buffer, so the window reached 0 and the Client could send only probes (${run.probes}). When the application read everything at once, ${updates} opened the window and the rest went through.`,
+        ja: `読まれないデータで ${SERVER_BUFFER} バイトのバッファがいっぱいになり、ウィンドウが 0 になったので、Client が送れたのはプローブ（${run.probes} 回）だけでした。アプリがまとめて読むと、ウィンドウ更新 ${run.updates} 回で開き、残りが届きました。`,
+      };
+    case 'several':
+      return {
+        en: `The application reads more slowly than the Client sends. Each time enough was read to open the window (min(half the buffer, one MSS)), the next segment filled it again: ${updates} in all.`,
+        ja: `アプリが読む速さより、Client が送る速さのほうが上です。ウィンドウを開けるだけ（バッファの半分と 1 MSS の小さいほう）読まれるたびに、次のセグメントがまた埋めてしまいます。ウィンドウ更新は全部で ${run.updates} 回でした。`,
+      };
+  }
 }
 
 const QUIET_SINK: TcpEventSink = { appendTrace: () => undefined, notify: () => undefined };

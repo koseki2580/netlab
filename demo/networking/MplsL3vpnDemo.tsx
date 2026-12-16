@@ -1,17 +1,19 @@
-import { useEffect, useState } from 'react';
+import { useState } from 'react';
 import { NetlabCanvas } from '../../src/components/NetlabCanvas';
 import { NetlabProvider } from '../components/PhoneNetlabProvider';
 import { convergeLdp } from '../../src/layers/l3-network/tunneling/MplsLdp';
 import { installVpnv4Route } from '../../src/layers/l3-network/tunneling/MplsVrf';
-import { PacketStructureViewer } from '../../src/components/simulation/PacketStructureViewer';
+import { useJourneyInFlight } from '../../src/components/simulation/usePacketInFlight';
 import { SimulationProvider, useSimulation } from '../../src/simulation/SimulationContext';
 import type { RouterInterface } from '../../src/types/routing';
+import type { PacketTrace } from '../../src/types/simulation';
 import type { NetlabNode, NetworkTopology } from '../../src/types/topology';
 import type { MplsTables, VrfConfig } from '../../src/types/tunneling';
 import DemoShell from '../DemoShell';
 import { useT } from '../localeContext';
-import { LESSON_PANEL } from '../components/lessonStyles';
+import { LESSON_BUTTON, LESSON_CARD, LESSON_LABEL } from '../components/lessonStyles';
 import { LessonChallenges } from '../components/LessonChallenges';
+import { LessonCanvas, LessonPanel, LessonSplit, LessonStepBar } from '../components/LessonPanel';
 import { useNetlabContext } from '../../src/components/NetlabContext';
 import {
   MPLS_ROUTERS,
@@ -20,6 +22,8 @@ import {
   mplsObservation,
   type MplsRouter,
 } from './mplsL3vpnChallenges';
+import { LessonText, PacketBytes, PredictAndSend } from './PredictAndSend';
+import { mplsQuestion, mplsWhy, readMplsRun } from './tunnelVerdicts';
 
 const blue: VrfConfig = {
   name: 'blue',
@@ -111,7 +115,7 @@ export function mplsTopology(php: boolean, cleared: MplsRouter | null = null): N
       {
         id: 'ce1',
         type: 'client',
-        position: { x: 80, y: 250 },
+        position: { x: 250, y: 100 },
         data: { label: 'CE1', role: 'client', layerId: 'l7', ip: '10.0.1.10' },
       },
       router(
@@ -170,7 +174,7 @@ export function mplsTopology(php: boolean, cleared: MplsRouter | null = null): N
       {
         id: 'ce2',
         type: 'server',
-        position: { x: 820, y: 250 },
+        position: { x: 650, y: 100 },
         data: { label: 'CE2', role: 'server', layerId: 'l7', ip: '10.0.2.10' },
       },
     ],
@@ -191,7 +195,7 @@ export default function MplsL3vpnDemo() {
   return (
     <DemoShell
       title="MPLS L3VPN"
-      desc="Send a packet across an MPLS provider: LDP labels, a VPN label, and PHP, pushed, swapped and popped by the engine."
+      desc="Send a ping across a provider whose core forwards by labels, and work out which labels are on it."
     >
       <NetlabProvider key={`${php}-${cleared}`} topology={mplsTopology(php, cleared)}>
         <SimulationProvider>
@@ -216,12 +220,11 @@ function MplsL3vpnDemoInner({
   const t = useT();
   const { engine, state } = useSimulation();
   const { topology } = useNetlabContext();
-  const [run, setRun] = useState<{
-    intoP: number[];
-    intoPe2: number[];
-    delivered: boolean;
-    droppedAt: string | null;
-  } | null>(null);
+  const inFlight = useJourneyInFlight();
+  const [trace, setTrace] = useState<PacketTrace | null>(null);
+  const run = readMplsRun(trace, topology);
+  const sending = run !== null && inFlight;
+  const shown = run !== null && !inFlight ? run : null;
   const ldp = toCe2;
   const imported = installVpnv4Route([blue], {
     rd: blue.rd,
@@ -231,176 +234,170 @@ function MplsL3vpnDemoInner({
     vpnLabel: VPN_TO_CE2,
   });
 
-  // The stacks on each link are what the engine put on the wire. The send is
-  // the one the challenge tests call: start over, then ping CE2.
-  const send = async () => {
-    const trace = await mplsLessonActions(engine).send();
-    if (!trace) return;
-    const after = (nodeId: string) =>
-      trace.hops.find((hop) => hop.nodeId === nodeId && hop.mpls)?.mpls?.after ?? [];
-    const onCable = trace.hops.find(
-      (hop) => hop.nodeId === 'pe1' && hop.event === 'forward' && !hop.mpls,
-    );
-    engine.selectTrace(trace.packetId);
-    if (onCable) engine.selectHop(onCable.step);
-    const drop = trace.hops.find((hop) => hop.event === 'drop');
-    setRun({
-      intoP: after('pe1'),
-      intoPe2: after('p1'),
-      delivered: trace.status === 'delivered',
-      droppedAt: drop
-        ? (topology.nodes.find((n) => n.id === drop.nodeId)?.data.label ?? null)
-        : null,
-    });
-  };
-  useEffect(() => {
-    void send();
-    // Each topology is a new engine; send once on it.
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [engine]);
+  // The send the challenge tests call: start over, then ping CE2.
+  const send = async () => setTrace(await mplsLessonActions(engine).send());
   const stackText = (labels: readonly number[] | undefined) =>
     labels?.length ? labels.join(' / ') : '—';
+  const onCable = (nodeId: string) =>
+    trace?.hops.find((hop) => hop.nodeId === nodeId && hop.event === 'forward' && !hop.mpls)?.step;
 
   return (
-    <div
-      data-lesson-grid=""
-      style={{
-        display: 'grid',
-        gridTemplateColumns: 'minmax(0, 1fr) 360px',
-        gap: 16,
-        minHeight: 620,
-      }}
-    >
-      <section style={{ minHeight: 560, border: '1px solid var(--netlab-border-subtle)' }}>
-        <NetlabCanvas style={{ height: 300 }} />
-        <div data-testid="mpls-hex">
-          <PacketStructureViewer />
-        </div>
-      </section>
-      <aside style={{ display: 'flex', flexDirection: 'column', gap: 12 }}>
-        <div data-testid="lesson-brief" style={{ ...LESSON_PANEL, fontSize: 12, lineHeight: 1.7 }}>
-          <strong>{t('How the two labels work', '2 つのラベルのしくみ')}</strong>
-          {/* The default screen has PHP on, where P pops; "P always swaps"
-                contradicted the stack shown below it. */}
-          <div data-testid="mpls-ldp-brief">
-            {php
-              ? t(
-                  'LDP: each router advertises a label for PE2’s loopback, 192.0.2.2/32, the address BGP names as the next hop of customer blue’s route. P advertises 16001; PE2, with PHP on as now, advertises label 3 (implicit null). A router sends a packet with the label its next router asked for, so PE1 sends 16001 to P, and P pops the transport label instead of swapping it. This outer transport label only carries the packet across the core to PE2; the customer route 10.0.2.0/24 rides on the VPN label from BGP, not on an LDP label.',
-                  'LDP：各ルータは、PE2 のループバック 192.0.2.2/32（BGP が顧客 blue の経路の次の行き先として示すアドレス）にラベルを 1 つ決めて知らせます。P は 16001 です。いまは PHP が有効なので、PE2 はラベル 3（implicit null）を知らせます。パケットには「次のルータが指定したラベル」を付けて送るので、PE1 は P へ 16001 を付けて送り、P はトランスポートラベルを付け替えずに外します。この外側のトランスポートラベルは、コアを越えて PE2 まで運ぶためだけのものです。顧客の経路 10.0.2.0/24 は VPN ラベル（BGP から）で運ばれ、LDP のラベルではありません。',
-                )
-              : t(
-                  'LDP: each router advertises a label for PE2’s loopback, 192.0.2.2/32, the address BGP names as the next hop of customer blue’s route — P 16001, PE2 16002. A router sends a packet with the label its next router asked for, so with PHP off P swaps 16001 for 16002. This outer transport label only carries the packet across the core to PE2; the customer route 10.0.2.0/24 rides on the VPN label from BGP, not on an LDP label.',
-                  'LDP：各ルータは、PE2 のループバック 192.0.2.2/32（BGP が顧客 blue の経路の次の行き先として示すアドレス）にラベルを 1 つ決めて知らせます（P は 16001、PE2 は 16002）。パケットには「次のルータが指定したラベル」を付けて送るので、PHP が無効なら P は 16001 を 16002 に付け替えます。この外側のトランスポートラベルは、コアを越えて PE2 まで運ぶためだけのものです。顧客の経路 10.0.2.0/24 は VPN ラベル（BGP から）で運ばれ、LDP のラベルではありません。',
-                )}
-          </div>
-          <div>
-            {t(
-              'VPN: PE2 learned customer blue’s route over BGP (VPNv4) and gave it label 24010. PE1 puts 24010 underneath; it is untouched in the core, and PE2 uses it to pick the VRF (blue) to deliver into.',
-              'VPN：PE2 は顧客 blue の経路を BGP（VPNv4）で知らせ、ラベル 24010 を付けました。PE1 はこの 24010 を内側に付けます。コアでは触られず、PE2 はこれを見て届け先の VRF（blue）を選びます。',
-            )}
-          </div>
-          <div>
-            {t(
-              'PHP (penultimate hop popping): PE2 advertises the reserved label 3, “implicit null”, meaning “pop it before me”. P then removes the transport label, and only 24010 reaches PE2 — one lookup fewer. Label 3 itself never appears on a link.',
-              'PHP（最後から 2 番目のホップでの取り外し）：PE2 は予約ラベル 3「implicit null」（手前で外して、という意味）を知らせます。すると P がトランスポートラベルを外し、PE2 には 24010 だけが届くので、検索が 1 回減ります。3 というラベル自体が回線に流れることはありません。',
-            )}
-          </div>
-        </div>
-        {/* The control names what PE2 does, not the outcome: the learner works out
-            that a real label instead of 3 means P swaps rather than pops. */}
-        <button type="button" data-testid="mpls-php-disable" onClick={() => onPhp(!php)}>
-          {php
-            ? t(
-                'PE2: advertise label 16002 for its loopback (instead of 3)',
-                'PE2 がループバックに知らせるラベルを 16002 にする（3 をやめる）',
-              )
-            : t(
-                'PE2: advertise label 3 (implicit null) again',
-                'PE2 が知らせるラベルを 3（implicit null）に戻す',
+    <LessonSplit pinned>
+      <LessonCanvas canvas={<NetlabCanvas />} />
+      <LessonStepBar step={false} />
+      <LessonPanel
+        defaultWidth={440}
+        maxWidth={720}
+        style={{
+          background: 'var(--netlab-bg-primary)',
+          borderLeft: '1px solid var(--netlab-bg-surface)',
+        }}
+      >
+        <div
+          style={{ display: 'grid', gridTemplateColumns: 'minmax(0, 1fr)', gap: 12, padding: 12 }}
+        >
+          {/* The rules, not the result: which labels reach PE2 is the question below. */}
+          <LessonText testId="lesson-brief">
+            <strong>{t('How the two labels work', '2 つのラベルのしくみ')}</strong>
+            <div data-testid="mpls-ldp-brief">
+              {t(
+                'Outer label (LDP): it carries the packet across the core to PE2. Each router advertises a label for PE2’s loopback, 192.0.2.2/32, the address BGP gives as the next hop of customer blue’s route. A router always sends a packet with the label the next router advertised. Label 3 (implicit null) is special: it means “take the label off before you send it to me”, and is never on a link itself. The customer route 10.0.2.0/24 rides on the VPN label from BGP, not on an LDP label.',
+                '外側のラベル（LDP）：コアを越えて PE2 まで運ぶためのものです。各ルータは、PE2 のループバック 192.0.2.2/32（BGP が顧客 blue の経路の次の行き先として示すアドレス）にラベルを 1 つ決めて知らせます。ルータはいつも「次のルータが知らせたラベル」を付けて送ります。ラベル 3（implicit null）は特別で、「こちらへ送る前にラベルを外して」という意味です。3 そのものが回線に流れることはありません。顧客の経路 10.0.2.0/24 は VPN ラベル（BGP から）で運ばれ、LDP のラベルではありません。',
               )}
-        </button>
-        <label style={{ display: 'flex', alignItems: 'center', gap: 8, fontSize: 13 }}>
-          {t('Clear the label table of', 'ラベル表を消すルータ')}
-          <select
-            data-testid="mpls-clear-labels"
-            value={cleared ?? ''}
-            onChange={(event) =>
-              onClear(MPLS_ROUTERS.find((router) => router === event.target.value) ?? null)
-            }
-          >
-            <option value="">{t('(none)', '（なし）')}</option>
-            {MPLS_ROUTERS.map((router) => (
-              <option key={router} value={router}>
-                {topology.nodes.find((node) => node.id === router)?.data.label ?? router}
-              </option>
-            ))}
-          </select>
-        </label>
-        {/* From the start, near the controls, not under the long packet dump. */}
-        <LessonChallenges
-          lessonId="mpls-l3vpn"
-          challenges={mplsL3vpnChallenges(mplsObservation(state, topology))}
-        />
-        <div style={LESSON_PANEL}>
-          <h3 style={{ marginTop: 0 }}>
-            {t('LDP (worked out, not sent)', 'LDP（計算のみ、送信はしない）')}
-          </h3>
-          <div data-testid="mpls-ldp">
-            {ldp.converged
-              ? t(`LDP: converged in ${ldp.steps} steps`, `LDP: ${ldp.steps} ステップで収束`)
-              : t(`LDP: pending in ${ldp.steps} steps`, `LDP: ${ldp.steps} ステップ時点で未収束`)}
-          </div>
-          <div data-testid="mpls-mapping">
-            {t(
-              `Label mapping for FEC ${PE2_LOOPBACK}/32 (PE2’s loopback):`,
-              `FEC ${PE2_LOOPBACK}/32（PE2 のループバック）のラベル割り当て:`,
-            )}{' '}
-            {ldp.mappings
-              .map((m) =>
-                php && m.routerId === 'pe2'
-                  ? `${m.routerId}:3 (implicit null)`
-                  : `${m.routerId}:${m.label}`,
-              )
-              .join(' ')}
-          </div>
-        </div>
-        <div style={LESSON_PANEL}>
-          <h3 style={{ marginTop: 0 }}>L3VPN</h3>
-          <div data-testid="vpnv4-route">
-            VPNv4: {imported[0]?.routes[0]?.prefix} RT {blue.importRts[0]?.value}
-          </div>
-          <div data-testid="mpls-stack-pe1-p">
-            {t('Labels PE1 → P:', 'ラベル PE1 → P:')} {stackText(run?.intoP)}
-          </div>
-          <div data-testid="mpls-stack">
-            {t('Labels P → PE2:', 'ラベル P → PE2:')} {stackText(run?.intoPe2)}
-          </div>
-          <div data-testid="mpls-status">
-            {!run
-              ? '—'
-              : run.delivered
+            </div>
+            <div style={{ marginTop: 6 }}>
+              {t(
+                'Inner label (VPN): PE2 advertised customer blue’s route to PE1 over BGP (VPNv4, RFC 4364) with label 24010. PE1 puts it under the outer label. The core never looks at it; PE2 uses it to choose blue’s routing table (VRF).',
+                '内側のラベル（VPN）：PE2 は顧客 blue の経路を、ラベル 24010 を付けて BGP（VPNv4、RFC 4364）で PE1 に知らせました。PE1 はこれを外側のラベルの下に付けます。コアはこのラベルを見ません。PE2 はこれで blue の経路表（VRF）を選びます。',
+              )}
+            </div>
+          </LessonText>
+          <div style={LESSON_CARD}>
+            <div style={LESSON_LABEL}>
+              {t(
+                'What the routers advertised (worked out, not sent)',
+                '知らされているラベル（計算のみ、送信はしない）',
+              )}
+            </div>
+            <div data-testid="mpls-mapping" style={{ lineHeight: 1.7 }}>
+              {t(
+                `For FEC ${PE2_LOOPBACK}/32 (PE2’s loopback):`,
+                `FEC ${PE2_LOOPBACK}/32（PE2 のループバック）あて:`,
+              )}{' '}
+              <span style={{ fontFamily: 'monospace' }}>
+                {ldp.mappings
+                  .filter((m) => m.routerId !== 'pe1')
+                  .map((m) =>
+                    m.routerId === 'pe2'
+                      ? `PE2 ${php ? '3 (implicit null)' : m.label}`
+                      : `P ${m.label}`,
+                  )
+                  .join(', ')}
+              </span>
+            </div>
+            <div data-testid="vpnv4-route">
+              VPNv4: {imported[0]?.routes[0]?.prefix} RT {blue.importRts[0]?.value}
+              {t(', label ', '、ラベル ')}
+              {VPN_TO_CE2}
+            </div>
+            <div data-testid="mpls-ldp" style={{ color: 'var(--netlab-text-secondary)' }}>
+              {ldp.converged
+                ? t(`LDP: converged in ${ldp.steps} steps`, `LDP: ${ldp.steps} ステップで収束`)
+                : t(`LDP: pending in ${ldp.steps} steps`, `LDP: ${ldp.steps} ステップ時点で未収束`)}
+            </div>
+            <div data-testid="mpls-php">
+              {php
                 ? t(
-                    'Delivered to CE2 by labels across the core',
-                    'ラベルでコアを越え、CE2 に届きました',
+                    'PE2 asks for PHP: it advertises label 3.',
+                    'PHP 有効：PE2 はラベル 3 を知らせています。',
                   )
                 : t(
-                    `Dropped at ${run.droppedAt ?? '?'}: it has no entry for the label`,
-                    `${run.droppedAt ?? '?'} で捨てられました：そのラベルの登録がありません`,
+                    'PHP disabled: PE2 advertises a label of its own.',
+                    'PHP 無効：PE2 は自分のラベルを知らせています。',
                   )}
+            </div>
+            <div style={{ display: 'grid', gap: 8, marginTop: 8 }}>
+              {/* Names what PE2 does, not what follows from it. */}
+              <button
+                type="button"
+                data-testid="mpls-php-disable"
+                disabled={sending}
+                style={{ ...LESSON_BUTTON, minHeight: 44 }}
+                onClick={() => onPhp(!php)}
+              >
+                {php
+                  ? t('Make PE2 advertise label 16002', 'PE2 が知らせるラベルを 16002 にする')
+                  : t('Make PE2 advertise label 3 again', 'PE2 が知らせるラベルを 3 に戻す')}
+              </button>
+              <label style={{ display: 'flex', alignItems: 'center', gap: 8, fontSize: 13 }}>
+                {t('Clear the label table of', 'ラベル表を消すルータ')}
+                <select
+                  data-testid="mpls-clear-labels"
+                  value={cleared ?? ''}
+                  disabled={sending}
+                  style={{ minHeight: 44, minWidth: 88, fontSize: 13 }}
+                  onChange={(event) =>
+                    onClear(MPLS_ROUTERS.find((router) => router === event.target.value) ?? null)
+                  }
+                >
+                  <option value="">{t('(none)', '（なし）')}</option>
+                  {MPLS_ROUTERS.map((router) => (
+                    <option key={router} value={router}>
+                      {topology.nodes.find((node) => node.id === router)?.data.label ?? router}
+                    </option>
+                  ))}
+                </select>
+              </label>
+            </div>
           </div>
-          <div data-testid="mpls-php">
-            {php
-              ? t(
-                  'PHP active: penultimate hop pops transport label',
-                  'PHP 有効: 最後から2番目のホップがトランスポートラベルを外します',
-                )
-              : t(
-                  'PHP disabled: transport label remains',
-                  'PHP 無効: トランスポートラベルは残ります',
-                )}
-          </div>
+          <PredictAndSend
+            prefix="mpls"
+            questions={[mplsQuestion(cleared, run)]}
+            sendLabel={{ en: 'Send the ping', ja: 'ping を送る' }}
+            onSend={() => void send()}
+            onAgain={() => {
+              engine.clear();
+              setTrace(null);
+            }}
+            revealed={shown !== null}
+            sending={sending}
+            why={shown ? mplsWhy(shown) : undefined}
+          />
+          {shown ? (
+            <>
+              <div style={LESSON_CARD}>
+                <div style={LESSON_LABEL}>{t('Labels on each link', '各リンクでのラベル')}</div>
+                <div data-testid="mpls-stack-pe1-p">PE1 → P: {stackText(shown.intoP)}</div>
+                <div data-testid="mpls-stack">P → PE2: {stackText(shown.intoPe2)}</div>
+                <div data-testid="mpls-status" style={{ marginTop: 6 }}>
+                  {shown.drop
+                    ? t(
+                        `Dropped at ${shown.drop.label}: it has no entry for the label`,
+                        `${shown.drop.label} で捨てられました：そのラベルの登録がありません`,
+                      )
+                    : t(
+                        'Delivered to CE2 by labels across the core',
+                        'ラベルでコアを越え、CE2 に届きました',
+                      )}
+                </div>
+              </div>
+              <PacketBytes
+                testId="mpls-hex"
+                places={[
+                  { id: 'pe1-p', label: { en: 'PE1 → P', ja: 'PE1 → P' }, step: onCable('pe1') },
+                  { id: 'p-pe2', label: { en: 'P → PE2', ja: 'P → PE2' }, step: onCable('p1') },
+                ]}
+              />
+            </>
+          ) : null}
+          {/* From the start; reached only by the ping on this network. */}
+          <LessonChallenges
+            lessonId="mpls-l3vpn"
+            challenges={mplsL3vpnChallenges(mplsObservation(state, topology))}
+            pending={inFlight}
+          />
         </div>
-      </aside>
-    </div>
+      </LessonPanel>
+    </LessonSplit>
   );
 }

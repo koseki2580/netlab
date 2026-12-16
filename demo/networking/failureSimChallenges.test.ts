@@ -11,14 +11,18 @@ import type { SimulationWorkerEvent } from '../../src/simulation/worker/protocol
 import type { WorkerLike } from '../../src/simulation/worker/WorkerEngine';
 import { SimulationWorkerRuntime } from '../../src/simulation/worker/worker-engine-impl';
 import { EMPTY_FAILURE_STATE } from '../../src/types/failure';
+import type { SimulationState } from '../../src/types/simulation';
+import type { NetworkTopology } from '../../src/types/topology';
 import {
   FAILURE_SIM_DEMO_TOPOLOGY,
   FAILURE_SIM_ENGINE_OPTIONS,
 } from '../simulation/FailureSimDemo';
 import {
+  failureAnswer,
   failureLessonActions,
   failureObservation,
   failureSimChallenges,
+  failureWhy,
 } from './failureSimChallenges';
 import { simHarness } from './simHarness';
 
@@ -196,5 +200,39 @@ describe('TC-3038: the failure whys name only routers in the loop and say why a 
     expect(scene.byId('router-no-route').why.ja).toContain(
       '（203.0.113.0/24 via 172.16.0.2、0.0.0.0/0 via 172.17.0.2）',
     );
+  });
+});
+
+describe('TC-3644: the failure lesson’s prediction is answered by the request’s trace', () => {
+  const read = (scene: { state: () => SimulationState; topology: NetworkTopology }) => {
+    const observation = failureObservation(scene.state(), scene.topology);
+    return { answer: failureAnswer(observation), why: failureWhy(observation) };
+  };
+  it('nothing cut: via R-2; R-1 ↔ R-2 cut: via R-3; R-2 ↔ Server cut: a loop', async () => {
+    for (const [edge, answer, words] of [
+      [null, 'via-r2', 'longer match'],
+      ['e2', 'via-r3', 'could not be used'],
+      ['e4', 'loop', 'TTL reached 0'],
+    ] as const) {
+      const harness = simHarness(FAILURE_SIM_DEMO_TOPOLOGY);
+      if (edge) await harness.toggleEdge(edge);
+      await failureLessonActions(harness.topology, harness.sendPacket).send();
+      const seen = read({ state: harness.state, topology: harness.topology });
+      expect(seen.answer).toBe(answer);
+      expect(seen.why?.en).toContain(words);
+    }
+  });
+  it('R-2 switched off: dropped, and the lesson says the static route did not notice', async () => {
+    const harness = simHarness(FAILURE_SIM_DEMO_TOPOLOGY);
+    await failureLessonActions(harness.topology, (packet) =>
+      harness.engine.send(packet, {
+        ...harness.failure(),
+        downNodeIds: new Set(['router-2']),
+      }),
+    ).send();
+    const seen = read({ state: harness.state, topology: harness.topology });
+    expect(seen.answer).toBe('dropped');
+    expect(seen.why?.en).toContain('A static route does not notice');
+    expect(seen.why?.ja).toContain('静的ルートは');
   });
 });

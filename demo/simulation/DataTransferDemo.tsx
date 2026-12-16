@@ -1,4 +1,4 @@
-import { useMemo, useState, type CSSProperties } from 'react';
+import { useEffect, useMemo, useState, type CSSProperties } from 'react';
 import { NetlabProvider } from '../components/PhoneNetlabProvider';
 import { NetlabCanvas } from '../../src/components/NetlabCanvas';
 import { FailureTogglePanel } from '../../src/components/simulation/FailureTogglePanel';
@@ -14,13 +14,19 @@ import type { ReassemblyState, TransferChunk, TransferMessage } from '../../src/
 import DemoShell from '../DemoShell';
 import { useT } from '../localeContext';
 import { isNeighborLookupHop, packetEnd } from '../../src/types/simulation';
+import { useJourneyInFlight } from '../../src/components/simulation/usePacketInFlight';
+import { useViewport } from '../../src/utils/useViewport';
+import { PredictGate } from './PredictGate';
 import { LessonChallenges } from '../components/LessonChallenges';
 import {
   CHUNK_SIZE_MAX,
   CHUNK_SIZE_MIN,
   DEFAULT_PAYLOAD,
   dataTransferChallenges,
+  TRANSFER_OPTIONS,
   transferMessage,
+  transferOutcome,
+  transferWhy,
 } from '../networking/dataTransferChallenges';
 
 const TOPOLOGY = dataTransferDemoTopology();
@@ -34,7 +40,7 @@ const SECTION_STYLE: CSSProperties = {
 
 const LABEL_STYLE: CSSProperties = {
   display: 'block',
-  fontSize: 10,
+  fontSize: 12,
   color: 'var(--netlab-text-secondary)',
   fontFamily: 'monospace',
   marginBottom: 6,
@@ -156,7 +162,7 @@ function TransferSummaryCard({
           display: 'grid',
           gridTemplateColumns: 'repeat(2, minmax(0, 1fr))',
           gap: 6,
-          fontSize: 11,
+          fontSize: 12,
           fontFamily: 'monospace',
           color: 'var(--netlab-text-primary)',
         }}
@@ -244,7 +250,7 @@ function IpMacSummary({
     <div
       style={{
         ...SECTION_STYLE,
-        fontSize: 11,
+        fontSize: 12,
         fontFamily: 'monospace',
         color: 'var(--netlab-text-secondary)',
       }}
@@ -296,7 +302,7 @@ function PayloadPreviewSection({ transfer }: { transfer: TransferMessage }) {
           borderRadius: 8,
           background: 'var(--netlab-bg-primary)',
           color: 'var(--netlab-text-secondary)',
-          fontSize: 11,
+          fontSize: 12,
           fontFamily: 'monospace',
           whiteSpace: 'pre-wrap',
           wordBreak: 'break-all',
@@ -340,7 +346,7 @@ function MissingChunksSection({
               style={{
                 padding: '3px 8px',
                 borderRadius: 999,
-                fontSize: 10,
+                fontSize: 12,
                 background: 'color-mix(in srgb, var(--netlab-accent-red) 18%, transparent)',
                 border: '1px solid color-mix(in srgb, var(--netlab-accent-red) 30%, transparent)',
                 color: 'var(--netlab-accent-red)',
@@ -419,7 +425,7 @@ function MessageView({
           <span
             style={{
               fontFamily: 'monospace',
-              fontSize: 11,
+              fontSize: 12,
               color: transferStatusColor(transfer.status),
               border: `1px solid ${transferStatusColor(transfer.status)}`,
               borderRadius: 999,
@@ -436,7 +442,7 @@ function MessageView({
             gap: 8,
             marginTop: 12,
             fontFamily: 'monospace',
-            fontSize: 11,
+            fontSize: 12,
             color: 'var(--netlab-text-primary)',
           }}
         >
@@ -464,7 +470,7 @@ function MessageView({
             borderRadius: 8,
             background: 'var(--netlab-bg-primary)',
             fontFamily: 'monospace',
-            fontSize: 11,
+            fontSize: 12,
             color: 'var(--netlab-text-secondary)',
             wordBreak: 'break-all',
           }}
@@ -526,17 +532,17 @@ function MessageView({
                     : t('Trace not available', 'トレースがありません')
                 }
               >
-                <div style={{ fontSize: 11 }}>
+                <div style={{ fontSize: 12 }}>
                   {t(`chunk #${chunk.sequenceNumber}`, `チャンク #${chunk.sequenceNumber}`)}
                 </div>
-                <div style={{ marginTop: 6, fontSize: 10, color: chunkStateColor(chunk.state) }}>
+                <div style={{ marginTop: 6, fontSize: 12, color: chunkStateColor(chunk.state) }}>
                   {chunkStateLabel(chunk.state, t)}
                 </div>
-                <div style={{ marginTop: 6, fontSize: 10, color: 'var(--netlab-text-secondary)' }}>
+                <div style={{ marginTop: 6, fontSize: 12, color: 'var(--netlab-text-secondary)' }}>
                   {t(`${chunk.sizeBytes} bytes`, `${chunk.sizeBytes} バイト`)}
                 </div>
                 {chunk.traceId && (
-                  <div style={{ marginTop: 6, fontSize: 9, color: 'var(--netlab-accent-cyan)' }}>
+                  <div style={{ marginTop: 6, fontSize: 12, color: 'var(--netlab-accent-cyan)' }}>
                     {t('▶ Inspect hop trace', '▶ ホップごとの経路を見る')}
                   </div>
                 )}
@@ -551,7 +557,7 @@ function MessageView({
         <div
           style={{
             fontFamily: 'monospace',
-            fontSize: 11,
+            fontSize: 12,
             color: 'var(--netlab-text-primary)',
             display: 'grid',
             gap: 6,
@@ -600,7 +606,7 @@ function TabButton({
         background: active ? 'var(--netlab-bg-elevated)' : 'var(--netlab-bg-primary)',
         color: active ? 'var(--netlab-text-primary)' : 'var(--netlab-text-secondary)',
         fontFamily: 'monospace',
-        fontSize: 11,
+        fontSize: 12,
         padding: '8px 12px',
         cursor: 'pointer',
       }}
@@ -617,7 +623,12 @@ function DataTransferDemoInner() {
   const { state, startTransfer, getChunks, selectedTransferId, selectTransfer } = useDataTransfer();
   const [payload, setPayload] = useState(DEFAULT_PAYLOAD);
   const [chunkSize, setChunkSize] = useState(1400);
-  const [isSending, setIsSending] = useState(false);
+  const { isNarrow } = useViewport();
+  /** `watching`: everything is sent, and the last packet is still moving on the diagram. */
+  const [stage, setStage] = useState<'ready' | 'sending' | 'watching' | 'done'>('ready');
+  const [round, setRound] = useState(0);
+  const running = stage === 'sending' || stage === 'watching';
+  const inFlight = useJourneyInFlight();
   const [activeView, setActiveView] = useState<'message' | 'packet'>('message');
   const [showPayloadConfig, setShowPayloadConfig] = useState(false);
 
@@ -644,19 +655,34 @@ function DataTransferDemoInner() {
   const payloadSummary = payload.length > 40 ? `${payload.slice(0, 40)}...` : payload;
 
   const handleStartTransfer = async () => {
-    if (isSending) {
-      return;
-    }
-
-    setIsSending(true);
-
+    setStage('sending');
     try {
       const transfer = await transferMessage(startTransfer, payload, chunkSize, failureState);
       selectTransfer(transfer.messageId);
       setActiveView('message');
-    } finally {
-      setIsSending(false);
+      setStage('watching');
+    } catch (error) {
+      setStage('ready');
+      throw error;
     }
+  };
+
+  useEffect(() => {
+    if (stage === 'watching' && !inFlight) setStage('done');
+  }, [stage, inFlight]);
+
+  // Another message, chunk size or failure is another question.
+  const failures = [
+    ...failureState.downNodeIds,
+    ...failureState.downEdgeIds,
+    ...failureState.downInterfaceIds,
+  ].join(',');
+  useEffect(() => {
+    setStage('ready');
+  }, [payload, chunkSize, failures]);
+  const latest = {
+    transfer: latestTransfer,
+    chunks: latestTransfer ? getChunks(latestTransfer.messageId) : [],
   };
 
   const handleChunkSelect = (chunk: TransferChunk) => {
@@ -685,7 +711,7 @@ function DataTransferDemoInner() {
             top: 12,
             left: 12,
             fontFamily: 'monospace',
-            fontSize: 11,
+            fontSize: 12,
             color: failureCount > 0 ? 'var(--netlab-accent-red)' : 'var(--netlab-text-secondary)',
             background: 'color-mix(in srgb, var(--netlab-bg-panel) 92%, transparent)',
             border: '1px solid var(--netlab-bg-surface)',
@@ -709,32 +735,13 @@ function DataTransferDemoInner() {
           background: 'var(--netlab-bg-primary)',
           borderBottom: '1px solid var(--netlab-bg-surface)',
           fontFamily: 'monospace',
-          fontSize: 11,
+          fontSize: 12,
           color: 'var(--netlab-text-primary)',
           position: 'sticky',
           top: 0,
           zIndex: 10,
         }}
       >
-        <button
-          type="button"
-          data-testid="transfer-start"
-          onClick={() => void handleStartTransfer()}
-          disabled={isSending}
-          style={{
-            borderRadius: 8,
-            border: 'none',
-            background: isSending ? 'var(--netlab-bg-surface)' : 'var(--netlab-accent-cyan)',
-            color: isSending ? 'var(--netlab-text-secondary)' : 'var(--netlab-bg-primary)',
-            fontFamily: 'monospace',
-            fontWeight: 'bold',
-            padding: '8px 12px',
-            cursor: isSending ? 'not-allowed' : 'pointer',
-          }}
-        >
-          {isSending ? t('Sending...', '送信中...') : t('▶ Start Transfer', '▶ 転送を開始')}
-        </button>
-
         <span
           style={{
             color: failureCount > 0 ? 'var(--netlab-accent-red)' : 'var(--netlab-text-secondary)',
@@ -759,7 +766,7 @@ function DataTransferDemoInner() {
             `payload: "${payloadSummary}" · ${chunkSize}B chunks`,
             `ペイロード: "${payloadSummary}" · ${chunkSize}B ずつのチャンク`,
           )}
-          {selectedTransfer && (
+          {selectedTransfer && !running && (
             <>
               {t(' · status: ', ' · 状態: ')}
               {transferStatusLabel(selectedTransfer.status, t)}
@@ -779,10 +786,18 @@ function DataTransferDemoInner() {
         />
       </div>
 
-      <div style={{ display: 'flex', flex: 1, minHeight: 0, overflow: 'hidden' }}>
+      <div
+        style={{
+          display: 'flex',
+          flex: 1,
+          minHeight: 0,
+          // On a phone the two columns stack and scroll as one under the diagram.
+          ...(isNarrow ? { flexDirection: 'column', overflow: 'auto' } : { overflow: 'hidden' }),
+        }}
+      >
         <div
           style={{
-            flex: '0 0 300px',
+            flex: isNarrow ? '0 0 auto' : '0 0 340px',
             borderRight: '1px solid var(--netlab-bg-surface)',
             padding: 12,
             display: 'flex',
@@ -792,6 +807,43 @@ function DataTransferDemoInner() {
             background: 'var(--netlab-bg-primary)',
           }}
         >
+          <div
+            data-testid="lesson-brief"
+            style={{ ...SECTION_STYLE, fontSize: 13, lineHeight: 1.7 }}
+          >
+            {t(
+              'Server A cuts a message into chunks and sends each one in a packet of its own. Server B puts them back in order and compares a checksum of the result with the one Server A computed. Set the chunk size or a failure below, then say what will arrive.',
+              'Server A はメッセージをチャンクに分け、1 つずつ別のパケットで送ります。Server B は順番どおりに並べ直し、結果のチェックサムを Server A が計算したものと比べます。下でチャンクの大きさや障害を設定し、何が届くかを予想してください。',
+            )}
+          </div>
+
+          <PredictGate
+            key={`${failures}/${chunkSize}/${payload.length}/${round}`}
+            prefix="transfer"
+            runTestId="transfer-start"
+            question={
+              failureCount === 0
+                ? {
+                    en: 'Nothing is down. How much of the message arrives?',
+                    ja: '何も止まっていません。メッセージはどれだけ届きますか？',
+                  }
+                : {
+                    en: `With ${failureCount} failure(s) set, how much of the message arrives?`,
+                    ja: `障害が ${failureCount} 件あります。メッセージはどれだけ届きますか？`,
+                  }
+            }
+            options={TRANSFER_OPTIONS}
+            answer={transferOutcome(latest)}
+            phase={stage === 'done' ? 'done' : running ? 'running' : 'ready'}
+            runLabel={{ en: '▶ Start Transfer', ja: '▶ 転送を開始' }}
+            why={transferWhy(latest)}
+            onRun={() => void handleStartTransfer()}
+            onAgain={() => {
+              setStage('ready');
+              setRound((now) => now + 1);
+            }}
+          />
+
           <div style={SECTION_STYLE}>
             <button
               type="button"
@@ -816,7 +868,7 @@ function DataTransferDemoInner() {
               <span>
                 {showPayloadConfig ? '▼' : '▶'} {t('Payload Configuration', 'ペイロードの設定')}
               </span>
-              <span style={{ color: 'var(--netlab-text-secondary)', fontSize: 10 }}>
+              <span style={{ color: 'var(--netlab-text-secondary)', fontSize: 12 }}>
                 {t(
                   `${payload.length} chars · ${chunkSize}B`,
                   `${payload.length} 文字 · ${chunkSize}B`,
@@ -887,6 +939,7 @@ function DataTransferDemoInner() {
                 transfer: latestTransfer,
                 chunks: getChunks(latestTransfer.messageId),
               })}
+              pending={running}
             />
           )}
 
@@ -919,14 +972,14 @@ function DataTransferDemoInner() {
                 <div
                   style={{
                     fontFamily: 'monospace',
-                    fontSize: 11,
+                    fontSize: 12,
                     color: 'var(--netlab-text-secondary)',
                   }}
                 >
                   {t('No transfers yet.', 'まだ転送はありません。')}
                 </div>
               )}
-              {transfers.map((transfer) => {
+              {(running ? [] : transfers).map((transfer) => {
                 const isSelected = transfer.messageId === selectedTransfer?.messageId;
 
                 return (
@@ -950,13 +1003,13 @@ function DataTransferDemoInner() {
                       fontFamily: 'monospace',
                     }}
                   >
-                    <div style={{ fontSize: 11 }}>
+                    <div style={{ fontSize: 12 }}>
                       {transfer.payloadPreview || t('(empty payload)', '(空のペイロード)')}
                     </div>
                     <div
                       style={{
                         marginTop: 6,
-                        fontSize: 10,
+                        fontSize: 12,
                         color: transferStatusColor(transfer.status),
                       }}
                     >
@@ -974,8 +1027,9 @@ function DataTransferDemoInner() {
         </div>
 
         <div
+          data-testid="transfer-message"
           style={{
-            flex: 1,
+            flex: isNarrow ? '0 0 auto' : 1,
             minWidth: 0,
             minHeight: 0,
             padding: 12,
@@ -995,13 +1049,23 @@ function DataTransferDemoInner() {
                 paddingRight: 4,
               }}
             >
-              <MessageView
-                transfer={selectedTransfer}
-                chunks={selectedChunks}
-                currentTraceId={simulationState.currentTraceId}
-                tracesById={tracesById}
-                onChunkSelect={handleChunkSelect}
-              />
+              {running ? (
+                <div
+                  role="status"
+                  data-testid="transfer-travelling"
+                  style={{ ...SECTION_STYLE, fontSize: 13 }}
+                >
+                  {t('The chunks are on their way…', 'チャンクが進んでいます…')}
+                </div>
+              ) : (
+                <MessageView
+                  transfer={selectedTransfer}
+                  chunks={selectedChunks}
+                  currentTraceId={simulationState.currentTraceId}
+                  tracesById={tracesById}
+                  onChunkSelect={handleChunkSelect}
+                />
+              )}
             </div>
 
             <div

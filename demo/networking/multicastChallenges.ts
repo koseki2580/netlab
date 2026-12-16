@@ -5,6 +5,7 @@
  */
 import type { Bilingual, Challenge } from '../components/LessonChallenges';
 import type { DiagramNote } from '../course/courseSteps';
+import type { MulticastTableEntry } from '../../src/layers/l2-datalink/MulticastTable';
 import type { SimulationEngine } from '../../src/simulation/SimulationEngine';
 import type { InFlightPacket } from '../../src/types/packets';
 import {
@@ -108,15 +109,7 @@ export function isIgmpTrace(trace: PacketTrace): boolean {
 
 /** The lesson's buttons — send, join, leave — called by the page and by the tests alike. */
 export function multicastLessonActions(
-  engine: Pick<
-    SimulationEngine,
-    | 'clear'
-    | 'reset'
-    | 'addMulticastMembership'
-    | 'removeMulticastMembership'
-    | 'addJoinedGroup'
-    | 'removeJoinedGroup'
-  >,
+  engine: Pick<SimulationEngine, 'clear' | 'reset' | 'addJoinedGroup' | 'removeJoinedGroup'>,
   sendPacket: (packet: InFlightPacket) => Promise<void>,
 ) {
   return {
@@ -129,35 +122,37 @@ export function multicastLessonActions(
       }),
     /**
      * The IGMP message a join or leave sends, through the simulator (REQ-611):
-     * a Membership Report to the group, or a Leave Group to 224.0.0.2. Returns
-     * its packet id, to wait for it on the diagram.
+     * a Membership Report to the group, or a Leave Group to 224.0.0.2. SW1's
+     * snooping table changes by this message alone (REQ-636). Returns its
+     * packet id, to wait for it on the diagram.
      */
     announce: async (host: MulticastHost, join: boolean): Promise<string> => {
       const packet = igmpPacket(host, join);
       await sendKeeping(engine, () => sendPacket(packet));
       return packet.id;
     },
-    /** The IGMP report or leave: the switch's snooping entry and the host's own membership. */
+    /** The host's own side of a join or leave: whether it takes the group's datagrams. */
     setMembership: (receiver: MulticastReceiver, join: boolean) => {
       if (join) {
-        engine.addMulticastMembership(
-          MULTICAST_SWITCH,
-          receiver.vlanId,
-          MULTICAST_MAC,
-          receiver.portId,
-        );
         engine.addJoinedGroup(receiver.id, MULTICAST_GROUP);
       } else {
-        engine.removeMulticastMembership(
-          MULTICAST_SWITCH,
-          receiver.vlanId,
-          MULTICAST_MAC,
-          receiver.portId,
-        );
         engine.removeJoinedGroup(receiver.id, MULTICAST_GROUP);
       }
     },
   };
+}
+
+/** Whether the switch's snooping table lists `receiver`'s port for the lesson's group. */
+export function portLearned(
+  table: readonly MulticastTableEntry[],
+  receiver: MulticastReceiver,
+): boolean {
+  return table.some(
+    (entry) =>
+      entry.vlanId === receiver.vlanId &&
+      entry.multicastMac === MULTICAST_MAC &&
+      entry.ports.includes(receiver.portId),
+  );
 }
 
 /** What the engine did: every trace it kept, and the lesson's devices. */

@@ -10,6 +10,7 @@ import { I18nProvider } from '../../../src/i18n/I18nProvider';
 import { usePhoneTopology } from '../../components/LessonPanel';
 import { cablePressed, type CableInReach } from './cablePress';
 import { diagramWords, shownTrace } from './replayShown';
+import { exercisePhonePlaces } from './exercisePhoneLayout';
 import {
   diagramLegendLines,
   diagramNotesCss,
@@ -248,8 +249,16 @@ export function ExerciseDiagram({
     () => ({ ...topology, routeTables: new Map() }),
     [topology],
   );
-  // On a phone the devices stand a few to a row, so the fit draws them readably.
-  const phone = usePhoneTopology(wide);
+  // On a phone the devices stand a few to a row, so the fit draws them readably,
+  // each where no link has to pass through it (REQ-665). Worked out once per
+  // network: changing a setting moves nothing.
+  const shape = JSON.stringify([
+    topology.nodes.map((node) => [node.id, node.position.x, node.position.y]),
+    topology.edges.map((edge) => [edge.id, edge.source, edge.target]),
+  ]);
+  // eslint-disable-next-line react-hooks/exhaustive-deps
+  const places = useMemo(() => exercisePhonePlaces(topology), [shape]);
+  const phone = usePhoneTopology(wide, places);
   const runnable = phone.topology;
   const notes = useMemo(() => diagramNotesLines(topology, locale), [topology, locale]);
   const warning = useMemo(() => noAddressNote(topology, locale), [topology, locale]);

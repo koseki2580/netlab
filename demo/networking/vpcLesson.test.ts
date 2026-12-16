@@ -3,14 +3,26 @@ import { describe, expect, it } from 'vitest';
 import { enrichTopology } from '../../src/cli/runtime';
 import { HookEngine } from '../../src/hooks/HookEngine';
 import { MainThreadEngine } from '../../src/simulation/worker/MainThreadEngine';
-import { VPC_CASES, readVpcTrace, vpcSyn, vpcTopology } from './vpcLesson';
+import {
+  VPC_CASES,
+  VPC_START,
+  readVpcTrace,
+  sendVpcCase,
+  vpcChallenges,
+  vpcSyn,
+  vpcTopology,
+  type VpcCaseId,
+  type VpcOutcome,
+  type VpcSettings,
+} from './vpcLesson';
 
-async function run(id: string) {
-  const engine = new MainThreadEngine(enrichTopology(vpcTopology()), new HookEngine());
+async function run(id: string, settings: VpcSettings = VPC_START) {
+  const engine = new MainThreadEngine(
+    enrichTopology(vpcTopology('en', settings)),
+    new HookEngine(),
+  );
   const situation = VPC_CASES.find((candidate) => candidate.id === id)!;
-  const packet = vpcSyn(situation);
-  await engine.send(packet);
-  return readVpcTrace(engine.getState().traces.find((trace) => trace.packetId === packet.id)!);
+  return readVpcTrace((await sendVpcCase(engine, situation))!);
 }
 
 describe('TC-1800: each connection ends as the lesson says', () => {
@@ -43,7 +55,7 @@ describe('TC-1800: each connection ends as the lesson says', () => {
   });
   it('the lesson says each one’s fate as the simulator gives it', async () => {
     for (const situation of VPC_CASES)
-      expect((await run(situation.id)).arrived, situation.id).toBe(situation.arrives);
+      expect((await run(situation.id)).fate, situation.id).toBe(situation.fate);
   });
 });
 
@@ -89,5 +101,53 @@ describe('TC-2362: the subnet labels are localized and fit their boxes', () => {
     await engine.send(packet);
     const trace = engine.getState().traces.find((candidate) => candidate.packetId === packet.id)!;
     expect(readVpcTrace(trace).arrived).toBe(true);
+  });
+});
+
+describe('TC-3623: each connection ends where the settings say', () => {
+  it('the answer to db’s request comes in through a filter that remembers, with no rule for it', async () => {
+    expect(await run('reply-in')).toMatchObject({ fate: 'arrives', endedAt: 'db' });
+    expect(await run('reply-in', { ...VPC_START, inbound: [] })).toMatchObject({ fate: 'arrives' });
+  });
+  it('a filter that forgets stops the answer, though the request got out', async () => {
+    const forgets = { ...VPC_START, remembers: false };
+    expect(await run('db-out', forgets)).toMatchObject({ fate: 'arrives' });
+    expect(await run('reply-in', forgets)).toMatchObject({
+      fate: 'filter',
+      endedAt: 'internet GW',
+    });
+  });
+  it('without the private subnet’s default route db stops at the NAT gateway, and web still serves', async () => {
+    const noRoute = { ...VPC_START, privateRoute: false };
+    expect(await run('db-out', noRoute)).toMatchObject({ fate: 'no-route', endedAt: 'NAT GW' });
+    expect(await run('web-in', noRoute)).toMatchObject({ fate: 'arrives' });
+  });
+  it('the inbound rules decide by port', async () => {
+    const ssh = { ...VPC_START, inbound: [22] };
+    expect(await run('ssh-in', ssh)).toMatchObject({ fate: 'arrives' });
+    expect(await run('web-in', ssh)).toMatchObject({ fate: 'filter' });
+  });
+});
+
+describe('TC-3624: the VPC challenges are reached only by their setting', () => {
+  const reached = async (settings: VpcSettings) => {
+    const runs: Partial<Record<VpcCaseId, VpcOutcome>> = {};
+    for (const { id } of VPC_CASES) runs[id] = await run(id, settings);
+    return vpcChallenges(settings, runs)
+      .filter((challenge) => challenge.reached)
+      .map((challenge) => challenge.id);
+  };
+  it('none by the network as it is built', async () => {
+    expect(await reached(VPC_START)).toEqual([]);
+  });
+  it('each by its own setting', async () => {
+    expect(await reached({ ...VPC_START, inbound: [22] })).toEqual(['ssh-not-http']);
+    expect(await reached({ ...VPC_START, remembers: false })).toEqual(['answer-lost']);
+    expect(await reached({ ...VPC_START, privateRoute: false })).toEqual(['db-offline']);
+  });
+  it('none before anything is sent', () => {
+    expect(
+      vpcChallenges({ ...VPC_START, inbound: [22] }, {}).some((challenge) => challenge.reached),
+    ).toBe(false);
   });
 });

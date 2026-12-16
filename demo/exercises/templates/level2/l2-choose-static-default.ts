@@ -91,7 +91,9 @@ export const l2ChooseStaticDefault = defineTemplate(
                 at(2, 1),
               ),
               server('srv', far, 0, 3, 0),
-              server('srv2', far2, 1, 3, 1),
+              // One column further right: the links to srv and srv3 run along R2's row
+              // before they turn, and srv2 stood in their way (REQ-665).
+              server('srv2', far2, 1, 4, 1),
               server('srv3', far3, 2, 3, 2),
               server('srv4', far4, 0, 2, 2.2),
             ],

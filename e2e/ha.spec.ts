@@ -10,8 +10,10 @@ test('high availability demo fails over VRRP and rehashes LACP members', async (
   await expect(page.getByTestId(SEL.demo.vrrpMaster)).toContainText('R1');
   await expect(page.getByTestId(SEL.demo.memberCount)).toContainText('2 active member');
 
-  await page.getByTestId(SEL.demo.haFailGateway).click();
-  await expect(page.getByTestId(SEL.demo.vrrpMaster)).toContainText('R2');
+  await page.getByTestId('ha-guess-gap-three').click();
+  await page.getByTestId('ha-send').click();
+  // R2 waits for its Master Down timer, about 3.6 s (REQ-643).
+  await expect(page.getByTestId(SEL.demo.vrrpMaster)).toContainText('R2', { timeout: 15_000 });
 
   await page.getByTestId(SEL.demo.haFailLacp).click();
   await expect(page.getByTestId(SEL.demo.memberCount)).toContainText('1 active member');

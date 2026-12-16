@@ -11,7 +11,11 @@ import { tcpFlowControlChallenges } from '../networking/tcpFlowControlChallenges
 import DemoShell from '../DemoShell';
 import { useT } from '../localeContext';
 import { useTraceWalk } from '../components/traceWalk';
+import { PredictGate } from './PredictGate';
 import {
+  FLOW_OPTIONS,
+  flowEnding,
+  flowWhy,
   runFlow,
   SERVER_BUFFER,
   TRANSFER_BYTES,
@@ -224,7 +228,7 @@ function Summary({ run }: { run: FlowRun }) {
           `${TRANSFER_BYTES} バイトのうち ${run.delivered} バイトが届きました。いちばん大きいデータのセグメントは ${run.largestSegment} バイトです。`,
         )}
       </div>
-      {run.sawZeroWindow ? (
+      {run.updates > 0 ? (
         <div data-testid="tcp-flow-stopped">
           {t(
             `The window reached 0, so the sender stopped. It sent ${run.probes} one-byte window ${run.probes === 1 ? 'probe' : 'probes'}, each answered with the current window, and the receiver took none of those bytes. Then ${run.updates} window ${run.updates === 1 ? 'update' : 'updates'} opened it again.`,
@@ -233,10 +237,15 @@ function Summary({ run }: { run: FlowRun }) {
         </div>
       ) : (
         <div data-testid="tcp-flow-never-stopped">
-          {t(
-            'The window never reached 0: the sender was never made to stop.',
-            'ウィンドウは 0 になりませんでした。送信側が止められることはありませんでした。',
-          )}
+          {run.sawZeroWindow
+            ? t(
+                'The window reached 0 only with the last byte: the sender was never made to wait.',
+                'ウィンドウが 0 になったのは最後のバイトが届いたときだけです。送信側が待たされることはありませんでした。',
+              )
+            : t(
+                'The window never reached 0: the sender was never made to stop.',
+                'ウィンドウは 0 になりませんでした。送信側が止められることはありませんでした。',
+              )}
         </div>
       )}
     </div>
@@ -288,7 +297,7 @@ function FlowControlInner() {
   const shownRows = run?.rows.filter((row) => delivered.has(row.packetId)) ?? [];
   const handshakeShown =
     run !== null && run.rows.slice(0, 3).every((row) => delivered.has(row.packetId));
-  const done = run !== null && !walk.walking;
+  const done = run !== null && !busy && !walk.walking;
 
   const choose = (row: FlowRow) => {
     engine.selectTrace(row.packetId);
@@ -326,7 +335,7 @@ function FlowControlInner() {
             </div>
           </div>
 
-          <fieldset style={{ ...CARD, margin: 0 }}>
+          <fieldset disabled={busy || walk.walking} style={{ ...CARD, margin: 0 }}>
             <legend style={LABEL}>{t("The Server's application", 'Server のアプリ')}</legend>
             {speeds.map(([value, label]) => (
               <label key={value} style={{ display: 'block', minHeight: 28 }}>
@@ -342,7 +351,7 @@ function FlowControlInner() {
             ))}
           </fieldset>
 
-          <fieldset style={{ ...CARD, margin: 0 }}>
+          <fieldset disabled={busy || walk.walking} style={{ ...CARD, margin: 0 }}>
             <legend style={LABEL}>{t("The Server's MSS", 'Server の MSS')}</legend>
             {SERVER_MSS.map((value) => (
               <label
@@ -361,29 +370,24 @@ function FlowControlInner() {
             ))}
           </fieldset>
 
-          <button
-            type="button"
-            data-testid="tcp-flow-run"
-            data-primary-action=""
-            disabled={busy}
-            onClick={() => void start()}
-            style={{
-              minHeight: 44,
-              padding: '8px 14px',
-              borderRadius: 6,
-              border: 'none',
-              background: '#0f766e',
-              color: '#fff',
-              fontSize: 14,
-              fontWeight: 700,
-              cursor: busy ? 'wait' : 'pointer',
+          <PredictGate
+            key={`${speed}/${mss}`}
+            prefix="tcp-flow"
+            question={{
+              en: 'Will the Server’s window close (reach 0) and make the Client wait?',
+              ja: 'Server のウィンドウは閉じて（0 になって）、Client を待たせるでしょうか？',
             }}
-          >
-            {t(
-              `▶ Connect and send ${TRANSFER_BYTES} bytes`,
-              `▶ 接続して ${TRANSFER_BYTES} バイト送る`,
-            )}
-          </button>
+            options={FLOW_OPTIONS}
+            answer={run ? flowEnding(run) : undefined}
+            phase={done ? 'done' : busy || run ? 'running' : 'ready'}
+            runLabel={{
+              en: `▶ Connect and send ${TRANSFER_BYTES} bytes`,
+              ja: `▶ 接続して ${TRANSFER_BYTES} バイト送る`,
+            }}
+            why={run ? flowWhy(run) : undefined}
+            onRun={() => void start()}
+            onAgain={() => setRun(null)}
+          />
 
           {run && walk.walking ? (
             <div style={CARD} data-testid="tcp-flow-watching">

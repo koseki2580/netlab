@@ -1,7 +1,15 @@
+import type { CSSProperties } from 'react';
 import { Link, useNavigate, useParams } from 'react-router-dom';
 import { useGalleryLocale, useT } from '../localeContext';
-import { exerciseById, levelTemplates, nextForLearner, type TemplateInfo } from './exerciseSource';
-import type { ExerciseLevel } from './model/types';
+import {
+  OFFERED_LEVELS,
+  exerciseById,
+  levelTemplates,
+  nextForLearner,
+  type TemplateInfo,
+} from './exerciseSource';
+import type { DeviceLevel, ExerciseLevel } from './model/types';
+import { PACKET_LEVEL_NAMES, packetLevelPath } from './packet/packetSource';
 import type { AttemptStore } from './store/attemptStore';
 import { isAttempted, isSolved, levelSummary } from './store/estimate';
 import { CYCLE_SET_SIZE, cycleReport, recordLessonOpened, startCycle } from './store/studyCycle';
@@ -23,6 +31,13 @@ import { CARD, COLUMN, LINK, MUTED, PAGE, PRIMARY, SECONDARY } from './ui/styles
 import { StorageNotice, useExerciseStore } from './ui/useExerciseStore';
 
 const RECENT = 8;
+
+const TAP: CSSProperties = {
+  ...LINK,
+  display: 'inline-flex',
+  alignItems: 'center',
+  minHeight: 44,
+};
 
 /** The before/after card: what to do next in the cycle, or the offer to start one. */
 function CycleCard({
@@ -200,16 +215,76 @@ function CycleCard({
   );
 }
 
-export function LevelPageBody({
-  store: injected,
-  now = () => Date.now(),
-}: {
-  store?: AttemptStore;
-  now?: () => number;
-}) {
+/**
+ * An address that names a level with no exercises (level 4 today), or no level
+ * at all. It used to ask for "5 more" exercises that do not exist, and any
+ * other number quietly opened level 1 (REQ-675).
+ */
+function NoExercisesHere({ level }: { level: ExerciseLevel | undefined }) {
   const t = useT();
   const locale = useGalleryLocale();
-  const level = parseLevel(useParams<{ level: string }>().level) ?? 1;
+  return (
+    <div style={PAGE}>
+      <div style={COLUMN}>
+        <Link to="/exercises" style={TAP}>
+          {t('← All levels', '← レベルの一覧へ')}
+        </Link>
+        <section
+          data-testid="exercises-level-none"
+          style={{ ...CARD, display: 'grid', gap: 10, justifyItems: 'start' }}
+        >
+          <h2 style={{ margin: 0, fontSize: 20 }}>
+            {level
+              ? t(
+                  `Level ${level} has no hands-on exercises yet`,
+                  `レベル ${level} の実習問題は、まだありません`,
+                )
+              : t('There is no such level', 'そのレベルはありません')}
+          </h2>
+          {level ? (
+            <>
+              <p style={{ margin: 0 }}>
+                {t(
+                  'You can practise finding several faults at once here:',
+                  'いくつもの原因を見つける練習は、ここでできます：',
+                )}
+              </p>
+              <Link to={packetLevelPath(4)} data-testid="exercises-none-packet" style={PRIMARY}>
+                {t('Packet exercises, level 4', 'パケットの実習 レベル 4')}:{' '}
+                {PACKET_LEVEL_NAMES[4][locale]} →
+              </Link>
+              <Link to="/exercises/level/3" data-testid="exercises-none-level-3" style={TAP}>
+                {t('Hands-on exercises, level 3', '実習問題 レベル 3')}: {LEVEL_NAMES[3][locale]} →
+              </Link>
+            </>
+          ) : null}
+        </section>
+      </div>
+    </div>
+  );
+}
+
+interface LevelPageProps {
+  readonly store?: AttemptStore;
+  readonly now?: () => number;
+}
+
+export function LevelPageBody(props: LevelPageProps) {
+  const level = parseLevel(useParams<{ level: string }>().level);
+  return level && OFFERED_LEVELS.includes(level) ? (
+    <LevelBody {...props} level={level} />
+  ) : (
+    <NoExercisesHere level={level} />
+  );
+}
+
+function LevelBody({
+  store: injected,
+  now = () => Date.now(),
+  level,
+}: LevelPageProps & { readonly level: DeviceLevel }) {
+  const t = useT();
+  const locale = useGalleryLocale();
   const { store, state } = useExerciseStore(injected);
 
   const templates = levelTemplates(level);
@@ -246,10 +321,7 @@ export function LevelPageBody({
   return (
     <div style={PAGE}>
       <div style={COLUMN}>
-        <Link
-          to="/exercises"
-          style={{ ...LINK, display: 'inline-flex', alignItems: 'center', minHeight: 44 }}
-        >
+        <Link to="/exercises" style={TAP}>
           {t('← All levels', '← レベルの一覧へ')}
         </Link>
 

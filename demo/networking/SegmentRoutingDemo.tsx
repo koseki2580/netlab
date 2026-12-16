@@ -1,6 +1,7 @@
 import { useMemo, useState } from 'react';
 import { NetlabCanvas } from '../../src/components/NetlabCanvas';
 import { PacketTimeline } from '../../src/components/simulation/PacketTimeline';
+import { useJourneyInFlight } from '../../src/components/simulation/usePacketInFlight';
 import { SimulationProvider, useSimulation } from '../../src/simulation/SimulationContext';
 import { LessonCanvas, LessonPanel, LessonSplit } from '../components/LessonPanel';
 import {
@@ -14,7 +15,15 @@ import {
 import { NetlabProvider } from '../components/PhoneNetlabProvider';
 import DemoShell from '../DemoShell';
 import { useT } from '../localeContext';
-import { POLICIES, SID, readSrPath, srTopology, type SrPolicy } from './srLesson';
+import {
+  IGP_LINKS,
+  POLICIES,
+  SID,
+  pathCost,
+  readSrPath,
+  srTopology,
+  type SrPolicy,
+} from './srLesson';
 
 const PANEL_STYLE: React.CSSProperties = {
   background: 'var(--netlab-bg-primary)',
@@ -36,20 +45,16 @@ function SrRun({ policy }: { policy: SrPolicy }) {
   const t = useT();
   const { engine, isRecomputing } = useSimulation();
   const [guess, setGuess] = useState<string | null>(null);
-  const [seen, setSeen] = useState<ReturnType<typeof readSrPath> | null>(null);
+  const [sent, setSent] = useState<ReturnType<typeof readSrPath> | null>(null);
+  // The path shows once the packet has been seen taking it (REQ-591).
+  const inFlight = useJourneyInFlight();
+  const seen = inFlight ? null : sent;
+  const sending = sent !== null && inFlight;
   const stack = POLICIES[policy].join(' | ');
 
   return (
     <div style={LESSON_CARD} data-testid={`sr-run-${policy}`}>
       <div style={LESSON_LABEL}>{t(`R1 pushes: ${stack}`, `R1 が積むラベル：${stack}`)}</div>
-      {policy === 'shortest' ? (
-        <p style={{ margin: '0 0 8px', lineHeight: 1.7 }} data-testid="sr-tie-note">
-          {t(
-            'With one SID, R1 follows its route to R4, which goes via R2 (in this lesson R1’s table prefers R2; a real IGP would pick the lower-cost path or share both).',
-            'SID が 1 つのとき、R1 は R4 への自分の経路に従い、その経路は R2 を通ります（このレッスンでは R1 の経路表が R2 を選ぶようにしてあります。実際の IGP なら、コストの低い道を選ぶか、両方に分散します）。',
-          )}
-        </p>
-      ) : null}
       <p style={{ margin: '0 0 8px', fontWeight: 700 }}>
         {t(
           'h1 pings h4. Which routers does it cross on the way?',
@@ -68,7 +73,7 @@ function SrRun({ policy }: { policy: SrPolicy }) {
             role="radio"
             aria-checked={guess === path.id}
             data-testid={`sr-guess-${policy}-${path.id.replace(/\W+/g, '')}`}
-            disabled={seen !== null}
+            disabled={sent !== null}
             onClick={() => setGuess(path.id)}
             style={{ ...lessonChoice(guess === path.id), textAlign: 'left' }}
           >
@@ -81,15 +86,20 @@ function SrRun({ policy }: { policy: SrPolicy }) {
         <button
           type="button"
           data-testid={`sr-send-${policy}`}
-          disabled={!guess || isRecomputing}
-          style={{ ...(guess ? LESSON_TEAL_BUTTON : LESSON_TEAL_BUTTON_DISABLED), marginTop: 8 }}
+          disabled={!guess || isRecomputing || sending}
+          style={{
+            ...(guess && !sending ? LESSON_TEAL_BUTTON : LESSON_TEAL_BUTTON_DISABLED),
+            marginTop: 8,
+          }}
           onClick={() =>
-            void engine.ping('h1', '10.4.0.10').then((trace) => setSeen(readSrPath(trace)))
+            void engine.ping('h1', '10.4.0.10').then((trace) => setSent(readSrPath(trace)))
           }
         >
-          {guess
-            ? t('Send the ping', 'ping を送る')
-            : t('Predict first', '先に予想を選んでください')}
+          {sending
+            ? t('Sending…', '送信中…')
+            : guess
+              ? t('Send the ping', 'ping を送る')
+              : t('Predict first', '先に予想を選んでください')}
         </button>
       ) : (
         <div
@@ -110,6 +120,17 @@ function SrRun({ policy }: { policy: SrPolicy }) {
               <li key={line}>{line}</li>
             ))}
           </ul>
+          <p data-testid={`sr-why-${policy}`} style={{ margin: '6px 0 0', lineHeight: 1.7 }}>
+            {policy === 'shortest'
+              ? t(
+                  `R1 took the lowest-cost way to R4: ${pathCost(['r1', 'r2', 'r4'])} through R2 against ${pathCost(['r1', 'r3', 'r4'])} through R3. R2 sent the packet on by the label ${SID.r4} alone.`,
+                  `R1 は R4 までコストが最も低い道を使いました。R2 経由が ${pathCost(['r1', 'r2', 'r4'])}、R3 経由が ${pathCost(['r1', 'r3', 'r4'])} です。R2 はラベル ${SID.r4} だけを見て先へ送りました。`,
+                )
+              : t(
+                  `The top label, ${SID.r3}, took the packet to R3 first, though that way costs ${pathCost(['r1', 'r3', 'r4'])} and not ${pathCost(['r1', 'r2', 'r4'])}. R3 removed its own SID and found ${SID.r4} under it, so it sent the packet to R4. No router but R1 was told about this path.`,
+                  `いちばん上の ${SID.r3} が、まず R3 へ運びました。この道のコストは ${pathCost(['r1', 'r2', 'r4'])} ではなく ${pathCost(['r1', 'r3', 'r4'])} ですが、ラベルが優先です。R3 は自分の SID を外し、下にあった ${SID.r4} を見て R4 へ送りました。この道のことを知らされていたのは R1 だけです。`,
+                )}
+          </p>
         </div>
       )}
     </div>
@@ -150,6 +171,17 @@ function SrLesson() {
                   ))}
                 </tbody>
               </table>
+              <p data-testid="sr-costs" style={{ margin: '8px 0 0', lineHeight: 1.7 }}>
+                {t(
+                  'To reach the router a SID names, each router uses the path with the lowest total IGP cost: ',
+                  'SID が指すルータへは、どのルータも IGP コストの合計が最も低い道で送ります。リンクのコスト：',
+                )}
+                <span style={{ fontFamily: 'monospace' }}>
+                  {IGP_LINKS.map(
+                    ({ ends: [a, b], cost }) => `${a.toUpperCase()}–${b.toUpperCase()} ${cost}`,
+                  ).join(t(', ', '、'))}
+                </span>
+              </p>
             </div>
             <div role="tablist" style={{ display: 'flex', gap: 6, flexWrap: 'wrap' }}>
               {(['shortest', 'via-r3'] as const).map((id) => (

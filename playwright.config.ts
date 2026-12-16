@@ -38,12 +38,13 @@ export default defineConfig({
   },
   webServer: {
     // Always boot a server with the test hooks (VITE_E2E=true) on a port of its
-    // own, rather than reusing whatever is listening there.
+    // own, rather than reusing whatever is listening there. E2E_REUSE=1 opts in
+    // to sharing one already running server between several runs.
     command: devServer
       ? `VITE_E2E=true npx vite --port ${port} --strictPort`
       : `npm run build:e2e && npx vite preview --config vite.demo.config.ts --base / --outDir dist-e2e --port ${port} --strictPort`,
     url: baseURL,
-    reuseExistingServer: false,
+    reuseExistingServer: process.env.E2E_REUSE === '1',
     timeout: devServer ? 60_000 : 180_000,
   },
   projects: [

@@ -14,12 +14,13 @@ import {
 import { HopInspector } from '../../src/components/simulation/HopInspector';
 import { PacketTimeline } from '../../src/components/simulation/PacketTimeline';
 import { SimulationControls } from '../../src/components/simulation/SimulationControls';
+import { useJourneyInFlight } from '../../src/components/simulation/usePacketInFlight';
 import { I18nProvider } from '../../src/i18n/I18nProvider';
 import { en } from '../../src/i18n/locales/en';
 import { ja } from '../../src/i18n/locales/ja';
 import { SimulationProvider, useSimulation } from '../../src/simulation/SimulationContext';
 import { useViewport } from '../../src/utils/useViewport';
-import type { PacketHop, PacketTrace } from '../../src/types/simulation';
+import type { PacketHop, PacketTrace, SimulationState } from '../../src/types/simulation';
 import { NAT_DEMO_TOPOLOGY } from './natDemoTopology';
 import { readDemoEmbedParams } from '../embedParams';
 import { isNeighborLookupHop } from '../../src/types/simulation';
@@ -37,6 +38,7 @@ import {
   type NatInboundPort,
   type NatInboundSenderPort,
 } from '../networking/natChallenges';
+import { useSettled } from '../networking/settledState';
 
 export { NAT_DEMO_TOPOLOGY };
 
@@ -122,10 +124,9 @@ const WRAPPING_ADDRESS: CSSProperties = { ...ADDRESS, whiteSpace: 'normal' };
  * (private / global), with the formal names in brackets. On a narrow screen
  * each translation is a short list instead of a row, so no address is cut.
  */
-function NatSharingTable() {
+function NatSharingTable({ state }: { state: SimulationState }) {
   const t = useT();
   const { isNarrow } = useViewport();
-  const { state } = useSimulation();
   const entries = state.natTables.flatMap((table) => table.entries);
   const fresh = useRowsAddedByLastSend(
     state.traces[state.traces.length - 1]?.packetId,
@@ -337,9 +338,8 @@ function useRowsAddedByLastSend(lastSend: string | undefined, ids: readonly stri
 }
 
 /** What the table now shows, said in one line with the purpose first. */
-function NatResult() {
+function NatResult({ state }: { state: SimulationState }) {
   const t = useT();
-  const { state } = useSimulation();
   // The lesson's status is the last send's (REQ-480): after a reply or a send
   // from outside this line was left standing, saying what an older send did.
   const last = state.traces[state.traces.length - 1];
@@ -385,9 +385,8 @@ export function isNatLessonRow(item: PacketHop | PacketTrace): boolean {
 }
 
 /** The way back, said in words once a reply has been sent. */
-function NatReplyResult() {
+function NatReplyResult({ state }: { state: SimulationState }) {
   const t = useT();
-  const { state } = useSimulation();
   const trace = state.traces[state.traces.length - 1];
   if (!trace?.packetId.startsWith('nat-reply') || trace.status !== 'delivered') return null;
   const back = trace.hops.find((hop) => hop.natTranslation)?.natTranslation;
@@ -417,9 +416,8 @@ function NatReplyResult() {
  * "no-nat-entry", far down the page, and never showed the sender's port — the
  * very thing that decides whether a row lets it in.
  */
-function NatInboundResult() {
+function NatInboundResult({ state }: { state: SimulationState }) {
   const t = useT();
-  const { state } = useSimulation();
   const outcome = natInboundOutcome(state);
   if (!outcome) return null;
   const dropped = outcome.result === 'dropped';
@@ -445,7 +443,10 @@ function NatInboundResult() {
 function NatDemoInner() {
   const t = useT();
   const { isNarrow } = useViewport();
-  const { sendPacket, state } = useSimulation();
+  const { sendPacket, state: latest } = useSimulation();
+  const inFlight = useJourneyInFlight();
+  // The table, the result and the connections to answer wait for the packet (REQ-647).
+  const state = useSettled(latest, inFlight);
   const { topology } = useNetlabContext();
   // The same sends the challenge tests make. A reply answers one connection
   // the server saw, to the address and port it saw (natConnectionsSeen); the
@@ -487,7 +488,7 @@ function NatDemoInner() {
         >
           {/* On a phone the buttons are pinned above this panel: the table is
               the first thing under them (REQ-601). */}
-          {isNarrow ? <NatSharingTable /> : null}
+          {isNarrow ? <NatSharingTable state={state} /> : null}
           <div
             data-testid="lesson-brief"
             style={{
@@ -602,7 +603,7 @@ function NatDemoInner() {
             </div>
           </LessonPinned>
           {/* Right under the buttons that fill it (REQ-601). */}
-          {isNarrow ? null : <NatSharingTable />}
+          {isNarrow ? null : <NatSharingTable state={state} />}
           {/* The router's setting, as it is configured: which port it opens,
               and to where. What that does is for the learner to find out. */}
           <div
@@ -664,13 +665,14 @@ function NatDemoInner() {
             </div>
           </div>
 
-          <NatResult />
-          <NatReplyResult />
-          <NatInboundResult />
+          <NatResult state={state} />
+          <NatReplyResult state={state} />
+          <NatInboundResult state={state} />
           {/* Shown from the start: the goals are there to plan the sends by. */}
           <LessonChallenges
             lessonId="nat"
-            challenges={natChallenges(natObservation(state, topology))}
+            challenges={natChallenges(natObservation(latest, topology))}
+            pending={inFlight}
           />
 
           <div

@@ -93,3 +93,24 @@ test('TC-2937: without a health check, least connections sends 9 of 12 requests 
   await expect(server('web3')).toHaveAttribute('data-requests', '0');
   await expect(server('web2')).toHaveAttribute('data-failed', '0');
 });
+
+test('TC-3570: no peak and no algorithm choice before the prediction; the result waits for the packet, sent by the row’s client', async ({
+  page,
+  demoPage,
+}) => {
+  await demoPage.goto('/networking/load-balancer');
+  await expect(page.getByTestId('lb-reveal-button')).toBeVisible();
+  for (const id of ['lb-algorithms', 'lb-servers', 'lb-send'])
+    await expect(page.getByTestId(id)).toHaveCount(0);
+  await page.getByTestId('lb-guess-round-robin').click();
+  await page.getByTestId('lb-reveal-button').click();
+  await expect(page.getByTestId('lb-reveal')).toHaveAttribute('data-right', 'false');
+
+  await page.getByTestId('lb-row-2').click();
+  await page.getByTestId('lb-send-button').click();
+  await expect(page.getByTestId('lb-sending')).toBeVisible();
+  await expect(page.getByTestId('lb-sent')).toHaveCount(0);
+  await expect(page.getByTestId('lb-sent')).toContainText('web2', { timeout: 20_000 });
+  await expect(page.getByTestId('canvas-packet')).toHaveAttribute('data-moving', 'false');
+  await expect(page.getByTestId('netlab-canvas')).toContainText('198.51.100.11');
+});

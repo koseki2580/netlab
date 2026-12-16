@@ -2,7 +2,10 @@
 import { describe, expect, it } from 'vitest';
 import {
   ipv6RoutingChallenges,
+  ipv6RoutingLeft,
+  ipv6RoutingQuestion,
   ipv6RoutingTopology,
+  ipv6RoutingWhy,
   type Ipv6RoutingChallengeState,
 } from './ipv6RoutingChallenges';
 
@@ -42,5 +45,23 @@ describe('TC-2976: the IPv6 routing challenges are reached only by the link fail
     expect(ipv6RoutingTopology(true).routeTables).toEqual(
       ipv6RoutingTopology(true, false).routeTables,
     );
+  });
+});
+
+describe('TC-3550: what R1 has left after each failure, read from the route tables (REQ-645)', () => {
+  it('R1–R2 down leaves the OSPFv3 route only; R1–R3 down leaves both', () => {
+    expect(ipv6RoutingLeft(INITIAL)).toBe('both');
+    expect(ipv6RoutingLeft({ r1r2Failed: true, r1r3Failed: false })).toBe('ospf-only');
+    expect(ipv6RoutingLeft({ r1r2Failed: false, r1r3Failed: true })).toBe('both');
+    expect(ipv6RoutingLeft({ r1r2Failed: true, r1r3Failed: true })).toBe('none');
+  });
+
+  it('answers the question only once the link has failed, and says why', () => {
+    expect(ipv6RoutingQuestion(false).answer).toBeUndefined();
+    expect(ipv6RoutingQuestion(true).answer).toBe('ospf-only');
+    for (const text of [ipv6RoutingWhy().en, ipv6RoutingWhy().ja]) {
+      expect(text).toContain('2001:db8:13::2');
+      expect(text).toContain('2001:db8:12::2');
+    }
   });
 });

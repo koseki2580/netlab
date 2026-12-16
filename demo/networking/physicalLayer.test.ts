@@ -109,7 +109,7 @@ describe('TC-1943: allocated by what each device asks for over LLDP, every port 
 });
 
 describe('TC-1944: each device learns its direct neighbours over LLDP, and no further', () => {
-  it('core-1 sees both access switches, with their port IDs and a 120 s TTL — not the AP', () => {
+  it('core-1 sees both access switches, with their port IDs and a 121 s TTL (TC-3592) — not the AP', () => {
     const table = lldpTable('core-1', LLDP_DEVICES, LLDP_CABLES);
     expect(table).toEqual([
       {
@@ -117,17 +117,17 @@ describe('TC-1944: each device learns its direct neighbours over LLDP, and no fu
         chassisId: '00:1b:54:0a:00:11',
         portId: 'Gi1/0/48',
         systemName: 'access-1',
-        ttl: 120,
+        ttl: 121,
       },
       {
         localPort: 'Gi1/0/2',
         chassisId: '00:1b:54:0a:00:12',
         portId: 'Gi1/0/48',
         systemName: 'access-2',
-        ttl: 120,
+        ttl: 121,
       },
     ]);
-    expect(LLDP_TTL).toBe(120);
+    expect(LLDP_TTL).toBe(121);
   });
   it('access-2 sees core-1 and the AP; the AP sees only access-2', () => {
     expect(lldpTable('access-2', LLDP_DEVICES, LLDP_CABLES).map((n) => n.systemName)).toEqual([
@@ -140,7 +140,7 @@ describe('TC-1944: each device learns its direct neighbours over LLDP, and no fu
         chassisId: '00:1b:54:0a:00:12',
         portId: 'Gi1/0/17',
         systemName: 'access-2',
-        ttl: 120,
+        ttl: 121,
       },
     ]);
   });

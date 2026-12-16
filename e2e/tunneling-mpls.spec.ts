@@ -1,5 +1,15 @@
+import type { Page } from '@playwright/test';
 import { expect, test } from './fixtures/harness';
 import { SEL } from './selectors';
+
+/** Predict (the first choice offered, right or wrong) and send; the verdict ends the run. */
+async function sendPing(page: Page, kind: 'stack' | 'stop' = 'stack') {
+  await page
+    .getByTestId(kind === 'stack' ? 'mpls-guess-stack-24010' : 'mpls-guess-stop-none')
+    .click();
+  await page.getByTestId('mpls-send').click();
+  await expect(page.getByTestId('mpls-verdict')).toBeVisible({ timeout: 15_000 });
+}
 
 test('MPLS L3VPN demo shows LDP, VPNv4, and PHP state', async ({ page, demoPage }) => {
   await demoPage.goto('/networking/tunneling/mpls-l3vpn');
@@ -24,6 +34,7 @@ test('the label stack on each link is the one a real LSP carries', async ({ page
   const intoP = page.getByTestId('mpls-stack-pe1-p');
   const intoPe2 = page.getByTestId(SEL.demo.mplsStack);
 
+  await sendPing(page);
   await expect(intoP).toContainText('16001 / 24010');
   await expect(intoPe2).toContainText('24010');
   await expect(
@@ -32,6 +43,7 @@ test('the label stack on each link is the one a real LSP carries', async ({ page
   ).not.toContainText('3 /');
 
   await page.getByTestId(SEL.demo.mplsPhpDisable).click();
+  await sendPing(page);
   await expect(intoP).toContainText('16001 / 24010');
   await expect(intoPe2, "P swaps its own label for PE2's").toContainText('16002 / 24010');
 });
@@ -42,11 +54,14 @@ test('TC-1302: the engine pushes, swaps and pops, and a missing label stops the 
 }) => {
   await demoPage.goto('/networking/tunneling/mpls-l3vpn');
   const status = page.getByTestId('mpls-status');
+  await sendPing(page);
   await expect(status).toContainText('Delivered');
+  await page.getByTestId('mpls-hex-pe1-p').click();
   await expect(page.getByTestId('mpls-hex')).toContainText('0x8847 (MPLS)');
   await expect(page.getByTestId('mpls-hex')).toContainText('24010');
 
   await page.getByTestId('mpls-clear-labels').selectOption('p1');
+  await sendPing(page, 'stop');
   await expect(status).toContainText('Dropped at P: it has no entry for the label');
 });
 
@@ -59,14 +74,14 @@ test.describe('challenges', () => {
     demoPage,
   }) => {
     await demoPage.goto('/networking/tunneling/mpls-l3vpn');
-    // The lesson sends its ping as it opens.
-    await expect(page.getByTestId('mpls-status')).toContainText('Delivered');
+    await sendPing(page);
     const first = page.getByTestId('challenge-two-labels-at-pe2');
     await expect(first).toHaveAttribute('data-reached', 'false');
     await expect(page.getByTestId('challenge-two-labels-at-pe2-hint')).toHaveCount(0);
     await page.getByTestId('challenge-two-labels-at-pe2-hint-button').click();
     await expect(page.getByTestId('challenge-two-labels-at-pe2-hint')).toBeVisible();
     await page.getByTestId(SEL.demo.mplsPhpDisable).click();
+    await sendPing(page);
     await expect(first).toHaveAttribute('data-reached', 'true');
     await expect(page.getByTestId('challenge-two-labels-at-pe2-why')).toContainText(
       'PE2 received 16002 / 24010',
@@ -79,14 +94,15 @@ test.describe('challenges', () => {
     demoPage,
   }) => {
     await demoPage.goto('/networking/tunneling/mpls-l3vpn');
-    await expect(page.getByTestId('mpls-status')).toContainText('Delivered');
     const goal = page.getByTestId('challenge-reply-lost');
     await expect(goal).toHaveAttribute('data-reached', 'false');
     // Near miss: P's table cleared stops the ping on the way there.
     await page.getByTestId('mpls-clear-labels').selectOption('p1');
+    await sendPing(page, 'stop');
     await expect(page.getByTestId('mpls-status')).toContainText('Dropped at P');
     await expect(goal).toHaveAttribute('data-reached', 'false');
     await page.getByTestId('mpls-clear-labels').selectOption('pe1');
+    await sendPing(page, 'stop');
     await expect(page.getByTestId('mpls-status')).toContainText('Dropped at PE1');
     await expect(goal).toHaveAttribute('data-reached', 'true');
     await expect(page.getByTestId('challenge-reply-lost-why')).toContainText(

@@ -1,7 +1,7 @@
 /**
  * "What if a rule broke?" for the streaming-telemetry lesson (REQ-451): an
- * interface of 650 Mbit/s or faster MUST keep 64-bit octet counters (RFC 2863
- * §3.1.6; OpenConfig's in-octets is a counter64). With that rule off the
+ * interface faster than 20 Mbit/s MUST keep 64-bit octet counters (RFC 2863
+ * §3.1.6; 650 Mbit/s is where the packet counters must be 64 bits too; OpenConfig's in-octets is a counter64). With that rule off the
  * 1 Gbit/s link's counter is 32 bits and wraps at 2^32 bytes. A monitor
  * allows for one wrap between two readings, so readings taken often stay
  * right, while the five-minute poll, between which the counter wraps more
@@ -62,8 +62,8 @@ export function telemetryRuleBreak(): RuleBreakSpec {
   return {
     id: 'telemetry-64-bit-counter',
     rule: {
-      en: 'An interface of 650 Mbit/s or faster keeps a 64-bit octet counter (RFC 2863 §3.1.6; OpenConfig’s in-octets is a counter64).',
-      ja: '650 Mbit/s 以上のインターフェースは、64 ビットのオクテットカウンタを持ちます（RFC 2863 §3.1.6。OpenConfig の in-octets も counter64 です）。',
+      en: 'An interface faster than 20 Mbit/s keeps a 64-bit octet counter (RFC 2863 §3.1.6; OpenConfig’s in-octets is a counter64).',
+      ja: '20 Mbit/s より速いインターフェースは、64 ビットのオクテットカウンタを持ちます（RFC 2863 §3.1.6。OpenConfig の in-octets も counter64 です）。',
     },
     question: {
       en: 'Suppose this 1 Gbit/s link counted its bytes in a 32-bit counter, which goes back to 0 after 4,294,967,295. Both monitors allow for the counter going round once between two readings. What happens to the two graphs?',
@@ -109,8 +109,8 @@ export function telemetryRuleBreak(): RuleBreakSpec {
       ja: `32 ビットのカウンタだと、5 分ごとの値は ${pctJa(off.poll)} になります。いつもの 15 % ならカウンタは ${steady} 秒で 1 周し、全速なら ${full} 秒で 1 周します。5 分の間に 2 周以上するので、5 分ごとの監視には最後の 1 周の余りしか見えません。ストリームは最大 ${off.streamPeak} % で、まちがった値は ${off.streamWrong} 個です。10 秒では、全速でも 2 周できないからです。`,
     },
     protects: {
-      en: `A difference of two counter readings is right only if the counter cannot go round more than once between them. A 64-bit counter at 1 Gbit/s takes thousands of years to wrap, so any interval works; a 32-bit one wraps in ${full} s at full speed, and the five-minute poll shows a busiest reading of ${Math.max(...off.poll)} % instead of ${Math.max(...on.poll)} % — no error, just a quietly wrong graph. That is why RFC 2863 required 64-bit octet counters once links passed 650 Mbit/s.`,
-      ja: `2 回の読み取りの差が正しいのは、その間にカウンタが 2 周以上しないときだけです。64 ビットなら 1 Gbit/s でも 1 周に何千年もかかるので、どんな間隔でもかまいません。32 ビットは全速なら ${full} 秒で 1 周し、5 分ごとの監視の最大値は ${Math.max(...on.poll)} % ではなく ${Math.max(...off.poll)} % になります。エラーは何も出ず、グラフが黙って間違うだけです。だから RFC 2863 は、650 Mbit/s を超える回線に 64 ビットのオクテットカウンタを求めたのです。`,
+      en: `A difference of two counter readings is right only if the counter cannot go round more than once between them. A 64-bit counter at 1 Gbit/s takes thousands of years to wrap, so any interval works; a 32-bit one wraps in ${full} s at full speed, and the five-minute poll shows a busiest reading of ${Math.max(...off.poll)} % instead of ${Math.max(...on.poll)} % — no error, just a quietly wrong graph. That is why RFC 2863 requires 64-bit octet counters on every interface faster than 20 Mbit/s.`,
+      ja: `2 回の読み取りの差が正しいのは、その間にカウンタが 2 周以上しないときだけです。64 ビットなら 1 Gbit/s でも 1 周に何千年もかかるので、どんな間隔でもかまいません。32 ビットは全速なら ${full} 秒で 1 周し、5 分ごとの監視の最大値は ${Math.max(...on.poll)} % ではなく ${Math.max(...off.poll)} % になります。エラーは何も出ず、グラフが黙って間違うだけです。だから RFC 2863 は、20 Mbit/s より速いすべてのインターフェースに 64 ビットのオクテットカウンタを求めています。`,
     },
   };
 }

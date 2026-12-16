@@ -66,6 +66,7 @@ test.describe('English', () => {
   }) => {
     test.setTimeout(240_000);
     await demoPage.goto('/simulation/tcp-flow-control');
+    await page.getByTestId('tcp-flow-guess-once').click();
     await page.getByTestId('tcp-flow-run').click();
 
     await expect(page.getByTestId('tcp-flow-watching')).toBeVisible();
@@ -135,6 +136,7 @@ test.describe('Japanese', () => {
     demoPage,
   }) => {
     await demoPage.goto('/simulation/tcp-flow-control');
+    await page.getByTestId('tcp-flow-guess-once').click();
     await page.getByTestId('tcp-flow-run').click();
     await expect(page.getByTestId('tcp-flow-show-all')).toHaveText('残りを今すぐ表示');
     await page.getByTestId('tcp-flow-show-all').click();

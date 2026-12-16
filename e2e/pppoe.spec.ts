@@ -18,7 +18,12 @@ test('TC-2148: without clamping the page hangs behind an ICMP filter, and clampi
   await expect(result).toHaveAttribute('data-mss', '1460');
   await expect(result).toHaveAttribute('data-dropped', '9');
   await expect(result).toHaveAttribute('data-inorder', '0');
+  // TC-3586: what each control does is said once it has been tried.
+  await expect(page.getByTestId('pppoe-why-clamp')).toHaveCount(0);
   await page.getByTestId('pppoe-clamp').click();
+  await expect(page.getByTestId('pppoe-why-clamp')).toContainText('1492');
+  await expect(page.getByTestId('pppoe-why-icmp')).toHaveCount(0);
+  await expect(page.getByTestId('pppoe-why-small')).toHaveCount(0);
   await expect(result).toHaveAttribute('data-outcome', 'loads');
   await expect(result).toHaveAttribute('data-mss', '1452');
   await expect(result).toHaveAttribute('data-dropped', '0');
@@ -27,12 +32,15 @@ test('TC-2148: without clamping the page hangs behind an ICMP filter, and clampi
   await expect(page.getByTestId('pppoe-access-ipoe')).toHaveAttribute('data-mtu', '1500');
 });
 
-test('TC-2149: discovery broadcasts a PADI and sends the PADR to the chosen access concentrator', async ({
+test('TC-2149, TC-3586: the PADR is asked about first; discovery broadcasts a PADI and sends the PADR to the chosen access concentrator', async ({
   page,
   demoPage,
 }) => {
   await demoPage.goto('/networking/pppoe');
   await expect(page.getByTestId('pppoe-overhead')).toHaveAttribute('data-mtu', '1492');
+  await expect(page.getByTestId('pppoe-disc-0')).toHaveCount(0);
+  await page.getByTestId('pppoe-padr-both').click();
+  await expect(page.getByTestId('pppoe-padr-verdict')).toHaveAttribute('data-right', 'false');
   await expect(page.getByTestId('pppoe-disc-0')).toHaveAttribute('data-code', 'PADI');
   await expect(page.getByTestId('pppoe-disc-0')).toHaveAttribute('data-dst', 'ff:ff:ff:ff:ff:ff');
   await expect(page.getByTestId('pppoe-disc-3')).toHaveAttribute('data-code', 'PADR');

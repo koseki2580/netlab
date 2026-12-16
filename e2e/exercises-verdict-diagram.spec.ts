@@ -6,7 +6,8 @@ import { SEL } from './selectors';
  * TC-3496 — after a Check that misses, the verdict is shown on the network
  * (REQ-623): on a phone the diagram and the verdict's first line are in view
  * together, the failing packet replays by itself, and a host that took the
- * gateway's address shows the ARP question for it answered by two MACs.
+ * gateway's address shows the ARP question for it answered by two MACs, as the
+ * simulator ran it (TC-3528).
  */
 const X = SEL.exercises;
 const ID = 'l1-host-address~0';
@@ -47,7 +48,9 @@ test('TC-3496: the gateway address taken by a PC shows the ARP answered twice', 
   for (const mac of macs) expect(mac).toMatch(/^([0-9a-f]{2}:){5}[0-9a-f]{2}$/);
   await expect(answers.nth(0)).toContainText(macs[0]!);
   await expect(card.getByTestId(X.arpReal)).toContainText('本物のネットワークでは');
-  await expect(card.getByTestId(X.arpReal)).toContainText('シミュレータ');
+  // REQ-638: the simulator ran the exchange, and its last answer is the one kept.
+  await expect(card.getByTestId(X.arpReal)).toContainText('あとから来たほうを信じます。ここでは');
+  await expect(card.getByTestId(X.arpReal)).not.toContainText('シミュレータ');
   await page.screenshot({ path: test.info().outputPath('verdict-diagram.png') });
 });
 

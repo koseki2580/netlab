@@ -211,7 +211,17 @@ function FieldBox({
           data-testid={`${testId}-draft`}
           style={{ fontSize: 13, color: 'var(--netlab-accent-orange)' }}
         >
-          {t('Write a whole number.', '整数で書いてください。')}
+          {input.kind === 'address'
+            ? t(
+                'An address is four numbers from 0 to 255 joined by dots, like 192.168.1.10.',
+                'アドレスは、0〜255 の 4 つの数字を点でつないで書きます（例：192.168.1.10）。',
+              )
+            : input.kind === 'mac'
+              ? t(
+                  'A MAC address is six pairs of digits (0–9, a–f) joined by colons, like 02:00:00:00:00:00.',
+                  'MAC アドレスは、2 けた（0〜9 と a〜f）を 6 組、コロンでつないで書きます（例：02:00:00:00:00:00）。',
+                )
+              : t('Write a whole number.', '整数で書いてください。')}
         </span>
       ) : null}
     </span>

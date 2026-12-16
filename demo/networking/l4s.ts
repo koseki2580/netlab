@@ -123,3 +123,19 @@ export function simulate(
     marks: steady.reduce((sum, r) => sum + r.marked, 0),
   };
 }
+
+/** The first drop of a run: the window that overflowed, the window after it, and how full that leaves the line. */
+export function afterFirstDrop(scenario: L4sScenario): {
+  readonly before: number;
+  readonly after: number;
+  readonly usedPct: number;
+} {
+  const { rounds } = simulate(scenario);
+  const at = rounds.findIndex((round) => round.dropped > 0);
+  const next = rounds[at + 1]!;
+  return {
+    before: rounds[at]!.window,
+    after: next.window,
+    usedPct: Math.round(next.used * 100),
+  };
+}

@@ -175,6 +175,8 @@ for (const size of SIZES) {
       lessonPage,
     }) => {
       await startLesson(page, '/#/simulation/step');
+      await page.getByTestId('step-guess-p24').click();
+      await page.getByTestId('step-send').click();
       const destination = page.getByTestId(TID.stepDestination).first();
       // Step until a router's candidates are on screen, rather than a fixed
       // number of presses.

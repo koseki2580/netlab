@@ -27,7 +27,8 @@ describe('Http3Demo', () => {
     expect(html).toContain('No packet is lost yet');
     expect(html).not.toContain('The loss here hits stream 4');
     expect(html).not.toContain('h3:frame(');
-    // The rule-break question says its loss is fixed, whatever stream the learner chose.
-    expect(html).toContain('whatever stream you chose above');
+    // The rule that decides the outcome is stated only after a loss has run (REQ-656).
+    expect(html).not.toContain('rulebreak-http3-per-stream-order');
+    expect(html).not.toMatch(/holds? up only|stalls only one/);
   });
 });

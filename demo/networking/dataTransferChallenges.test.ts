@@ -13,11 +13,13 @@ import {
   LARGEST_TWO_CHUNK_SIZE,
   dataTransferChallenges,
   transferMessage,
+  transferOutcome,
+  transferWhy,
 } from './dataTransferChallenges';
 import { simHarness } from './simHarness';
 
 /** One press of "▶ Start Transfer" with this message and chunk size, as the page does it. */
-async function transfer(payload: string, chunkSize: number, failureState?: FailureState) {
+async function observe(payload: string, chunkSize: number, failureState?: FailureState) {
   const harness = simHarness(dataTransferDemoTopology());
   const controller = new DataTransferController({
     engine: harness.engine,
@@ -30,11 +32,11 @@ async function transfer(payload: string, chunkSize: number, failureState?: Failu
     failureState,
     0,
   );
-  return dataTransferChallenges({
-    transfer: message,
-    chunks: controller.getChunks(message.messageId),
-  });
+  return { transfer: message, chunks: controller.getChunks(message.messageId) };
 }
+
+const transfer = async (...args: Parameters<typeof observe>) =>
+  dataTransferChallenges(await observe(...args));
 
 const byId = (challenges: Awaited<ReturnType<typeof transfer>>, id: string) =>
   challenges.find((c) => c.id === id)!;
@@ -97,5 +99,31 @@ describe('TC-3132: the data-transfer challenges are reached only by what the tra
   it('multibyte-chunks near misses: 60 ASCII characters at 50 bytes make two chunks; 61 Japanese characters exceed the limit', async () => {
     expect(byId(await transfer('a'.repeat(60), 50), 'multibyte-chunks').reached).toBe(false);
     expect(byId(await transfer('あ'.repeat(61), 50), 'multibyte-chunks').reached).toBe(false);
+  });
+});
+
+describe('TC-3571: how much of a message arrived', () => {
+  it('whole with nothing down, nothing with a device on the way down', async () => {
+    expect(transferOutcome({ transfer: null, chunks: [] })).toBeUndefined();
+    const whole = await observe(DEFAULT_PAYLOAD, 50);
+    expect(transferOutcome(whole)).toBe('whole');
+    expect(transferWhy(whole)!.en).toContain('56 bytes went as 2 chunks');
+
+    const lost = await observe(DEFAULT_PAYLOAD, 50, {
+      downNodeIds: new Set(['router-1']),
+      downEdgeIds: new Set(),
+      downInterfaceIds: new Set(),
+    });
+    expect(transferOutcome(lost)).toBe('none');
+    expect(transferWhy(lost)!.en).toContain('not sent again');
+
+    const part = {
+      ...whole,
+      chunks: whole.chunks.map((chunk, index) =>
+        index === 0 ? { ...chunk, state: 'dropped' as const } : chunk,
+      ),
+    };
+    expect(transferOutcome(part)).toBe('part');
+    expect(transferWhy(part)!.en).toContain('1 of 2 chunks arrived');
   });
 });

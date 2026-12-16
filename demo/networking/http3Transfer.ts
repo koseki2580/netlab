@@ -85,8 +85,8 @@ export function http2Comparison(lost: bigint | null): ComparisonRow[] {
 const listEn = (ids: readonly string[]) =>
   ids.length <= 1 ? ids.join('') : `${ids.slice(0, -1).join(', ')} and ${ids[ids.length - 1]}`;
 
-/** The brief's second sentence, about the loss the learner chose (or none). */
-export function http3Brief(lost: bigint | null): Bilingual {
+/** The brief's second sentence: the loss the learner chose (or none), and what it did once it has `ran` (REQ-656). */
+export function http3Brief(lost: bigint | null, ran: boolean): Bilingual {
   const intro = {
     en: 'The four requests use stream IDs 0, 4, 8 and 12: streams the client opens for a request and its response take IDs whose last two bits are 00, so they count up in fours.',
     ja: '4 つのリクエストのストリーム ID は 0・4・8・12 です。クライアントが開く「リクエストと応答用」のストリームは ID の下位 2 ビットが 00 と決まっているため、4 ずつ増えます。',
@@ -97,6 +97,11 @@ export function http3Brief(lost: bigint | null): Bilingual {
     return {
       en: `${intro.en} No packet is lost yet: choose a stream below to lose one of its packets, then press Run.`,
       ja: `${intro.ja} まだパケットは失われていません。下でパケットを失うストリームを選び、「実行」を押してください。`,
+    };
+  if (!ran)
+    return {
+      en: `${intro.en} The loss hits stream ${String(stalled.id)} (${stalled.path}). Which requests will have to wait for the resend? Decide, then press Run.`,
+      ja: `${intro.ja} ロスはストリーム ${String(stalled.id)}（${stalled.path}）に当たります。再送を待つことになるのはどのリクエストでしょう？決めてから「実行」を押してください。`,
     };
   const others = run.streams
     .filter((stream) => stream.status === 'complete')

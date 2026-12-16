@@ -24,6 +24,7 @@ import {
   type Reading,
 } from './telemetry';
 import { SAMPLE_CHOICES, telemetryChallenges } from './telemetryChallenges';
+import { PredictAndSend } from './PredictAndSend';
 import { telemetryRuleBreak } from './telemetryRuleBreak';
 
 type Answer = 'full' | 'fifth' | 'flat';
@@ -107,6 +108,7 @@ function TelemetryLesson() {
   const t = useT();
   const [guess, setGuess] = useState<Answer | null>(null);
   const [revealed, setRevealed] = useState(false);
+  const [outageShown, setOutageShown] = useState(false);
   const [sampleS, setSampleS] = useState<number>(SAMPLE_S);
   // REQ-451: the SAMPLE interval the learner had before the 64-bit counter rule was turned off; null while it is on.
   const [beforeBreak, setBeforeBreak] = useState<number | null>(null);
@@ -325,12 +327,63 @@ function TelemetryLesson() {
       ) : null}
 
       {revealed ? (
+        <PredictAndSend
+          prefix="telemetry-outage"
+          questions={[
+            {
+              id: 'polls',
+              question: {
+                en: `Later, at 6:40, the link went down for 30 seconds. SNMP polls its status at 5:00 and 10:00. What does the SNMP record show of the outage?`,
+                ja: `そのあと 6:40 に、回線が 30 秒間落ちました。SNMP は 5:00 と 10:00 に状態を問い合わせます。SNMP の記録に、この障害はどう残る？`,
+              },
+              options: [
+                {
+                  id: 'nothing',
+                  label: { en: 'Nothing: it reads UP both times', ja: '残らない。2 回とも UP' },
+                },
+                {
+                  id: 'late',
+                  label: { en: 'DOWN at 10:00, the next poll', ja: '次の 10:00 に DOWN' },
+                },
+                {
+                  id: 'both',
+                  label: { en: 'DOWN at 6:40, UP at 7:10', ja: '6:40 に DOWN、7:10 に UP' },
+                },
+              ],
+              answer: polledStatus().every((poll) => poll.status === 'UP') ? 'nothing' : 'late',
+            },
+            {
+              id: 'stream',
+              question: {
+                en: 'And how many messages does the ON_CHANGE subscription send about it?',
+                ja: 'では、ON_CHANGE の購読がこの障害について送る通知は何件？',
+              },
+              options: [1, 2, 3].map((count) => ({
+                id: String(count),
+                label: {
+                  en: count === 3 ? '3, one every 10 seconds' : String(count),
+                  ja: count === 3 ? '3 件（10 秒ごとに 1 件）' : `${count} 件`,
+                },
+              })),
+              answer: String(statusChanges().length),
+            },
+          ]}
+          sendLabel={{ en: 'Show both records', ja: '2 つの記録を見る' }}
+          onSend={() => setOutageShown(true)}
+          onAgain={() => setOutageShown(false)}
+          revealed={outageShown}
+          sending={false}
+          why={{
+            en: 'A poll sees the link only at the moment it asks, and the link was up at both. ON_CHANGE sends when the state changes: once down, once up.',
+            ja: '問い合わせで分かるのは、その瞬間の状態だけです。どちらの時刻にも回線は UP でした。ON_CHANGE は状態が変わったときに送るので、DOWN と UP の 2 件です。',
+          }}
+        />
+      ) : null}
+
+      {outageShown ? (
         <div style={CARD} data-testid="telemetry-status">
           <div style={LESSON_LABEL}>
-            {t(
-              'And at 6:40 the link went down for 30 seconds',
-              'さらに 6:40 に、回線が 30 秒間落ちていました',
-            )}
+            {t('The link went down for 30 seconds at 6:40', '6:40 から 30 秒間の回線断')}
           </div>
           <table style={{ borderCollapse: 'collapse', fontSize: 13 }}>
             <tbody>

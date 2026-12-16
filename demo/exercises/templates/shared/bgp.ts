@@ -269,7 +269,9 @@ export function bgpMedExits(
     ],
     [
       link('e-pc', 'pc', 'r1:lan'),
-      ...sides.map((side) => link(`e-1-${side}`, `r1:to-${side}`, `${side}:to-r1`)),
+      // From the provider: the canvas draws a link along its first device's row and
+      // then up or down, and from R1 that went through provider A west (REQ-665).
+      ...sides.map((side) => link(`e-1-${side}`, `${side}:to-r1`, `r1:to-${side}`)),
       ...sides.map((side) => link(`e-s-${side}`, `${side}:on`, `rs:to-${side}`)),
       link('e-srv', 'rs:lan', 'srv'),
     ],

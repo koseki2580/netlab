@@ -1,19 +1,30 @@
+import type { Page } from '@playwright/test';
 import { expect, test } from './fixtures/harness';
 import { SEL } from './selectors';
 
+/** Predict (right or wrong) and connect the host under the flags chosen. */
+async function connect(page: Page) {
+  await page.getByTestId('dhcpv6-guess-address-self').click();
+  await page.getByTestId('dhcpv6-guess-dns-dhcp').click();
+  await page.getByTestId('dhcpv6-send').click();
+}
+
 test('DHCPv6 SLAAC demo switches M/O flag behavior', async ({ page, demoPage }) => {
   await demoPage.goto('/networking/dhcpv6');
+  await connect(page);
 
   await expect(page.getByTestId(SEL.demo.slaacMode)).toContainText('DHCPv6 address');
   await expect(page.getByTestId(SEL.demo.hostDns)).toContainText('2001:db8::53');
 
   await page.getByTestId(SEL.demo.dhcpv6FlagM0O1).click();
+  await connect(page);
   await expect(page.getByTestId(SEL.demo.slaacMode)).toContainText(
     'SLAAC + stateless DHCPv6 (DNS only)',
   );
   await expect(page.getByTestId(SEL.demo.hostDns)).toContainText('2001:db8::53');
 
   await page.getByTestId(SEL.demo.dhcpv6FlagM0O0).click();
+  await connect(page);
   await expect(page.getByTestId(SEL.demo.slaacMode)).toContainText('SLAAC only');
   await expect(page.getByTestId(SEL.demo.hostDns)).toContainText('none');
 });
@@ -30,6 +41,7 @@ test('TC-2973: M=0 O=1 reaches the first challenge: a SLAAC address plus DNS wit
   await expect(page.getByTestId('challenge-dns-without-lease-hint')).toBeVisible();
 
   await page.getByTestId('dhcpv6-flag-m0-o1').click();
+  await connect(page);
   await expect(page.getByTestId('host-dns')).toContainText('2001:db8::53');
   await expect(first).toHaveAttribute('data-reached', 'true');
   await expect(page.getByTestId('challenge-dns-without-lease-why')).toBeVisible();
@@ -49,6 +61,7 @@ test('TC-3007: a host that never runs DHCPv6 gets no global address and no DNS u
   await expect(page.getByTestId('ra-prefix')).toContainText('A=0');
   // The learner's own setting, which comes back after the rule is restored.
   await page.getByTestId('dhcpv6-flag-m0-o1').click();
+  await connect(page);
   await expect(page.getByTestId('ra-prefix')).toContainText('A=1');
   const id = 'rulebreak-dhcpv6-no-client';
   await expect(page.getByTestId(`${id}-toggle`)).toBeDisabled();

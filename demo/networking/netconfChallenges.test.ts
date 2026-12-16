@@ -4,6 +4,8 @@ import {
   LONGEST_ROLLBACK_TIMEOUT_S,
   netconfChallenges,
   type NetconfChallengeState,
+  confirmedFor,
+  survivingTrials,
 } from './netconfChallenges';
 
 /** The lesson's controls as the reveal leaves them. */
@@ -91,5 +93,15 @@ describe('TC-3121: the confirm-timeout challenge asks for an estimate whose valu
   it('the other challenges ask for no estimate', () => {
     expect(challenge({}, 'consistent-none').estimate).toBeUndefined();
     expect(challenge({}, 'data-exists').estimate).toBeUndefined();
+  });
+});
+
+describe('TC-3630: which confirmed commit is still in force an hour later', () => {
+  it('the MTU change is confirmed at 30 s and stays; the eth0 change cannot be, and is undone', () => {
+    expect(survivingTrials(600)).toEqual(['mtu']);
+    expect(confirmedFor('shut-mgmt', 600).running.eth0!.enabled).toBe(true);
+  });
+  it('neither stays when the timeout ends before the confirmation', () => {
+    expect(survivingTrials(20)).toEqual([]);
   });
 });

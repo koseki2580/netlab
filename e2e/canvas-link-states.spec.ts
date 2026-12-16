@@ -125,7 +125,7 @@ test('TC-2879: in the failure lesson, cutting R-1 ↔ R-2 reaches the reroute ch
 }) => {
   await demoPage.goto('/simulation/failure');
   await demoPage.dismissBrief();
-  // The lesson sends the Client's request as it opens: the challenges follow it.
+  // Nothing is sent on open (REQ-693): the learner cuts, predicts and sends.
   const first = page.getByTestId('challenge-reroute');
   await expect(first).toHaveAttribute('data-reached', 'false');
   await expect(page.getByTestId('challenge-reroute-hint')).toHaveCount(0);
@@ -136,6 +136,8 @@ test('TC-2879: in the failure lesson, cutting R-1 ↔ R-2 reaches the reroute ch
   const linksGroup = panel.getByTestId(T.failureLinksGroup);
   if (await linksGroup.isVisible().catch(() => false)) await linksGroup.click();
   await panel.locator('[role="switch"][aria-label*="R-1 ↔ R-2"]').click();
+  await page.getByTestId('failure-guess-end-via-r3').click();
+  await page.getByTestId('failure-send').click();
 
   await expect(first).toHaveAttribute('data-reached', 'true');
   await expect(page.getByTestId('challenge-reroute-why')).toContainText('0.0.0.0/0 via 172.17.0.2');

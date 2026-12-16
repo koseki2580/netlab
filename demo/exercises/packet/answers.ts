@@ -18,6 +18,7 @@ import type {
   ReadAnswer,
 } from '../../packet-lab/model';
 import { sizeOf, type PacketAnswer } from '../../packet-lab/judge';
+import { isCanonicalIpv4 } from '../model/text';
 
 /** Text for typed boxes, a value for flags, choices and candidates. */
 export type Entered = Readonly<Partial<Record<FieldId, string | boolean>>>;
@@ -64,16 +65,32 @@ export function valuesFor(fields: readonly PacketField[], entered: Entered): Pac
   return values;
 }
 
-/** The fields whose box holds text that is not a whole number where one is asked for. */
+const MAC = /^[0-9a-f]{2}(:[0-9a-f]{2}){5}$/i;
+
+/** Whether the text is a value of the kind the box takes. Choices and marks always are. */
+function wellFormed(field: PacketField, text: string): boolean {
+  switch (field.input.kind) {
+    case 'number':
+      return WHOLE.test(text);
+    case 'address':
+      return isCanonicalIpv4(text);
+    case 'mac':
+      return MAC.test(text);
+    default:
+      return true;
+  }
+}
+
+/** The typed fields whose box holds something that is not yet a value of its kind (REQ-670). */
 export function draftFields(fields: readonly PacketField[], entered: Entered): FieldId[] {
   return fields
     .filter((field) => {
       const text = entered[field.id];
       return (
-        field.input.kind === 'number' &&
+        field.candidates === undefined &&
         typeof text === 'string' &&
         text.trim() !== '' &&
-        !WHOLE.test(text.trim())
+        !wellFormed(field, text.trim())
       );
     })
     .map((field) => field.id);

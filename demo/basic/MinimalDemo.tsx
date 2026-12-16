@@ -1,6 +1,7 @@
 import type { NetworkTopology } from '../../src/types/topology';
 import { TaskLesson } from '../components/LessonTask';
 import DemoShell from '../DemoShell';
+import { MINIMAL_PREDICTION } from './basicLessons';
 
 const TOPOLOGY: NetworkTopology = {
   nodes: [
@@ -41,13 +42,14 @@ export default function MinimalDemo() {
         topology={TOPOLOGY}
         from="client-1"
         to="server-1"
+        prediction={MINIMAL_PREDICTION}
         goal={{
           en: 'Two devices joined by one cable. Send a packet from Client to Server and watch it arrive.',
           ja: '2 台の機器が 1 本のケーブルでつながっています。Client から Server へパケットを送り、届くのを確かめましょう。',
         }}
         takeaway={{
-          en: 'Devices on the same cable talk directly: nothing sits between them, so the packet goes straight across.',
-          ja: '同じケーブルでつながった機器どうしは直接やりとりします。間に何もないので、パケットはそのまま相手に届きます。',
+          en: 'Devices on the same cable talk directly: nothing sits between them, so the packet goes straight across. Now press “Predict again” and send once more: is the first thing on the cable the same?',
+          ja: '同じケーブルでつながった機器どうしは直接やりとりします。間に何もないので、パケットはそのまま相手に届きます。「もう一度予想する」を押して、もう一度送ってみましょう。最初にケーブルを通るものは同じでしょうか？',
         }}
       />
     </DemoShell>

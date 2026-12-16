@@ -1,6 +1,7 @@
 /**
  * "What if a rule broke?" for the VoIP lesson (REQ-451): RFC 3264 §6.1, the
- * answer may list only codecs that were in the offer. With the rule off, a
+ * answer to a two-way stream contains at least one codec from the offer (it MAY
+ * name others, which cannot be sent because they were not offered). With the rule off, a
  * callee that supports only G.722 answers 200 OK with G.722, which the caller
  * never offered and cannot use: the call connects with no voice, where the
  * rule gives a clean 488 Not Acceptable Here.
@@ -46,12 +47,12 @@ export function voipRuleBreak(): RuleBreakSpec {
   return {
     id: 'voip-answer-from-offer',
     rule: {
-      en: 'The callee’s SDP answer may list only codecs that were in the caller’s offer (RFC 3264 §6.1).',
-      ja: '着信側の SDP アンサーに入れてよいのは、発信側のオファーにあったコーデックだけです（RFC 3264 §6.1）。',
+      en: 'For a two-way call, the callee’s SDP answer must contain at least one codec from the caller’s offer. It may name others too, but those cannot be sent, because they were not offered (RFC 3264 §6.1).',
+      ja: '双方向の通話では、着信側の SDP アンサーに、発信側のオファーにあったコーデックが少なくとも 1 つ必要です。ほかのコーデックも書けますが、オファーになかったので送ることはできません（RFC 3264 §6.1）。',
     },
     question: {
-      en: `The caller offers ${offered.join(' and ')}; the callee’s phone supports only ${CODEC_NAMES.g722}. If the callee could answer with any codec it supports, offered or not, what would happen?`,
-      ja: `発信側は ${offered.join(' と ')} をオファーし、着信側の電話は ${CODEC_NAMES.g722} にしか対応していません。着信側が、オファーにあるかどうかに関係なく、自分が対応するコーデックでアンサーできるとしたら、どうなるでしょう？`,
+      en: `The caller offers ${offered.join(' and ')}; the callee’s phone supports only ${CODEC_NAMES.g722}. If the callee could answer with only its own codec, which was not offered, what would happen?`,
+      ja: `発信側は ${offered.join(' と ')} をオファーし、着信側の電話は ${CODEC_NAMES.g722} にしか対応していません。着信側が、オファーになかった自分のコーデックだけを書いてアンサーできるとしたら、どうなるでしょう？`,
     },
     options: [
       {
@@ -93,8 +94,8 @@ export function voipRuleBreak(): RuleBreakSpec {
       ja: `規則がないと、着信側は ${chosenOff}（ペイロードタイプ ${ptOff}）で ${off.setup.status} OK を返します。やりとりは ${labels(off.setup)} です。呼はつながったように見え、RTP のポートも決まりますが、発信側がオファーしたのは ${offered.join(' と ')} だけです。受け取った ${chosenOff} を復号できず、相手が再生できる形で送ることもできません。2 人とも無音を聞くことになります。`,
     },
     protects: {
-      en: `The offer is the caller’s promise of what it can receive and send; the answer must stay inside it, so a 200 OK means both sides can really talk. When nothing fits, the rule turns a silent, “connected” call into a clear ${on.setup.status} that the caller can act on, for example by retrying with other codecs or through a gateway that transcodes.`,
-      ja: `オファーは、発信側が受け取れて送れるものの約束です。アンサーはその範囲の中に収まらなければならないので、200 OK は両者が本当に話せることを意味します。合うものがないとき、この規則は「つながっているのに無音」の呼を、発信側が対処できるはっきりした ${on.setup.status} に変えます。たとえば別のコーデックで再試行したり、変換（トランスコード）するゲートウェイを経由したりできます。`,
+      en: `The offer is the caller’s promise of what it can receive and send; the answer must share at least one codec with it, so a 200 OK means both sides have a codec to talk with. When nothing fits, the rule turns a silent, “connected” call into a clear ${on.setup.status} that the caller can act on, for example by retrying with other codecs or through a gateway that transcodes.`,
+      ja: `オファーは、発信側が受け取れて送れるものの約束です。アンサーはそのうち少なくとも 1 つを含まなければならないので、200 OK は両者に共通のコーデックがあることを意味します。合うものがないとき、この規則は「つながっているのに無音」の呼を、発信側が対処できるはっきりした ${on.setup.status} に変えます。たとえば別のコーデックで再試行したり、変換（トランスコード）するゲートウェイを経由したりできます。`,
     },
   };
 }

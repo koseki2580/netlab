@@ -18,7 +18,7 @@ test('TC-2891: the challenges show from the start; B → A, not B → R1’s eth
   demoPage,
 }) => {
   await demoPage.goto('/simulation/interface-aware');
-  // The page sends A → B by itself when it opens: out of eth1.
+  // Nothing is sent until the learner predicts and sends (REQ-692).
   const first = page.getByTestId('challenge-reverse-exit');
   await expect(first).toHaveAttribute('data-reached', 'false');
   await expect(page.getByTestId('challenge-reverse-exit-hint')).toHaveCount(0);
@@ -28,12 +28,14 @@ test('TC-2891: the challenges show from the start; B → A, not B → R1’s eth
   // Client B to R1's eth0 address: R1 keeps it, nothing leaves eth0.
   await page.getByTestId(IFACE.sender).selectOption('client-b');
   await page.getByTestId(IFACE.destination).selectOption('192.168.1.1');
+  await page.getByTestId('interface-guess-exit-kept').click();
   await page.getByTestId(IFACE.send).click();
   await expect(page.getByTestId('challenge-router-keeps')).toHaveAttribute('data-reached', 'true');
   await expect(first).toHaveAttribute('data-reached', 'false');
 
   // Client B to Client A: R1 sends it out of eth0.
   await page.getByTestId(IFACE.destination).selectOption('192.168.1.10');
+  await page.getByTestId('interface-guess-exit-eth0').click();
   await page.getByTestId(IFACE.send).click();
   await expect(first).toHaveAttribute('data-reached', 'true');
   await expect(page.getByTestId('challenge-reverse-exit-why')).toContainText(

@@ -30,6 +30,10 @@ test('the wireless distance can be set to 200 m exactly and the state is localiz
   await page.keyboard.press('ArrowRight');
   await expect(readout).toHaveText('距離: 201 m');
 
-  // TC-225
-  await expect(page.getByTestId(SEL.demo.wirelessAssociation)).toHaveText('状態: 接続済み');
+  // TC-225: the state after every frame of the join (REQ-664).
+  await expect(page.getByTestId(SEL.demo.wirelessAssociation)).toContainText('状態: 1、未認証');
+  for (let frame = 1; frame <= 9; frame += 1) {
+    await page.getByTestId('wireless-join-next').click();
+  }
+  await expect(page.getByTestId(SEL.demo.wirelessAssociation)).toContainText('接続済み');
 });

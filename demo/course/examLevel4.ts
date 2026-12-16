@@ -387,8 +387,8 @@ export const EXAM_LEVEL_4: ExamLevel = {
     {
       id: 'qos-bandwidth-for-target',
       prompt: {
-        en: 'In the Per-Link QoS lesson, “Send QoS burst” sends one packet across the R2 → R3 link, and the line under the result splits the crossing time into sending and propagation. You want that packet to take exactly 50 ms to cross. You leave the propagation delay and the packet as the lesson has them, set the loss to 0%, and change only the bandwidth. Which bandwidth makes the lesson report 50 ms?',
-        ja: 'リンクごとの QoS のレッスンで「QoS を試すパケットを送る」を押すと、パケットが 1 つ R2 → R3 のリンクを渡り、結果の下の行に、通過にかかった時間が「送り出し」と「伝搬」に分けて表示されます。このパケットの通過時間を、ちょうど 50 ms にしたいとします。伝搬遅延とパケットはレッスンのままにし、損失率を 0% にして、帯域だけを変えます。表示が 50 ms になる帯域はどれですか？',
+        en: 'In the Per-Link QoS lesson, “Send one packet” sends one packet across the R2 → R3 link, and the line under the result splits the crossing time into sending and propagation. You want that packet to take exactly 50 ms to cross. You leave the propagation delay and the packet as the lesson has them, set the loss to 0%, and change only the bandwidth. Which bandwidth makes the lesson report 50 ms?',
+        ja: 'リンクごとの QoS のレッスンで「パケットを 1 個送る」を押すと、パケットが 1 つ R2 → R3 のリンクを渡り、結果の下の行に、通過にかかった時間が「送り出し」と「伝搬」に分けて表示されます。このパケットの通過時間を、ちょうど 50 ms にしたいとします。伝搬遅延とパケットはレッスンのままにし、損失率を 0% にして、帯域だけを変えます。表示が 50 ms になる帯域はどれですか？',
       },
       options: [
         {

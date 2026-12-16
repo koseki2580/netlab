@@ -150,6 +150,8 @@ test('TC-324: each attempt shows the options in a new order, "not learned" last'
 
   // "Try again" is the next attempt: with a named seed, the next whole number.
   // After a failure it waits for a lesson the result links to (TC-1333).
+  // Every question is answered: a test with no answer is not marked (TC-3607).
+  for (let n = 1; n <= 10; n += 1) await page.getByTestId(`exam-option-${n}-x`).check();
   await page.getByTestId('exam-submit').click();
   await studyEveryTopic(page, demoPage, '/course/exam?examSeed=1');
   await page.getByTestId('exam-retry').click();

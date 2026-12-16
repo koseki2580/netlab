@@ -13,7 +13,6 @@ import {
   levelSummary,
   LEVEL_KINDS,
   stillMissing,
-  whatNext,
   isSolvedAfterTries,
 } from './estimate';
 import { attempt, clearingRun, failed, helped, solved, solvedRun } from './testSupport';
@@ -130,13 +129,10 @@ describe('of every kind of task the level has, the latest one must be solved', (
     );
   });
 
-  it('says nothing of kinds before there is a verdict, or once the level is cleared; then it says what is next', () => {
+  it('says nothing of kinds before there is a verdict, or once the level is cleared', () => {
     expect(stillMissing(levelSummary(solvedRun(1, 2, 2), 1), 'ja', titleOf)).toBeNull();
     const cleared = levelSummary(clearingRun(1), 1);
     expect(stillMissing(cleared, 'ja', titleOf)).toBeNull();
-    expect(whatNext(cleared, 'ja')).toBe('つぎは修了テスト（10 問）か、レベル 2 へ。');
-    expect(whatNext(cleared, 'en')).toBe('Next: the final test (10 questions), or level 2.');
-    expect(whatNext(levelSummary(solvedRun(1, 6, 2), 1), 'ja')).toBeNull();
   });
 });
 

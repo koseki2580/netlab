@@ -1,5 +1,13 @@
+import type { Page } from '@playwright/test';
 import { expect, test } from './fixtures/harness';
 import { SEL } from './selectors';
+
+/** Predict Host B (right or wrong), send, and wait until the packet has stopped. */
+async function sendPing(page: Page) {
+  await page.getByTestId('vxlan-guess-end-host-b').click();
+  await page.getByTestId(SEL.demo.vxlanSend).click();
+  await expect(page.getByTestId('vxlan-verdict')).toBeVisible({ timeout: 15_000 });
+}
 
 test(
   'TC-1296: a ping crosses the VXLAN fabric, EVPN is shown, and another VNI stops it',
@@ -18,14 +26,15 @@ test(
       'floods the request to every VTEP in VNI 10000',
     );
 
-    await page.getByTestId(SEL.demo.vxlanSend).click();
+    await sendPing(page);
     await expect(page.getByTestId(SEL.demo.vxlanOuter)).toContainText('UDP/4789 VNI 10000');
     await expect(page.getByTestId(SEL.demo.vxlanStatus)).toContainText('Delivered');
+    await page.getByTestId('vxlan-hex-fabric').click();
     await expect(page.getByTestId(SEL.demo.vxlanHex)).toContainText('VNI');
     await expect(page.getByTestId(SEL.demo.vxlanHex)).toContainText('Inner Src IP');
 
     await page.getByTestId('vxlan-leaf2-vni').selectOption('20000');
-    await page.getByTestId(SEL.demo.vxlanSend).click();
+    await sendPing(page);
     await expect(page.getByTestId(SEL.demo.vxlanStatus)).toContainText('VNIs do not match');
   },
 );
@@ -42,7 +51,7 @@ test.describe('challenges', () => {
     // The goals show from the start, none reached before a ping.
     const first = page.getByTestId('challenge-vni-drop');
     await expect(first).toHaveAttribute('data-reached', 'false');
-    await page.getByTestId(SEL.demo.vxlanSend).click();
+    await sendPing(page);
     await expect(first).toHaveAttribute('data-reached', 'false');
     await expect(page.getByTestId('challenge-vni-drop-hint')).toHaveCount(0);
     await page.getByTestId('challenge-vni-drop-hint-button').click();
@@ -50,7 +59,7 @@ test.describe('challenges', () => {
     await page.getByTestId('vxlan-leaf2-vni').selectOption('20000');
     // A new VNI builds a new fabric: the goals stay on screen.
     await expect(first).toHaveAttribute('data-reached', 'false');
-    await page.getByTestId(SEL.demo.vxlanSend).click();
+    await sendPing(page);
     await expect(first).toHaveAttribute('data-reached', 'true');
     await expect(page.getByTestId('challenge-vni-drop-why')).toContainText(
       'its own VNI is 20000, not 10000',
@@ -70,11 +79,11 @@ test.describe('challenges', () => {
     await expect(page.getByTestId('challenge-vni-renumbered-hint')).toBeVisible();
     // Near miss: only Leaf1 moved, Leaf2 drops the ping.
     await page.getByTestId('vxlan-leaf1-vni').selectOption('30000');
-    await page.getByTestId(SEL.demo.vxlanSend).click();
+    await sendPing(page);
     await expect(page.getByTestId(SEL.demo.vxlanStatus)).toContainText('VNIs do not match');
     await expect(second).toHaveAttribute('data-reached', 'false');
     await page.getByTestId('vxlan-leaf2-vni').selectOption('30000');
-    await page.getByTestId(SEL.demo.vxlanSend).click();
+    await sendPing(page);
     await expect(page.getByTestId(SEL.demo.vxlanStatus)).toContainText('Delivered');
     await expect(second).toHaveAttribute('data-reached', 'true');
     await expect(page.getByTestId('challenge-vni-renumbered-why')).toContainText(

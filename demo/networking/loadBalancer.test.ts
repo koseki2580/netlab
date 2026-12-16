@@ -70,3 +70,22 @@ describe('TC-1793: on the simulator, the load balancer rewrites the VIP to the c
     });
   });
 });
+
+describe('TC-3569: each request leaves the client its row names', () => {
+  it.each(REQUESTS.slice(0, 4).map((request) => [request.id, request.clientIp] as const))(
+    'request %i: a bare SYN from %s that reaches its server',
+    async (_, clientIp) => {
+      const engine = new MainThreadEngine(
+        enrichTopology(lbTopology(2, clientIp)),
+        new HookEngine(),
+      );
+      const packet = synToVip(2, 50000, clientIp);
+      await engine.send(packet);
+      const trace = engine.getState().traces.find((t) => t.packetId === packet.id)!;
+      expect(trace.status).toBe('delivered');
+      expect(trace.hops[0]!.srcIp).toBe(clientIp);
+      expect(trace.hops[trace.hops.length - 1]!.nodeId).toBe('web3');
+      expect(JSON.stringify(packet)).not.toContain('HTTP');
+    },
+  );
+});

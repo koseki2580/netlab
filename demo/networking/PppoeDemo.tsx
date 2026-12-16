@@ -34,6 +34,17 @@ import { PAGE_BYTES_RANGE, pppoeChallenges } from './pppoeChallenges';
 type Answer = 'loads' | 'slower' | 'stalls' | 'error';
 const ANSWERS: readonly Answer[] = ['loads', 'slower', 'error', 'stalls'];
 
+/** Where the PADR goes: the question of part 1 (REQ-663). */
+type PadrTarget = 'broadcast' | 'chosen' | 'both';
+const PADR_TARGETS: readonly PadrTarget[] = ['broadcast', 'both', 'chosen'];
+
+interface Settings {
+  readonly clamp: boolean;
+  readonly icmpFiltered: boolean;
+  readonly responseBytes: number;
+}
+type Tried = 'clamp' | 'icmp' | 'small';
+
 const SESSION_ID = 0x2a17;
 const ASSIGNED = '203.0.113.45';
 const ASKED = { clamp: false, icmpFiltered: true, responseBytes: 10_000 } as const;
@@ -61,9 +72,23 @@ function PppoeLesson() {
   const [chosen, setChosen] = useState(0);
   const [guess, setGuess] = useState<Answer | null>(null);
   const [revealed, setRevealed] = useState(false);
-  const [clamp, setClamp] = useState(false);
-  const [icmpFiltered, setIcmpFiltered] = useState(true);
-  const [responseBytes, setResponseBytes] = useState<number>(ASKED.responseBytes);
+  const [padrGuess, setPadrGuess] = useState<PadrTarget | null>(null);
+  const [settings, setSettings] = useState<Settings>(ASKED);
+  const { clamp, icmpFiltered, responseBytes } = settings;
+  // What each control does is said once the learner has tried it (REQ-663).
+  const [tried, setTried] = useState<readonly Tried[]>([]);
+  const change = (patch: Partial<Settings>) => {
+    const next = { ...settings, ...patch };
+    setSettings(next);
+    const saw: Tried | null = next.clamp
+      ? 'clamp'
+      : !next.icmpFiltered
+        ? 'icmp'
+        : answerOf(transfer(next)) === 'loads'
+          ? 'small'
+          : null;
+    if (saw !== null) setTried((now) => (now.includes(saw) ? now : [...now, saw]));
+  };
 
   const pppoeMtu = linkMtu('pppoe');
   const steps = discovery(CONCENTRATORS, chosen, SESSION_ID);
@@ -200,57 +225,116 @@ function PppoeLesson() {
             </button>
           ))}
         </div>
-        <div style={{ overflowX: 'auto', marginTop: 8 }}>
-          <table style={{ width: '100%', borderCollapse: 'collapse' }}>
-            <thead>
-              <tr style={{ textAlign: 'left', color: 'var(--netlab-text-secondary)' }}>
-                <th style={cell}>{t('Packet', 'パケット')}</th>
-                <th style={cell}>{t('From → to', '送信元 → 宛先')}</th>
-                <th style={cell}>EtherType</th>
-                <th style={cell}>{t('Session ID', 'セッション ID')}</th>
-              </tr>
-            </thead>
-            <tbody>
-              {steps.map((step, index) => (
-                <tr
-                  key={`${step.code}-${index}`}
-                  data-testid={`pppoe-disc-${index}`}
-                  data-code={step.code}
-                  data-dst={step.dst}
-                  data-session={step.sessionId}
-                >
-                  <td style={mono}>{`${step.code} (${hex(step.codeValue, 2)})`}</td>
-                  <td style={mono}>
-                    {`${step.src} → ${step.broadcast ? t('broadcast', 'ブロードキャスト') : step.dst}`}
-                    {step.ac ? ` (${step.ac})` : ''}
-                  </td>
-                  <td style={mono}>{hex(step.ethertype)}</td>
-                  <td style={mono}>{hex(step.sessionId)}</td>
-                </tr>
-              ))}
-              {session.map((packet, index) => (
-                <tr key={`ppp-${index}`} data-testid={`pppoe-ppp-${index}`}>
-                  <td style={mono}>{`${packet.protocol} ${messageName(packet.message)}`}</td>
-                  <td style={mono}>
-                    {packet.from === 'router'
-                      ? t('Router → AC', 'ルータ → AC')
-                      : t('AC → router', 'AC → ルータ')}
-                    {packet.mru ? ` MRU ${packet.mru}` : ''}
-                    {packet.address ? ` IP ${packet.address}` : ''}
-                  </td>
-                  <td style={mono}>{hex(packet.ethertype)}</td>
-                  <td style={mono}>{hex(packet.sessionId)}</td>
-                </tr>
-              ))}
-            </tbody>
-          </table>
-        </div>
-        <p style={{ margin: '8px 0 0', lineHeight: 1.7 }}>
+        <p style={{ margin: '10px 0 6px', lineHeight: 1.7, fontWeight: 700 }}>
           {t(
-            `The PADI is broadcast because the router does not yet know who serves it; every access concentrator willing to serve it answers with a unicast PADO, and the router sends its PADR to the one it picked. That one’s PADS carries the session ID (${hex(SESSION_ID)}) that every later frame repeats. Then PPP runs inside the session: LCP agrees how big a packet may be (MRU ${pppoeMtu}), CHAP checks the router’s user name and password, and IPCP hands out the address: the router asks for 0.0.0.0, is told “use ${ASSIGNED}” in a Configure-Nak, and asks again for that address.`,
-            `PADI がブロードキャストなのは、ルータがまだ相手を知らないからです。受け付けるアクセスコンセントレータはすべてユニキャストの PADO で答え、ルータは選んだ 1 台に PADR を送ります。その 1 台が返す PADS にセッション ID（${hex(SESSION_ID)}）が入っていて、以後のフレームはすべてこの ID を付けます。そのあとセッションの中で PPP が動きます。LCP がパケットの大きさの上限（MRU ${pppoeMtu}）を決め、CHAP がルータのユーザー名とパスワードを確かめ、IPCP がアドレスを渡します。ルータは 0.0.0.0 を求め、Configure-Nak で「${ASSIGNED} を使って」と言われ、そのアドレスで求め直します。`,
+            `The router broadcast a PADI (“who serves me?”) and both answered with a PADO. It picks ${CONCENTRATORS[chosen]!.name}. Where does its next packet, the PADR (“open a session”), go?`,
+            `ルータは PADI（「だれか受け付けて」）をブロードキャストし、2 台とも PADO で答えました。ルータは ${CONCENTRATORS[chosen]!.name} を選びます。次のパケット PADR（「セッションを開いて」）は、どこへ送るでしょう？`,
           )}
         </p>
+        <div
+          role="radiogroup"
+          aria-label={t('Where the PADR goes', 'PADR の宛先')}
+          style={{ display: 'grid', gap: 6 }}
+        >
+          {PADR_TARGETS.map((target) => (
+            <button
+              key={target}
+              type="button"
+              role="radio"
+              aria-checked={padrGuess === target}
+              data-testid={`pppoe-padr-${target}`}
+              disabled={padrGuess !== null}
+              onClick={() => setPadrGuess(target)}
+              style={{ ...lessonChoice(padrGuess === target), textAlign: 'left' }}
+            >
+              {predictionMark(target, padrGuess, 'chosen', padrGuess !== null)}
+              {
+                {
+                  broadcast: t(
+                    'To everyone again (broadcast), with the chosen one’s name inside',
+                    'もう一度全員へ（ブロードキャスト）。選んだ相手の名前を中に書く',
+                  ),
+                  both: t('To both that answered', '答えた 2 台の両方へ'),
+                  chosen: t(
+                    'To the chosen one’s MAC address only',
+                    '選んだ 1 台の MAC アドレスだけへ',
+                  ),
+                }[target]
+              }
+            </button>
+          ))}
+        </div>
+        {padrGuess !== null ? (
+          <>
+            <p
+              role="status"
+              data-testid="pppoe-padr-verdict"
+              data-right={String(padrGuess === 'chosen')}
+              style={{ margin: '8px 0 0', fontWeight: 700 }}
+            >
+              {padrGuess === 'chosen'
+                ? t(
+                    'As you predicted: read the PADR’s row.',
+                    '予想どおりです。PADR の行を見てください。',
+                  )
+                : t(
+                    'Not what you predicted: read the PADR’s row.',
+                    '予想とちがいました。PADR の行を見てください。',
+                  )}
+            </p>
+            <div style={{ overflowX: 'auto', marginTop: 8 }}>
+              <table style={{ width: '100%', borderCollapse: 'collapse' }}>
+                <thead>
+                  <tr style={{ textAlign: 'left', color: 'var(--netlab-text-secondary)' }}>
+                    <th style={cell}>{t('Packet', 'パケット')}</th>
+                    <th style={cell}>{t('From → to', '送信元 → 宛先')}</th>
+                    <th style={cell}>EtherType</th>
+                    <th style={cell}>{t('Session ID', 'セッション ID')}</th>
+                  </tr>
+                </thead>
+                <tbody>
+                  {steps.map((step, index) => (
+                    <tr
+                      key={`${step.code}-${index}`}
+                      data-testid={`pppoe-disc-${index}`}
+                      data-code={step.code}
+                      data-dst={step.dst}
+                      data-session={step.sessionId}
+                    >
+                      <td style={mono}>{`${step.code} (${hex(step.codeValue, 2)})`}</td>
+                      <td style={mono}>
+                        {`${step.src} → ${step.broadcast ? t('broadcast', 'ブロードキャスト') : step.dst}`}
+                        {step.ac ? ` (${step.ac})` : ''}
+                      </td>
+                      <td style={mono}>{hex(step.ethertype)}</td>
+                      <td style={mono}>{hex(step.sessionId)}</td>
+                    </tr>
+                  ))}
+                  {session.map((packet, index) => (
+                    <tr key={`ppp-${index}`} data-testid={`pppoe-ppp-${index}`}>
+                      <td style={mono}>{`${packet.protocol} ${messageName(packet.message)}`}</td>
+                      <td style={mono}>
+                        {packet.from === 'router'
+                          ? t('Router → AC', 'ルータ → AC')
+                          : t('AC → router', 'AC → ルータ')}
+                        {packet.mru ? ` MRU ${packet.mru}` : ''}
+                        {packet.address ? ` IP ${packet.address}` : ''}
+                      </td>
+                      <td style={mono}>{hex(packet.ethertype)}</td>
+                      <td style={mono}>{hex(packet.sessionId)}</td>
+                    </tr>
+                  ))}
+                </tbody>
+              </table>
+            </div>
+            <p style={{ margin: '8px 0 0', lineHeight: 1.7 }}>
+              {t(
+                `The PADI is broadcast because the router does not yet know who serves it; every access concentrator willing to serve it answers with a unicast PADO, and the router sends its PADR to the one it picked. That one’s PADS carries the session ID (${hex(SESSION_ID)}) that every later frame repeats. Then PPP runs inside the session: LCP agrees how big a packet may be (MRU ${pppoeMtu}), CHAP checks the router’s user name and password, and IPCP hands out the address: the router asks for 0.0.0.0, is told “use ${ASSIGNED}” in a Configure-Nak, and asks again for that address.`,
+                `PADI がブロードキャストなのは、ルータがまだ相手を知らないからです。受け付けるアクセスコンセントレータはすべてユニキャストの PADO で答え、ルータは選んだ 1 台に PADR を送ります。その 1 台が返す PADS にセッション ID（${hex(SESSION_ID)}）が入っていて、以後のフレームはすべてこの ID を付けます。そのあとセッションの中で PPP が動きます。LCP がパケットの大きさの上限（MRU ${pppoeMtu}）を決め、CHAP がルータのユーザー名とパスワードを確かめ、IPCP がアドレスを渡します。ルータは 0.0.0.0 を求め、Configure-Nak で「${ASSIGNED} を使って」と言われ、そのアドレスで求め直します。`,
+              )}
+            </p>
+          </>
+        ) : null}
         <p
           data-testid="pppoe-overhead"
           data-overhead={PPPOE_HEADER_BYTES + PPP_PROTOCOL_BYTES}
@@ -336,8 +420,8 @@ function PppoeLesson() {
           <div style={LESSON_LABEL}>{t('The fix: MSS clamping', '対策：MSS クランプ')}</div>
           <p style={{ margin: '0 0 8px', lineHeight: 1.7 }}>
             {t(
-              `The home router sees every SYN pass. With MSS clamping it rewrites the MSS option in them to at most ${pppoeMtu} − 40 = ${mssFor(pppoeMtu)}. The server then sees MSS ${clamped.serverSeesMss} and sends ${clamped.firstSegment + 40}-byte packets, which fit: ${clamped.dropped} dropped, and no ICMP is needed at all. It only helps TCP; UDP traffic such as QUIC chooses its own sizes.`,
-              `家のルータはすべての SYN が通るのを見ています。MSS クランプを使うと、その MSS オプションを最大 ${pppoeMtu} − 40 = ${mssFor(pppoeMtu)} に書き換えます。するとサーバには MSS ${clamped.serverSeesMss} が見え、${clamped.firstSegment + 40} バイトのパケットで送るので収まります。捨てられるのは ${clamped.dropped} 個で、ICMP もまったく要りません。効くのは TCP だけです。QUIC など UDP の通信は自分で大きさを決めます。`,
+              `The home router sees every SYN pass. With MSS clamping it rewrites the MSS option in them to at most ${pppoeMtu} − 40 = ${mssFor(pppoeMtu)}. Would that help here? And what if the firewall let ICMP through, or the page were small? Change one control at a time and read the packets.`,
+              `家のルータはすべての SYN が通るのを見ています。MSS クランプを使うと、その MSS オプションを最大 ${pppoeMtu} − 40 = ${mssFor(pppoeMtu)} に書き換えます。ここで役に立つでしょうか。ファイアウォールが ICMP を通したら？ ページが小さかったら？ 1 つずつ変えて、パケットを読んでみましょう。`,
             )}
           </p>
           <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap', alignItems: 'center' }}>
@@ -346,7 +430,7 @@ function PppoeLesson() {
               role="switch"
               aria-checked={clamp}
               data-testid="pppoe-clamp"
-              onClick={() => setClamp((on) => !on)}
+              onClick={() => change({ clamp: !clamp })}
               style={{ ...lessonChoice(clamp), minHeight: 44 }}
             >
               {clamp ? '✓ ' : ''}
@@ -357,7 +441,7 @@ function PppoeLesson() {
               role="switch"
               aria-checked={icmpFiltered}
               data-testid="pppoe-icmp"
-              onClick={() => setIcmpFiltered((on) => !on)}
+              onClick={() => change({ icmpFiltered: !icmpFiltered })}
               style={{ ...lessonChoice(icmpFiltered), minHeight: 44 }}
             >
               {icmpFiltered ? '✓ ' : ''}
@@ -372,7 +456,7 @@ function PppoeLesson() {
                 step={PAGE_BYTES_RANGE.step}
                 value={responseBytes}
                 data-testid="pppoe-size"
-                onChange={(event) => setResponseBytes(Number(event.target.value))}
+                onChange={(event) => change({ responseBytes: Number(event.target.value) })}
                 style={{ minHeight: 44 }}
               />
               <span
@@ -436,12 +520,30 @@ function PppoeLesson() {
               </tbody>
             </table>
           </div>
-          <p style={{ margin: '8px 0 0', lineHeight: 1.7 }}>
-            {t(
-              'Turn the firewall off and the page loads even without clamping: the ICMP reaches the server, which resends the lost data in smaller packets, one round trip later. Make the page small and it loads even through the black hole: that is why small pages, logins and chat work while big pages, file downloads and some HTTPS sites hang.',
-              'ファイアウォールをやめると、クランプなしでも表示されます。ICMP がサーバに届き、サーバは失われたデータを小さなパケットで 1 往復遅れて再送するからです。ページを小さくすると、ブラックホールがあっても表示されます。小さなページやログイン、チャットは使えるのに、大きなページやダウンロード、一部の HTTPS サイトだけが止まるのはこのためです。',
-            )}
-          </p>
+          {tried.includes('clamp') ? (
+            <p data-testid="pppoe-why-clamp" style={{ margin: '8px 0 0', lineHeight: 1.7 }}>
+              {t(
+                `Clamping: the server sees MSS ${clamped.serverSeesMss} and sends ${clamped.firstSegment + 40}-byte packets, which fit the ${pppoeMtu}-byte link, so no ICMP is needed at all. It only helps TCP; UDP traffic such as QUIC chooses its own sizes.`,
+                `クランプ：サーバには MSS ${clamped.serverSeesMss} が見え、${clamped.firstSegment + 40} バイトのパケットで送るので ${pppoeMtu} バイトのリンクに収まります。ICMP はまったく要りません。効くのは TCP だけです。QUIC など UDP の通信は自分で大きさを決めます。`,
+              )}
+            </p>
+          ) : null}
+          {tried.includes('icmp') ? (
+            <p data-testid="pppoe-why-icmp" style={{ margin: '8px 0 0', lineHeight: 1.7 }}>
+              {t(
+                'ICMP let through: the “fragmentation needed” message reaches the server, which resends the lost data in smaller packets, one round trip later. This is path MTU discovery working as designed.',
+                'ICMP を通す：「分割が必要」がサーバに届き、サーバは失われたデータを小さなパケットで 1 往復遅れて再送します。経路 MTU 探索が本来の形で働いた状態です。',
+              )}
+            </p>
+          ) : null}
+          {tried.includes('small') ? (
+            <p data-testid="pppoe-why-small" style={{ margin: '8px 0 0', lineHeight: 1.7 }}>
+              {t(
+                'A small page: every packet fits, so it loads even through the black hole. That is why small pages, logins and chat work while big pages, file downloads and some HTTPS sites hang.',
+                '小さいページ：どのパケットも収まるので、ブラックホールがあっても表示されます。小さなページやログイン、チャットは使えるのに、大きなページやダウンロード、一部の HTTPS サイトだけが止まるのはこのためです。',
+              )}
+            </p>
+          ) : null}
           <p style={{ margin: '8px 0 0', fontSize: 13, color: 'var(--netlab-text-secondary)' }}>
             {t(
               `Simplified: IPv4 and TCP headers are 20 bytes each (SYNs add a 4-byte MSS option), the server sends the whole page at once, and the black-hole case stops after ${RETRIES} resends; real TCP keeps trying for minutes, and some systems eventually probe smaller sizes on their own (RFC 4821).`,

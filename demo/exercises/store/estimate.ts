@@ -344,20 +344,6 @@ export function stillMissing(
     : `Kinds of task not solved yet: ${names.map((name) => quotedTitle(name, 'en')).join(', ')}${more > 0 ? ` and ${more} more` : ''}`;
 }
 
-/** What comes after a cleared level, in one line. Null while the level is not cleared. */
-export function whatNext(summary: LevelSummary, locale: AttemptLocale): string | null {
-  if (summary.status !== 'cleared') return null;
-  const next = summary.level + 1;
-  if (summary.level === 1) {
-    return locale === 'ja'
-      ? `つぎは修了テスト（10 問）か、レベル ${next} へ。`
-      : `Next: the final test (10 questions), or level ${next}.`;
-  }
-  return locale === 'ja'
-    ? 'つぎは修了テスト（10 問）で、力をたしかめましょう。'
-    : 'Next: try the final test (10 questions).';
-}
-
 /** How a solve is counted, as the learner is told it everywhere. */
 export const COUNTED_HOW = {
   en: 'without a hint, on the first Check (within 2 Checks where you type the answer),',

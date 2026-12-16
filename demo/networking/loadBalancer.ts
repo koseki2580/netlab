@@ -122,7 +122,10 @@ export function peakOpen(assignments: readonly Assignment[]): number[] {
  * The lesson's network: a client outside, the load balancer holding the VIP
  * and forwarding TCP 80 to `backend`, and three web servers behind a switch.
  */
-export function lbTopology(backend: number): NetworkTopology {
+export function lbTopology(
+  backend: number,
+  clientIp: string = REQUESTS[0]!.clientIp,
+): NetworkTopology {
   return {
     nodes: [
       {
@@ -133,7 +136,7 @@ export function lbTopology(backend: number): NetworkTopology {
           label: 'client',
           role: 'client',
           layerId: 'l7',
-          ip: '198.51.100.10',
+          ip: clientIp,
           mac: '02:00:00:00:00:50',
         },
       },
@@ -211,8 +214,12 @@ export function lbTopology(backend: number): NetworkTopology {
   } as NetworkTopology;
 }
 
-/** A client's SYN to the VIP, port 80: what the load balancer rewrites. */
-export function synToVip(backend: number, srcPort: number): InFlightPacket {
+/** A client's SYN to the VIP, port 80: what the load balancer rewrites. It carries no HTTP yet. */
+export function synToVip(
+  backend: number,
+  srcPort: number,
+  clientIp: string = REQUESTS[0]!.clientIp,
+): InFlightPacket {
   return {
     id: `lb-syn-${backend}-${srcPort}-${Date.now()}`,
     srcNodeId: 'client',
@@ -228,7 +235,7 @@ export function synToVip(backend: number, srcPort: number): InFlightPacket {
       etherType: 0x0800,
       payload: {
         layer: 'L3',
-        srcIp: '198.51.100.10',
+        srcIp: clientIp,
         dstIp: VIP,
         ttl: 64,
         protocol: 6,
@@ -239,7 +246,7 @@ export function synToVip(backend: number, srcPort: number): InFlightPacket {
           seq: 0,
           ack: 0,
           flags: { syn: true, ack: false, fin: false, rst: false, psh: false, urg: false },
-          payload: { layer: 'raw', data: 'GET / HTTP/1.1' },
+          payload: { layer: 'raw', data: '' },
         },
       },
     },

@@ -12,7 +12,7 @@ const challenge = (distance: number, id: string) => {
 
 describe('TC-2980: the wireless challenges are reached at the distances the radio model says, and their estimates ask for those distances', () => {
   it('none is reached at the starting 20 m', () => {
-    expect(wirelessChallenges(20).map((c) => c.reached)).toEqual([false, false]);
+    expect(wirelessChallenges(20).map((c) => c.reached)).toEqual([false, false, false]);
   });
 
   it('zero-loss-edge: 176 m still shows 0%, 177 m shows 1%, and 170 m is not the farthest', () => {
@@ -53,5 +53,20 @@ describe('TC-2980: the wireless challenges are reached at the distances the radi
       expect(c.why.en).not.toContain('301 m');
       expect(c.why.en).not.toContain('undefined');
     }
+  });
+});
+
+describe('TC-3587: both hidden stations get through only by the CTS', () => {
+  const reached = (bHearsA: boolean, rtsCts: boolean, carrierSense = true) =>
+    wirelessChallenges(20, { bHearsA, rtsCts, carrierSense }).find(
+      (c) => c.id === 'hidden-but-through',
+    )!.reached;
+
+  it('is reached by RTS/CTS while B still cannot hear A, and by nothing else', () => {
+    expect(wirelessChallenges(20).find((c) => c.id === 'hidden-but-through')!.reached).toBe(false);
+    expect(reached(false, true)).toBe(true);
+    expect(reached(false, false)).toBe(false);
+    expect(reached(true, false)).toBe(false);
+    expect(reached(false, true, false)).toBe(false);
   });
 });

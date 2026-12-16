@@ -3,7 +3,7 @@
  * what the simulation engine did with the learner's sends — the interfaces
  * R1's hops name on each trace — not by a model of the controls.
  */
-import type { Challenge } from '../components/LessonChallenges';
+import type { Bilingual, Challenge } from '../components/LessonChallenges';
 import type { SimulationEngine } from '../../src/simulation/SimulationEngine';
 import type { InFlightPacket } from '../../src/types/packets';
 import type { PacketHop, PacketTrace, SimulationState } from '../../src/types/simulation';
@@ -186,4 +186,44 @@ export function interfaceAwareChallenges(observation: InterfaceAwareObservation)
       }),
     }),
   ];
+}
+
+/** Which interface does R1 send the packet out of (REQ-692)? */
+export const EXIT_OPTIONS = [
+  { id: 'eth0', label: { en: 'eth0', ja: 'eth0' } },
+  { id: 'eth1', label: { en: 'eth1', ja: 'eth1' } },
+  {
+    id: 'kept',
+    label: { en: 'Neither: R1 keeps the packet', ja: 'どちらでもない：R1 が自分で受け取る' },
+  },
+] as const;
+
+/** What R1 did with the send on screen: the interface it left by, or `kept`. */
+export function exitAnswer(observation: InterfaceAwareObservation): string | undefined {
+  const { trace, topology } = observation;
+  if (!trace || trace.status !== 'delivered') return undefined;
+  return routerCrossing(trace, topology)?.egressInterfaceName ?? 'kept';
+}
+
+/** Why R1 did it, from the route the hop recorded or the address R1 holds. */
+export function exitWhy(observation: InterfaceAwareObservation): Bilingual | undefined {
+  const { trace, topology } = observation;
+  if (!trace || trace.status !== 'delivered') return undefined;
+  const hop = routerCrossing(trace, topology);
+  if (hop) {
+    const route = hop.routingDecision?.winner?.destination ?? hop.dstIp;
+    return {
+      en: `${hop.dstIp} matches ${route} in R1’s route table, and that network is on ${hop.egressInterfaceName}. The packet came in on ${hop.ingressInterfaceName}, but R1 looked only at the destination.`,
+      ja: `${hop.dstIp} は R1 の経路表の ${route} に一致し、そのネットワークは ${hop.egressInterfaceName} の先にあります。パケットは ${hop.ingressInterfaceName} から入りましたが、R1 が見たのは宛先だけです。`,
+    };
+  }
+  const end = trace.hops[trace.hops.length - 1];
+  const port = topology.nodes
+    .find((node) => node.id === end?.nodeId)
+    ?.data.interfaces?.find((candidate) => candidate.ipAddress === end?.dstIp);
+  if (!end || !port) return undefined;
+  return {
+    en: `${end.dstIp} is R1’s own address on ${port.name}. R1 checks its own addresses before its route table, so it took the packet in and sent nothing out.`,
+    ja: `${end.dstIp} は R1 自身が ${port.name} に持つアドレスです。R1 は経路表より先に自分のアドレスを確かめるので、パケットを受け取り、どこへも送り出しませんでした。`,
+  };
 }

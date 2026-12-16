@@ -55,7 +55,7 @@ test('TC-1947: each device lists only the devices at the other end of its own ca
   await expect(rows).toHaveCount(2);
   await expect(rows.nth(0)).toContainText('access-1');
   await expect(rows.nth(0)).toContainText('Gi1/0/48');
-  await expect(rows.nth(0)).toContainText('120 s');
+  await expect(rows.nth(0)).toContainText('121 s');
   await expect(page.getByTestId('phy-lldp-table')).not.toContainText('ap-3f');
   await page.getByTestId('phy-lldp-ap-3f').click();
   await expect(rows).toHaveCount(1);

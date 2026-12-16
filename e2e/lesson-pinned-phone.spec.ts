@@ -171,8 +171,8 @@ const SENDS: { path: string; taps: string[] }[] = [
       SEL.packetFirst.icmpOwnSend,
     ],
   },
-  { path: '/simulation/interface-aware', taps: [P.interfaceSend] },
-  { path: '/simulation/tcp-flow-control', taps: [P.tcpFlowRun] },
+  { path: '/simulation/interface-aware', taps: ['interface-guess-exit-eth1', P.interfaceSend] },
+  { path: '/simulation/tcp-flow-control', taps: ['tcp-flow-guess-once', P.tcpFlowRun] },
   { path: '/networking/vpc', taps: [P.vpcGuessArrives, P.vpcSend] },
 ];
 

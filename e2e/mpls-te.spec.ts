@@ -24,7 +24,7 @@ test('TC-2087: CSPF puts the 4 Gbit/s LSP 3 back on A-B-Z, IGP only overloads A�
   await expect(page.getByTestId('te-lsp-lsp3')).toHaveAttribute('data-path', 'refused');
 });
 
-test('TC-2088: when B–Z fails, B bypasses over B-D-Z and A re-places LSP 1 on A-E-Z and LSP 3 on A-C-Z', async ({
+test('TC-2088, TC-3629: when B–Z fails, B bypasses over B-D-Z and A re-places LSP 1 on A-E-Z and LSP 3 on A-C-Z', async ({
   page,
   demoPage,
 }) => {
@@ -32,6 +32,14 @@ test('TC-2088: when B–Z fails, B bypasses over B-D-Z and A re-places LSP 1 on 
   await page.getByTestId('te-guess-A-B-Z').click();
   await page.getByTestId('te-reveal-button').click();
   await expect(page.getByTestId('te-reveal')).toHaveAttribute('data-right', 'true');
+  // TC-3629: nothing of the failure shows until the learner has answered and failed the link.
+  await expect(page.getByTestId('te-frr')).toHaveCount(0);
+  await expect(page.getByTestId('te-fail-send')).toBeDisabled();
+  await page.getByTestId('te-fail-guess-load-15').click();
+  await page.getByTestId('te-fail-guess-lsp1-A-E-Z').click();
+  await page.getByTestId('te-fail-send').click();
+  await expect(page.getByTestId('te-fail-verdict')).toHaveAttribute('data-right', 'false');
+  await expect(page.getByTestId('te-fail-verdict')).toContainText('6 + 4 = 10 Gbit/s');
   await expect(page.getByTestId('te-protected')).toHaveAttribute('data-ids', 'lsp1,lsp3');
   await expect(page.getByTestId('te-bypass')).toHaveAttribute('data-path', 'B-D-Z');
   await expect(page.getByTestId('te-bypass-load')).toHaveAttribute('data-gbps', '10');

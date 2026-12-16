@@ -13,7 +13,7 @@ import { changeSentence, goalLabel } from './describe';
 import { lessonTitle } from './lessonTitle';
 import { CARD, LINK, MUTED, SECONDARY } from './styles';
 import { WATCH_WORDS } from './words';
-import { duplicateArpExchange } from './duplicateArp';
+import { duplicateArpExchange, type DuplicateArpExchange } from './duplicateArp';
 import { hintText } from '../model/hints';
 import type { TopologySnapshot } from '../../../src/types/topology';
 
@@ -268,7 +268,7 @@ export function ResultPanel({
   graded,
 }: {
   /** The network as it was when Check ran: what an address clash does to ARP is read off it. */
-  graded?: Pick<TopologySnapshot, 'nodes'>;
+  graded?: TopologySnapshot;
   /** False where another line on the page already sums the result up (a design and its prediction). */
   summary?: boolean;
   exercise: Exercise;
@@ -446,22 +446,31 @@ export function ResultPanel({
 
 /**
  * Two devices with one address, shown as what it does on the wire (REQ-623):
- * the ARP question for it, answered twice. The simulator lets only one of them
- * answer, so the card also says what a real network does.
+ * the ARP question for it, answered twice, as the simulator runs it (REQ-638).
  */
 function DuplicateArp({
   graded,
   evidence,
 }: {
-  graded: Pick<TopologySnapshot, 'nodes'>;
+  graded: TopologySnapshot;
   evidence: NonNullable<CheckResult['evidence']>;
 }) {
   const t = useT();
-  const exchange = duplicateArpExchange(graded, evidence);
+  const [exchange, setExchange] = useState<DuplicateArpExchange | null>(null);
+  useEffect(() => {
+    let current = true;
+    void duplicateArpExchange(graded, evidence).then((ran) => {
+      if (current) setExchange(ran);
+    });
+    return () => {
+      current = false;
+    };
+  }, [graded, evidence]);
   if (!exchange) return null;
   const label = (id: string) => graded.nodes.find((node) => node.id === id)?.data.label ?? id;
   const asker = label(exchange.asker);
   const { address } = exchange;
+  const kept = label(exchange.kept);
   const router = exchange.answers.find(
     (answer) => graded.nodes.find((node) => node.id === answer.nodeId)?.data.role === 'router',
   );
@@ -498,14 +507,18 @@ function DuplicateArp({
         ))}
       </ul>
       <span data-testid="exercise-arp-real">
+        {t(
+          `Both answers arrive, and ${asker} keeps the one that came last: here, ${kept}’s.`,
+          `答えは両方とどき、${asker}はあとから来たほうを信じます。ここでは${kept}の答えです。`,
+        )}{' '}
         {intruder && router
           ? t(
-              `On a real network both answers arrive, and ${asker} keeps the one that came last. Then what it sends out through ${label(router.nodeId)} can go to ${label(intruder.nodeId)} instead and stop there. netlab’s simulator lets only one of them answer, so another goal can still show as reached here.`,
-              `本物のネットワークでは 2 つの答えが両方とどき、${asker}はあとから来たほうを信じます。すると、${label(router.nodeId)}へ送るはずのものが${label(intruder.nodeId)}へ行き、そこで止まることがあります。netlab のシミュレータは片方しか答えないので、ここではほかの目標が「届く」と出ることがあります。`,
+              `On a real network either one can come last. When it is ${label(intruder.nodeId)}’s, what ${asker} sends out through ${label(router.nodeId)} goes to ${label(intruder.nodeId)} instead and stops there.`,
+              `本物のネットワークでは、どちらがあとになるかわかりません。${label(intruder.nodeId)}の答えがあとだと、${label(router.nodeId)}へ送るはずのものが${label(intruder.nodeId)}へ行き、そこで止まります。`,
             )
           : t(
-              `On a real network both answers arrive, and ${asker} keeps the one that came last, so what it sends to ${address} can go to either device. netlab’s simulator lets only one of them answer, so another goal can still show as reached here.`,
-              `本物のネットワークでは 2 つの答えが両方とどき、${asker}はあとから来たほうを信じます。そのため ${address} あてに送るものが、どちらの機器へ行くかわかりません。netlab のシミュレータは片方しか答えないので、ここではほかの目標が「届く」と出ることがあります。`,
+              `So what it sends to ${address} goes to ${kept}. On a real network either one can come last, so it can go to the other device the next time.`,
+              `そのため ${address} あてのものは${kept}へ行きます。本物のネットワークでは、どちらがあとになるかわからないので、次は別の機器へ行くことがあります。`,
             )}
       </span>
     </div>

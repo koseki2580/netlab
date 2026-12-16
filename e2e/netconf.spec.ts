@@ -41,7 +41,7 @@ test('TC-2047: an invalid MTU leaves R2 unchanged under NETCONF but half-configu
   );
 });
 
-test('TC-2048: a confirmed commit that cuts the session rolls back at the timeout', async ({
+test('TC-2048, TC-3631: a confirmed commit that cuts the session rolls back at the timeout', async ({
   page,
   demoPage,
 }) => {
@@ -50,6 +50,13 @@ test('TC-2048: a confirmed commit that cuts the session rolls back at the timeou
   await page.getByTestId('nc-reveal-button').click();
   await expect(page.getByTestId('nc-reveal')).toHaveAttribute('data-right', 'true');
   const result = page.getByTestId('nc-confirmed-result');
+  // TC-3631: neither the result nor its controls show before the answer.
+  await expect(result).toHaveCount(0);
+  await expect(page.getByTestId('nc-trial-mtu')).toHaveCount(0);
+  await page.getByTestId('nc-trials-guess-kept-both').click();
+  await page.getByTestId('nc-trials-send').click();
+  await expect(page.getByTestId('nc-trials-verdict')).toHaveAttribute('data-right', 'false');
+  await expect(page.getByTestId('nc-trials-card')).toContainText('<persist>');
   await expect(result).toHaveAttribute('data-rolled-back', 'true');
   await expect(result).toHaveAttribute('data-rolled-back-at', '600');
   await expect(result).toHaveAttribute('data-eth0-enabled', 'true');

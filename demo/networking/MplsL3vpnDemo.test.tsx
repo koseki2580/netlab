@@ -16,13 +16,14 @@ function ldpBrief(): string {
   return container.querySelector('[data-testid="mpls-ldp-brief"]')?.textContent ?? '';
 }
 
-// TC-704: the brief agrees with the stack the default screen shows.
+// TC-704: the brief gives the rule for label 3 and never says P always swaps; which
+// labels reach PE2 is the learner's to work out (REQ-641).
 describe('the MPLS brief with PHP on (TC-704)', () => {
-  it('says P pops the transport label, and never that it always swaps', () => {
+  it('gives the rule for label 3 and not the labels that reach PE2', () => {
     const brief = ldpBrief();
-    expect(brief).toContain('P pops the transport label');
-    expect(brief).toContain('label 3 (implicit null)');
-    expect(brief).not.toMatch(/always/);
+    expect(brief).toContain('Label 3 (implicit null)');
+    expect(brief).toContain('take the label off before you send it to me');
+    expect(brief).not.toMatch(/P pops|always swaps/);
     expect(brief).not.toContain('swaps 16001 for 16002');
   });
 });

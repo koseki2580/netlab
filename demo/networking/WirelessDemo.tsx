@@ -1,45 +1,31 @@
-import { useEffect, useMemo, useState } from 'react';
-import { FakeDeterministicProvider } from '../../src/crypto/FakeDeterministicProvider';
+import { useMemo, useState } from 'react';
 import { NetlabCanvas } from '../../src/components/NetlabCanvas';
-import { useNetlabContext } from '../../src/components/NetlabContext';
-import { NetlabProvider } from '../components/PhoneNetlabProvider';
-import { detectHiddenNodeCollision } from '../../src/layers/l1-physical/wireless/CsmaCa';
+import { NetlabProvider } from '../../src/components/NetlabProvider';
 import { WirelessLinkController } from '../../src/layers/l1-physical/wireless/WirelessLinkController';
-import { transitionWirelessState } from '../../src/layers/l1-physical/wireless/WirelessStateMachine';
-import { WpaFourWayHandshake } from '../../src/layers/l1-physical/wireless/WpaFourWayHandshake';
-import type { WpaFourWayHandshakeResult } from '../../src/layers/l1-physical/wireless/WpaFourWayHandshake';
-import type { WirelessAssociationPhase, WirelessAssociationState } from '../../src/types/wireless';
 import type { NetworkTopology } from '../../src/types/topology';
 import DemoShell from '../DemoShell';
 import { useT } from '../localeContext';
-import { LESSON_BUTTON, LESSON_PANEL } from '../components/lessonStyles';
+import {
+  LessonCanvas,
+  LessonPanel,
+  LessonSplit,
+  usePhoneTopology,
+} from '../components/LessonPanel';
+import { LESSON_PANEL } from '../components/lessonStyles';
 import { LessonChallenges } from '../components/LessonChallenges';
 import { RuleBreak } from '../components/RuleBreak';
 import { DISTANCE_MAX_M, DISTANCE_MIN_M, WIRELESS, wirelessChallenges } from './wirelessChallenges';
-import { stations, wirelessRuleBreak } from './wirelessRuleBreak';
+import { AirPanel, JoinPanel } from './WirelessAirPanel';
+import type { AirSettings } from './wirelessAir';
+import { wirelessRuleBreak } from './wirelessRuleBreak';
 
-const PHASE_LABELS: Record<WirelessAssociationPhase, readonly [string, string]> = {
-  unassociated: ['not associated', '未接続'],
-  probing: ['probing', 'AP を探索中'],
-  authenticated: ['authenticated', '認証済み'],
-  associated: ['associated', 'アソシエーション済み'],
-  '4way': ['WPA2 4-way handshake', 'WPA2 4 ウェイハンドシェイク中'],
-  connected: ['connected', '接続済み'],
+/** On a phone the AP stands between its stations: from one side a link ran through the other station. */
+const PHONE_POSITIONS = {
+  'sta-a': { x: 0, y: 0 },
+  'ap-1': { x: 125, y: 0 },
+  'sta-b': { x: 250, y: 0 },
 };
-
-function connectedState(): WirelessAssociationState {
-  const config = { ssid: WIRELESS.ssid, psk: 'correct horse battery staple' };
-  let state = transitionWirelessState(
-    { phase: 'unassociated' },
-    { type: 'beacon', ssid: WIRELESS.ssid },
-    config,
-  );
-  state = transitionWirelessState(state, { type: 'probeResponse', ssid: WIRELESS.ssid }, config);
-  state = transitionWirelessState(state, { type: 'authSuccess' }, config);
-  state = transitionWirelessState(state, { type: 'assocSuccess', apId: 'ap-1' }, config);
-  state = transitionWirelessState(state, { type: 'eapolM4' }, config);
-  return state;
-}
+const PHONE_CANVAS_HEIGHT = 240;
 
 function topology(distanceMetersValue: number): NetworkTopology {
   const stationX = 180 + distanceMetersValue * 2;
@@ -109,11 +95,8 @@ function WirelessControls({
   onDistanceChange,
   rssi,
   loss,
-  associationPhase,
-  handshake,
-  hiddenNode,
-  onToggleHiddenNode,
-  collidedStationIds,
+  played,
+  onPlayed,
   broken,
   onBreak,
 }: {
@@ -121,25 +104,19 @@ function WirelessControls({
   readonly onDistanceChange: (distance: number) => void;
   readonly rssi: number;
   readonly loss: number;
-  readonly associationPhase: WirelessAssociationState['phase'];
-  readonly handshake: WpaFourWayHandshakeResult | null;
-  readonly hiddenNode: boolean;
-  readonly onToggleHiddenNode: () => void;
-  readonly collidedStationIds: readonly string[];
+  /** The last play of the two stations, once it has ended. */
+  readonly played: AirSettings | null;
+  readonly onPlayed: (settings: AirSettings | null) => void;
   readonly broken: boolean;
   readonly onBreak: (off: boolean) => void;
 }) {
   const t = useT();
   const ruleBreak = wirelessRuleBreak();
-  const { topology: shown } = useNetlabContext();
+  // The rule break speaks of the collision the question asks about.
+  const [answered, setAnswered] = useState(false);
   const [draftDistance, setDraftDistance] = useState<string | null>(null);
-  // Name stations the way the canvas does — Station A, not sta-a.
-  const collided = collidedStationIds.map(
-    (id) => shown.nodes.find((node) => node.id === id)?.data.label ?? id,
-  );
-
   return (
-    <aside style={{ display: 'flex', flexDirection: 'column', gap: 12 }}>
+    <div style={{ display: 'flex', flexDirection: 'column', gap: 12, padding: 12 }}>
       <div style={LESSON_PANEL}>
         <h3 style={{ marginTop: 0 }}>{t('Radio model', '電波のモデル')}</h3>
         <div style={{ display: 'flex', flexDirection: 'column', gap: 6 }}>
@@ -233,135 +210,74 @@ function WirelessControls({
           </div>
         </div>
       </div>
-      <div style={LESSON_PANEL}>
-        <h3 style={{ marginTop: 0 }}>{t('Association', 'アソシエーション (AP への接続)')}</h3>
-        <div data-testid="wireless-association">
-          {t('State: ', '状態: ')}
-          {t(...PHASE_LABELS[associationPhase])}
-        </div>
-        <div data-testid="wpa-messages">
-          WPA2:{' '}
-          {handshake
-            ? handshake.messages.map((message) => message.type).join(' ')
-            : t('pending', '処理中')}
-        </div>
-      </div>
-      <button
-        type="button"
-        data-testid="hidden-node-toggle"
-        style={LESSON_BUTTON}
-        onClick={onToggleHiddenNode}
-      >
-        {hiddenNode
-          ? t('Disable Hidden Node', '隠れ端末問題を解消する')
-          : t('Enable Hidden Node', '隠れ端末問題を起こす')}
-      </button>
-      <div style={LESSON_PANEL} data-testid="wireless-csma" data-broken={String(broken)}>
-        <h3 style={{ marginTop: 0 }}>CSMA/CA</h3>
-        {broken ? (
-          <p
-            data-testid="wireless-rule-off"
-            style={{
-              margin: '0 0 6px',
-              fontSize: 13,
-              fontWeight: 700,
-              color: 'var(--netlab-accent-red)',
-            }}
-          >
-            {t(
-              'Rule off: stations send without listening to the channel first, so Station A and Station B collide even when they hear each other. Toggle the hidden-node problem to compare.',
-              '規則なし：端末は送信の前にチャネルを聞きません。互いに聞こえていても、Station A と Station B は衝突します。隠れ端末問題を切り替えて見比べてください。',
-            )}
-          </p>
-        ) : null}
-        <div data-testid="hidden-node">
-          {collided.length > 0
-            ? t(`Collision: ${collided.join(', ')}`, `衝突: ${collided.join(', ')}`)
-            : t('No collision', '衝突なし')}
-        </div>
-      </div>
-      <RuleBreak
-        id={ruleBreak.id}
-        rule={ruleBreak.rule}
-        question={ruleBreak.question}
-        options={ruleBreak.options}
-        answer={ruleBreak.answer}
-        broken={broken}
-        onBreak={onBreak}
-        showTestId="wireless-csma"
-        withRule={ruleBreak.withRule}
-        withoutRule={ruleBreak.withoutRule}
-        protects={ruleBreak.protects}
+      <JoinPanel />
+      <AirPanel
+        carrierSense={!broken}
+        onPlayed={(settings) => {
+          onPlayed(settings);
+          if (settings) setAnswered(true);
+        }}
       />
-      <LessonChallenges lessonId="wireless" challenges={wirelessChallenges(distance)} />
-    </aside>
+      {answered ? (
+        <RuleBreak
+          id={ruleBreak.id}
+          rule={ruleBreak.rule}
+          question={ruleBreak.question}
+          options={ruleBreak.options}
+          answer={ruleBreak.answer}
+          broken={broken}
+          onBreak={onBreak}
+          showTestId="wireless-csma"
+          withRule={ruleBreak.withRule}
+          withoutRule={ruleBreak.withoutRule}
+          protects={ruleBreak.protects}
+        />
+      ) : null}
+      <LessonChallenges lessonId="wireless" challenges={wirelessChallenges(distance, played)} />
+    </div>
   );
 }
 
 export default function WirelessDemo() {
   const [distance, setDistance] = useState(20);
-  const [hiddenNode, setHiddenNode] = useState(false);
-  // REQ-451: carrier sense turned off; both layouts then collide at the AP.
+  const [played, setPlayed] = useState<AirSettings | null>(null);
+  // REQ-451: carrier sense turned off; stations that hear each other then collide too.
   const [broken, setBroken] = useState(false);
-  const [handshake, setHandshake] = useState<WpaFourWayHandshakeResult | null>(null);
   const currentTopology = useMemo(() => topology(distance), [distance]);
   const controller = useMemo(() => new WirelessLinkController(WIRELESS), []);
   const rssi = controller.rssiForDistance(distance);
   const loss = controller.lossPctForDistance(distance);
-  const association = connectedState();
-  const collision =
-    hiddenNode || broken
-      ? detectHiddenNodeCollision(
-          { apId: 'ap-1', transmissions: stations(hiddenNode ? 'hidden' : 'heard') },
-          { carrierSense: !broken },
-        )
-      : { collidedStationIds: [] };
-
-  useEffect(() => {
-    const wpa = new WpaFourWayHandshake(new FakeDeterministicProvider());
-    void wpa
-      .run({
-        ssid: WIRELESS.ssid,
-        psk: 'correct horse battery staple',
-        apMac: '02:00:00:00:aa:01',
-        stationMac: '02:00:00:00:bb:01',
-        seed: 81,
-      })
-      .then(setHandshake);
-  }, []);
+  const phone = usePhoneTopology(currentTopology, PHONE_POSITIONS);
 
   return (
     <DemoShell
       title="Wireless 802.11"
-      desc="Inspect RSSI-derived loss, association, WPA2 four-way messages, and hidden-node collision behavior."
+      desc="How a signal fades with distance, how a station joins, and how two stations share one channel."
     >
-      <NetlabProvider topology={currentTopology}>
-        <div
-          data-lesson-grid=""
-          style={{
-            display: 'grid',
-            gridTemplateColumns: 'minmax(0, 1fr) 360px',
-            gap: 16,
-            minHeight: 620,
-          }}
-        >
-          <section style={{ minHeight: 560, border: '1px solid var(--netlab-border-subtle)' }}>
-            <NetlabCanvas style={{ height: 560 }} />
-          </section>
-          <WirelessControls
-            distance={distance}
-            onDistanceChange={setDistance}
-            rssi={rssi}
-            loss={loss}
-            associationPhase={association.phase}
-            handshake={handshake}
-            hiddenNode={hiddenNode}
-            onToggleHiddenNode={() => setHiddenNode((value) => !value)}
-            collidedStationIds={collision.collidedStationIds}
-            broken={broken}
-            onBreak={setBroken}
-          />
-        </div>
+      <NetlabProvider key={phone.layout} topology={phone.topology}>
+        <LessonSplit>
+          <LessonCanvas narrowHeight={PHONE_CANVAS_HEIGHT} canvas={<NetlabCanvas />} />
+          <LessonPanel
+            defaultWidth={440}
+            maxWidth={680}
+            style={{
+              background: 'var(--netlab-bg-panel)',
+              borderLeft: '1px solid var(--netlab-border-subtle)',
+              color: 'var(--netlab-text-primary)',
+            }}
+          >
+            <WirelessControls
+              distance={distance}
+              onDistanceChange={setDistance}
+              rssi={rssi}
+              loss={loss}
+              played={played}
+              onPlayed={setPlayed}
+              broken={broken}
+              onBreak={setBroken}
+            />
+          </LessonPanel>
+        </LessonSplit>
       </NetlabProvider>
     </DemoShell>
   );

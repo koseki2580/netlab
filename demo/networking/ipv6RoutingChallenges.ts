@@ -3,7 +3,8 @@
  * challenges (REQ-449): goals reached with the lesson's link-failure toggles,
  * each checked against the routes the protocols compute.
  */
-import type { Challenge } from '../components/LessonChallenges';
+import type { Bilingual, Challenge } from '../components/LessonChallenges';
+import type { PredictQuestion } from './PredictAndSend';
 import { BgpProtocol } from '../../src/routing/bgp/BgpProtocol';
 import { OspfV3Protocol } from '../../src/routing/ospf/OspfV3Protocol';
 import type { RouteEntry } from '../../src/types/routing';
@@ -209,4 +210,43 @@ export function ipv6RoutingChallenges(state: Ipv6RoutingChallengeState): Challen
       },
     },
   ];
+}
+
+/** Which of the two prefixes R1 still has a route to (REQ-645). */
+export function ipv6RoutingLeft(
+  state: Ipv6RoutingChallengeState,
+): 'both' | 'ospf-only' | 'bgp-only' | 'none' {
+  const { bgp, ospfNextHops } = r1View(state);
+  if (ospfNextHops.length > 0) return bgp ? 'both' : 'ospf-only';
+  return bgp ? 'bgp-only' : 'none';
+}
+
+/** The question asked before R1–R2 fails. */
+export function ipv6RoutingQuestion(answered: boolean): PredictQuestion {
+  return {
+    id: 'left',
+    question: {
+      en: `The R1–R2 link fails. Which of these two routes does R1 still have: ${OSPF_PREFIX} (OSPFv3) and ${BGP_PREFIX} (BGP, from R2)?`,
+      ja: `R1–R2 のリンクが落ちます。R1 に残るのはどの経路？ 候補は ${OSPF_PREFIX}（OSPFv3）と ${BGP_PREFIX}（R2 から BGP で）です。`,
+    },
+    options: [
+      {
+        id: 'both',
+        label: { en: 'Both: R3 is another way to each', ja: '両方。どちらも R3 経由で届く' },
+      },
+      { id: 'ospf-only', label: { en: 'Only the OSPFv3 route', ja: 'OSPFv3 の経路だけ' } },
+      { id: 'bgp-only', label: { en: 'Only the BGP route', ja: 'BGP の経路だけ' } },
+      { id: 'none', label: { en: 'Neither', ja: 'どちらも残らない' } },
+    ],
+    answer: answered ? ipv6RoutingLeft(REACHING.bgpGone) : undefined,
+  };
+}
+
+export function ipv6RoutingWhy(): Bilingual {
+  const healthy = r1View({ r1r2Failed: false, r1r3Failed: false });
+  const after = r1View(REACHING.bgpGone);
+  return {
+    en: `OSPFv3 knows the whole map of links, so it ran its calculation again without R1–R2 and kept ${OSPF_PREFIX} through ${after.ospfNextHops.join(', ')} (R3). BGP has no map: R1 learned ${BGP_PREFIX} in a session with ${healthy.bgp?.nextHop}, an address on the failed link. The session ended, and its route went with it. R2 is still reachable through R3, but no session runs that way.`,
+    ja: `OSPFv3 はリンクの地図を全部持っているので、R1–R2 を除いて計算し直し、${OSPF_PREFIX} を ${after.ospfNextHops.join('、')}（R3）経由で残しました。BGP に地図はありません。${BGP_PREFIX} は、落ちたリンク上のアドレス ${healthy.bgp?.nextHop} とのセッションで教わったものです。セッションが切れたので、経路も消えました。R2 には R3 経由でまだ届きますが、その道を通るセッションはありません。`,
+  };
 }

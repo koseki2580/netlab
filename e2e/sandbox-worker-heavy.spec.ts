@@ -18,6 +18,8 @@ test('real worker path keeps step simulation responsive enough for user input', 
   page,
 }) => {
   await demoPage.goto('/simulation/step');
+  await page.getByTestId('step-guess-p24').click();
+  await page.getByTestId('step-send').click();
   await demoPage.waitForTraceCount(1);
 
   const before = await page.evaluate(() => performance.now());

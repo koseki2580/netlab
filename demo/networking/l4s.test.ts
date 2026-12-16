@@ -1,6 +1,6 @@
 /** REQ-377 — L4S: early ECN marks keep the queue short and the line full (TC-1830..TC-1832). */
 import { describe, expect, it } from 'vitest';
-import { CAPACITY, INCREASE, MARK_THRESHOLD, SCENARIOS, simulate } from './l4s';
+import { afterFirstDrop, CAPACITY, INCREASE, MARK_THRESHOLD, SCENARIOS, simulate } from './l4s';
 
 describe('TC-1830: a classic sender must choose between delay and a full line', () => {
   it('a deep buffer keeps the line nearly full, but the queue reaches 20 ms', () => {
@@ -100,5 +100,14 @@ describe('TC-2801: the bottleneck marks every packet it sends while the queue is
       }
     }
     expect(cuts).toBeGreaterThan(0);
+  });
+});
+
+describe('TC-3632: how full a classic sender leaves the line after its first drop', () => {
+  it('behind 20 packets of buffer the window falls from 125 to 62, under the line’s 100', () => {
+    expect(afterFirstDrop('classic-shallow')).toEqual({ before: 125, after: 62, usedPct: 62 });
+  });
+  it('behind 100 packets it falls from 205 to 102, which still fills the line', () => {
+    expect(afterFirstDrop('classic-deep')).toEqual({ before: 205, after: 102, usedPct: 100 });
   });
 });

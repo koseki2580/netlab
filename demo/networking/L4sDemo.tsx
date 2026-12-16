@@ -18,6 +18,7 @@ import {
   INCREASE,
   MARK_THRESHOLD,
   SCENARIOS,
+  afterFirstDrop,
   simulate,
   type L4sScenario,
 } from './l4s';
@@ -29,6 +30,12 @@ const NAMES: Record<L4sScenario, readonly [string, string]> = {
   'classic-shallow': ['Classic TCP, shallow buffer', '従来の TCP・浅いバッファ'],
   l4s: ['L4S (ECN marks from 1 ms)', 'L4S（1 ms から ECN マーク）'],
 };
+
+/** The asked case (REQ-686): a classic sender overflows the 20-packet buffer and halves. */
+const ASKED = afterFirstDrop('classic-shallow');
+const DEEP = afterFirstDrop('classic-deep');
+/** Shares of the line, %: still full; what the halved window fills; half. */
+const SHARES: readonly number[] = [100, ASKED.usedPct, 50];
 
 const cell: React.CSSProperties = {
   padding: 4,
@@ -149,7 +156,7 @@ function DelayChart({
 /** The lesson, inside DemoShell so it reads the page's language (L023). */
 function L4sLesson() {
   const t = useT();
-  const [guess, setGuess] = useState<L4sScenario | null>(null);
+  const [guess, setGuess] = useState<number | null>(null);
   const [revealed, setRevealed] = useState(false);
   const [shown, setShown] = useState<L4sScenario>('classic-deep');
   const [buffer, setBuffer] = useState(BUFFER['classic-deep']);
@@ -219,8 +226,8 @@ function L4sLesson() {
         <div style={LESSON_LABEL}>{t('Predict first', 'まず予想')}</div>
         <p style={{ margin: '0 0 8px', lineHeight: 1.7 }}>
           {t(
-            'Which keeps the line full and the delay low at the same time?',
-            '回線を使い切りながら、遅延も小さく保てるのはどれ？',
+            `Put classic TCP behind a buffer of only ${BUFFER['classic-shallow']} packets, to keep the delay short. Its window, the packets in flight, has grown to ${ASKED.before}: ${CAPACITY} on the line, ${BUFFER['classic-shallow']} waiting, and the rest dropped. What share of the line does it use in the next round trip?`,
+            `遅延を短くするため、従来の TCP の前のバッファを ${BUFFER['classic-shallow']} パケットだけにします。ウィンドウ（送信中のパケット数）が ${ASKED.before} まで増えました。${CAPACITY} が回線に乗り、${BUFFER['classic-shallow']} が待ち、残りは捨てられます。次の 1 往復で、回線の何 % を使う？`,
           )}
         </p>
         <div
@@ -228,7 +235,7 @@ function L4sLesson() {
           aria-label={t('Your prediction', '予想')}
           style={{ display: 'grid', gap: 6 }}
         >
-          {SCENARIOS.map((id) => (
+          {SHARES.map((id) => (
             <button
               key={id}
               type="button"
@@ -239,37 +246,40 @@ function L4sLesson() {
               onClick={() => setGuess(id)}
               style={{ ...lessonChoice(guess === id), textAlign: 'left' }}
             >
-              {predictionMark(id, guess, 'l4s', revealed)}
-              {t(...NAMES[id])}
+              {predictionMark(id, guess, ASKED.usedPct, revealed)}
+              {`${id} %`}
             </button>
           ))}
         </div>
         {revealed ? (
           <p
             data-testid="l4s-reveal"
-            data-right={String(guess === 'l4s')}
+            data-right={String(guess === ASKED.usedPct)}
             role="status"
             style={{ margin: '8px 0 0', lineHeight: 1.7 }}
           >
             <strong>
-              {guess === 'l4s'
+              {guess === ASKED.usedPct
                 ? t('As you predicted. ', '予想どおりです。')
                 : t('Not what you predicted. ', '予想とちがいました。')}
             </strong>
             {t(
-              'Classic TCP has to pick: a deep buffer keeps the line full but lets the queue grow until it overflows; a shallow one keeps the queue short, but halving then leaves the line idle. L4S is told while the queue is still short and backs off a little, so it does both — and here loses no packet.',
-              '従来の TCP はどちらかを選ぶしかありません。深いバッファなら回線は埋まりますが、あふれるまで待ち行列が伸びます。浅いバッファなら待ち行列は短いままですが、半分に減らしたあと回線が空きます。L4S は待ち行列が短いうちに伝えられて少しだけ減らすので、両方を満たし、ここではパケットも失いません。',
+              `${ASKED.usedPct} %: half of ${ASKED.before} is ${ASKED.after}, and the line carries ${CAPACITY} per round trip, so it stays partly empty until the window has grown back. With a buffer of ${BUFFER['classic-deep']} the window reaches ${DEEP.before}, and its half, ${DEEP.after}, still fills the line; but that much queue means up to ${BASE_RTT_MS} ms more delay. So classic TCP has to pick. L4S is told while the queue is still short and backs off a little instead of halving: below, it keeps the line nearly full and the delay short, and here loses no packet.`,
+              `${ASKED.usedPct} % です。${ASKED.before} の半分は ${ASKED.after} で、回線は 1 往復で ${CAPACITY} 運べるので、ウィンドウが元に戻るまで回線の一部が空きます。バッファが ${BUFFER['classic-deep']} なら、ウィンドウは ${DEEP.before} まで増え、その半分の ${DEEP.after} でも回線は埋まります。ただし待ち行列が伸びて、遅延が最大 ${BASE_RTT_MS} ms 増えます。従来の TCP はどちらかを選ぶしかありません。L4S は待ち行列が短いうちに伝えられ、半分ではなく少しだけ減らします。下の表のとおり、回線をほぼ埋めたまま遅延も短く、ここではパケットも失いません。`,
             )}
           </p>
         ) : (
           <button
             type="button"
             data-testid="l4s-reveal-button"
-            disabled={!guess}
-            style={{ ...(guess ? LESSON_TEAL_BUTTON : LESSON_TEAL_BUTTON_DISABLED), marginTop: 8 }}
+            disabled={guess === null}
+            style={{
+              ...(guess !== null ? LESSON_TEAL_BUTTON : LESSON_TEAL_BUTTON_DISABLED),
+              marginTop: 8,
+            }}
             onClick={() => setRevealed(true)}
           >
-            {guess
+            {guess !== null
               ? t('Run all three', '3 つを走らせる')
               : t('Predict first', '先に予想を選んでください')}
           </button>

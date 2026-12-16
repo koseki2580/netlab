@@ -1,28 +1,21 @@
 import { useState, type CSSProperties } from 'react';
 import { Link } from 'react-router-dom';
 import { createReviewStore, MAX_BOX, type ReviewState } from '../../src/learning/review';
-import { useOptionalProgress } from '../../src/progress';
-import { PACKET_LEVEL_NAMES } from '../exercises/packet/PacketPages';
 import type { AttemptStore } from '../exercises/store/attemptStore';
-import { ExerciseShell, LEVEL_NAMES } from '../exercises/ui/pageParts';
+import { ExerciseShell } from '../exercises/ui/pageParts';
 import { CARD, COLUMN, LINK, MUTED, PAGE, PRIMARY } from '../exercises/ui/styles';
-import { useExerciseStore } from '../exercises/ui/useExerciseStore';
 import { LESSONS, type Lesson } from '../lessonManifest';
 import { useGalleryLocale, useT } from '../localeContext';
-import { COURSE_STEPS, courseProgressId } from './courseSteps';
-import { EXAM_LEVELS } from './examLevels';
+import { checkpointWords } from './nextOnPath';
 import {
   STAGES,
   checkpointPath,
-  examStageName,
   nextThing,
-  stageFacts,
   stageStatuses,
-  type Checkpoint,
-  type Localised,
   type Stage,
   type StageStatus,
 } from './stages';
+import { useStageFacts } from './useStageFacts';
 
 /**
  * The learning path: seven stages, the next thing to do first. Every lesson
@@ -36,29 +29,6 @@ const TAP: CSSProperties = {
   minHeight: 44,
   minWidth: 44,
 };
-
-function checkpointWords(checkpoint: Checkpoint): Localised {
-  switch (checkpoint.kind) {
-    case 'course':
-      return {
-        en: `The getting-started course (${COURSE_STEPS.length} steps)`,
-        ja: `入門コース（${COURSE_STEPS.length} ステップ）`,
-      };
-    case 'config':
-      return {
-        en: `Exercises, level ${checkpoint.level}: ${LEVEL_NAMES[checkpoint.level].en}`,
-        ja: `実習問題 レベル ${checkpoint.level}：${LEVEL_NAMES[checkpoint.level].ja}`,
-      };
-    case 'packet':
-      return {
-        en: `Packet exercises, level ${checkpoint.level}: ${PACKET_LEVEL_NAMES[checkpoint.level].en}`,
-        ja: `パケットの問題 レベル ${checkpoint.level}：${PACKET_LEVEL_NAMES[checkpoint.level].ja}`,
-      };
-    case 'exam':
-      // Named by its stage, never by the old level names (REQ-198).
-      return examStageName(checkpoint.level);
-  }
-}
 
 const lessonFor = (path: string): Lesson | undefined =>
   (LESSONS as readonly Lesson[]).find((lesson) => lesson.path === path);
@@ -245,16 +215,7 @@ export function PathBody({
     now: Date.now(),
   }));
   const locale = useGalleryLocale();
-  const { isCompleted } = useOptionalProgress();
-  const device = useExerciseStore(store, 'device');
-  const packet = useExerciseStore(store, 'packet');
-  const facts = stageFacts({
-    isCompleted: (id) => isCompleted(id),
-    courseStepIds: COURSE_STEPS.map((step) => courseProgressId(step.id)),
-    deviceAttempts: device.state.attempts,
-    packetAttempts: packet.state.attempts,
-    examLevels: EXAM_LEVELS.map((level) => level.level),
-  });
+  const facts = useStageFacts(store);
   const statuses = stageStatuses(facts);
   const next = nextThing(facts);
 

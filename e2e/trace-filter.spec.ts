@@ -13,6 +13,8 @@ test(
 
     const searchbox = page.getByTestId(SEL.traceFilter.searchbox);
     const rows = page.getByTestId(SEL.traceFilter.hop);
+    // The hops are listed once the datagram has arrived (REQ-695).
+    await expect(rows.first()).toBeVisible();
     const initialCount = await rows.count();
     expect(initialCount).toBeGreaterThan(0);
 

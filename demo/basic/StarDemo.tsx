@@ -1,6 +1,7 @@
 import type { NetworkTopology } from '../../src/types/topology';
 import { TaskLesson } from '../components/LessonTask';
 import DemoShell from '../DemoShell';
+import { STAR_PHONE_POSITIONS, STAR_PINNED_SHARE, STAR_PREDICTION } from './basicLessons';
 
 // Central switch with 4 clients and 1 server arranged in a star
 const TOPOLOGY: NetworkTopology = {
@@ -73,6 +74,9 @@ export default function StarDemo() {
         topology={TOPOLOGY}
         from="client-1"
         to="server-1"
+        prediction={STAR_PREDICTION}
+        phonePositions={STAR_PHONE_POSITIONS}
+        pinnedShare={STAR_PINNED_SHARE}
         goal={{
           en: 'Four clients and a server hang off one switch. Send a packet from Client-1 to the Server.',
           ja: '4 台のクライアントとサーバが 1 台のスイッチにつながっています。Client-1 からサーバへパケットを送りましょう。',

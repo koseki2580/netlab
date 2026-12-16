@@ -12,7 +12,7 @@ describe('Dhcpv6SlaacDemo', () => {
     );
 
     expect(html).toContain('DHCPv6 And Stateful SLAAC');
-    expect(html).toContain('M=1 DHCPv6 Address');
-    expect(html).toContain('Host IPv6');
+    expect(html).toContain('M=1 O=0');
+    expect(html).toContain('Where does the host get its global address?');
   });
 });

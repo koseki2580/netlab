@@ -40,6 +40,7 @@ function SdwanLesson() {
   const locale = useGalleryLocale();
   const [period, setPeriod] = useState(0);
   const [guess, setGuess] = useState<Uplink['id'] | null>(null);
+  const [videoGuess, setVideoGuess] = useState<Uplink['id'] | null>(null);
   const [revealed, setRevealed] = useState(false);
   const [videoLossPct, setVideoLossPct] = useState(VIDEO_LOSS_PCT);
   const [broken, setBroken] = useState(false);
@@ -53,7 +54,29 @@ function SdwanLesson() {
     ? POLICIES
     : POLICIES.map((policy) => (policy.id === 'video' ? videoPolicy(videoLossPct) : policy));
   const voice = POLICIES.find((policy) => policy.id === 'voice')!;
-  const voiceInRush = choose(voice, 1);
+  const voiceInRush = choose(voice, RUSH_PERIOD);
+  const video = POLICIES.find((policy) => policy.id === 'video')!;
+  const videoInRush = choose(video, RUSH_PERIOD);
+  const answered = guess !== null && videoGuess !== null;
+  const right = guess === voiceInRush && videoGuess === videoInRush;
+  const questions = [
+    {
+      id: 'voice',
+      label: t('Voice calls go over', '音声通話の回線は'),
+      chosen: guess,
+      choose: setGuess,
+      truth: voiceInRush,
+      testId: 'sdwan-guess',
+    },
+    {
+      id: 'video',
+      label: t('Video meetings go over', 'ビデオ会議の回線は'),
+      chosen: videoGuess,
+      choose: setVideoGuess,
+      truth: videoInRush,
+      testId: 'sdwan-guess-video',
+    },
+  ] as const;
   const linkName = (id: Uplink['id']) => UPLINKS.find((link) => link.id === id)!.name[locale];
 
   return (
@@ -112,62 +135,96 @@ function SdwanLesson() {
         <div style={LESSON_LABEL}>{t('Predict first', 'まず予想')}</div>
         <p style={{ margin: '0 0 8px', lineHeight: 1.7 }}>
           {t(
-            'At 18:00 the internet line gets busy: 120 ms, 40 ms of jitter, 3 % loss. Where do voice calls go?',
-            '18:00 にインターネット回線が混み、遅延 120 ms、揺らぎ 40 ms、損失 3 % になります。音声通話はどの回線へ移る？',
+            'At 18:00 the internet line gets busy. This is what SD-WAN measures on each line; compare it with the limits above. Which line does each kind of traffic use now?',
+            '18:00 にインターネット回線が混みます。SD-WAN が測った各回線の値は次のとおりです。上の上限と見比べてください。それぞれの通信は、どの回線を使う？',
           )}
         </p>
-        <div
-          role="radiogroup"
-          aria-label={t('Your prediction', '予想')}
-          style={{ display: 'flex', gap: 6, flexWrap: 'wrap' }}
+        <table
+          data-testid="sdwan-rush-measured"
+          style={{ width: '100%', borderCollapse: 'collapse', marginBottom: 8 }}
         >
-          {UPLINKS.map((link) => (
-            <button
-              key={link.id}
-              type="button"
-              role="radio"
-              aria-checked={guess === link.id}
-              data-testid={`sdwan-guess-${link.id}`}
-              disabled={revealed}
-              onClick={() => setGuess(link.id)}
-              style={lessonChoice(guess === link.id)}
+          <thead>
+            <tr style={{ textAlign: 'left', color: 'var(--netlab-text-secondary)' }}>
+              <th style={cell}>{t('Link at 18:00', '18:00 の回線')}</th>
+              <th style={cell}>{t('Measured', '測定値')}</th>
+              <th style={cell}>{t('Cost', '費用')}</th>
+            </tr>
+          </thead>
+          <tbody>
+            {UPLINKS.map((link) => {
+              const sample = link.samples[RUSH_PERIOD]!;
+              return (
+                <tr key={link.id}>
+                  <td style={cell}>{link.name[locale]}</td>
+                  <td style={{ ...cell, fontFamily: 'monospace' }}>
+                    {`${sample.latencyMs} ms / ${sample.jitterMs} ms / ${sample.lossPct} %`}
+                  </td>
+                  <td style={{ ...cell, fontFamily: 'monospace' }}>{link.cost}</td>
+                </tr>
+              );
+            })}
+          </tbody>
+        </table>
+        {questions.map((question) => (
+          <div key={question.id} style={{ marginTop: 8 }}>
+            <div style={{ fontWeight: 700, marginBottom: 4 }}>{question.label}</div>
+            <div
+              role="radiogroup"
+              aria-label={question.label}
+              style={{ display: 'flex', gap: 6, flexWrap: 'wrap' }}
             >
-              {predictionMark(link.id, guess, voiceInRush, revealed)}
-              {link.name[locale]}
-            </button>
-          ))}
-        </div>
+              {UPLINKS.map((link) => (
+                <button
+                  key={link.id}
+                  type="button"
+                  role="radio"
+                  aria-checked={question.chosen === link.id}
+                  data-testid={`${question.testId}-${link.id}`}
+                  disabled={revealed}
+                  onClick={() => question.choose(link.id)}
+                  style={lessonChoice(question.chosen === link.id)}
+                >
+                  {predictionMark(link.id, question.chosen, question.truth, revealed)}
+                  {link.name[locale]}
+                </button>
+              ))}
+            </div>
+          </div>
+        ))}
         {revealed ? (
           <p
             data-testid="sdwan-reveal"
-            data-right={String(guess === voiceInRush)}
+            data-right={String(right)}
             role="status"
             style={{ margin: '8px 0 0', lineHeight: 1.7 }}
           >
             <strong>
-              {guess === voiceInRush
+              {right
                 ? t('As you predicted. ', '予想どおりです。')
                 : t('Not what you predicted. ', '予想とちがいました。')}
             </strong>
             {t(
-              `Voice goes to ${linkName(voiceInRush)}: it meets voice’s needs and costs less than MPLS. Video meetings, which allow only 0.5 % loss, cannot use LTE’s 1 %, so they go to MPLS — the same rush, two answers.`,
-              `音声通話は ${linkName(voiceInRush)}へ移ります。通話の条件を満たし、MPLS より安いからです。損失を 0.5 % までしか許さないビデオ会議は LTE の 1 % を使えないので、MPLS へ移ります。同じ混雑でも、答えは通信ごとにちがいます。`,
+              `The busy internet line misses the limits of both. Voice goes to ${linkName(voiceInRush)}: it meets voice’s needs and costs less than MPLS. Video meetings allow only ${video.sla.lossPct} % loss, so LTE’s 1 % rules it out and they go to ${linkName(videoInRush)}, the dearest line. The same rush, two answers.`,
+              `混んだインターネット回線は、どちらの条件も満たしません。音声通話は ${linkName(voiceInRush)}へ移ります。通話の条件を満たし、MPLS より安いからです。ビデオ会議が許す損失は ${video.sla.lossPct} % までなので、1 % 失う LTE は使えず、いちばん高い ${linkName(videoInRush)}へ移ります。同じ混雑でも、答えは通信ごとにちがいます。`,
             )}
           </p>
         ) : (
           <button
             type="button"
             data-testid="sdwan-reveal-button"
-            disabled={!guess}
-            style={{ ...(guess ? LESSON_TEAL_BUTTON : LESSON_TEAL_BUTTON_DISABLED), marginTop: 8 }}
+            disabled={!answered}
+            style={{
+              ...(answered ? LESSON_TEAL_BUTTON : LESSON_TEAL_BUTTON_DISABLED),
+              marginTop: 8,
+            }}
             onClick={() => {
               setRevealed(true);
-              setPeriod(1);
+              setPeriod(RUSH_PERIOD);
             }}
           >
-            {guess
+            {answered
               ? t('See what SD-WAN does', 'SD-WAN の判断を見る')
-              : t('Predict first', '先に予想を選んでください')}
+              : t('Predict both first', '先に 2 つとも予想してください')}
           </button>
         )}
       </div>

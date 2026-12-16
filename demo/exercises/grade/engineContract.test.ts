@@ -462,19 +462,18 @@ describe('fact 5: hosts with a bad address', () => {
     );
   });
 
-  // Flipped by REQ-190: the shared address's ARP answer now comes from the first
-  // host that has it. It used to be the last, from the table filled in advance.
-  it('two hosts with one address: the first host answers for it, and the second loses its replies (TC-392)', async () => {
+  // Flipped by REQ-637: both hosts answer ARP for the shared address, and the
+  // router keeps the last answer. It used to be the first host's alone.
+  it('two hosts with one address: the last to answer ARP gets its traffic, and each still gets its own replies (TC-392)', async () => {
     const duplicate = withNodeData(lanBehindRouter(), 'pc2', { ip: '192.168.1.10' });
     for (const to of ['pc1', 'pc2']) {
       const facts = await ping(duplicate, 'srv', to);
       expect(facts.status).toBe('delivered');
-      expect(facts.forwardNodeIds).toEqual(['srv', 'r1', 'sw1', 'pc1']);
+      expect(facts.forwardNodeIds).toEqual(['srv', 'r1', 'sw1', 'pc2']);
     }
+    // The router learned each sender's MAC from its own question, so the reply finds it.
     expect((await ping(duplicate, 'pc1', 'srv')).status).toBe('delivered');
-    const second = await ping(duplicate, 'pc2', 'srv');
-    expect(second.requestDelivered).toBe(true);
-    expect(second.drop).toEqual({ nodeId: 'pc1', reason: 'no-route', leg: 'reply' });
+    expect((await ping(duplicate, 'pc2', 'srv')).status).toBe('delivered');
   });
 
   // Flipped by REQ-190: the reply is addressed by what r1 learned from pc2's own

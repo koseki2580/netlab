@@ -14,6 +14,8 @@ import LinkQosDemo, {
   burstBreakdown,
   burstOutcome,
   linkQosBrief,
+  linkQosWorked,
+  packetTimeOptions,
   shaperFromDrafts,
 } from './LinkQosDemo';
 
@@ -26,7 +28,7 @@ describe('LinkQosDemo', () => {
     );
 
     expect(html).toContain('Per-Link QoS');
-    expect(html).toContain('Send QoS burst');
+    expect(html).toContain('Predict first');
     expect(html).toContain('LINK QOS');
   });
 });
@@ -157,8 +159,14 @@ describe('LinkQosDemo brief (TC-290)', () => {
     expect(html).toContain('Sending time = packet size × 8 ÷ bandwidth');
   });
 
-  it('says what the time on a link is made of, with the packet the lesson sends', () => {
-    const brief = linkQosBrief(en).join(' ');
+  it('REQ-660: offers each part alone, both, and their product, and the brief names none', () => {
+    expect(packetTimeOptions(LINK)).toEqual([12, 20, 32, 240]);
+    expect(linkQosBrief(en).join(' ')).not.toMatch(/\d+ ms/);
+    expect(linkQosBrief(ja).join(' ')).not.toMatch(/\d\d+ ms/);
+  });
+
+  it('says what the time on a link is made of, then works it out for the packet sent', () => {
+    const brief = [...linkQosBrief(en), ...linkQosWorked(LINK, en)].join(' ');
 
     expect(brief).toContain('the time to send its bits onto the wire (serialisation)');
     expect(brief).toContain('plus the link’s propagation delay');
@@ -168,11 +176,10 @@ describe('LinkQosDemo brief (TC-290)', () => {
     expect(brief).toContain('only after you press “Apply to the link”');
     expect(brief).toContain('IP packet only');
     expect(brief).toContain('preamble and an inter-frame gap');
-    expect(brief).toContain('A packet with no competition is not slowed by a low weight');
   });
 
   it('says the same in Japanese', () => {
-    const brief = linkQosBrief(ja).join(' ');
+    const brief = [...linkQosBrief(ja), ...linkQosWorked(LINK, ja)].join(' ');
 
     expect(brief).toContain('送り出す時間（シリアル化）');
     expect(brief).toContain('伝搬遅延を足したもの');
@@ -182,7 +189,6 @@ describe('LinkQosDemo brief (TC-290)', () => {
     expect(brief).toContain('「リンクに適用」を押して初めて');
     expect(brief).toContain('IP パケットだけ');
     expect(brief).toContain('プリアンブル、フレーム間ギャップ');
-    expect(brief).toContain('重みが小さくても遅くなりません');
   });
 
   it('quotes the packet size and time the engine uses', () => {

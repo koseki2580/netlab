@@ -27,6 +27,7 @@ test('the link QoS lesson marks unapplied settings and names the ones it measure
   demoPage,
 }) => {
   await demoPage.goto('/networking/link-qos');
+  await page.getByTestId('link-qos-guess-32').click();
   await expect(page.getByTestId(QOS.unapplied)).toHaveCount(0);
   await expect(page.getByTestId(QOS.classesUnapplied)).toHaveCount(0);
 
@@ -95,6 +96,8 @@ test.describe(() => {
     );
     await page.getByTestId(QOS.apply).click();
     await expect(page.getByTestId(QOS.unapplied)).toHaveCount(0);
+    // The times offered follow the link as it is now set.
+    await page.getByTestId('link-qos-guess-50').click();
     await page.getByTestId(QOS.burst).click();
     await expect(page.getByTestId(QOS.breakdown)).toHaveText(
       '送り出し 30 ms ＋ 伝搬 20 ms ＝ 50 ms',

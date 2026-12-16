@@ -95,21 +95,34 @@ test('TC-703: the HA canvas labels follow a failover', async ({ page, demoPage }
   await expect(nodes.first()).toBeVisible();
   await expect(nodes).toContainText(['R1 master', 'R2 backup']);
 
-  await page.getByTestId(ID.haFail).click();
-  await expect(nodes).toContainText(['R1 down', 'R2 master']);
+  await page.getByTestId('ha-guess-gap-three').click();
+  await page.getByTestId('ha-send').click();
+  // R2 waits for its Master Down timer, about 3.6 s (REQ-643).
+  await expect(nodes).toContainText(['R1 down', 'R2 master'], { timeout: 15_000 });
 
+  await expect(page.getByTestId(ID.haFail)).toBeEnabled();
   await page.getByTestId(ID.haFail).click();
-  await expect(nodes).toContainText(['R1 master', 'R2 backup']);
+  await expect(nodes).toContainText(['R1 master', 'R2 backup'], { timeout: 15_000 });
 });
 
 test('TC-704: the MPLS brief agrees with PHP on and off', async ({ page, demoPage }) => {
   await demoPage.goto('/networking/tunneling/mpls-l3vpn');
-  const ldp = page.getByTestId(ID.mplsLdp);
-  await expect(ldp).toContainText('pops');
-  await expect(ldp).not.toContainText('always');
+  await expect(page.getByTestId(ID.mplsLdp)).toContainText('Label 3 (implicit null)');
+  await expect(page.getByTestId(ID.mplsLdp)).not.toContainText('always swaps');
+  const send = async () => {
+    await page.getByTestId('mpls-guess-stack-24010').click();
+    await page.getByTestId('mpls-send').click();
+  };
+  await send();
+  await expect(page.getByTestId('mpls-verdict')).toContainText('P removed 16001', {
+    timeout: 15_000,
+  });
 
   await page.getByTestId(ID.mplsPhp).click();
-  await expect(ldp).toContainText('swaps 16001 for 16002');
+  await send();
+  await expect(page.getByTestId('mpls-verdict')).toContainText('P put that in place of 16001', {
+    timeout: 15_000,
+  });
 });
 
 test('TC-705, TC-706: the TCP lesson labels its two TTLs and its two sequence numbers', async ({
@@ -242,14 +255,17 @@ test('TC-712: the Step-by-Step and Trace Inspector lessons each say what to look
   lessonPage,
 }) => {
   await demoPage.goto('/simulation/step');
-  const stepBrief = page.getByTestId(ID.brief);
-  await expect(stepBrief).toContainText('203.0.113.0/24');
-  await expect(stepBrief).toContainText('0.0.0.0/0');
-  await expect(stepBrief).toContainText('longest');
+  await expect(page.getByTestId(ID.brief)).toContainText('longest');
+  const routes = page.getByTestId('step-r1-routes');
+  await expect(routes).toContainText('203.0.113.0/24');
+  await expect(routes).toContainText('0.0.0.0/0');
+  // Server B, 203.0.113.10, is chosen on load.
+  await page.getByTestId('step-guess-p24').click();
+  await page.getByTestId('step-send').click();
   // One packet was sent, so one trace is recorded, not two.
   await demoPage.waitForTraceCount(1);
   expect(await demoPage.traces()).toHaveLength(1);
-  // What the brief says is what R-1's table shows: /24 is the row used.
+  // The row R-1 uses is the longest that matches: /24.
   await lessonPage.stepUntil(() => page.getByTestId('step-route-verdict').isVisible());
   await expect(page.getByTestId('step-route-verdict')).toContainText('203.0.113.0/24');
 

@@ -1,16 +1,17 @@
 import { useMemo } from 'react';
 import { Link, useNavigate, useParams } from 'react-router-dom';
 import { useGalleryLocale, useT } from '../../localeContext';
-import type { ExerciseLevel, Localised } from '../../packet-lab/model';
 import type { AttemptStore } from '../store/attemptStore';
 import { explain, headline, isAttempted, stillMissing, type LevelSummary } from '../store/estimate';
 import type { AttemptRecord } from '../store/types';
+import { NextOnPath } from '../ui/NextOnPath';
 import { ExerciseShell, outcomeWords, parseLevel } from '../ui/pageParts';
 import { CARD, COLUMN, LINK, MUTED, PAGE, PRIMARY } from '../ui/styles';
 import { StorageNotice, useExerciseStore } from '../ui/useExerciseStore';
 import { PacketRunner } from './PacketRunner';
 import {
   nextPacketFor,
+  PACKET_LEVEL_NAMES,
   PACKET_LEVELS,
   PACKET_SCOPE,
   packetExercise,
@@ -21,15 +22,6 @@ import {
   packetTitle,
   untracked,
 } from './packetSource';
-
-/** What each packet level is about. */
-export const PACKET_LEVEL_NAMES: Readonly<Record<ExerciseLevel, Localised>> = {
-  1: { en: 'Addresses: where a packet goes', ja: 'アドレス：パケットはどこへ行くか' },
-  2: { en: 'TTL, MAC, ports and lists', ja: 'TTL・MAC・ポートと一覧' },
-  3: { en: 'MTU, splitting, and the frame on each cable', ja: 'MTU・分割・区間ごとのフレーム' },
-  4: { en: 'Whole splits and several faults', ja: '分割のすべてと、いくつもの原因' },
-  5: { en: 'Tunnels and labels: GRE, VXLAN, MPLS', ja: 'トンネルとラベル：GRE・VXLAN・MPLS' },
-};
 
 const linkStyle = { ...LINK, display: 'inline-flex', alignItems: 'center', minHeight: 44 } as const;
 
@@ -52,6 +44,12 @@ function PacketLevelLines({ summary }: { summary: LevelSummary }) {
         <p data-testid={`packet-level-missing-${summary.level}`} style={{ margin: 0 }}>
           {missing}
         </p>
+      ) : null}
+      {summary.status === 'cleared' ? (
+        <NextOnPath
+          after={{ kind: 'packet', level: summary.level }}
+          testId={`packet-level-next-${summary.level}`}
+        />
       ) : null}
     </>
   );

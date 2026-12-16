@@ -1,13 +1,48 @@
+import type { Page } from '@playwright/test';
 import { expect, test } from './fixtures/harness';
 
 /** REQ-372 — RSTP roles, the alternate port taking over, and MST instances (TC-1783). */
 test.use({ appLocale: 'ja', viewportPreset: 'desktop' });
+
+/** The roles, the ping and the cut follow the first question (REQ-662). */
+async function buildTree(page: Page, port = 'switch-c-cb') {
+  await page.getByTestId(`rstp-blocked-${port}`).click();
+  await page.getByTestId('rstp-build').click();
+}
+
+test('TC-3584, TC-3585: no role or blocked link shows before the answer, and the ping’s path waits for the packet', async ({
+  page,
+  demoPage,
+}) => {
+  await demoPage.goto('/networking/rstp');
+  await expect(page.getByTestId('rstp-build')).toBeDisabled();
+  await expect(page.getByTestId('rstp-roles')).toHaveCount(0);
+  await expect(page.getByTestId('rstp-ping-ac')).toHaveCount(0);
+  await expect(page.getByTestId('rstp-cut')).toHaveCount(0);
+  await expect(page.getByTestId('rstp-mst')).toHaveCount(0);
+
+  await buildTree(page, 'switch-b-bc');
+  await expect(page.getByTestId('rstp-blocked-verdict')).toHaveAttribute('data-right', 'false');
+  await expect(page.getByTestId('rstp-roles').locator('[data-port="switch-c:cb"]')).toHaveAttribute(
+    'data-role',
+    'alternate',
+  );
+
+  const ping = page.getByTestId('rstp-ping-ac');
+  await ping.click();
+  await expect(ping).toHaveText('送信中…');
+  await expect(page.getByTestId('rstp-ping-path')).toHaveCount(0);
+  await expect(page.getByTestId('rstp-ping-path')).toHaveAttribute('data-status', 'delivered', {
+    timeout: 20_000,
+  });
+});
 
 test('TC-1783: predict, cut A–C, see C’s alternate take over; each MST instance rests another link', async ({
   page,
   demoPage,
 }) => {
   await demoPage.goto('/networking/rstp');
+  await buildTree(page);
   const roles = page.getByTestId('rstp-roles');
   await expect(roles.locator('[data-role="alternate"]')).toHaveCount(1);
   await expect(page.getByTestId('rstp-cut-link')).toBeDisabled();
@@ -34,6 +69,7 @@ test('TC-2877: the goals show from the start; a ping with the A–C link cut goe
   demoPage,
 }) => {
   await demoPage.goto('/networking/rstp');
+  await buildTree(page);
   // The card is there before any ping (X5), and nothing is reached yet.
   const first = page.getByTestId('challenge-take-over');
   await expect(first).toHaveAttribute('data-reached', 'false');
@@ -58,6 +94,7 @@ test('TC-3045: instance 2 shows its own roles and root, and its A → C detour n
   demoPage,
 }) => {
   await demoPage.goto('/networking/rstp');
+  await buildTree(page);
   const tree = page.getByTestId('rstp-roles-tree');
   const roles = page.getByTestId('rstp-roles');
   await expect(tree).toContainText('CIST');

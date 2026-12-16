@@ -61,6 +61,7 @@ export function PacketRunner({
   const [refused, setRefused] = useState<Refused | null>(null);
   const [shownDrafts, setShownDrafts] = useState(false);
   const [hintTier, setHintTier] = useState<0 | 1 | 2 | 3>(0);
+  const [asking, setAsking] = useState(false);
   const [revealed, setRevealed] = useState(false);
   const [failedChecks, setFailedChecks] = useState(0);
   const [briefOpen, setBriefOpen] = useState(false);
@@ -105,6 +106,8 @@ export function PacketRunner({
         ? 'tries'
         : 'solved';
   const settled = passed || revealed;
+  // With the answer come all the steps to it.
+  const shownTier = revealed ? 3 : hintTier;
 
   const change = (next: Draft) => {
     setDraft(next);
@@ -133,8 +136,6 @@ export function PacketRunner({
     setStale(false);
     if (!result.passed) setFailedChecks((count) => count + 1);
     setBusy(false);
-    if (result.trace)
-      setReplay((before) => ({ trace: result.trace!, run: (before?.run ?? 0) + 1 }));
     if (attemptId.current) {
       store.recordCheck(attemptId.current, {
         passed: result.passed,
@@ -144,6 +145,13 @@ export function PacketRunner({
         changedSettings: changedCount(exercise, draft),
       });
     }
+    playRun(result);
+  };
+
+  /** Plays what the simulator did on the diagram, and brings the result into view. */
+  const playRun = (result: PacketGrade) => {
+    if (result.trace)
+      setReplay((before) => ({ trace: result.trace!, run: (before?.run ?? 0) + 1 }));
     // On a phone the diagram is above the result: focusing the result scrolled
     // it away while the packet crossed it. Keep it in view for the replay, then
     // bring the result into view.
@@ -164,11 +172,20 @@ export function PacketRunner({
     });
   };
 
-  const reveal = () => {
+  // The answer is run like any other: filled in alone, it stood under the last
+  // miss's "not met" and said nothing of why it is right (REQ-671).
+  const reveal = async () => {
     if (attemptId.current) store.recordReveal(attemptId.current);
+    const answer = referenceDraft(exercise);
+    setAsking(false);
     setRevealed(true);
-    setDraft(referenceDraft(exercise));
+    setDraft(answer);
     setRefused(null);
+    setGrade(null);
+    const result = await judgePacketExercise(exercise, answerFor(exercise, answer));
+    setGrade(result);
+    setStale(false);
+    playRun(result);
   };
 
   const hint = () => {
@@ -426,8 +443,8 @@ export function PacketRunner({
                     'まだ何も入れていないので、たしかめられません。',
                   )
                 : t(
-                    'A box does not hold a whole number yet; it is marked.',
-                    '整数になっていない欄があります。印の付いた欄を直してください。',
+                    'The marked box is not finished, so nothing was checked. Finish it, then press Check. This press has not been counted.',
+                    '印の付いた欄がまだ途中なので、たしかめていません。直してから「たしかめる」を押してください。この 1 回は数えていません。',
                   )}
             </p>
           ) : null}
@@ -461,7 +478,9 @@ export function PacketRunner({
                 <button
                   type="button"
                   data-testid="packet-reveal"
-                  onClick={reveal}
+                  disabled={busy}
+                  aria-expanded={asking}
+                  onClick={() => setAsking(true)}
                   style={SECONDARY}
                 >
                   {t('Show the answer', '答えを見る')}
@@ -469,6 +488,39 @@ export function PacketRunner({
               </>
             ) : null}
           </div>
+          {asking && !settled ? (
+            <div
+              role="group"
+              aria-label={t('Show the answer?', '答えを見ますか？')}
+              data-testid="packet-reveal-confirm"
+              style={{ display: 'grid', gap: 8 }}
+            >
+              <p style={{ margin: 0 }}>
+                {t(
+                  'If you look at the answer, this exercise is not counted as solved. Show it?',
+                  '答えを見ると、この問題は「解けた」には数えません。見ますか？',
+                )}
+              </p>
+              <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap' }}>
+                <button
+                  type="button"
+                  data-testid="packet-reveal-yes"
+                  onClick={() => void reveal()}
+                  style={SECONDARY}
+                >
+                  {t('Yes, show the answer', 'はい、答えを見る')}
+                </button>
+                <button
+                  type="button"
+                  data-testid="packet-reveal-no"
+                  onClick={() => setAsking(false)}
+                  style={SECONDARY}
+                >
+                  {t('No, keep trying', 'いいえ、もう少し考える')}
+                </button>
+              </div>
+            </div>
+          ) : null}
           {answeredByPicks(exercise) ? (
             <p style={{ ...MUTED, margin: 0, fontSize: 14 }} data-testid="packet-first-check">
               {t(
@@ -479,10 +531,22 @@ export function PacketRunner({
           ) : null}
         </section>
 
-        {hintTier > 0 ? (
+        {revealed ? (
+          <p data-testid="packet-revealed" style={{ ...box, margin: 0 }}>
+            {t(
+              'The answer is filled in and was sent on the simulator. This exercise is not counted as solved.',
+              '答えを入れて、シミュレータで動かしました。この問題は「解けた」には数えません。',
+            )}
+          </p>
+        ) : null}
+
+        {shownTier > 0 ? (
           <section data-testid="packet-hints" style={box} aria-label={t('Hints', 'ヒント')}>
+            {revealed ? (
+              <strong>{t('How to find it yourself', '自分で見つけるには')}</strong>
+            ) : null}
             {exercise.hints
-              .filter((entry) => entry.tier <= hintTier)
+              .filter((entry) => entry.tier <= shownTier)
               .map((entry) => (
                 <p key={entry.tier} data-testid={`packet-hint-${entry.tier}`} style={{ margin: 0 }}>
                   {t(`Hint ${entry.tier}: `, `ヒント ${entry.tier}：`)}
@@ -490,15 +554,6 @@ export function PacketRunner({
                 </p>
               ))}
           </section>
-        ) : null}
-
-        {revealed ? (
-          <p data-testid="packet-revealed" style={{ ...box, margin: 0 }}>
-            {t(
-              'The answer is filled in. This exercise is not counted as solved.',
-              '答えを入れました。この問題は「解けた」には数えません。',
-            )}
-          </p>
         ) : null}
 
         {grade ? (
@@ -524,7 +579,7 @@ export function PacketRunner({
                       'まだです。シミュレータが見つけたこと：',
                     )}
             </strong>
-            {passed && counted !== 'solved' ? (
+            {passed && !revealed && counted !== 'solved' ? (
               <p data-testid="packet-result-counted" data-counted={counted} style={{ margin: 0 }}>
                 {countedSentence(counted, checksToCount, t)}
               </p>

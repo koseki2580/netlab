@@ -28,7 +28,6 @@ import {
   mayBegin,
 } from './examAttempt';
 import { EXAM_LEVELS, examLevel } from './examLevels';
-import { examLevelsInStageOrder } from './stages';
 import { examVerdict, firstUnanswered, missedSentence, notLearnedSentence } from './examVerdict';
 import {
   EXAM_LEVEL_1,
@@ -39,7 +38,9 @@ import {
   type ExamLevel,
 } from './examQuestions';
 import { drawQuestions, questionsOf } from './examDraw';
-import { examStageName } from './stages';
+import { checkpointWords, stageExercises } from './nextOnPath';
+import { checkpointPath, examLevelsInStageOrder, examStageName, nextThing } from './stages';
+import { useStageFacts } from './useStageFacts';
 
 /**
  * The beginner path's final test: the path in order, then — once the learner
@@ -119,6 +120,18 @@ function ExamBody({ level }: { level: ExamLevel }) {
     () => questions.filter((question) => answers[question.id] !== undefined).length,
     [answers, questions],
   );
+  /** The numbers of the questions with no answer yet. */
+  const unanswered = useMemo(
+    () =>
+      questions.flatMap((question, index) =>
+        answers[question.id] === undefined ? [index + 1] : [],
+      ),
+    [answers, questions],
+  );
+  // Set by pressing "mark" too early; what it says follows the answers.
+  const [held, setHeld] = useState(false);
+  // The same next thing as on the learning path's own page (REQ-673).
+  const nextOnPath = nextThing(useStageFacts());
   const scoreRef = useRef<HTMLElement>(null);
   const questionsRef = useRef<HTMLDivElement>(null);
   // Set by "start" and "try again" only: an attempt restored from storage must
@@ -158,6 +171,7 @@ function ExamBody({ level }: { level: ExamLevel }) {
     const drawn = drawQuestions(level, seed, seen).map((question) => question.id);
     keepLedger(ledgerAfterDraw(ledger, drawn));
     goToQuestions.current = true;
+    setHeld(false);
     setAttempt({ seed, started: true, answers: {}, marked: false, questionIds: drawn });
   };
 
@@ -202,6 +216,12 @@ function ExamBody({ level }: { level: ExamLevel }) {
   };
 
   const submit = () => {
+    // Marked with a question left out, the test failed and locked its retake
+    // over something the learner had only overlooked (REQ-674).
+    if (unanswered.length > 0) {
+      setHeld(true);
+      return;
+    }
     const marked = scoreQuestions(questions, answers);
     setAttempt((current) => ({ ...current, marked: true }));
     // The topics missed, by the path stop that teaches each (REQ-197).
@@ -486,6 +506,34 @@ function ExamBody({ level }: { level: ExamLevel }) {
                 )}
               </p>
             )}
+            {result.passed ? (
+              <p style={{ margin: '12px 0 0', lineHeight: 2.2 }}>
+                {nextOnPath
+                  ? t(
+                      `Next on the learning path, in stage ${nextOnPath.stage}: `,
+                      `学習の道すじの次は、ステージ ${nextOnPath.stage} の：`,
+                    )
+                  : null}
+                <Link
+                  data-testid="exam-next"
+                  to={nextOnPath ? checkpointPath(nextOnPath.checkpoint) : '/path'}
+                  style={{
+                    ...BUTTON,
+                    display: 'inline-flex',
+                    alignItems: 'center',
+                    minHeight: 44,
+                    boxSizing: 'border-box',
+                    lineHeight: 1.5,
+                    textDecoration: 'none',
+                  }}
+                >
+                  {nextOnPath
+                    ? checkpointWords(nextOnPath.checkpoint)[locale]
+                    : t('The learning path', '学習の道すじへ')}{' '}
+                  →
+                </Link>
+              </p>
+            ) : null}
             <button
               type="button"
               data-testid="exam-retry"
@@ -496,6 +544,14 @@ function ExamBody({ level }: { level: ExamLevel }) {
                 ...BUTTON,
                 marginTop: 12,
                 minHeight: 44,
+                // After a pass the way on is the button; taking it again is a choice.
+                ...(result.passed
+                  ? {
+                      background: 'transparent',
+                      border: '1px solid var(--netlab-border-strong)',
+                      color: 'var(--netlab-text-primary)',
+                    }
+                  : {}),
                 ...(beginAllowed ? {} : { opacity: 0.6, cursor: 'not-allowed' }),
               }}
             >
@@ -513,13 +569,28 @@ function ExamBody({ level }: { level: ExamLevel }) {
                 )}
               </p>
             )}
-            <Link
-              data-testid="exam-to-exercises"
-              to={`/exercises/level/${level.level}`}
-              style={{ ...LINK, display: 'inline-block', marginLeft: 16, padding: '12px 0' }}
-            >
-              {t('Practise this stage hands-on →', 'このステージを実習問題で練習する →')}
-            </Link>
+            {stageExercises(level.level).length > 0 ? (
+              <div data-testid="exam-to-exercises" style={{ marginTop: 10 }}>
+                {t('Practise this stage hands-on:', 'このステージを手を動かして練習する：')}
+                <ul style={{ margin: 0, padding: 0, listStyle: 'none' }}>
+                  {stageExercises(level.level).map((checkpoint) => (
+                    <li key={checkpointPath(checkpoint)}>
+                      <Link
+                        to={checkpointPath(checkpoint)}
+                        style={{
+                          ...LINK,
+                          display: 'inline-flex',
+                          alignItems: 'center',
+                          minHeight: 44,
+                        }}
+                      >
+                        {checkpointWords(checkpoint)[locale]} →
+                      </Link>
+                    </li>
+                  ))}
+                </ul>
+              </div>
+            ) : null}
           </section>
         ) : null}
 
@@ -683,6 +754,28 @@ function ExamBody({ level }: { level: ExamLevel }) {
                 <span style={{ color: 'var(--netlab-text-secondary)' }}>
                   {t(`${answered} of 10 answered`, `10 問中 ${answered} 問に回答済み`)}
                 </span>
+                {held && unanswered.length > 0 ? (
+                  <div
+                    role="alert"
+                    data-testid="exam-unanswered"
+                    style={{ ...CARD, width: '100%', boxSizing: 'border-box' }}
+                  >
+                    <p style={{ margin: 0 }}>
+                      {t(
+                        `Not marked yet. ${unanswered.length === 1 ? 'This question has' : 'These questions have'} no answer: ${unanswered.join(', ')}. If you do not know, choose “I have not learned this”.`,
+                        `まだ採点していません。答えていない問題があります：${unanswered.map((n) => `問 ${n}`).join('・')}。わからないときは「わからない（まだ習っていない）」を選んでください。`,
+                      )}
+                    </p>
+                    <button
+                      type="button"
+                      data-testid="exam-unanswered-go"
+                      onClick={() => goToQuestion(unanswered[0]!)}
+                      style={{ ...BUTTON, minHeight: 44, marginTop: 8 }}
+                    >
+                      {t(`Go to question ${unanswered[0]} ↑`, `問 ${unanswered[0]} へ ↑`)}
+                    </button>
+                  </div>
+                ) : null}
               </div>
             )}
           </div>

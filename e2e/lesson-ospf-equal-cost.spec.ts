@@ -4,6 +4,8 @@ import { SEL } from './selectors';
 /** Lesson-local test ids for the two OSPF lessons. */
 const DYNAMIC = {
   protocol: (name: 'rip' | 'ospf' | 'bgp') => `dynamic-protocol-${name}`,
+  /** The tables stand under "Try it yourself" (REQ-630). */
+  free: 'dynamic-step-free',
   route: (routerId: string, destination: string) => `dynamic-route-${routerId}-${destination}`,
 } as const;
 
@@ -29,6 +31,7 @@ test('the Dynamic Routing OSPF view shows both of R4’s equal-cost next hops', 
   await page.setViewportSize(VIEWPORTS.desktop);
   await demoPage.goto('/routing/dynamic');
   await page.getByTestId(DYNAMIC.protocol('ospf')).click();
+  await page.getByTestId(DYNAMIC.free).click();
 
   const row = page.getByTestId(DYNAMIC.route('r4', '10.1.0.0/24'));
   await expect(row).toContainText('10.0.24.1, 10.0.34.1');
@@ -75,6 +78,7 @@ test('the BGP view names its number the AS path length, in both languages', asyn
   await page.setViewportSize(VIEWPORTS.desktop);
   await demoPage.goto('/routing/dynamic');
   await page.getByTestId(DYNAMIC.protocol('bgp')).click();
+  await page.getByTestId(DYNAMIC.free).click();
 
   const bgpRoute = page.getByTestId(DYNAMIC.route('r1', '10.4.0.0/24'));
   await expect(bgpRoute).toContainText('AS path length 2');
@@ -82,11 +86,13 @@ test('the BGP view names its number the AS path length, in both languages', asyn
   await expect(page.getByTestId(DYNAMIC.route('r2', '10.0.13.0/30'))).toHaveCount(0);
 
   await page.getByTestId(DYNAMIC.protocol('ospf')).click();
+  await page.getByTestId(DYNAMIC.free).click();
   await expect(page.getByTestId(DYNAMIC.route('r2', '10.0.13.0/30'))).toContainText('metric 3');
 
   await page.evaluate(() => window.localStorage.setItem('netlab-locale', 'ja'));
   await page.reload();
   await page.getByTestId(DYNAMIC.protocol('bgp')).click();
+  await page.getByTestId(DYNAMIC.free).click();
   await expect(bgpRoute).toContainText('AS パス長 2');
   await expect(bgpRoute).not.toContainText('メトリック');
 });

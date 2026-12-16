@@ -223,8 +223,11 @@ export interface LldpNeighbor {
   readonly ttl: number;
 }
 
-/** Default msgTxInterval (30 s) × msgTxHold (4): a neighbour is kept 120 s after its last frame. */
-export const LLDP_TTL = 30 * 4;
+/**
+ * Default msgTxInterval (30 s) × msgTxHold (4) + 1: a neighbour is kept 121 s after its last frame
+ * (IEEE 802.1AB since its 2009 edition; the 2005 one had no + 1).
+ */
+export const LLDP_TTL = 30 * 4 + 1;
 
 /**
  * Where a frame sent out of `from` arrives if every device it reaches floods it

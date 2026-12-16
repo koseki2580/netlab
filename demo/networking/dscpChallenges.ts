@@ -6,7 +6,7 @@
  * and anything else gets the default behaviour (RFC 2474 §4.1). EF, DSCP 46, is
  * expedited forwarding for voice (RFC 3246, RFC 4594 §4.1).
  */
-import type { Challenge } from '../components/LessonChallenges';
+import type { Bilingual, Challenge } from '../components/LessonChallenges';
 import { buildUdpPacket } from '../../src/layers/l4-transport/udpPacketBuilder';
 import type { InFlightPacket } from '../../src/types/packets';
 import type { PacketTrace, SimulationState, ShaperTrace } from '../../src/types/simulation';
@@ -22,9 +22,10 @@ export const DSCP_CHOICES: readonly { readonly dscp: number; readonly name: stri
   { dscp: 48, name: 'CS6' },
 ];
 
-const nameOf = (dscp: number) => DSCP_CHOICES.find((c) => c.dscp === dscp)?.name ?? `DSCP ${dscp}`;
+export const dscpName = (dscp: number) =>
+  DSCP_CHOICES.find((c) => c.dscp === dscp)?.name ?? `DSCP ${dscp}`;
 
-/** The id prefix of a packet sent with "send one marked packet". */
+/** The id prefix of the packets this page sends. */
 const MARKED_PREFIX = 'dscp-mark-';
 let markedSequence = 0;
 
@@ -50,19 +51,13 @@ function markedPacket(dscp: number, index: number, packetId: string, data: strin
 }
 
 /**
- * The lesson's send buttons, called by the page (with `useSimulation().sendPacket`)
- * and by the tests (with the harness's). Neither clears: the shaper log keeps
+ * The lesson's send button, called by the page (with `useSimulation().sendPacket`)
+ * and by the tests (with the harness's). It does not clear: the shaper log keeps
  * every send.
  */
 export function dscpLessonActions(sendPacket: (packet: InFlightPacket) => Promise<unknown>) {
   return {
-    /** "Send shaped packets": a best-effort packet, then an EF one. */
-    sendShaped: async () => {
-      for (const [index, dscp] of [0, 46].entries()) {
-        await sendPacket(markedPacket(dscp, index, `dscp-${dscp}`, dscp === 46 ? 'voice' : 'bulk'));
-      }
-    },
-    /** "Send one packet marked …": one packet with the chosen DSCP. */
+    /** "Send the packet": one packet with the chosen DSCP. */
     sendMarked: async (dscp: number) => {
       markedSequence += 1;
       await sendPacket(
@@ -87,11 +82,31 @@ export function dscpObservation(state: SimulationState): DscpObservation {
 }
 
 /** The R1 → R2 shaper's classes, as the lesson's topology configures them. */
-function shaperClasses() {
+export function shaperClasses() {
   const edge = dscpTopology().edges.find((e) => e.id === 'e-r1-r2');
   return edge?.data?.link?.shaper?.classes ?? [];
 }
 const classOf = (id: string) => shaperClasses().find((c) => c.id === id);
+
+/** Why the packet took that queue, and the byte its marking makes (REQ-661). */
+export function dscpWhy(shaped: ShaperTrace): Bilingual {
+  const { dscp, classId } = shaped;
+  const tos = `0x${(dscp * 4).toString(16).toUpperCase().padStart(2, '0')}`;
+  const listed = shaperClasses().some((c) => c.dscp.includes(dscp));
+  const byte: Bilingual = {
+    en: ` In the IP header DSCP is the upper six bits of the Traffic Class (old TOS) byte, so ${dscp} is sent as ${dscp} × 4 = ${tos}.`,
+    ja: `DSCP は IP ヘッダの Traffic Class（昔の TOS）バイトの上位 6 ビットなので、${dscp} は ${dscp} × 4 ＝ ${tos} として送られます。`,
+  };
+  return listed
+    ? {
+        en: `R1 put it in ${classId}: ${dscp} is in that queue’s list.${byte.en}`,
+        ja: `R1 は ${classId} に入れました。${dscp} がそのキューの一覧にあるからです。${byte.ja}`,
+      }
+    : {
+        en: `R1 put it in ${classId}: no queue lists ${dscp}, so it falls into the default one${dscp === 0 ? '' : `, whatever the name ${dscpName(dscp)} promises elsewhere`}.${byte.en}`,
+        ja: `R1 は ${classId} に入れました。${dscp} を一覧に載せたキューがないので、既定のキューに入ります。${dscp === 0 ? '' : `${dscpName(dscp)} という名前がほかの場所で何を意味していても同じです。`}${byte.ja}`,
+      };
+}
 
 export function dscpChallenges(observation: DscpObservation): Challenge[] {
   const { shaped } = observation;
@@ -114,8 +129,8 @@ export function dscpChallenges(observation: DscpObservation): Challenge[] {
       },
       facts: shaped?.classId === 'ef' ? shaped : null,
       why: (f) => ({
-        en: `DSCP ${f.dscp} (${nameOf(f.dscp)}) is in the ef class’s list, so the shaper queued it as ${f.classId}, the class with ${weight(f.classId)}% of the link. EF is expedited forwarding: low delay and low loss for voice.`,
-        ja: `DSCP ${f.dscp}（${nameOf(f.dscp)}）は ef クラスの一覧にあるので、シェーパーは ${f.classId} としてキューに入れました。回線の ${weight(f.classId)}% を持つクラスです。EF は Expedited Forwarding で、音声のために遅延と損失を小さくします。`,
+        en: `DSCP ${f.dscp} (${dscpName(f.dscp)}) is in the ef class’s list, so the shaper queued it as ${f.classId}, the class with ${weight(f.classId)}% of the link. EF is expedited forwarding: low delay and low loss for voice.`,
+        ja: `DSCP ${f.dscp}（${dscpName(f.dscp)}）は ef クラスの一覧にあるので、シェーパーは ${f.classId} としてキューに入れました。回線の ${weight(f.classId)}% を持つクラスです。EF は Expedited Forwarding で、音声のために遅延と損失を小さくします。`,
       }),
     }),
     simChallenge({
@@ -134,8 +149,8 @@ export function dscpChallenges(observation: DscpObservation): Challenge[] {
       },
       facts: shaped && shaped.dscp !== 0 && shaped.classId === 'be' ? shaped : null,
       why: (f) => ({
-        en: `DSCP ${f.dscp} (${nameOf(f.dscp)}) is a valid marking, but this shaper lists only ${efList} for ef, so the packet fell into the default class ${f.classId} with ${weight(f.classId)}% of the link. A codepoint does nothing on a hop that is not configured for it.`,
-        ja: `DSCP ${f.dscp}（${nameOf(f.dscp)}）は正しい印ですが、このシェーパーは ef に ${efList} しか載せていないので、パケットは回線の ${weight(f.classId)}% を持つ既定のクラス ${f.classId} に入りました。設定されていないところでは、DSCP の値は何の効果もありません。`,
+        en: `DSCP ${f.dscp} (${dscpName(f.dscp)}) is a valid marking, but this shaper lists only ${efList} for ef, so the packet fell into the default class ${f.classId} with ${weight(f.classId)}% of the link. A codepoint does nothing on a hop that is not configured for it.`,
+        ja: `DSCP ${f.dscp}（${dscpName(f.dscp)}）は正しい印ですが、このシェーパーは ef に ${efList} しか載せていないので、パケットは回線の ${weight(f.classId)}% を持つ既定のクラス ${f.classId} に入りました。設定されていないところでは、DSCP の値は何の効果もありません。`,
       }),
     }),
   ];

@@ -59,9 +59,10 @@ export interface Negotiation {
 }
 
 /**
- * `answerFromOffer` (default true) is RFC 3264 §6.1: the answer lists only
- * codecs that were in the offer. The rule break (REQ-451) turns it off: the
- * callee then answers with every codec it supports, offered or not.
+ * `answerFromOffer` (default true) answers with the offered codecs the callee
+ * supports, so at least one is shared, as RFC 3264 §6.1 requires (it lets an answer name
+ * others too, which cannot be sent; not modelled). The rule break (REQ-451)
+ * turns it off: the callee then answers with its own codecs, offered or not.
  */
 export function negotiate(
   offered: readonly Codec[],

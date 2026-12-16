@@ -1,8 +1,17 @@
 import { useCallback, useState } from 'react';
 import { NetlabCanvas } from '../../src/components/NetlabCanvas';
 import { useNetlabContext } from '../../src/components/NetlabContext';
-import { NetlabProvider } from './PhoneNetlabProvider';
-import { LessonCanvas, LessonPanel, LessonSplit } from './LessonPanel';
+import { NetlabProvider as LibraryNetlabProvider } from '../../src/components/NetlabProvider';
+import { useJourneyInFlight } from '../../src/components/simulation/usePacketInFlight';
+import type { BasicPrediction } from '../basic/basicLessons';
+import { PredictAndSend } from '../networking/PredictAndSend';
+import {
+  LessonCanvas,
+  LessonPanel,
+  LessonSplit,
+  usePhoneTopology,
+  type PhonePositions,
+} from './LessonPanel';
 import { buildUdpPacket } from '../../src/layers/l4-transport/udpPacketBuilder';
 import { SimulationProvider, useSimulation } from '../../src/simulation/SimulationContext';
 import type { NetworkTopology } from '../../src/types/topology';
@@ -30,6 +39,8 @@ export interface LessonTaskProps {
   /** Device the packet leaves from, and the one it is addressed to. */
   from: string;
   to: string;
+  /** Asked before the send, answered from its trace (REQ-690). */
+  prediction: BasicPrediction;
   /** Plain-language explanation shown once the packet has run. */
   takeaway: Bilingual;
 }
@@ -45,50 +56,36 @@ const CARD: React.CSSProperties = {
   lineHeight: 1.7,
 };
 
-const BUTTON: React.CSSProperties = {
-  padding: '10px 14px',
-  borderRadius: 8,
-  border: '1px solid #0f766e',
-  background: '#115e59',
-  color: '#ecfeff',
-  cursor: 'pointer',
-  fontFamily: 'monospace',
-  fontSize: 13,
-  fontWeight: 700,
-  width: '100%',
-};
-
-export function LessonTask({ goal, from, to, takeaway }: LessonTaskProps) {
+export function LessonTask({ goal, from, to, prediction, takeaway }: LessonTaskProps) {
   const t = useT();
   const { topology } = useNetlabContext();
   const { sendPacket, state, engine } = useSimulation();
-  const [sending, setSending] = useState(false);
-  const [sent, setSent] = useState(false);
+  const [sentId, setSentId] = useState<string | null>(null);
+  const inFlight = useJourneyInFlight();
 
   const send = useCallback(async () => {
     const source = topology.nodes.find((node) => node.id === from);
     const destination = topology.nodes.find((node) => node.id === to);
     if (!source?.data.ip || !destination?.data.ip) return;
     engine.reset();
-    setSending(true);
-    await sendPacket(
-      buildUdpPacket({
-        srcNodeId: from,
-        dstNodeId: to,
-        srcIp: source.data.ip,
-        dstIp: destination.data.ip,
-        srcPort: 40000,
-        dstPort: 7,
-        payload: { layer: 'raw', data: 'hello' },
-        ...(typeof source.data.mac === 'string' ? { srcMac: source.data.mac } : {}),
-        ...(typeof destination.data.mac === 'string' ? { dstMac: destination.data.mac } : {}),
-      }),
-    );
-    setSending(false);
-    setSent(true);
+    const packet = buildUdpPacket({
+      srcNodeId: from,
+      dstNodeId: to,
+      srcIp: source.data.ip,
+      dstIp: destination.data.ip,
+      srcPort: 40000,
+      dstPort: 7,
+      payload: { layer: 'raw', data: 'hello' },
+      ...(typeof source.data.mac === 'string' ? { srcMac: source.data.mac } : {}),
+      ...(typeof destination.data.mac === 'string' ? { dstMac: destination.data.mac } : {}),
+    });
+    setSentId(packet.id);
+    await sendPacket(packet);
   }, [engine, from, sendPacket, to, topology.nodes]);
 
-  const trace = state.traces[state.traces.length - 1];
+  const trace = state.traces.find((candidate) => candidate.packetId === sentId);
+  // The packet is watched to its end before anything says how it went.
+  const revealed = trace !== undefined && !inFlight;
   // Where the packet itself ended, not the ICMP sent back about a drop.
   const lastHop = trace ? packetEnd(trace) : undefined;
   const arrived = lastHop?.event === 'deliver';
@@ -105,20 +102,24 @@ export function LessonTask({ goal, from, to, takeaway }: LessonTaskProps) {
       <div style={CARD} data-testid="lesson-task-goal">
         {t(goal.en, goal.ja)}
       </div>
-      <button
-        type="button"
-        data-testid="demo-primary-action"
-        onClick={() => void send()}
-        disabled={sending}
-        style={BUTTON}
-      >
-        {sending
-          ? t('Sending…', '送信中…')
-          : sent
-            ? t('Send again', 'もう一度送る')
-            : t('Send a packet', 'パケットを送る')}
-      </button>
-      {sent && lastHop ? (
+      <PredictAndSend
+        prefix="lesson-task"
+        questions={[
+          {
+            id: prediction.id,
+            question: prediction.question,
+            options: prediction.options,
+            answer: trace ? prediction.answer(trace, topology) : undefined,
+          },
+        ]}
+        sendLabel={{ en: 'Send a packet', ja: 'パケットを送る' }}
+        onSend={() => void send()}
+        onAgain={() => setSentId(null)}
+        revealed={revealed}
+        sending={sentId !== null && !revealed}
+        why={trace ? prediction.why(trace, topology) : undefined}
+      />
+      {revealed && lastHop ? (
         <div
           data-testid="lesson-task-outcome"
           data-arrived={arrived ? 'yes' : 'no'}
@@ -148,19 +149,34 @@ export function LessonTask({ goal, from, to, takeaway }: LessonTaskProps) {
  * the one task it sets. Rendered inside `DemoShell`, so the task reads the
  * learner's language.
  */
-export function TaskLesson({ topology, ...task }: LessonTaskProps & { topology: NetworkTopology }) {
+export function TaskLesson({
+  topology,
+  phonePositions,
+  pinnedShare,
+  ...task
+}: LessonTaskProps & {
+  topology: NetworkTopology;
+  /** Where the devices stand on a phone, when three to a row would draw links through them. */
+  phonePositions?: PhonePositions;
+  /** The diagram's share of a phone's height, for a drawing with more rows than most (REQ-603). */
+  pinnedShare?: number;
+}) {
+  const arranged = usePhoneTopology(topology, phonePositions);
   return (
-    <NetlabProvider topology={topology}>
+    <LibraryNetlabProvider key={arranged.layout} topology={arranged.topology}>
       <SimulationProvider>
-        <LessonSplit>
-          <LessonCanvas canvas={<NetlabCanvas />} />
-          <LessonPanel defaultWidth={340}>
+        <LessonSplit pinned>
+          <LessonCanvas
+            canvas={<NetlabCanvas />}
+            {...(pinnedShare === undefined ? {} : { pinnedShare })}
+          />
+          <LessonPanel defaultWidth={360}>
             <div style={{ padding: 12 }}>
               <LessonTask {...task} />
             </div>
           </LessonPanel>
         </LessonSplit>
       </SimulationProvider>
-    </NetlabProvider>
+    </LibraryNetlabProvider>
   );
 }

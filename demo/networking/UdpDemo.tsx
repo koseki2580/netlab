@@ -3,7 +3,13 @@ import { useEffect, useState, type CSSProperties } from 'react';
 import { NetlabCanvas } from '../../src/components/NetlabCanvas';
 import { useNetlabContext } from '../../src/components/NetlabContext';
 import { NetlabProvider } from '../components/PhoneNetlabProvider';
-import { LessonCanvas, LessonNote, LessonPanel, LessonSplit } from '../components/LessonPanel';
+import {
+  LessonCanvas,
+  LessonNote,
+  LessonPanel,
+  LessonPinned,
+  LessonSplit,
+} from '../components/LessonPanel';
 import { HopInspector } from '../../src/components/simulation/HopInspector';
 import { PacketTimeline } from '../../src/components/simulation/PacketTimeline';
 import { TraceSummary } from '../../src/components/simulation/TraceSummary';
@@ -239,6 +245,8 @@ function UdpDemoInner() {
   const pieceIndex =
     largeShown && large && activeTrace ? large.ids.indexOf(activeTrace.packetId) : -1;
   const lastPiece = large !== null && pieceIndex === large.ids.length - 1;
+  // What the send did is said once its last packet has been seen to arrive (REQ-695).
+  const settled = activeTrace && !inFlight && (!largeShown || lastPiece) ? activeTrace : null;
   // Once a piece has arrived, the next one sets off.
   const nextPiece = large && pieceIndex >= 0 && !lastPiece ? large.ids[pieceIndex + 1] : undefined;
   useEffect(() => {
@@ -246,7 +254,7 @@ function UdpDemoInner() {
   }, [nextPiece, inFlight, state.currentStep, engine]);
 
   return (
-    <LessonSplit>
+    <LessonSplit pinned>
       <LessonCanvas canvas={<NetlabCanvas />}>
         <LessonNote
           data-testid="lesson-brief"
@@ -377,24 +385,27 @@ function UdpDemoInner() {
                   'ここでいうポートは、ケーブルの差し込み口ではなく、機器の中の窓口の番号です。住所で機器を選び、ポートでその中のどのプログラムに渡すかを選びます。',
                 )}
               </div>
-              <div style={{ display: 'flex', flexWrap: 'wrap', gap: 8 }}>
-                <button
-                  data-testid="demo-primary-action"
-                  onClick={sendSmallPayload}
-                  disabled={isRecomputing}
-                  style={BUTTON_STYLE}
-                >
-                  {t(`Send UDP → port ${port}`, `UDP を送る → ポート ${port}`)}
-                </button>
-                <button
-                  onClick={() => setAskingPieces(true)}
-                  disabled={isRecomputing}
-                  data-testid="udp-send-large"
-                  style={SECONDARY_BUTTON_STYLE}
-                >
-                  {t('Send Large (4000 B)', '大きく送る（4000 バイト）')}
-                </button>
-              </div>
+              {/* Under the diagram on a phone, so the pieces are seen crossing (REQ-695). */}
+              <LessonPinned>
+                <div style={{ display: 'flex', flexWrap: 'wrap', gap: 8 }}>
+                  <button
+                    data-testid="demo-primary-action"
+                    onClick={sendSmallPayload}
+                    disabled={isRecomputing}
+                    style={BUTTON_STYLE}
+                  >
+                    {t(`Send UDP → port ${port}`, `UDP を送る → ポート ${port}`)}
+                  </button>
+                  <button
+                    onClick={() => setAskingPieces(true)}
+                    disabled={isRecomputing}
+                    data-testid="udp-send-large"
+                    style={SECONDARY_BUTTON_STYLE}
+                  >
+                    {t('Send Large (4000 B)', '大きく送る（4000 バイト）')}
+                  </button>
+                </div>
+              </LessonPinned>
               <div
                 data-testid="udp-large-hint"
                 style={{ ...DETAIL_STYLE, color: 'var(--netlab-text-secondary)' }}
@@ -407,7 +418,11 @@ function UdpDemoInner() {
             </div>
           </div>
 
-          {askingPieces ? <PiecesQuestion onGuess={(guess) => void sendLargeAs(guess)} /> : null}
+          {askingPieces ? (
+            <LessonPinned order={1}>
+              <PiecesQuestion onGuess={(guess) => void sendLargeAs(guess)} />
+            </LessonPinned>
+          ) : null}
 
           {largeShown && large ? (
             lastPiece && !inFlight ? (
@@ -424,7 +439,7 @@ function UdpDemoInner() {
 
           {/* The main idea first — it went without a greeting and without a
               check — and the byte sum after it. */}
-          {activeTrace && (
+          {settled && (
             <div
               data-testid="udp-sent-result"
               style={{
@@ -450,15 +465,16 @@ function UdpDemoInner() {
           {activeTrace && (
             <LessonChallenges
               lessonId="udp"
+              pending={!settled}
               challenges={udpChallenges(udpObservation(state, topology))}
             />
           )}
 
-          {activeTrace && sentPayloadBytes !== null && !largeShown && (
-            <UdpSizeResult payloadBytes={sentPayloadBytes} pieces={recordedPieces(activeTrace)} />
+          {settled && sentPayloadBytes !== null && !largeShown && (
+            <UdpSizeResult payloadBytes={sentPayloadBytes} pieces={recordedPieces(settled)} />
           )}
 
-          {activeTrace && (
+          {settled && (
             <>
               {/* Each panel carries its own heading; an outer label repeated it. */}
               <TraceSummary />

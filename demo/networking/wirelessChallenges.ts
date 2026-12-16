@@ -8,6 +8,7 @@
 import type { Challenge } from '../components/LessonChallenges';
 import { WirelessLinkController } from '../../src/layers/l1-physical/wireless/WirelessLinkController';
 import type { WirelessLinkConfig } from '../../src/types/wireless';
+import { runAir, type AirSettings } from './wirelessAir';
 
 /** The lesson's radio: channel 6 at 2437 MHz, 20 dBm. */
 export const WIRELESS: WirelessLinkConfig = {
@@ -53,7 +54,10 @@ const dbm = (value: number) => `${value.toFixed(2)} dBm`;
 /** Where the RSSI crosses −65 dBm, m: 20 dB per tenfold distance from the reference. */
 const CROSSING_M = REFERENCE_M * 10 ** ((rssi(REFERENCE_M) - LOSS_START_DBM) / 20);
 
-export function wirelessChallenges(distance: number): Challenge[] {
+export function wirelessChallenges(
+  distance: number,
+  played: AirSettings | null = null,
+): Challenge[] {
   const next = distance + 1;
   const hasNext = inRange(next);
   const refRssi = rssi(REFERENCE_M);
@@ -121,6 +125,26 @@ export function wirelessChallenges(distance: number): Challenge[] {
           en: `Decibels are ratios, not steps: ${STRONGER_DB} dB is four times the power, and free-space path loss goes with the distance squared, so four times the power is half the distance: ${SIX_DB_M} m (+${(rssi(SIX_DB_M) - refRssi).toFixed(2)} dB).`,
           ja: `デシベルは差ではなく比です。${STRONGER_DB} dB は電力で 4 倍で、自由空間の伝搬損失は距離の 2 乗で増えるので、電力 4 倍は距離の半分、${SIX_DB_M} m（+${(rssi(SIX_DB_M) - refRssi).toFixed(2)} dB）です。`,
         },
+      },
+    },
+    {
+      id: 'hidden-but-through',
+      goal: {
+        en: 'Get both stations’ frames to the AP while B still cannot hear A.',
+        ja: 'B に A が聞こえないまま、両方の端末のフレームを AP に届けてください。',
+      },
+      hint: {
+        en: 'B cannot hear A, but who is heard by both? What could it tell B?',
+        ja: 'B に A は聞こえません。では、両方に聞こえるのはだれでしょう。それは B に何を伝えられますか。',
+      },
+      reached:
+        played !== null &&
+        played.carrierSense &&
+        !played.bHearsA &&
+        runAir(played).delivered.length === 2,
+      why: {
+        en: 'The AP’s CTS answered A, and B heard it: it carries how long the channel is taken, so B waited for a station it cannot hear. Carrier sense listens for energy; the NAV remembers what a frame announced.',
+        ja: 'AP の CTS は A への返事ですが、B にも聞こえます。そこにチャネルが使われる時間が書いてあるので、B は聞こえない相手のためにも待てました。キャリアセンスは電波そのものを聞き、NAV はフレームが予告した時間を覚えます。',
       },
     },
   ];

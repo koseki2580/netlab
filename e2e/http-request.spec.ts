@@ -44,8 +44,11 @@ test('the session lesson answers a request without killing the page', async ({
   await expect(page.getByTestId(SEL.app.root)).toBeVisible();
   await expect(page.getByTestId(SEL.canvas.node).first()).toBeVisible();
 
+  await page.getByTestId('session-guess-both').click();
   await page.getByTestId(SEL.session.send).click();
 
   await expect(page.getByTestId(SEL.session.count)).toHaveText('1');
-  await expect(page.getByTestId(SEL.session.send)).toBeEnabled();
+  await expect(page.getByTestId('session-verdict')).toHaveAttribute('data-right', 'true', {
+    timeout: 30_000,
+  });
 });

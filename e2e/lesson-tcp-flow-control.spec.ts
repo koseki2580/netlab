@@ -12,6 +12,7 @@ test.describe('English', () => {
   }) => {
     await demoPage.goto(PATH);
     await page.getByTestId('tcp-flow-speed-stops').check();
+    await page.getByTestId('tcp-flow-guess-once').click();
     await page.getByTestId('tcp-flow-run').click();
     await page.getByTestId('tcp-flow-show-all').click();
 
@@ -26,6 +27,7 @@ test.describe('English', () => {
   test('a fast application never makes the sender stop', async ({ page, demoPage }) => {
     await demoPage.goto(PATH);
     await page.getByTestId('tcp-flow-speed-fast').check();
+    await page.getByTestId('tcp-flow-guess-once').click();
     await page.getByTestId('tcp-flow-run').click();
     await page.getByTestId('tcp-flow-show-all').click();
     await expect(page.getByTestId('tcp-flow-never-stopped')).toBeVisible();
@@ -34,6 +36,7 @@ test.describe('English', () => {
   test('TC-1071: choosing an ACK shows that window in its header', async ({ page, demoPage }) => {
     await demoPage.goto(PATH);
     await page.getByTestId('tcp-flow-speed-stops').check();
+    await page.getByTestId('tcp-flow-guess-once').click();
     await page.getByTestId('tcp-flow-run').click();
     await page.getByTestId('tcp-flow-show-all').click();
     await expect(page.getByTestId('tcp-flow-summary')).toBeVisible();
@@ -49,6 +52,7 @@ test.describe('English', () => {
   test('TC-1072: the MSS the server announces bounds the segments', async ({ page, demoPage }) => {
     await demoPage.goto(PATH);
     await page.getByTestId('tcp-flow-mss-1000').check();
+    await page.getByTestId('tcp-flow-guess-once').click();
     await page.getByTestId('tcp-flow-run').click();
     await page.getByTestId('tcp-flow-show-all').click();
     await expect(page.getByTestId('tcp-negotiated-mss')).toContainText('1000 bytes');
@@ -76,6 +80,41 @@ test.describe('English', () => {
   });
 });
 
+test.describe('a prediction', () => {
+  test.use({ appLocale: 'en', viewportPreset: 'desktop' });
+
+  test('TC-3568: the run waits for an answer, the verdict for the last segment, and another reader asks again', async ({
+    page,
+    demoPage,
+  }) => {
+    await demoPage.goto(PATH);
+    const run = page.getByTestId('tcp-flow-run');
+    await expect(run).toBeDisabled();
+    await page.getByTestId('tcp-flow-guess-never').click();
+    await run.click();
+    await expect(page.getByTestId('tcp-flow-watching')).toBeVisible();
+    await expect(page.getByTestId('tcp-flow-verdict')).toHaveCount(0);
+    await expect(page.getByTestId('tcp-flow-speed-slow')).toBeDisabled();
+    await page.getByTestId('tcp-flow-show-all').click();
+    const verdict = page.getByTestId('tcp-flow-verdict');
+    await expect(verdict).toHaveAttribute('data-right', 'false');
+    await expect(verdict).toContainText('1 window update opened the window');
+
+    // A slow reader with a small MSS: the window reaches 0 only with the last byte.
+    await page.getByTestId('tcp-flow-speed-slow').check();
+    await page.getByTestId('tcp-flow-mss-536').check();
+    await expect(run).toBeDisabled();
+    await expect(verdict).toHaveCount(0);
+    await page.getByTestId('tcp-flow-guess-never').click();
+    await run.click();
+    await page.getByTestId('tcp-flow-show-all').click();
+    await expect(verdict).toHaveAttribute('data-right', 'true');
+    await expect(page.getByTestId('tcp-flow-never-stopped')).toContainText(
+      'only with the last byte',
+    );
+  });
+});
+
 test.describe('a challenge', () => {
   test.use({ appLocale: 'en', viewportPreset: 'desktop' });
 
@@ -85,6 +124,7 @@ test.describe('a challenge', () => {
   }) => {
     await demoPage.goto(PATH);
     await expect(page.getByTestId('challenges')).toHaveCount(0);
+    await page.getByTestId('tcp-flow-guess-once').click();
     await page.getByTestId('tcp-flow-run').click();
     await page.getByTestId('tcp-flow-show-all').click();
 
@@ -95,6 +135,7 @@ test.describe('a challenge', () => {
     await expect(page.getByTestId('challenge-several-updates-hint')).toBeVisible();
 
     await page.getByTestId('tcp-flow-speed-slow').check();
+    await page.getByTestId('tcp-flow-guess-once').click();
     await page.getByTestId('tcp-flow-run').click();
     await page.getByTestId('tcp-flow-show-all').click();
     await expect(page.getByTestId('tcp-flow-stopped')).toContainText('3 window updates');
@@ -110,6 +151,7 @@ test.describe('Japanese', () => {
   test('TC-1073: the lesson reads in Japanese', async ({ page, demoPage }) => {
     await demoPage.goto(PATH);
     await expect(page.getByTestId('lesson-lead')).toContainText('まだ入る');
+    await page.getByTestId('tcp-flow-guess-once').click();
     await page.getByTestId('tcp-flow-run').click();
     await page.getByTestId('tcp-flow-show-all').click();
     await expect(page.getByTestId('tcp-flow-delivered')).toContainText(
@@ -127,6 +169,7 @@ test.describe('a phone', () => {
     demoPage,
   }) => {
     await demoPage.goto(PATH);
+    await page.getByTestId('tcp-flow-guess-once').click();
     await page.getByTestId('tcp-flow-run').click();
     await page.getByTestId('tcp-flow-show-all').click();
     await expect(page.getByTestId('tcp-flow-summary')).toBeVisible();

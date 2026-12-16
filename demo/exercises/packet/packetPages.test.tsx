@@ -16,17 +16,19 @@ import { ExerciseHubBody } from '../ExerciseHub';
 import { levelSummary, PACKET_TRACK_PREFIX } from '../store/estimate';
 import { attempt } from '../store/testSupport';
 import { render, testStore, type Screen } from '../ui/testSupport';
-import { referenceDraft } from './answers';
+import { draftFields, referenceDraft } from './answers';
 import { diagramFacts } from './diagramFacts';
 import { inAttemptOrder } from './PacketForm';
 import { checkpointPassed, STAGES, stageFacts } from '../../course/stages';
 import { PacketExerciseBody, PacketHubBody, PacketLevelBody } from './PacketPages';
-import { answeredByPicks, packetSummary, tracked } from './packetSource';
+import { answeredByPicks, packetSummary, packetTemplates, tracked } from './packetSource';
 
 vi.mock('../ui/ExerciseDiagram', () => ({
   DiagramLegend: () => null,
   ExerciseDiagram: () => <div data-testid="diagram-stub" />,
 }));
+
+const KINDS_1 = packetTemplates(1).map((template) => template.id);
 
 let screen: Screen | null = null;
 afterEach(() => {
@@ -281,11 +283,67 @@ describe('how a solve counts', () => {
     await view.click('packet-hint');
     expect(view.find('packet-hint-1')).not.toBeNull();
     await view.click('packet-reveal');
+    await view.click('packet-reveal-yes');
     const record = store.getState().attempts[0];
     expect(record).toMatchObject({ hintsUsed: 1, revealed: true, outcome: 'gave-up' });
     expect((view.get('packet-field-dstIp') as HTMLInputElement).value).toBe(
       String(referenceDraft(exercise).values.dstIp),
     );
+  });
+});
+
+describe('a press that cannot be judged, and an answer with its reason', () => {
+  it('TC-3600: an unfinished address is marked and not judged; the finished one is', async () => {
+    const exercise = packet<BuildExercise>('p1-send-to~0');
+    const { screen: view, store } = open(exercise.id);
+    for (const unfinished of ['10.20.0', '1', '10.20.0.300']) {
+      await view.enter('packet-field-dstIp', unfinished);
+      await view.click('packet-check');
+      expect(view.find('packet-result'), unfinished).toBeNull();
+      expect(view.get('packet-field-dstIp').getAttribute('aria-invalid')).toBe('true');
+      expect(view.get('packet-field-dstIp-draft').textContent).toContain('4 つの数字');
+      expect(view.get('packet-refused').textContent).toContain('数えていません');
+    }
+    expect(store.getState().attempts[0]?.checkPresses).toBe(0);
+
+    await view.enter('packet-field-dstIp', String(exercise.reference.dstIp));
+    await checkAndWait(view);
+    expect(view.get('packet-result').dataset.passed).toBe('true');
+    expect(store.getState().attempts[0]?.checkPresses).toBe(1);
+  });
+
+  it('TC-3600: a MAC address is six pairs of digits', () => {
+    const field = (kind: 'mac' | 'address', id: 'dstMac' | 'dstIp') => ({
+      id,
+      label: { en: id, ja: id },
+      input: { kind },
+    });
+    const fields = [field('mac', 'dstMac'), field('address', 'dstIp')];
+    expect(draftFields(fields, { dstMac: '0a:1b', dstIp: '10.0.0.1' })).toEqual(['dstMac']);
+    expect(draftFields(fields, { dstMac: '02:00:00:00:00:0A', dstIp: '' })).toEqual([]);
+  });
+
+  it('TC-3601: the answer is shown only after a yes, then run, with the steps to it', async () => {
+    const exercise = packet<BuildExercise>('p1-send-to~0');
+    const { screen: view, store } = open(exercise.id);
+    await view.enter('packet-field-dstIp', '10.99.99.99');
+    await checkAndWait(view);
+    expect(view.get('packet-result').dataset.passed).toBe('false');
+
+    await view.click('packet-reveal');
+    await view.click('packet-reveal-no');
+    expect(store.getState().attempts[0]?.revealed).toBe(false);
+    expect((view.get('packet-field-dstIp') as HTMLInputElement).value).toBe('10.99.99.99');
+
+    await view.click('packet-reveal');
+    await view.click('packet-reveal-yes');
+    await view.until(() => view.find('packet-result')?.dataset.passed === 'true');
+    expect(view.container.querySelector('[data-testid="packet-hop"]')).not.toBeNull();
+    for (const hint of exercise.hints) {
+      expect(view.get(`packet-hint-${hint.tier}`).textContent).toContain(hint.text.ja);
+    }
+    expect(view.find('packet-next')).not.toBeNull();
+    expect(store.getState().attempts[0]).toMatchObject({ revealed: true, checkPresses: 1 });
   });
 });
 
@@ -388,5 +446,29 @@ describe('packet level 5 (TC-1475)', () => {
     const six = STAGES.find((stage) => stage.number === 6);
     expect(six?.checkpoints).toContainEqual({ kind: 'packet', level: 5 });
     expect(checkpointPassed({ kind: 'packet', level: 5 }, facts)).toBe(true);
+  });
+});
+
+describe('what follows a cleared packet level', () => {
+  it('TC-3606: names and links what the stage asks for next', () => {
+    const store = testStore();
+    store.importJson(
+      JSON.stringify({
+        version: 1,
+        cycles: [],
+        attempts: Array.from({ length: 9 }, (_, index) => ({
+          ...attempt(tracked(KINDS_1[index % KINDS_1.length]!), index, 1),
+          kind: 'build-packet',
+        })),
+      }),
+    );
+    screen = render(<PacketLevelBody store={store} />, {
+      path: '/exercises/packet/level/1',
+      route: '/exercises/packet/level/:level',
+    });
+    expect(screen.get('packet-level-headline-1').dataset.status).toBe('cleared');
+    const next = screen.get('packet-level-next-1');
+    expect(next.textContent).toContain('ステージ 2 のテスト');
+    expect(next.getAttribute('href')).toBe('/course/exam/2');
   });
 });

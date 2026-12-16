@@ -18,6 +18,7 @@ test('the link QoS result splits its total into sending and propagation', async 
   demoPage,
 }) => {
   await demoPage.goto('/networking/link-qos');
+  await page.getByTestId('link-qos-guess-32').click();
 
   await page.getByTestId(QOS.burst).click();
   await expect(page.getByTestId(QOS.burstResult)).toHaveText(
@@ -36,6 +37,7 @@ test.describe(() => {
     demoPage,
   }) => {
     await demoPage.goto('/networking/link-qos');
+    await page.getByTestId('link-qos-guess-32').click();
 
     await page.getByTestId(QOS.burst).click();
     await expect(page.getByTestId(QOS.breakdown)).toHaveText(

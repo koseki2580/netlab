@@ -1,23 +1,43 @@
-import { useT } from '../localeContext';
-import { useState, type ReactNode } from 'react';
-import { LessonChallenges } from '../components/LessonChallenges';
+import { useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
 import { useLocation } from 'react-router-dom';
 import { NetlabCanvas } from '../../src/components/NetlabCanvas';
-import { useNetlabContext } from '../../src/components/NetlabContext';
-import { NetlabProvider } from '../components/PhoneNetlabProvider';
-import type { BgpNeighborConfig, OspfAreaConfig, RouterInterface } from '../../src/types/routing';
+import { NetlabContext, useNetlabContext } from '../../src/components/NetlabContext';
+import { NetlabProvider } from '../../src/components/NetlabProvider';
+import { useJourneyInFlight } from '../../src/components/simulation/usePacketInFlight';
+import { buildUdpPacket } from '../../src/layers/l4-transport/udpPacketBuilder';
+import { SimulationProvider, useSimulation } from '../../src/simulation/SimulationContext';
+import type { PacketTrace } from '../../src/types/simulation';
 import type { NetlabNode, NetworkTopology } from '../../src/types/topology';
-import DemoShell from '../DemoShell';
 import { useViewport } from '../../src/utils/useViewport';
+import DemoShell from '../DemoShell';
+import { LessonChallenges } from '../components/LessonChallenges';
+import {
+  LessonCanvas,
+  LessonPanel,
+  LessonPinned,
+  LessonSplit,
+  usePhoneTopology,
+  type PhonePositions,
+} from '../components/LessonPanel';
+import { LESSON_CARD, LESSON_TEAL_BUTTON, lessonChoice } from '../components/lessonStyles';
+import { useGalleryLocale, useT } from '../localeContext';
+import {
+  QuestionCard,
+  R1CostSelect,
+  startOf,
+  useBgpSteps,
+  type QuestionProgress,
+} from './DynamicRoutingQuestion';
+import { LOCAL_PREF_RANGE, dynamicRoutingChallenges } from './dynamicRoutingChallenges';
+import { questionsOf, routerNotes, type QuestionId } from './dynamicRoutingLesson';
+import {
+  START_R3_LOCAL_PREF,
+  buildDynamicRoutingTopology,
+  type DynamicProtocol,
+  type LessonSetup,
+} from './dynamicRoutingNetwork';
 import { LinkCostsPanel } from './OspfLinkCosts';
 import { routeNextHops } from './routeDisplay';
-import {
-  LOCAL_PREF_RANGE,
-  START_R3_LOCAL_PREF,
-  dynamicRoutingChallenges,
-} from './dynamicRoutingChallenges';
-
-type DynamicProtocol = 'rip' | 'ospf' | 'bgp';
 
 interface ProtocolMeta {
   label: string;
@@ -31,280 +51,33 @@ const PROTOCOL_META: Record<DynamicProtocol, ProtocolMeta> = {
     label: 'RIP',
     accent: 'var(--netlab-accent-green)',
     summary:
-      'Hop count only. Both paths across the diamond are 2 hops, so RIP cannot tell them apart and installs both.',
+      'Hop count only: the fewest routers to cross wins. When two ways have the same number, RIP cannot tell them apart and installs both.',
     summaryJa:
-      'ホップ数だけで決めます。ひし形の2経路はどちらも2ホップなので、RIP には区別がつかず、両方を経路表に入れます。',
+      'ホップ数だけで決めます。通るルータの数が少ないほうが選ばれます。同じ数の道が 2 つあると、RIP には区別がつかず、両方を経路表に入れます。',
   },
   ospf: {
     label: 'OSPF',
     accent: 'var(--netlab-accent-cyan)',
     summary:
-      'SPF uses interface cost. The R1 → R3 link is penalized with cost 3, so R1 prefers R2 toward C2.',
+      'OSPF adds up the cost of each link a packet leaves by (SPF). The lowest total wins; equal totals are both kept.',
     summaryJa:
-      'SPF はインタフェースのコストで決めます。R1 → R3 のリンクはコスト 3 に上げてあるので、R1 は C2 へ R2 経由を選びます。',
+      'OSPF は、パケットが出ていくリンクのコストを足し合わせます（SPF）。合計が最も小さい道が選ばれ、合計が同じなら両方が残ります。',
   },
   bgp: {
     label: 'BGP',
     accent: 'var(--netlab-accent-orange)',
     summary:
-      'LOCAL_PREF is compared before AS_PATH: the higher LOCAL_PREF wins, whatever the path length. R1 prefers the AS65002 path for its higher LOCAL_PREF.',
+      'LOCAL_PREF is compared before AS_PATH: the higher LOCAL_PREF wins, whatever the path length.',
     summaryJa:
-      'BGP は AS_PATH より先に LOCAL_PREF を比べます。AS_PATH の長さにかかわらず、LOCAL_PREF の高いほうが選ばれます。R1 は LOCAL_PREF の高い AS65002 経由を選びます。',
+      'BGP は AS_PATH より先に LOCAL_PREF を比べます。AS_PATH の長さにかかわらず、LOCAL_PREF の高いほうが選ばれます。',
   },
 };
 
-function makeIface(id: string, ipAddress: string, prefixLength = 30): RouterInterface {
-  return {
-    id,
-    name: id,
-    ipAddress,
-    prefixLength,
-    macAddress: `00:00:00:${id.replace(/[^0-9]/g, '').padStart(2, '0')}:00:00`,
-  };
-}
-
-function makeNeighbor(
-  address: string,
-  remoteAs: number,
-  overrides: Partial<BgpNeighborConfig> = {},
-): BgpNeighborConfig {
-  return {
-    address,
-    remoteAs,
-    ...overrides,
-  };
-}
-
-function makeArea(networks: string[], cost?: number): OspfAreaConfig {
-  return {
-    areaId: '0.0.0.0',
-    networks,
-    ...(cost !== undefined ? { cost } : {}),
-  };
-}
-
-function buildRouters(protocol: DynamicProtocol, r3LocalPref: number): NetlabNode[] {
-  const baseRouters: NetlabNode[] = [
-    {
-      id: 'r1',
-      type: 'router',
-      position: { x: 260, y: 200 },
-      data: {
-        label: 'R1',
-        role: 'router',
-        layerId: 'l3',
-        interfaces: [
-          makeIface('lan1', '10.1.0.1', 24),
-          makeIface('to-r2', '10.0.12.1'),
-          makeIface('to-r3', '10.0.13.1'),
-        ],
-      },
-    },
-    {
-      id: 'r2',
-      type: 'router',
-      position: { x: 500, y: 120 },
-      data: {
-        label: 'R2',
-        role: 'router',
-        layerId: 'l3',
-        interfaces: [makeIface('to-r1', '10.0.12.2'), makeIface('to-r4', '10.0.24.1')],
-      },
-    },
-    {
-      id: 'r3',
-      type: 'router',
-      position: { x: 500, y: 300 },
-      data: {
-        label: 'R3',
-        role: 'router',
-        layerId: 'l3',
-        interfaces: [makeIface('to-r1', '10.0.13.2'), makeIface('to-r4', '10.0.34.1')],
-      },
-    },
-    {
-      id: 'r4',
-      type: 'router',
-      position: { x: 760, y: 200 },
-      data: {
-        label: 'R4',
-        role: 'router',
-        layerId: 'l3',
-        interfaces: [
-          makeIface('to-r2', '10.0.24.2'),
-          makeIface('to-r3', '10.0.34.2'),
-          makeIface('lan4', '10.4.0.1', 24),
-        ],
-      },
-    },
-  ];
-
-  if (protocol === 'rip') {
-    return baseRouters.map((router) => ({
-      ...router,
-      data: {
-        ...router.data,
-        ripConfig: {
-          version: 2,
-          networks:
-            router.id === 'r1'
-              ? ['10.1.0.0/24', '10.0.12.0/30', '10.0.13.0/30']
-              : router.id === 'r2'
-                ? ['10.0.12.0/30', '10.0.24.0/30']
-                : router.id === 'r3'
-                  ? ['10.0.13.0/30', '10.0.34.0/30']
-                  : ['10.0.24.0/30', '10.0.34.0/30', '10.4.0.0/24'],
-        },
-      },
-    }));
-  }
-
-  if (protocol === 'ospf') {
-    return baseRouters.map((router) => ({
-      ...router,
-      data: {
-        ...router.data,
-        ospfConfig: {
-          routerId: `1.1.1.${router.id.slice(1)}`,
-          areas:
-            router.id === 'r1'
-              ? [
-                  makeArea(['10.1.0.0/24']),
-                  makeArea(['10.0.12.0/30'], 1),
-                  makeArea(['10.0.13.0/30'], 3),
-                ]
-              : router.id === 'r2'
-                ? [makeArea(['10.0.12.0/30', '10.0.24.0/30'], 1)]
-                : router.id === 'r3'
-                  ? [makeArea(['10.0.13.0/30', '10.0.34.0/30'], 1)]
-                  : [makeArea(['10.0.24.0/30', '10.0.34.0/30', '10.4.0.0/24'], 1)],
-        },
-      },
-    }));
-  }
-
-  return baseRouters.map((router) => ({
-    ...router,
-    data: {
-      ...router.data,
-      bgpConfig:
-        router.id === 'r1'
-          ? {
-              localAs: 65001,
-              routerId: '1.1.1.1',
-              neighbors: [
-                makeNeighbor('10.0.12.2', 65002, { localPref: 200 }),
-                makeNeighbor('10.0.13.2', 65003, { localPref: r3LocalPref }),
-              ],
-              networks: ['10.1.0.0/24'],
-            }
-          : router.id === 'r2'
-            ? {
-                localAs: 65002,
-                routerId: '2.2.2.2',
-                neighbors: [makeNeighbor('10.0.12.1', 65001), makeNeighbor('10.0.24.2', 65004)],
-                networks: [],
-              }
-            : router.id === 'r3'
-              ? {
-                  localAs: 65003,
-                  routerId: '3.3.3.3',
-                  neighbors: [makeNeighbor('10.0.13.1', 65001), makeNeighbor('10.0.34.2', 65004)],
-                  networks: [],
-                }
-              : {
-                  localAs: 65004,
-                  routerId: '4.4.4.4',
-                  neighbors: [makeNeighbor('10.0.24.1', 65002), makeNeighbor('10.0.34.1', 65003)],
-                  networks: ['10.4.0.0/24'],
-                },
-    },
-  }));
-}
-
-function buildTopology(
-  protocol: DynamicProtocol,
-  r3LocalPref = START_R3_LOCAL_PREF,
-): NetworkTopology {
-  return {
-    nodes: [
-      {
-        id: 'c1',
-        type: 'client',
-        position: { x: 60, y: 200 },
-        data: {
-          label: 'C1',
-          role: 'client',
-          layerId: 'l7',
-          ip: '10.1.0.10',
-        },
-      },
-      ...buildRouters(protocol, r3LocalPref),
-      {
-        id: 'c2',
-        type: 'client',
-        position: { x: 960, y: 200 },
-        data: {
-          label: 'C2',
-          role: 'client',
-          layerId: 'l7',
-          ip: '10.4.0.10',
-        },
-      },
-    ],
-    edges: [
-      { id: 'e-c1-r1', source: 'c1', target: 'r1', targetHandle: 'lan1', type: 'smoothstep' },
-      {
-        id: 'e-r1-r2',
-        source: 'r1',
-        target: 'r2',
-        sourceHandle: 'to-r2',
-        targetHandle: 'to-r1',
-        type: 'smoothstep',
-      },
-      {
-        id: 'e-r1-r3',
-        source: 'r1',
-        target: 'r3',
-        sourceHandle: 'to-r3',
-        targetHandle: 'to-r1',
-        type: 'smoothstep',
-      },
-      {
-        id: 'e-r2-r4',
-        source: 'r2',
-        target: 'r4',
-        sourceHandle: 'to-r4',
-        targetHandle: 'to-r2',
-        type: 'smoothstep',
-      },
-      {
-        id: 'e-r3-r4',
-        source: 'r3',
-        target: 'r4',
-        sourceHandle: 'to-r4',
-        targetHandle: 'to-r3',
-        type: 'smoothstep',
-      },
-      { id: 'e-r4-c2', source: 'r4', target: 'c2', sourceHandle: 'lan4', type: 'smoothstep' },
-    ],
-    areas: [],
-    routeTables: new Map(),
-  };
-}
-
-/** The lesson's network; `r3LocalPref` is the LOCAL_PREF R1 gives routes from R3 (BGP only). */
-export function buildDynamicRoutingTopology(
-  protocol: DynamicProtocol,
-  r3LocalPref = START_R3_LOCAL_PREF,
-): NetworkTopology {
-  return buildTopology(protocol, r3LocalPref);
-}
-
 /** The BGP topology for a LOCAL_PREF on R1's session to R3, for the challenges. */
-const bgpTopologyFor = (r3LocalPref: number) => buildTopology('bgp', r3LocalPref);
+const bgpTopologyFor = (r3LocalPref: number) =>
+  buildDynamicRoutingTopology({ protocol: 'bgp', r3LocalPref });
 
-/** The LOCAL_PREF R1 gives routes from R3, and the challenges it reaches (REQ-449). */
+/** The LOCAL_PREF R1 gives routes from R3 (REQ-449). */
 function BgpLocalPrefControl({
   value,
   onChange,
@@ -317,8 +90,8 @@ function BgpLocalPrefControl({
     <div style={{ marginBottom: 16, fontFamily: 'inherit' }}>
       <label style={{ display: 'grid', gap: 4, fontSize: 12 }}>
         {t(
-          `LOCAL_PREF R1 gives routes from R3 (AS65003); routes from R2 get 200. The summary above is for the starting ${START_R3_LOCAL_PREF}.`,
-          `R1 が R3（AS65003）からの経路に付ける LOCAL_PREF（R2 からの経路は 200）。上の説明は最初の値 ${START_R3_LOCAL_PREF} のときのものです。`,
+          `LOCAL_PREF R1 gives routes from R3 (AS65003); routes from R2 get 200.`,
+          `R1 が R3（AS65003）からの経路に付ける LOCAL_PREF（R2 からの経路は 200）。`,
         )}
         <input
           type="number"
@@ -339,12 +112,6 @@ function BgpLocalPrefControl({
           style={{ minHeight: 44, fontFamily: 'monospace', fontSize: 14, boxSizing: 'border-box' }}
         />
       </label>
-      <div style={{ marginTop: 8 }}>
-        <LessonChallenges
-          lessonId="dynamic"
-          challenges={dynamicRoutingChallenges(value, bgpTopologyFor)}
-        />
-      </div>
     </div>
   );
 }
@@ -384,21 +151,7 @@ function BgpOriginatedNote({ routers }: { routers: NetlabNode[] }) {
 /** The order BGP compares routes in (RFC 4271 §9.1), as the simulator does. */
 function BgpDecisionNote() {
   const t = useT();
-  const steps = [
-    t('the highest LOCAL_PREF', '最も大きい LOCAL_PREF'),
-    t('the shortest AS_PATH', '最も短い AS_PATH'),
-    t(
-      'the lowest ORIGIN: IGP, then EGP, then INCOMPLETE',
-      '最も小さい ORIGIN（IGP、EGP、INCOMPLETE の順）',
-    ),
-    t(
-      'the lowest MED, only among routes from the same neighbouring AS',
-      '最も小さい MED（同じ隣の AS から来た経路どうしだけ）',
-    ),
-    t('a router’s own network, then eBGP, then iBGP', '自分のネットワーク、eBGP、iBGP の順'),
-    t('the lowest BGP Identifier', '最も小さい BGP Identifier'),
-    t('the lowest peer address', '最も小さいピアのアドレス'),
-  ];
+  const steps = useBgpSteps();
   return (
     <div
       data-testid="dynamic-bgp-decision"
@@ -417,51 +170,24 @@ function BgpDecisionNote() {
       </div>
       <ol style={{ margin: '4px 0', paddingLeft: 18 }}>
         {steps.map((step) => (
-          <li key={step}>{step}</li>
+          <li key={step.id}>{step.text}</li>
         ))}
       </ol>
       <div data-testid="dynamic-bgp-med">
         {t(
-          'MED is a neighbouring AS’s hint about which of its links to enter by, so it means nothing between two different ASes: a lower MED from another AS changes nothing. It also stays with the neighbour: it is not passed on to a further AS. Real routers also compare the IGP cost to the next hop before the BGP Identifier; this simulator does not.',
-          'MED は、隣の AS が「自分のどのリンクから入ってほしいか」を伝える目安です。そのため、別の AS どうしでは意味がなく、別の AS から小さい MED が来ても何も変わりません。さらに先の AS へは渡されません。実際のルータは BGP Identifier の前に次ホップまでの IGP コストも比べますが、このシミュレータでは比べません。',
+          'MED is a neighbouring AS’s hint about which of its links to enter by, so it means nothing between two different ASes: a lower MED from another AS changes nothing. It also stays with the neighbour: it is not passed on to a further AS. The IGP cost is the router’s own distance, inside its AS, to the address the route names as its next hop; a next hop on a link of its own is at 0.',
+          'MED は、隣の AS が「自分のどのリンクから入ってほしいか」を伝える目安です。そのため、別の AS どうしでは意味がなく、別の AS から小さい MED が来ても何も変わりません。さらに先の AS へは渡されません。IGP コストは、経路の次ホップのアドレスまでの、AS の中での自分からの距離です。自分のリンクの上にある次ホップなら 0 です。',
         )}
       </div>
     </div>
   );
 }
 
-export function DynamicRouteTable({
-  protocol,
-  bgpControls,
-}: {
-  protocol: DynamicProtocol;
-  /** Shown in the BGP view under the decision list. */
-  bgpControls?: ReactNode;
-}) {
+/** What the protocol goes by, in words: its rule, and for BGP the order it compares in. */
+function ProtocolRule({ protocol }: { protocol: DynamicProtocol }) {
   const t = useT();
-  const { topology, routeTable } = useNetlabContext();
-  const routers = topology.nodes.filter((node) => node.data.role === 'router');
-
   return (
-    <aside
-      tabIndex={0}
-      style={{
-        width: 360,
-        minWidth: 320,
-        borderLeft: '1px solid var(--netlab-border)',
-        background: 'var(--netlab-bg-primary)',
-        color: 'var(--netlab-text-primary)',
-        padding: 16,
-        overflowY: 'auto',
-        fontFamily: 'monospace',
-      }}
-    >
-      <div style={{ color: PROTOCOL_META[protocol].accent, fontSize: 12, fontWeight: 700 }}>
-        {t(
-          `${PROTOCOL_META[protocol].label} Route Tables`,
-          `${PROTOCOL_META[protocol].label} の経路表`,
-        )}
-      </div>
+    <>
       <p
         data-testid="dynamic-summary"
         style={{
@@ -473,14 +199,68 @@ export function DynamicRouteTable({
       >
         {t(PROTOCOL_META[protocol].summary, PROTOCOL_META[protocol].summaryJa)}
       </p>
+      {protocol === 'bgp' && <BgpDecisionNote />}
+    </>
+  );
+}
+
+/**
+ * The same links, each starting at the router nearer C1: the cost list reads
+ * "R1 → R3" first, whichever end the canvas draws the link from.
+ */
+function LinksFromTheLeft({ children }: { children: ReactNode }) {
+  const context = useNetlabContext();
+  const edges = context.topology.edges.map((edge) =>
+    edge.source <= edge.target
+      ? edge
+      : {
+          ...edge,
+          source: edge.target,
+          target: edge.source,
+          sourceHandle: edge.targetHandle ?? null,
+          targetHandle: edge.sourceHandle ?? null,
+        },
+  );
+  return (
+    <NetlabContext.Provider value={{ ...context, topology: { ...context.topology, edges } }}>
+      {children}
+    </NetlabContext.Provider>
+  );
+}
+
+/** The protocol's rule, its costs or origins, and every router's table. */
+export function DynamicRouteTable({ protocol }: { protocol: DynamicProtocol }) {
+  const t = useT();
+  const { topology } = useNetlabContext();
+  const routers = topology.nodes.filter((node) => node.data.role === 'router');
+  return (
+    <div style={{ fontFamily: 'monospace' }}>
+      <div style={{ color: PROTOCOL_META[protocol].accent, fontSize: 12, fontWeight: 700 }}>
+        {t(
+          `${PROTOCOL_META[protocol].label} Route Tables`,
+          `${PROTOCOL_META[protocol].label} の経路表`,
+        )}
+      </div>
+      <ProtocolRule protocol={protocol} />
       {protocol === 'ospf' && (
         <div style={{ marginBottom: 16 }}>
-          <LinkCostsPanel />
+          <LinksFromTheLeft>
+            <LinkCostsPanel />
+          </LinksFromTheLeft>
         </div>
       )}
       {protocol === 'bgp' && <BgpOriginatedNote routers={routers} />}
-      {protocol === 'bgp' && <BgpDecisionNote />}
-      {protocol === 'bgp' && bgpControls}
+      <RouterTables />
+    </div>
+  );
+}
+
+function RouterTables() {
+  const t = useT();
+  const { topology, routeTable } = useNetlabContext();
+  const routers = topology.nodes.filter((node) => node.data.role === 'router');
+  return (
+    <div style={{ fontFamily: 'monospace' }}>
       {routers.map((router) => {
         const routes = [...(routeTable.get(router.id) ?? [])].sort((left, right) =>
           left.destination.localeCompare(right.destination),
@@ -536,7 +316,402 @@ export function DynamicRouteTable({
           </section>
         );
       })}
-    </aside>
+    </div>
+  );
+}
+
+/**
+ * Where the devices stand on a phone: the wide picture, closer together. Five
+ * boxes 80 wide in a row span 448 units, which the default fit, a tenth of the
+ * canvas kept clear on each side, drew at 0.73 on a 390px phone: the addresses
+ * fell under 7.5px (TC-721). There the canvas keeps a narrow margin instead.
+ */
+const PHONE_FIT_PADDING = 0.03;
+const PHONE_POSITIONS: PhonePositions = {
+  c1: { x: 0, y: 100 },
+  r1: { x: 92, y: 100 },
+  r2: { x: 184, y: 0 },
+  r3: { x: 184, y: 200 },
+  r4: { x: 276, y: 100 },
+  c2: { x: 368, y: 100 },
+};
+
+const CANVAS_SCOPE = '[data-dynamic-canvas]';
+
+/**
+ * Each router's figure under its box: link speeds, costs, or its AS. A link to
+ * R3 leaves R1 and R4 downward, so theirs stand outside it, on a phone below
+ * the clients' addresses.
+ */
+function NotesStyle({ topology }: { topology: NetworkTopology }) {
+  const { isNarrow } = useViewport();
+  const locale = useGalleryLocale();
+  const placeOf = (id: string) => {
+    const below = `top:calc(100% + ${isNarrow && (id === 'r1' || id === 'r4') ? 20 : 4}px);`;
+    if (id === 'r1') return `${below}right:calc(50% + 8px);`;
+    if (id === 'r4') return `${below}left:calc(50% + 8px);`;
+    return `${below}left:50%;transform:translateX(-50%);`;
+  };
+  const css = [...routerNotes(topology)]
+    .map(([id, lines]) => {
+      const content = lines
+        .map((line) => (locale === 'ja' ? line.replace('cost', 'コスト') : line))
+        .join('\\A ');
+      return (
+        `${CANVAS_SCOPE} [data-id="${id}"] [data-testid="topology-node"]::after{` +
+        `content:"${content}";position:absolute;${placeOf(id)}` +
+        'white-space:pre;pointer-events:none;text-align:center;' +
+        'font-family:ui-monospace,monospace;font-size:12px;font-weight:700;line-height:1.3;' +
+        'color:var(--netlab-text-primary);}'
+      );
+    })
+    .join('\n');
+  return <style>{css}</style>;
+}
+
+/** The devices a packet crossed, in order: `C1 → R1 → R4 → C2`. */
+function pathOf(trace: PacketTrace): string {
+  return trace.hops
+    .filter((hop) => !hop.event.startsWith('arp'))
+    .map((hop) => hop.nodeLabel)
+    .filter((label, at, all) => label !== all[at - 1])
+    .join(' → ');
+}
+
+/**
+ * Sends one UDP packet from C1 to C2 each time `send` goes up, on the network
+ * as it then is, and reports its path once it has stopped on the diagram.
+ */
+function useProbe(send: number, onArrived: (path: string) => void): boolean {
+  const { topology } = useNetlabContext();
+  const { engine, sendPacket, state } = useSimulation();
+  const sent = useRef(send);
+  const reported = useRef<string | null>(null);
+  useEffect(() => {
+    if (sent.current === send) return;
+    sent.current = send;
+    const ipOf = (id: string) => topology.nodes.find((node) => node.id === id)?.data.ip ?? '';
+    engine.clearTraces();
+    void sendPacket(
+      buildUdpPacket({
+        srcNodeId: 'c1',
+        dstNodeId: 'c2',
+        srcIp: ipOf('c1'),
+        dstIp: ipOf('c2'),
+        srcPort: 40000,
+        dstPort: 7,
+        payload: { layer: 'raw', data: 'hello' },
+      }),
+    );
+  }, [send, topology, engine, sendPacket]);
+
+  const moving = useJourneyInFlight();
+  const trace = state.traces.find((candidate) => candidate.packetId === state.currentTraceId);
+  const done = trace && trace.status !== 'in-flight' && !moving ? trace : null;
+  useEffect(() => {
+    if (!done || reported.current === done.packetId) return;
+    reported.current = done.packetId;
+    onArrived(pathOf(done));
+  }, [done, onArrived]);
+  return trace !== undefined && done === null;
+}
+
+/** What the learner has changed under "Try it yourself". */
+interface FreeSettings {
+  readonly directLink: boolean;
+  readonly cost: number;
+  readonly r3LocalPref: number;
+  readonly down: readonly string[];
+}
+
+const FREE_START: FreeSettings = {
+  directLink: false,
+  cost: 1,
+  r3LocalPref: START_R3_LOCAL_PREF,
+  down: [],
+};
+
+function freeSetup(protocol: DynamicProtocol, free: FreeSettings): LessonSetup {
+  return {
+    protocol,
+    directLink: protocol === 'rip' && free.directLink,
+    r1CostTowardR2: free.cost,
+    r3LocalPref: free.r3LocalPref,
+    down: free.down,
+  };
+}
+
+function FreeControls({
+  protocol,
+  free,
+  onChange,
+  onSend,
+  sending,
+  path,
+}: {
+  protocol: DynamicProtocol;
+  free: FreeSettings;
+  onChange: (free: FreeSettings) => void;
+  onSend: () => void;
+  sending: boolean;
+  path: string | null;
+}) {
+  const t = useT();
+  const { topology } = useNetlabContext();
+  const links = topology.edges.filter(
+    (edge) => edge.source.startsWith('r') && edge.target.startsWith('r'),
+  );
+  return (
+    <section
+      data-testid="dynamic-free"
+      style={{ ...LESSON_CARD, display: 'grid', gap: 12, fontSize: 13, lineHeight: 1.7 }}
+    >
+      <p style={{ margin: 0 }}>
+        {t(
+          'Change something, say to yourself where R1 will send, then send a packet and read the tables below.',
+          'どこかを変えて、R1 がどこへ送るかを自分で予想してから、パケットを送り、下の経路表を読んでみましょう。',
+        )}
+      </p>
+      {protocol === 'ospf' && (
+        <R1CostSelect value={free.cost} onChange={(cost) => onChange({ ...free, cost })} />
+      )}
+      {protocol === 'bgp' && (
+        <BgpLocalPrefControl
+          value={free.r3LocalPref}
+          onChange={(r3LocalPref) => onChange({ ...free, r3LocalPref })}
+        />
+      )}
+      {protocol === 'rip' && (
+        <button
+          type="button"
+          data-testid="dynamic-direct-link"
+          aria-pressed={free.directLink}
+          onClick={() =>
+            onChange({
+              ...free,
+              directLink: !free.directLink,
+              down: free.down.filter((id) => id !== 'e-r1-r4'),
+            })
+          }
+          style={{ ...lessonChoice(free.directLink), justifySelf: 'start' }}
+        >
+          {free.directLink ? '✓ ' : ''}
+          {t('Direct R1–R4 link, 1 Mbit/s', 'R1–R4 の直接のリンク（1 Mbit/s）')}
+        </button>
+      )}
+      <div>
+        <div style={{ marginBottom: 6 }}>
+          {t('Fail a link (press again to restore it):', 'リンクを落とす（もう一度押すと戻る）：')}
+        </div>
+        <div style={{ display: 'flex', flexWrap: 'wrap', gap: 8 }}>
+          {links.map((edge) => {
+            const name = [edge.source, edge.target].sort().join('–').toUpperCase();
+            const down = free.down.includes(edge.id);
+            return (
+              <button
+                key={edge.id}
+                type="button"
+                data-testid={`dynamic-fail-${edge.id}`}
+                aria-pressed={down}
+                onClick={() =>
+                  onChange({
+                    ...free,
+                    down: down ? free.down.filter((id) => id !== edge.id) : [...free.down, edge.id],
+                  })
+                }
+                style={lessonChoice(down)}
+              >
+                {down ? t(`✗ ${name} down`, `✗ ${name} 断`) : name}
+              </button>
+            );
+          })}
+        </div>
+      </div>
+      <LessonPinned>
+        <button
+          type="button"
+          data-testid="dynamic-free-send"
+          disabled={sending}
+          onClick={onSend}
+          style={LESSON_TEAL_BUTTON}
+        >
+          {sending
+            ? t('Sending…', '送っています…')
+            : t('▶ Send a packet from C1 to C2', '▶ C1 から C2 へパケットを送る')}
+        </button>
+      </LessonPinned>
+      {path !== null && !sending && (
+        <div role="status" data-testid="dynamic-free-path">
+          {t(`The packet went ${path}.`, `パケットは ${path} と進みました。`)}
+          {path.endsWith('C2') ? '' : t(' It never reached C2.', 'C2 には届きませんでした。')}
+        </div>
+      )}
+    </section>
+  );
+}
+
+type Step = QuestionId | 'free';
+
+function DynamicRoutingLesson({
+  protocol,
+  step,
+  onStep,
+  progress,
+  onProgress,
+  free,
+  onFree,
+}: {
+  protocol: DynamicProtocol;
+  step: Step;
+  onStep: (step: Step) => void;
+  progress: QuestionProgress | null;
+  onProgress: (progress: QuestionProgress) => void;
+  free: FreeSettings;
+  onFree: (free: FreeSettings) => void;
+}) {
+  const t = useT();
+  const { isNarrow } = useViewport();
+  const { topology } = useNetlabContext();
+  const questions = questionsOf(protocol);
+  const at = questions.findIndex((question) => question.id === step);
+  const question = questions[at];
+  const [send, setSend] = useState(0);
+  const [freePath, setFreePath] = useState<string | null>(null);
+  const onArrived = useCallback(
+    (path: string) => {
+      if (!progress) setFreePath(path);
+      else if (progress.acted && progress.path === null) onProgress({ ...progress, path });
+    },
+    [progress, onProgress],
+  );
+  const sending = useProbe(send, onArrived);
+  // The packet was still moving when this question was left: ask again from the choice.
+  useEffect(() => {
+    if (progress?.acted && progress.path === null) onProgress({ ...progress, acted: false });
+    // eslint-disable-next-line react-hooks/exhaustive-deps -- on opening only
+  }, []);
+  // A path belongs to the network it was taken on.
+  useEffect(() => setFreePath(null), [topology]);
+  const revealed = progress?.path != null;
+  const next = questions[at + 1];
+
+  return (
+    <LessonSplit pinned>
+      <LessonCanvas
+        pinnedShare={0.5}
+        canvas={
+          <div data-dynamic-canvas="" style={{ height: '100%' }}>
+            <NotesStyle topology={topology} />
+            {/* On a phone the zoom buttons covered R3's figures, and a picture
+                that fits itself has nothing to zoom. */}
+            <NetlabCanvas
+              fitViewPadding={isNarrow ? PHONE_FIT_PADDING : 0.1}
+              controls={!isNarrow}
+            />
+          </div>
+        }
+      />
+      <LessonPanel
+        defaultWidth={420}
+        maxWidth={760}
+        style={{
+          background: 'var(--netlab-bg-primary)',
+          borderLeft: '1px solid var(--netlab-border)',
+          color: 'var(--netlab-text-primary)',
+        }}
+      >
+        <div
+          style={{
+            display: 'grid',
+            gridTemplateColumns: 'minmax(0, 1fr)',
+            gap: 12,
+            padding: 12,
+            fontFamily: 'system-ui, sans-serif',
+          }}
+        >
+          <div
+            role="group"
+            aria-label={t('Questions', '質問')}
+            style={{ display: 'flex', flexWrap: 'wrap', gap: 8 }}
+          >
+            {questions.map((entry, index) => (
+              <button
+                key={entry.id}
+                type="button"
+                data-testid={`dynamic-step-${entry.id}`}
+                aria-pressed={entry.id === step}
+                onClick={() => onStep(entry.id)}
+                style={lessonChoice(entry.id === step)}
+              >
+                {t(`Question ${index + 1}`, `質問 ${index + 1}`)}
+              </button>
+            ))}
+            <button
+              type="button"
+              data-testid="dynamic-step-free"
+              aria-pressed={step === 'free'}
+              onClick={() => onStep('free')}
+              style={lessonChoice(step === 'free')}
+            >
+              {t('Try it yourself', '自分で試す')}
+            </button>
+          </div>
+          {question && progress ? (
+            <>
+              <QuestionCard
+                key={question.id}
+                question={question}
+                number={at + 1}
+                total={questions.length}
+                progress={progress}
+                onChange={onProgress}
+                onAct={() => {
+                  onProgress({ ...progress, acted: true });
+                  setSend((count) => count + 1);
+                }}
+                onNext={() => onStep(next?.id ?? 'free')}
+                nextLabel={
+                  next
+                    ? t('Next question →', '次の質問へ →')
+                    : t('Try it yourself →', '自分で試す →')
+                }
+              />
+              {(revealed || protocol === 'bgp') && (
+                <div>
+                  <ProtocolRule protocol={protocol} />
+                </div>
+              )}
+              {revealed && (
+                <details data-testid="dynamic-all-tables">
+                  <summary style={{ cursor: 'pointer', minHeight: 44, fontSize: 13 }}>
+                    {t('Every router’s route table now', '今の、すべてのルータの経路表')}
+                  </summary>
+                  <RouterTables />
+                </details>
+              )}
+            </>
+          ) : (
+            <>
+              <FreeControls
+                protocol={protocol}
+                free={free}
+                onChange={onFree}
+                onSend={() => setSend((count) => count + 1)}
+                sending={sending}
+                path={freePath}
+              />
+              {protocol === 'bgp' && (
+                <LessonChallenges
+                  lessonId="dynamic"
+                  challenges={dynamicRoutingChallenges(free.r3LocalPref, bgpTopologyFor)}
+                />
+              )}
+              <DynamicRouteTable protocol={protocol} />
+            </>
+          )}
+        </div>
+      </LessonPanel>
+    </LessonSplit>
   );
 }
 
@@ -546,14 +721,34 @@ export function protocolFromSearch(search: string): DynamicProtocol {
   return asked === 'ospf' || asked === 'bgp' ? asked : 'rip';
 }
 
+const FIRST_STEPS: Readonly<Record<DynamicProtocol, Step>> = {
+  rip: 'rip-speed',
+  ospf: 'ospf-cost',
+  bgp: 'bgp-policy',
+};
+
 export default function DynamicRoutingDemo() {
   const search = useLocation().search;
   const [protocol, setProtocol] = useState<DynamicProtocol>(() => protocolFromSearch(search));
-  const [r3LocalPref, setR3LocalPref] = useState(START_R3_LOCAL_PREF);
-  const topology = buildTopology(protocol, r3LocalPref);
-  // Beside the route table a phone left the canvas 30px wide: there the two
-  // stack, and the column scrolls.
-  const { isNarrow } = useViewport();
+  const [steps, setSteps] = useState(FIRST_STEPS);
+  const [answers, setAnswers] = useState<Partial<Record<QuestionId, QuestionProgress>>>({});
+  const [free, setFree] = useState(FREE_START);
+  const step = steps[protocol];
+  const question = questionsOf(protocol).find((entry) => entry.id === step);
+  const progress = question ? (answers[question.id] ?? startOf(question)) : null;
+  const setup =
+    question && progress
+      ? (progress.acted ? question.after : question.before)(progress.cost)
+      : freeSetup(protocol, free);
+  // A new network only when something in it changed, or the question did: the
+  // simulator starts afresh with each one, and the packet on screen goes with it.
+  const setupKey = JSON.stringify(setup);
+  const topology = useMemo(
+    () => buildDynamicRoutingTopology(JSON.parse(setupKey) as LessonSetup),
+    // eslint-disable-next-line react-hooks/exhaustive-deps -- `step` starts afresh on purpose
+    [setupKey, step],
+  );
+  const phone = usePhoneTopology(topology, PHONE_POSITIONS);
 
   return (
     <DemoShell
@@ -565,7 +760,7 @@ export default function DynamicRoutingDemo() {
           style={{
             display: 'flex',
             gap: 8,
-            padding: '12px 16px',
+            padding: '8px 16px',
             borderBottom: '1px solid var(--netlab-border)',
             background: 'var(--netlab-bg-primary)',
           }}
@@ -598,34 +793,23 @@ export default function DynamicRoutingDemo() {
             );
           })}
         </div>
-        <div
-          style={{
-            display: 'flex',
-            flex: 1,
-            minHeight: 0,
-            ...(isNarrow ? { overflowY: 'auto' } : {}),
-          }}
-        >
-          <div style={{ flex: 1, minWidth: 0 }}>
-            <NetlabProvider topology={topology}>
-              <div
-                style={{
-                  display: 'flex',
-                  ...(isNarrow ? { flexDirection: 'column' } : { height: '100%' }),
-                }}
-              >
-                <div style={isNarrow ? { height: 300, flexShrink: 0 } : { flex: 1, minWidth: 0 }}>
-                  <NetlabCanvas />
-                </div>
-                <DynamicRouteTable
-                  protocol={protocol}
-                  bgpControls={
-                    <BgpLocalPrefControl value={r3LocalPref} onChange={setR3LocalPref} />
-                  }
-                />
-              </div>
-            </NetlabProvider>
-          </div>
+        <div style={{ flex: 1, minHeight: 0 }}>
+          <NetlabProvider key={phone.layout} topology={phone.topology}>
+            <SimulationProvider>
+              <DynamicRoutingLesson
+                key={`${protocol}-${step}`}
+                protocol={protocol}
+                step={step}
+                onStep={(next) => setSteps((now) => ({ ...now, [protocol]: next }))}
+                progress={progress}
+                onProgress={(next) =>
+                  question && setAnswers((now) => ({ ...now, [question.id]: next }))
+                }
+                free={free}
+                onFree={setFree}
+              />
+            </SimulationProvider>
+          </NetlabProvider>
         </div>
       </div>
     </DemoShell>

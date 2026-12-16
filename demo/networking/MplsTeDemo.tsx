@@ -22,12 +22,14 @@ import {
   type Path,
   type RouterId,
 } from './mplsTe';
+import { FAILED_LINK as FAILED, failureQuestion } from './mplsTeFailure';
+import { PredictAndSend } from './PredictAndSend';
 import { LSP3_RANGE, START_LSP3_GBPS, mplsTeChallenges } from './mplsTeChallenges';
 
 type Answer = 'A-B-Z' | 'A-C-Z' | 'A-E-Z' | 'refused';
 const ANSWERS: readonly Answer[] = ['A-B-Z', 'A-C-Z', 'A-E-Z', 'refused'];
 const ASKED_GBPS = START_LSP3_GBPS;
-const FAILED = 'B-Z';
+const FAILURE = failureQuestion();
 
 const cell: React.CSSProperties = {
   padding: 4,
@@ -144,6 +146,7 @@ function MplsTeLesson() {
   const [guess, setGuess] = useState<Answer | null>(null);
   const [revealed, setRevealed] = useState(false);
   const [lsp3, setLsp3] = useState(ASKED_GBPS);
+  const [failed, setFailed] = useState(false);
 
   const asked = useMemo(() => cspfPlacement(lspRequests(ASKED_GBPS)), []);
   const askedLsp3 = asked.placements[2]!;
@@ -378,6 +381,67 @@ function MplsTeLesson() {
       ) : null}
 
       {revealed ? (
+        <>
+          <div style={LESSON_CARD}>
+            <div style={LESSON_LABEL}>{t('When a link fails', 'リンクが落ちたら')}</div>
+            <p style={{ margin: 0, lineHeight: 1.7 }}>
+              {t(
+                'With fast reroute (RFC 4090, facility backup) router B has signalled, in advance, one bypass LSP to Z that avoids link B–Z: B→D→Z. The moment B–Z fails, B sends every LSP that crossed it over the bypass, without asking A. A hears of the failure a little later and runs CSPF again for those LSPs, in order, without the failed link.',
+                '高速迂回（RFC 4090 のファシリティバックアップ）では、ルータ B がリンク B–Z を避けて Z へ行くバイパス LSP（B→D→Z）を 1 本、前もって張っています。B–Z が落ちた瞬間、B はそこを通っていた LSP をすべて、A に問い合わせずにバイパスへ流します。A は少し遅れて障害を知り、落ちたリンクを除いて、その LSP の CSPF を順番にやり直します。',
+              )}
+            </p>
+          </div>
+          <PredictAndSend
+            prefix="te-fail"
+            questions={[
+              {
+                id: 'load',
+                question: {
+                  en: `LSP 3 is at ${ASKED_GBPS} Gbit/s, as first asked. B–Z fails. How much does link D–Z carry while the bypass is in use?`,
+                  ja: `LSP 3 は最初の ${ASKED_GBPS} Gbit/s とします。B–Z が落ちました。バイパスを使っている間、リンク D–Z には何 Gbit/s 流れる？`,
+                },
+                options: FAILURE.load.options.map((gbps) => ({
+                  id: String(gbps),
+                  label: { en: `${gbps} Gbit/s`, ja: `${gbps} Gbit/s` },
+                })),
+                answer: String(FAILURE.load.answer),
+              },
+              {
+                id: 'lsp1',
+                question: {
+                  en: `Then A computes again. Where does LSP 1 (${FAILURE.lsp1Gbps} Gbit/s) end up?`,
+                  ja: `そのあと A が計算し直します。LSP 1（${FAILURE.lsp1Gbps} Gbit/s）はどこを通る？`,
+                },
+                options: FAILURE.lsp1.options.map((route) => ({
+                  id: route,
+                  label:
+                    route === 'refused'
+                      ? { en: 'Nowhere: it is refused', ja: 'どこにも通らない（拒否される）' }
+                      : {
+                          en: route.split('-').join('→'),
+                          ja: route.split('-').join('→'),
+                        },
+                })),
+                answer: FAILURE.lsp1.answer,
+              },
+            ]}
+            sendLabel={{ en: 'Fail link B–Z', ja: 'リンク B–Z を落とす' }}
+            onSend={() => {
+              setLsp3(ASKED_GBPS);
+              setFailed(true);
+            }}
+            onAgain={() => setFailed(false)}
+            revealed={failed}
+            sending={false}
+            why={{
+              en: `LSP 1 and LSP 3 crossed B–Z, so the bypass carries ${FAILURE.protectedGbps.join(' + ')} = ${FAILURE.load.answer} Gbit/s; LSP 2 was never on it. Then A looks for ${FAILURE.lsp1Gbps} Gbit/s for LSP 1: LSP 2 has left only ${FAILURE.leftOnAcz} on A→C→Z, so it goes ${FAILURE.lsp1.answer.split('-').join('→')}, the shortest path that has room.`,
+              ja: `B–Z を通っていたのは LSP 1 と LSP 3 なので、バイパスには ${FAILURE.protectedGbps.join(' + ')} = ${FAILURE.load.answer} Gbit/s が流れます。LSP 2 は通っていません。次に A は LSP 1 のために ${FAILURE.lsp1Gbps} Gbit/s を探します。A→C→Z は LSP 2 のために残りが ${FAILURE.leftOnAcz} しかないので、空きのある中で最短の ${FAILURE.lsp1.answer.split('-').join('→')} へ移ります。`,
+            }}
+          />
+        </>
+      ) : null}
+
+      {failed ? (
         <div style={LESSON_CARD} data-testid="te-frr">
           <div style={LESSON_LABEL}>
             {t('Fast reroute: link B–Z fails', '高速迂回（FRR）：リンク B–Z の障害')}

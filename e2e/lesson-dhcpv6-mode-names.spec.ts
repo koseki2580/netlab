@@ -1,5 +1,13 @@
+import type { Page } from '@playwright/test';
 import { expect, test } from './fixtures/harness';
 import { SEL } from './selectors';
+
+/** Predict (right or wrong) and connect the host under the flags chosen. */
+async function connect(page: Page) {
+  await page.getByTestId('dhcpv6-guess-address-self').click();
+  await page.getByTestId('dhcpv6-guess-dns-dhcp').click();
+  await page.getByTestId('dhcpv6-send').click();
+}
 
 test.use({ viewportPreset: 'wide' });
 
@@ -21,12 +29,15 @@ test.describe(() => {
     await demoPage.goto('/networking/dhcpv6');
 
     const mode = page.getByTestId(SEL.demo.slaacMode);
+    await connect(page);
     await expect(mode).toHaveText('モード: DHCPv6 でアドレス取得');
 
     await page.getByTestId(SEL.demo.dhcpv6FlagM0O1).click();
+    await connect(page);
     await expect(mode).toHaveText('モード: SLAAC ＋ DHCPv6（DNS などだけ）');
 
     await page.getByTestId(SEL.demo.dhcpv6FlagM0O0).click();
+    await connect(page);
     await expect(mode).toHaveText('モード: SLAAC のみ');
 
     await expect(page.getByTestId('dhcpv6-lease-note')).toContainText(
@@ -40,8 +51,10 @@ test('the DHCPv6 lesson names its modes in English', async ({ page, demoPage }) 
 
   const mode = page.getByTestId(SEL.demo.slaacMode);
   await page.getByTestId(SEL.demo.dhcpv6FlagM0O1).click();
+  await connect(page);
   await expect(mode).toHaveText('Mode: SLAAC + stateless DHCPv6 (DNS only)');
   await page.getByTestId(SEL.demo.dhcpv6FlagM0O0).click();
+  await connect(page);
   await expect(mode).toHaveText('Mode: SLAAC only');
   await expect(page.getByTestId('dhcpv6-lease-note')).toContainText(
     'real hosts keep it until its lease lifetime expires',

@@ -24,6 +24,7 @@ test('the link QoS lesson answers its button and labels its settings', async ({
   demoPage,
 }) => {
   await demoPage.goto('/networking/link-qos');
+  await page.getByTestId('link-qos-guess-32').click();
   await expect(page.getByTestId(SEL.canvas.node).first()).toBeVisible();
 
   await page.getByTestId(QOS.burst).click();

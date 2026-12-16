@@ -4,6 +4,7 @@ import { useNetlabContext } from '../../src/components/NetlabContext';
 import { NetlabProvider } from '../components/PhoneNetlabProvider';
 import { PacketTimeline } from '../../src/components/simulation/PacketTimeline';
 import { TraceSummary } from '../../src/components/simulation/TraceSummary';
+import { useJourneyInFlight } from '../../src/components/simulation/usePacketInFlight';
 import { SimulationProvider, useSimulation } from '../../src/simulation/SimulationContext';
 import type { PacketHop } from '../../src/types/simulation';
 import type { RouteEntry } from '../../src/types/routing';
@@ -20,6 +21,7 @@ import {
   isSingleFlowTrace,
   SINGLE_FLOW_PORTS,
 } from './ecmpChallenges';
+import { useSettled } from './settledState';
 
 function route(nodeId: string, destination: string, nextHop: string, metric = 0): RouteEntry {
   return {
@@ -329,7 +331,10 @@ export function EcmpDecisions({ hops }: { hops: readonly PacketHop[] }) {
 
 function DemoInner() {
   const t = useT();
-  const { sendPacket, state } = useSimulation();
+  const { sendPacket, state: latest } = useSimulation();
+  const inFlight = useJourneyInFlight();
+  // The rows wait for the packet to stop (REQ-647).
+  const state = useSettled(latest, inFlight);
   const { topology } = useNetlabContext();
   const ecmpHops = useMemo(
     () =>
@@ -461,11 +466,12 @@ function DemoInner() {
         <div style={{ marginTop: 12 }}>
           <LessonChallenges
             lessonId="ecmp"
-            challenges={ecmpChallenges(ecmpObservation(state, topology))}
+            challenges={ecmpChallenges(ecmpObservation(latest, topology))}
+            pending={inFlight}
           />
         </div>
         <div style={{ marginTop: 14 }}>
-          <TraceSummary />
+          {inFlight ? null : <TraceSummary />}
           <PacketTimeline />
         </div>
       </aside>

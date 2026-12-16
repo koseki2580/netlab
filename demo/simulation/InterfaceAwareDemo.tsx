@@ -1,5 +1,5 @@
 import { useT } from '../localeContext';
-import { useEffect, useRef, useState, type CSSProperties } from 'react';
+import { useEffect, useState, type CSSProperties } from 'react';
 import { NetlabProvider } from '../components/PhoneNetlabProvider';
 import { NetlabCanvas } from '../../src/components/NetlabCanvas';
 import { LessonCanvas, LessonPanel, LessonSplit } from '../components/LessonPanel';
@@ -12,8 +12,15 @@ import type { PacketTrace } from '../../src/types/simulation';
 import type { NetworkTopology } from '../../src/types/topology';
 import DemoShell from '../DemoShell';
 import { LessonChallenges } from '../components/LessonChallenges';
+import { diagramNotesCss } from '../exercises/ui/diagramNotes';
+import { useJourneyInFlight } from '../../src/components/simulation/usePacketInFlight';
+import { useViewport } from '../../src/utils/useViewport';
+import { LessonText, PredictAndSend } from '../networking/PredictAndSend';
 import {
+  EXIT_OPTIONS,
   INTERFACE_AWARE_DESTINATIONS,
+  exitAnswer,
+  exitWhy,
   interfaceAwareChallenges,
   interfaceAwareLessonActions,
   interfaceAwareObservation,
@@ -82,35 +89,6 @@ export const INTERFACE_AWARE_TOPOLOGY: NetworkTopology = {
   routeTables: new Map(),
 };
 
-const BTN: CSSProperties = {
-  padding: '5px 12px',
-  border: 'none',
-  borderRadius: 5,
-  cursor: 'pointer',
-  fontSize: 12,
-  fontFamily: 'monospace',
-  fontWeight: 'bold',
-};
-
-const BTN_PRIMARY: CSSProperties = {
-  ...BTN,
-  background: 'var(--netlab-accent-blue)',
-  color: '#fff',
-};
-
-const BTN_SECONDARY: CSSProperties = {
-  ...BTN,
-  background: 'var(--netlab-border)',
-  color: 'var(--netlab-text-primary)',
-};
-
-const BTN_DISABLED: CSSProperties = {
-  ...BTN,
-  background: 'var(--netlab-bg-surface)',
-  color: 'var(--netlab-text-faint)',
-  cursor: 'not-allowed',
-};
-
 function findFirstRouterHopIndex(
   topology: NetworkTopology,
   traces: PacketTrace[],
@@ -128,147 +106,73 @@ function findFirstRouterHopIndex(
   });
 }
 
-function InterfaceAwareDemoControls() {
+const addressOf = (nodeId: 'client-a' | 'client-b') =>
+  nodeId === 'client-a' ? '192.168.1.10' : '10.0.0.10';
+
+const SELECT: CSSProperties = {
+  fontFamily: 'monospace',
+  fontSize: 16,
+  minHeight: 44,
+  maxWidth: '100%',
+  background: 'var(--netlab-bg-surface)',
+  color: 'var(--netlab-text-primary)',
+  border: '1px solid var(--netlab-border-strong)',
+  borderRadius: 6,
+};
+
+function InterfaceAwareDemoInner() {
   const t = useT();
   const { topology } = useNetlabContext();
   const { engine, state, sendPacket } = useSimulation();
-  const didAutoSend = useRef(false);
-  const [sender, setSender] = useState<'client-a' | 'client-b'>('client-b');
-  const [dstIp, setDstIp] = useState<string>(INTERFACE_AWARE_DESTINATIONS[0].ip);
+  const [sender, setSender] = useState<'client-a' | 'client-b'>('client-a');
+  const [dstIp, setDstIp] = useState<string>(addressOf('client-b'));
+  // The learner's send on screen; `id` once the engine has made its trace.
+  const [run, setRun] = useState<{ id: string | null } | null>(null);
+  const { isNarrow } = useViewport();
+  const inFlight = useJourneyInFlight();
+  const trace = run ? state.traces.find((candidate) => candidate.packetId === run.id) : undefined;
+  const revealed = trace !== undefined && !inFlight;
+  const sending = run !== null && !revealed;
+  const observation = { trace: trace ?? null, topology };
 
-  const selectRouterHop = () => {
-    const nextState = engine.getState();
-    const routerHopIndex = findFirstRouterHopIndex(
-      topology,
-      nextState.traces,
-      nextState.currentTraceId,
+  const choose = (nextSender: 'client-a' | 'client-b', nextDstIp: string) => {
+    setRun(null);
+    setSender(nextSender);
+    // A client has nothing to learn from sending to itself.
+    const own = addressOf(nextSender);
+    setDstIp(
+      nextDstIp === own
+        ? addressOf(nextSender === 'client-a' ? 'client-b' : 'client-a')
+        : nextDstIp,
     );
-    if (routerHopIndex >= 0) {
-      engine.selectHop(routerHopIndex);
-    }
   };
-
   // Each send keeps the earlier traces; the same send the challenge tests call.
-  const sendTo = async (srcNodeId: string, address: string) => {
-    await interfaceAwareLessonActions(engine, topology, sendPacket).sendTo(srcNodeId, address);
-    selectRouterHop();
+  const send = async () => {
+    setRun({ id: null });
+    await interfaceAwareLessonActions(engine, topology, sendPacket).sendTo(sender, dstIp);
+    setRun({ id: engine.getState().currentTraceId });
   };
-
+  // Once the packet has been watched, R1's hop is opened: its interfaces are what was asked.
+  const revealedId = revealed ? trace.packetId : null;
   useEffect(() => {
-    if (didAutoSend.current || state.status !== 'idle') return;
-    didAutoSend.current = true;
-    void sendTo('client-a', '10.0.0.10');
-  }, [state.status]);
+    if (revealedId === null) return;
+    const now = engine.getState();
+    const step = findFirstRouterHopIndex(topology, now.traces, revealedId);
+    if (step >= 0) engine.selectHop(step);
+  }, [engine, revealedId, topology]);
 
-  const senderIp = topology.nodes.find((node) => node.id === sender)?.data.ip;
-  const sendDisabled = senderIp === dstIp;
-  const SELECT: CSSProperties = { fontFamily: 'monospace', fontSize: 12, minHeight: 32 };
-
-  const resetDisabled = state.status === 'idle';
-
-  return (
-    <div
-      style={{
-        display: 'flex',
-        alignItems: 'center',
-        gap: 8,
-        padding: '6px 12px',
-        background: 'var(--netlab-bg-surface)',
-        borderTop: '1px solid var(--netlab-border)',
-        flexShrink: 0,
-        flexWrap: 'wrap',
-      }}
-    >
-      <label style={{ display: 'flex', gap: 4, alignItems: 'center', fontSize: 12 }}>
-        {t('From', '送信元')}
-        <select
-          data-testid="interface-sender"
-          value={sender}
-          onChange={(event) => setSender(event.target.value as 'client-a' | 'client-b')}
-          style={SELECT}
-        >
-          <option value="client-a">Client A</option>
-          <option value="client-b">Client B</option>
-        </select>
-      </label>
-      <label style={{ display: 'flex', gap: 4, alignItems: 'center', fontSize: 12 }}>
-        {t('To', '宛先')}
-        <select
-          data-testid="interface-destination"
-          value={dstIp}
-          onChange={(event) => setDstIp(event.target.value)}
-          style={SELECT}
-        >
-          {INTERFACE_AWARE_DESTINATIONS.map((entry) => (
-            <option key={entry.ip} value={entry.ip}>
-              {`${entry.ip} (${entry.label})`}
-            </option>
-          ))}
-        </select>
-      </label>
-      <button
-        type="button"
-        data-testid="interface-send"
-        disabled={sendDisabled}
-        onClick={() => void sendTo(sender, dstIp)}
-        style={sendDisabled ? BTN_DISABLED : BTN_PRIMARY}
-      >
-        {t('Send', '送る')}
-      </button>
-      <button
-        type="button"
-        onClick={() => engine.reset()}
-        disabled={resetDisabled}
-        style={resetDisabled ? BTN_DISABLED : BTN_SECONDARY}
-      >
-        {t('Reset', 'リセット')}
-      </button>
-
-      <div
-        style={{
-          marginLeft: 'auto',
-          fontFamily: 'monospace',
-          fontSize: 11,
-          color: 'var(--netlab-text-muted)',
-        }}
-      >
-        {state.status === 'idle' && t('Loading initial trace', '最初の通信を読み込み中')}
-        {state.status === 'paused' &&
-          state.currentStep === -1 &&
-          t(
-            'Router hop selected automatically for interface inspection',
-            'インタフェースを確かめられるよう、ルータのホップを自動で選んでいます',
-          )}
-        {state.status === 'paused' &&
-          state.currentStep >= 0 &&
-          t(
-            `Paused - hop ${state.currentStep + 1}`,
-            `一時停止 — ${state.currentStep + 1} ホップ目`,
-          )}
-        {state.status === 'running' &&
-          t(`Running - hop ${state.currentStep + 1}`, `実行中 — ${state.currentStep + 1} ホップ目`)}
-        {state.status === 'done' && t('Done', '完了')}
-      </div>
-    </div>
-  );
-}
-
-/** Goals reached by what the engine did with the last send; shown from the start. */
-function InterfaceAwareChallenges() {
-  const { topology } = useNetlabContext();
-  const { state } = useSimulation();
-  return (
-    <LessonChallenges
-      lessonId="interface-aware"
-      challenges={interfaceAwareChallenges(interfaceAwareObservation(state, topology))}
-    />
-  );
-}
-
-function InterfaceAwareDemoInner() {
   return (
     <LessonSplit pinned>
-      <LessonCanvas canvas={<NetlabCanvas />} />
+      <LessonCanvas
+        canvas={
+          <>
+            {!isNarrow && (
+              <style>{diagramNotesCss(topology, '[data-testid="netlab-canvas"]')}</style>
+            )}
+            <NetlabCanvas />
+          </>
+        }
+      />
 
       <LessonPanel
         defaultWidth={420}
@@ -278,39 +182,92 @@ function InterfaceAwareDemoInner() {
           borderLeft: '1px solid var(--netlab-bg-surface)',
         }}
       >
-        <div style={{ display: 'flex', flexDirection: 'column', height: '100%' }}>
-          <div
-            style={{
-              flex: 1,
-              minHeight: 0,
-              display: 'flex',
-              flexDirection: 'column',
-              gap: 12,
-              padding: 12,
-            }}
-          >
-            <TraceSummary />
-            <InterfaceAwareChallenges />
-
-            <div
-              style={{
-                flex: 1,
-                minHeight: 0,
-                background: 'var(--netlab-bg-panel)',
-                border: '1px solid var(--netlab-border-subtle)',
-                borderRadius: 8,
-                overflow: 'hidden',
-              }}
-            >
-              <PacketTimeline />
-            </div>
-
-            <div style={{ flex: 2, minHeight: 0 }}>
-              <HopInspector />
-            </div>
+        <div style={{ display: 'grid', gap: 12, padding: 12, alignContent: 'start' }}>
+          <LessonText testId="lesson-brief">
+            {t(
+              'R1 has two interfaces: eth0 (192.168.1.1) on Client A’s network and eth1 (10.0.0.1) on Client B’s. Choose who sends and to which address, predict what R1 does, and send.',
+              'R1 にはインタフェースが 2 つあります。Client A のネットワーク側が eth0（192.168.1.1）、Client B の側が eth1（10.0.0.1）です。送信元と宛先を選び、R1 がどうするかを予想してから送ってください。',
+            )}
+          </LessonText>
+          <div style={{ display: 'flex', flexWrap: 'wrap', gap: 12 }}>
+            <label style={{ display: 'flex', gap: 6, alignItems: 'center', fontSize: 13 }}>
+              {t('From', '送信元')}
+              <select
+                data-testid="interface-sender"
+                value={sender}
+                disabled={sending}
+                onChange={(event) => choose(event.target.value as 'client-a' | 'client-b', dstIp)}
+                style={SELECT}
+              >
+                <option value="client-a">Client A</option>
+                <option value="client-b">Client B</option>
+              </select>
+            </label>
+            <label style={{ display: 'flex', gap: 6, alignItems: 'center', fontSize: 13 }}>
+              {t('To', '宛先')}
+              <select
+                data-testid="interface-destination"
+                value={dstIp}
+                disabled={sending}
+                onChange={(event) => choose(sender, event.target.value)}
+                style={SELECT}
+              >
+                {INTERFACE_AWARE_DESTINATIONS.filter((entry) => entry.nodeId !== sender).map(
+                  (entry) => (
+                    <option key={entry.ip} value={entry.ip}>
+                      {`${entry.ip} (${entry.label})`}
+                    </option>
+                  ),
+                )}
+              </select>
+            </label>
           </div>
-
-          <InterfaceAwareDemoControls />
+          <PredictAndSend
+            key={`${sender} ${dstIp}`}
+            prefix="interface"
+            questions={[
+              {
+                id: 'exit',
+                question: {
+                  en: 'Which interface does R1 send this packet out of?',
+                  ja: 'R1 はこのパケットをどのインタフェースから送り出すでしょう？',
+                },
+                options: EXIT_OPTIONS,
+                answer: exitAnswer(observation),
+              },
+            ]}
+            sendLabel={{ en: 'Send', ja: '送る' }}
+            onSend={() => void send()}
+            onAgain={() => setRun(null)}
+            revealed={revealed}
+            sending={sending}
+            why={exitWhy(observation)}
+          />
+          <LessonChallenges
+            lessonId="interface-aware"
+            pending={sending}
+            challenges={interfaceAwareChallenges(interfaceAwareObservation(state, topology))}
+          />
+          {/* The record of the packet, once it has been seen to arrive. */}
+          {revealed && (
+            <>
+              <TraceSummary />
+              <div
+                data-testid="lesson-trace-timeline"
+                style={{
+                  background: 'var(--netlab-bg-panel)',
+                  border: '1px solid var(--netlab-border-subtle)',
+                  borderRadius: 8,
+                  overflow: 'hidden',
+                }}
+              >
+                <PacketTimeline />
+              </div>
+              <div data-testid="lesson-hop-details" style={{ overflowX: 'auto' }}>
+                <HopInspector />
+              </div>
+            </>
+          )}
         </div>
       </LessonPanel>
     </LessonSplit>

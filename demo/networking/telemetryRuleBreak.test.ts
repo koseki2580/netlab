@@ -32,3 +32,14 @@ describe('TC-3023: a 32-bit octet counter on a 1 Gbit/s link makes the five-minu
     expect(spec.options.length).toBeGreaterThanOrEqual(3);
   });
 });
+
+describe('TC-3634: the 64-bit octet counter starts above 20 Mbit/s (RFC 2863 §3.1.6)', () => {
+  it('the rule and its reason name 20 Mbit/s, and not the threshold of packet counters', () => {
+    const { rule, protects } = telemetryRuleBreak();
+    for (const text of [rule, protects])
+      for (const line of [text.en, text.ja]) {
+        expect(line).toContain('20 Mbit/s');
+        expect(line).not.toContain('650');
+      }
+  });
+});

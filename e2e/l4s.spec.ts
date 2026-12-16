@@ -3,16 +3,17 @@ import { expect, test } from './fixtures/harness';
 /** REQ-377 — L4S: predict, run three senders, read the trade-off (TC-1833). */
 test.use({ appLocale: 'ja', viewportPreset: 'desktop' });
 
-test('TC-1833: a wrong prediction is marked; only L4S is both full and short-queued, and its chart stays low', async ({
+test('TC-1833, TC-3633: a wrong prediction is marked; only L4S is both full and short-queued, and its chart stays low', async ({
   page,
   demoPage,
 }) => {
   await demoPage.goto('/networking/l4s');
   await expect(page.getByTestId('l4s-reveal-button')).toBeDisabled();
   await expect(page.getByTestId('l4s-results')).toHaveCount(0);
-  await page.getByTestId('l4s-guess-classic-deep').click();
+  await page.getByTestId('l4s-guess-50').click();
   await page.getByTestId('l4s-reveal-button').click();
   await expect(page.getByTestId('l4s-reveal')).toHaveAttribute('data-right', 'false');
+  await expect(page.getByTestId('l4s-reveal')).toContainText('125 の半分は 62');
   await expect(page.getByTestId('l4s-row-l4s')).toContainText('98.5 %');
   await expect(page.getByTestId('l4s-row-classic-deep')).toContainText('/ 20 ms');
   await expect(page.getByTestId('l4s-row-classic-shallow')).toContainText('86.6 %');
@@ -27,7 +28,7 @@ test('TC-2667, TC-2736, TC-2808: after the reveal and an estimate, an 80-packet 
 }) => {
   await demoPage.goto('/networking/l4s');
   await expect(page.getByTestId('challenges')).toHaveCount(0);
-  await page.getByTestId('l4s-guess-l4s').click();
+  await page.getByTestId('l4s-guess-62').click();
   await page.getByTestId('l4s-reveal-button').click();
   const first = page.getByTestId('challenge-classic-full');
   await expect(first).toHaveAttribute('data-reached', 'false');
@@ -53,7 +54,7 @@ test('TC-2785, TC-2805, TC-2806: an L4S sender that ignores loss behind a 10-pac
   demoPage,
 }) => {
   await demoPage.goto('/networking/l4s');
-  await page.getByTestId('l4s-guess-l4s').click();
+  await page.getByTestId('l4s-guess-62').click();
   await page.getByTestId('l4s-reveal-button').click();
   await expect(page.getByTestId('l4s-mine')).toHaveAttribute('data-worst', '20');
 

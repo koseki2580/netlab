@@ -1,18 +1,12 @@
 import { Link } from 'react-router-dom';
 import { useGalleryLocale, useT } from '../localeContext';
-import { exercisePool, nextForLearner } from './exerciseSource';
+import { OFFERED_LEVELS, nextForLearner } from './exerciseSource';
 import type { AttemptStore } from './store/attemptStore';
-import { EXERCISE_LEVELS, isAttempted, levelSummary } from './store/estimate';
+import { isAttempted, levelSummary } from './store/estimate';
 import { LevelLines } from './ui/LevelLines';
 import { ExerciseShell, LEVEL_NAMES, MEASURE_FIRST, exercisePath } from './ui/pageParts';
 import { CARD, COLUMN, LINK, MUTED, PAGE, PRIMARY, SECONDARY } from './ui/styles';
 import { StorageNotice, useExerciseStore } from './ui/useExerciseStore';
-
-/**
- * The levels that have exercises. A level with none is not offered: "no
- * exercises at this level yet" read as a dead end (REQ-624).
- */
-const OFFERED_LEVELS = EXERCISE_LEVELS.filter((level) => exercisePool(level).length > 0);
 
 /**
  * The way in: the levels that have exercises, each with where the learner stands in one sentence

@@ -16,13 +16,16 @@ test('TC-3294: nothing is shown complete before Run; losing stream 8 marks its l
   await expect(page.getByTestId('h3-brief-loss')).toContainText('No packet is lost yet');
 
   await page.getByTestId('h3-lose-stream-8').click();
-  await expect(page.getByTestId('h3-brief-loss')).toContainText(
-    'The loss here hits stream 8 (/c); it waits for the lost data to be sent again, while 0, 4 and 12 complete',
-  );
+  await expect(page.getByTestId('h3-brief-loss')).toContainText('The loss hits stream 8 (/c)');
+  await expect(page.getByTestId('h3-brief-loss')).not.toContainText('complete');
+  await expect(page.getByTestId('rulebreak-http3-per-stream-order-toggle')).toHaveCount(0);
   await expect(stream(8)).toHaveAttribute('data-status', 'not-sent');
   await page.getByTestId('h3-run').click();
 
   await expect(stream(8)).toContainText('stalled — waits for the resend');
+  await expect(page.getByTestId('h3-brief-loss')).toContainText(
+    'The loss here hits stream 8 (/c); it waits for the lost data to be sent again, while 0, 4 and 12 complete',
+  );
   await expect(stream(4)).toHaveAttribute('data-status', 'complete');
   await expect(page.getByTestId('h2-request-a')).toHaveAttribute('data-status', 'complete');
   await expect(page.getByTestId('h2-request-b')).toHaveAttribute('data-status', 'complete');

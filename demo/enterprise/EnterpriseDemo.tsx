@@ -1,7 +1,7 @@
 import { useState, type CSSProperties } from 'react';
 import { NetlabCanvas } from '../../src/components/NetlabCanvas';
 import { NetlabProvider } from '../../src/components/NetlabProvider';
-import { LessonCanvas, LessonNote, LessonPanel, LessonSplit } from '../components/LessonPanel';
+import { LessonCanvas, LessonPanel, LessonSplit } from '../components/LessonPanel';
 import { HopInspector } from '../../src/components/simulation/HopInspector';
 import { NatTableViewer } from '../../src/components/simulation/NatTableViewer';
 import { PacketTimeline } from '../../src/components/simulation/PacketTimeline';
@@ -10,6 +10,9 @@ import { SimulationProvider, useSimulation } from '../../src/simulation/Simulati
 import type { HttpMessage, InFlightPacket } from '../../src/types/packets';
 import type { PacketTrace } from '../../src/types/simulation';
 import type { NetworkTopology, TopologySnapshot } from '../../src/types/topology';
+import { arrangeForPhone, type PhonePlaces } from '../components/phoneLayout';
+import { useJourneyInFlight } from '../../src/components/simulation/usePacketInFlight';
+import { useSettled } from '../networking/settledState';
 import DemoShell from '../DemoShell';
 import { useT } from '../localeContext';
 
@@ -46,7 +49,7 @@ const BUTTON_DISABLED: CSSProperties = {
   cursor: 'not-allowed',
 };
 
-export const ENTERPRISE_DEMO_TOPOLOGY: NetworkTopology = {
+const WIDE_TOPOLOGY: NetworkTopology = {
   nodes: [
     {
       id: 'client-a',
@@ -314,6 +317,27 @@ export const ENTERPRISE_DEMO_TOPOLOGY: NetworkTopology = {
   routeTables: new Map(),
 };
 
+/**
+ * Where the ten devices stand, on every screen: five to a row, each beside
+ * what it is cabled to. Spread over 1240px they were fitted below the size at
+ * which the canvas folds an area, and on a laptop and a phone the lesson
+ * opened with no device to see (REQ-694).
+ */
+const PLACES: PhonePlaces = {
+  'gw-router': { x: 125, y: 0 },
+  'isp-router': { x: 375, y: 0 },
+  'client-a': { x: 0, y: 150 },
+  'sw-internal': { x: 125, y: 150 },
+  'internal-dns': { x: 250, y: 150 },
+  'client-b': { x: 0, y: 260 },
+  'dhcp-server': { x: 125, y: 260 },
+  'sw-external': { x: 375, y: 150 },
+  'web-server': { x: 500, y: 150 },
+  'ext-dns': { x: 375, y: 260 },
+};
+
+export const ENTERPRISE_DEMO_TOPOLOGY = arrangeForPhone(WIDE_TOPOLOGY, PLACES);
+
 function resolveNodeIp(topology: NetworkTopology, nodeId: string): string | null {
   const node = topology.nodes.find((candidate) => candidate.id === nodeId) ?? null;
   if (!node) return null;
@@ -482,7 +506,12 @@ function EnterpriseActions({ topology }: { topology: NetworkTopology }) {
       .find((node) => node.id === 'gw-router')
       ?.data.interfaces?.find((iface) => iface.id === 'wan0')?.ipAddress ?? null;
   const traceCount = state.traces.length;
-  const progress = stepProgress(results);
+  // What a step shows waits until its packet has been seen to arrive.
+  const inFlight = useJourneyInFlight();
+  const shownResults = useSettled(results, inFlight || isRunning);
+  const shownIp = useSettled(clientIp, inFlight || isRunning);
+  const shownDns = useSettled(dnsRecord?.address ?? null, inFlight || isRunning);
+  const progress = stepProgress(shownResults);
 
   const runAction = async (description: string, action: () => Promise<void>): Promise<void> => {
     if (isRunning) return;
@@ -860,7 +889,9 @@ function EnterpriseActions({ topology }: { topology: NetworkTopology }) {
             lineHeight: 1.5,
           }}
         >
-          {statusText}
+          {inFlight && !isRunning
+            ? t('Sending… watch the diagram.', '送っています…図を見てください。')
+            : statusText}
         </div>
       </div>
 
@@ -897,7 +928,7 @@ function EnterpriseActions({ topology }: { topology: NetworkTopology }) {
           ] as const
         ).map((step) => {
           const status = progress[step.id];
-          const result = results[step.id];
+          const result = shownResults[step.id];
           return (
             <li
               key={step.id}
@@ -988,11 +1019,11 @@ function EnterpriseActions({ topology }: { topology: NetworkTopology }) {
       >
         <MetricCard
           label={t('Client A IP', 'Client A の IP')}
-          value={clientIp ?? t('pending', '未取得')}
+          value={shownIp ?? t('pending', '未取得')}
         />
         <MetricCard
           label={t('DNS Record', 'DNS レコード')}
-          value={dnsRecord?.address ?? t('pending', '未取得')}
+          value={shownDns ?? t('pending', '未取得')}
         />
         <MetricCard label={t('Traces', 'トレース数')} value={String(traceCount)} />
       </div>
@@ -1028,47 +1059,9 @@ function EnterpriseDemoInner({
   return (
     <LessonSplit pinned>
       <LessonCanvas
+        pinnedShare={0.5}
         canvas={<NetlabCanvas nodeDetailsEditable onTopologyChange={onTopologyChange} />}
-      >
-        <LessonNote
-          style={{
-            position: 'absolute',
-            top: 12,
-            left: 12,
-            zIndex: 10,
-            maxWidth: 340,
-            border: '1px solid rgba(20, 184, 166, 0.35)',
-            borderRadius: 10,
-            background: 'color-mix(in srgb, var(--netlab-bg-primary) 88%, transparent)',
-            padding: 12,
-          }}
-        >
-          <div
-            style={{
-              color: 'var(--netlab-text-primary)',
-              fontFamily: 'monospace',
-              fontSize: 13,
-              fontWeight: 700,
-              marginBottom: 6,
-            }}
-          >
-            {t('Enterprise Edge', '企業ネットワークの入口')}
-          </div>
-          <div
-            style={{
-              color: 'var(--netlab-text-primary)',
-              fontFamily: 'monospace',
-              fontSize: 11,
-              lineHeight: 1.5,
-            }}
-          >
-            {t(
-              'Click any node to edit addresses, routes, DHCP scopes, DNS zones, or switch ports in place. Path highlighting is enabled by default so request and response legs remain easy to compare.',
-              '機器を押すと、アドレス・経路・DHCP の配布範囲・DNS のゾーン・スイッチのポートをその場で編集できます。経路のハイライトが最初から有効なので、行きと帰りの通り道を見比べやすくなっています。',
-            )}
-          </div>
-        </LessonNote>
-      </LessonCanvas>
+      />
 
       <LessonPanel
         defaultWidth={520}
@@ -1090,6 +1083,12 @@ function EnterpriseDemoInner({
             padding: 12,
           }}
         >
+          <div data-testid="lesson-brief" style={{ fontSize: 13, lineHeight: 1.7 }}>
+            {t(
+              'Client A starts with no address. Run the steps in order and watch which devices answer: the DHCP server and Internal DNS inside the corporate LAN, then the web server on the Internet through GW-Router. Press a device to read or change its settings.',
+              'Client A は、最初はアドレスを持っていません。順に実行して、どの機器が答えるかを図で見てください。まず社内 LAN の中の DHCP サーバと社内 DNS、次に GW-Router の先、インターネットの Web サーバです。機器を押すと、設定を読んだり変えたりできます。',
+            )}
+          </div>
           <EnterpriseActions topology={topology} />
 
           <div style={{ flex: 1, minHeight: 160 }}>

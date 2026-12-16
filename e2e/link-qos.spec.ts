@@ -8,6 +8,7 @@ test(
   { tag: '@smoke' },
   async ({ page, demoPage }) => {
     await demoPage.goto('/networking/link-qos');
+    await page.getByTestId('link-qos-guess-32').click();
 
     await page.getByTestId(SEL.demo.linkQosBurst).click();
 

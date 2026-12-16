@@ -7,6 +7,8 @@
 import { describe, expect, it } from 'vitest';
 import { INTERFACE_AWARE_TOPOLOGY } from './InterfaceAwareDemo';
 import {
+  exitAnswer,
+  exitWhy,
   interfaceAwareChallenges,
   interfaceAwareLessonActions,
   interfaceAwareObservation,
@@ -24,7 +26,7 @@ function lesson() {
     interfaceAwareChallenges(interfaceAwareObservation(harness.state(), harness.topology));
   const byId = (id: string) => challenges().find((c) => c.id === id)!;
   // The page sends A → B by itself when it opens.
-  return { challenges, byId, sendTo, sendAToB: () => sendTo('client-a', '10.0.0.10') };
+  return { harness, challenges, byId, sendTo, sendAToB: () => sendTo('client-a', '10.0.0.10') };
 }
 
 describe('TC-2890: reverse-exit is reached only by a send that R1 sends out of eth0', () => {
@@ -81,5 +83,23 @@ describe('TC-3064: router-keeps is reached when Client B’s packet to R1’s et
     expect(reached.why.en).toContain('R1’s own address on eth0 (/24)');
     expect(reached.why.en).toContain('though it arrived on eth1');
     expect(reached.why.ja).toContain('R1 自身が eth0 に持つアドレス（/24）');
+  });
+});
+
+describe('TC-3643: the exit-interface question is answered by R1’s hop on the trace', () => {
+  it('A → B leaves eth1; B → A leaves eth0; B → R1’s eth0 address is kept', async () => {
+    const scene = lesson();
+    const read = () => {
+      const observation = interfaceAwareObservation(scene.harness.state(), scene.harness.topology);
+      return { answer: exitAnswer(observation), why: exitWhy(observation) };
+    };
+    await scene.sendAToB();
+    expect(read().answer).toBe('eth1');
+    await scene.sendTo('client-b', '192.168.1.10');
+    expect(read().answer).toBe('eth0');
+    expect(read().why?.en).toContain('192.168.1.10 matches 192.168.1.0/24');
+    await scene.sendTo('client-b', '192.168.1.1');
+    expect(read().answer).toBe('kept');
+    expect(read().why?.ja).toContain('R1 自身が eth0 に持つアドレス');
   });
 });

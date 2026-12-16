@@ -4,7 +4,8 @@ import { renderToStaticMarkup } from 'react-dom/server';
 import Http2Demo from './Http2Demo';
 
 describe('Http2Demo', () => {
-  it('renders the HTTP/2 multiplexing demo controls', () => {
+  // TC-3564: what the page says before anything has been sent (the rest is e2e).
+  it('TC-3564: opens with eight segments to choose from and no outcome', () => {
     const html = renderToStaticMarkup(
       <MemoryRouter>
         <Http2Demo />
@@ -12,7 +13,8 @@ describe('Http2Demo', () => {
     );
 
     expect(html).toContain('HTTP/2 Multiplexing');
-    expect(html).toContain('Enable TCP Loss');
-    expect(html).toContain('h2:frame(DATA)');
+    expect(html.match(/data-testid="h2-segment-\d"/g)).toHaveLength(8);
+    expect(html).not.toContain('data-state="complete"');
+    expect(html).not.toMatch(/stall|head-of-line/i);
   });
 });

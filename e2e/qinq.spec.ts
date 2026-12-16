@@ -23,7 +23,7 @@ test('TC-2547: the S-tag makes a 1522-byte frame 1526 bytes in the core, and a 1
   await expect(page.getByTestId('qq-hop-PE1-P')).toHaveAttribute('data-bytes', '1026');
 });
 
-test('TC-2548: two customers on VLAN 10 stay apart by S-VLAN, leak on one shared VLAN, and two tags give 16 760 836 VLANs', async ({
+test('TC-2548, TC-3593: two customers on VLAN 10 stay apart by S-VLAN, leak on one shared VLAN, and two tags give 16 760 836 VLANs', async ({
   page,
   demoPage,
 }) => {
@@ -33,6 +33,8 @@ test('TC-2548: two customers on VLAN 10 stay apart by S-VLAN, leak on one shared
   await page.getByTestId('qq-who-reveal-button').click();
   await expect(page.getByTestId('qq-who-reveal')).toHaveAttribute('data-right', 'false');
   await expect(page.getByTestId('qq-who-reveal')).toHaveAttribute('data-delivered', 'A2');
+  // TC-3593: who receives it in one shared VLAN is left for the learner to see.
+  await expect(page.getByTestId('qq-who-reveal')).not.toContainText('B2');
   await page.getByTestId('qq-customer-B').click();
   await expect(page.getByTestId('qq-delivered')).toHaveAttribute('data-delivered', 'B2');
   await expect(page.getByTestId('qq-delivered')).toHaveAttribute('data-core-tags', 'S200/C10');

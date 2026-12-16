@@ -227,7 +227,6 @@ function QinqLesson() {
   const shownCustomer = broken ? RULE_BREAK_CUSTOMER : customer;
   const shownMode: Mode = broken ? 'shared-vlan' : mode;
   const mine = journey(shownCustomer, shownMode, payload);
-  const shared = journey('A', 'shared-vlan');
   const fits = maxPayload(coreLimit, 2);
 
   const sizeName = (id: SizeAnswer) =>
@@ -487,8 +486,8 @@ function QinqLesson() {
               data={{ delivered: askedWho.join(',') }}
             >
               {t(
-                `Only ${askedWho.join(', ')}. In the core the frame is in S-VLAN ${S_VLAN.A}; the provider’s switches look only at that outer tag, and only A’s ports belong to S-VLAN ${S_VLAN.A}. The C-VLAN ${CUSTOMER_VLAN} inside is just data to them, so the same ID in another customer’s traffic does not matter. If the provider instead trunked VLAN ${CUSTOMER_VLAN} through as it is, the broadcast would reach ${shared.deliveredTo.join(' and ')}: try it below.`,
-                `${askedWho.join('、')} だけです。コアの中でこのフレームは S-VLAN ${S_VLAN.A} にいます。事業者のスイッチは外側のタグだけを見ていて、S-VLAN ${S_VLAN.A} に属するのは A 社のポートだけです。内側の C-VLAN ${CUSTOMER_VLAN} は事業者にとってただのデータなので、ほかの顧客が同じ ID を使っていても関係ありません。もし事業者が VLAN ${CUSTOMER_VLAN} をそのまま通していたら、ブロードキャストは ${shared.deliveredTo.join(' と ')} に届きます。下で試してください。`,
+                `Only ${askedWho.join(', ')}. In the core the frame is in S-VLAN ${S_VLAN.A}; the provider’s switches look only at that outer tag, and only A’s ports belong to S-VLAN ${S_VLAN.A}. The C-VLAN ${CUSTOMER_VLAN} inside is just data to them, so the same ID in another customer’s traffic does not matter. What if the provider trunked VLAN ${CUSTOMER_VLAN} through as it is, with no outer tag? Choose that below and see who receives it.`,
+                `${askedWho.join('、')} だけです。コアの中でこのフレームは S-VLAN ${S_VLAN.A} にいます。事業者のスイッチは外側のタグだけを見ていて、S-VLAN ${S_VLAN.A} に属するのは A 社のポートだけです。内側の C-VLAN ${CUSTOMER_VLAN} は事業者にとってただのデータなので、ほかの顧客が同じ ID を使っていても関係ありません。では、事業者が外側のタグを付けずに VLAN ${CUSTOMER_VLAN} をそのまま通していたら？ 下で選んで、だれに届くか確かめてください。`,
               )}
             </Reveal>
             <div

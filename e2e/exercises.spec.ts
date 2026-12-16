@@ -863,7 +863,7 @@ test.describe('placement and the record', () => {
     await solveHost(page);
 
     await demoPage.goto('/exercises/report');
-    await expect(page.getByTestId(X.reportExport)).toContainText('1 attempts');
+    await expect(page.getByTestId(X.reportExport)).toContainText('1 attempt is recorded');
     const [download] = await Promise.all([
       page.waitForEvent('download'),
       page.getByTestId(X.reportDownload).click(),
@@ -1005,7 +1005,7 @@ test.describe('placement and the record', () => {
     await solveHost(page);
     await demoPage.goto('/exercises/report');
     await page.getByTestId(X.reportClear).click();
-    await expect(page.getByTestId(X.reportExport)).toContainText('1 attempts');
+    await expect(page.getByTestId(X.reportExport)).toContainText('1 attempt is recorded');
     await page.getByTestId(X.reportClearYes).click();
     await expect(page.getByTestId(X.reportExport)).toContainText('0 attempts');
     await page.reload();

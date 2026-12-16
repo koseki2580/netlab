@@ -3,7 +3,7 @@ import { describe, expect, it } from 'vitest';
 import { enrichTopology } from '../../src/cli/runtime';
 import { HookEngine } from '../../src/hooks/HookEngine';
 import { MainThreadEngine } from '../../src/simulation/worker/MainThreadEngine';
-import { readSrPath, srTopology, type SrPolicy } from './srLesson';
+import { pathCost, readSrPath, srTopology, type SrPolicy } from './srLesson';
 
 async function path(policy: SrPolicy) {
   const engine = new MainThreadEngine(enrichTopology(srTopology(policy)), new HookEngine());
@@ -37,5 +37,19 @@ describe('TC-1812: the core keeps no per-path state', () => {
         .nodes.filter((node) => ['r2', 'r3', 'r4'].includes(node.id))
         .map((node) => node.data.mpls);
     expect(tables('via-r3')).toEqual(tables('shortest'));
+  });
+});
+
+describe('TC-3552: the link costs the lesson gives lead to the paths its tables use (REQ-646)', () => {
+  it('R1 to R4 is cheapest through R2, 20 against 30, and R1 to R3 is the direct link', async () => {
+    expect(pathCost(['r1', 'r2', 'r4'])).toBe(20);
+    expect(pathCost(['r1', 'r3', 'r4'])).toBe(30);
+    expect((await path('shortest')).routers).toEqual(['R1', 'R2', 'R4']);
+    expect(pathCost(['r1', 'r3'])).toBeLessThan(pathCost(['r1', 'r2', 'r4', 'r3']));
+    expect(pathCost(['r3', 'r4'])).toBeLessThan(pathCost(['r3', 'r1', 'r2', 'r4']));
+  });
+
+  it('two routers without a link between them have no cost', () => {
+    expect(pathCost(['r1', 'r4'])).toBe(Infinity);
   });
 });

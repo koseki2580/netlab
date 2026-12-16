@@ -60,7 +60,7 @@ describe('TC-3291: the HTTP/2-over-TCP column uses one connection-wide order for
 
 describe('TC-3292: the brief speaks of the stream the learner chose', () => {
   it('loss on stream 8 names 8 and /c as waiting and 0, 4 and 12 as completing', () => {
-    const brief = http3Brief(8n);
+    const brief = http3Brief(8n, true);
     expect(brief.en).toContain('The loss here hits stream 8 (/c)');
     expect(brief.en).toContain('0, 4 and 12');
     expect(brief.en).not.toContain('stream 4;');
@@ -69,8 +69,19 @@ describe('TC-3292: the brief speaks of the stream the learner chose', () => {
   });
 
   it('no loss chosen: says no packet is lost yet and names no stream as waiting', () => {
-    const brief = http3Brief(null);
+    const brief = http3Brief(null, false);
     expect(brief.en).toContain('No packet is lost yet');
     expect(brief.en).not.toContain('The loss here hits');
+  });
+});
+
+describe('TC-3574: the brief keeps the outcome back until the loss has been run', () => {
+  it('before Run it names the lost stream and asks; after Run it says who waits and who completes', () => {
+    const before = http3Brief(8n, false);
+    expect(before.en).toContain('stream 8 (/c)');
+    expect(before.en).not.toMatch(/complete|0, 4 and 12\b.*without/);
+    expect(before.ja).toContain('ストリーム 8（/c）');
+    expect(before.ja).not.toContain('完了');
+    expect(http3Brief(8n, true).en).toContain('0, 4 and 12 complete without waiting');
   });
 });

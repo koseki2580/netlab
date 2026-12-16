@@ -1,8 +1,15 @@
 import { useT } from '../localeContext';
 import { useState, type CSSProperties } from 'react';
-import { NetlabProvider } from '../components/PhoneNetlabProvider';
+import { NetlabProvider } from '../../src/components/NetlabProvider';
 import { NetlabCanvas } from '../../src/components/NetlabCanvas';
-import { LessonCanvas, LessonNote, LessonPanel, LessonSplit } from '../components/LessonPanel';
+import {
+  LessonCanvas,
+  LessonNote,
+  LessonPanel,
+  LessonSplit,
+  usePhoneTopology,
+  type PhonePositions,
+} from '../components/LessonPanel';
 import { useNetlabContext } from '../../src/components/NetlabContext';
 import { HopInspector } from '../../src/components/simulation/HopInspector';
 import { PacketTimeline } from '../../src/components/simulation/PacketTimeline';
@@ -185,6 +192,25 @@ const VLAN_TOPOLOGY: NetworkTopology = {
 
 export const VLAN_DEMO_TOPOLOGY = VLAN_TOPOLOGY;
 
+/**
+ * On a phone: VLAN 10 down the left, VLAN 20 down the right, SW1 between them
+ * and R1 under it, so no link passes through a device it does not connect
+ * (REQ-665). Three to a row drew A1's and B1's links through A2.
+ */
+export const VLAN_PHONE_POSITIONS: PhonePositions = {
+  'host-a1': { x: 0, y: 0 },
+  'host-a2': { x: 0, y: 110 },
+  'host-b1': { x: 250, y: 0 },
+  'host-b2': { x: 250, y: 110 },
+  'switch-1': { x: 125, y: 110 },
+  'router-1': { x: 125, y: 220 },
+};
+/**
+ * Three rows of devices (SW1's five links leave no clean way in two), drawn
+ * above the zoom buttons: at 350 the names and addresses were 7.4px (TC-721).
+ */
+const PHONE_CANVAS_HEIGHT = 380;
+
 const BTN_BASE: CSSProperties = {
   padding: '7px 12px',
   borderRadius: 6,
@@ -333,7 +359,7 @@ function VlanDemoInner() {
 
   return (
     <LessonSplit>
-      <LessonCanvas canvas={<NetlabCanvas />}>
+      <LessonCanvas narrowHeight={PHONE_CANVAS_HEIGHT} canvas={<NetlabCanvas />}>
         {isNarrow ? (
           <LessonNote
             style={{
@@ -574,12 +600,13 @@ function VlanDemoInner() {
 }
 
 export default function VlanDemo() {
+  const phone = usePhoneTopology(VLAN_TOPOLOGY, VLAN_PHONE_POSITIONS);
   return (
     <DemoShell
       title="VLAN (802.1Q)"
       desc="Access/trunk segmentation with router-on-a-stick inter-VLAN routing"
     >
-      <NetlabProvider topology={VLAN_TOPOLOGY}>
+      <NetlabProvider key={phone.layout} topology={phone.topology}>
         <FailureProvider>
           <SimulationProvider autoRecompute>
             <VlanDemoInner />

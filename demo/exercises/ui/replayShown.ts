@@ -28,11 +28,19 @@ const OWN_WORDS = {
     'simulation.linkState.down': 'unplugged cable',
     'simulation.linkState.downHint': 'This cable is unplugged. Nothing crosses it.',
     'simulation.packetStory.marker': 'Where it is now',
+    'simulation.packetStory.markerAt': 'It is at {{node}} now',
+    'simulation.packetStory.newFrame':
+      'Sent on in a new frame\nsource MAC {{src}}\ndestination MAC {{dst}}',
+    'simulation.packetStory.newPacket': 'The reply starts again\nwith its own {{ttl}}',
   },
   ja: {
     'simulation.linkState.down': 'ぬけているケーブル',
     'simulation.linkState.downHint': 'このケーブルはぬけていて、何も通りません。',
     'simulation.packetStory.marker': '送ったものの現在地',
+    'simulation.packetStory.markerAt': 'いま {{node}} にあります',
+    'simulation.packetStory.newFrame':
+      '新しいフレームに入れて送り出します\n送信元 MAC {{src}}\n宛先 MAC {{dst}}',
+    'simulation.packetStory.newPacket': '返事は新しく送り直されます\n{{ttl}} から始まります',
   },
 } as const;
 

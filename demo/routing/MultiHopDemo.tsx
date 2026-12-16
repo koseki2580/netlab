@@ -211,7 +211,7 @@ export default function MultiHopDemo() {
                       {diagramNoteRules(routerSideNotes(TOPOLOGY), CANVAS_SCOPE).join('\n')}
                     </style>
                   )}
-                  <NetlabCanvas />
+                  <NetlabCanvas showPacketFacts />
                 </>
               }
             >

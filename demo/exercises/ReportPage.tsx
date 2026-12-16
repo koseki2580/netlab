@@ -1,17 +1,37 @@
-import { useState } from 'react';
+import { useRef, useState, type CSSProperties } from 'react';
 import { Link } from 'react-router-dom';
 import { useGalleryLocale, useT } from '../localeContext';
-import { levelTemplates } from './exerciseSource';
-import type { AttemptStore } from './store/attemptStore';
-import { EXERCISE_LEVELS, estimatedLevel, explain, headline, levelSummary } from './store/estimate';
+import { OFFERED_LEVELS, levelTemplates } from './exerciseSource';
+import {
+  PACKET_LEVEL_NAMES,
+  PACKET_LEVELS,
+  PACKET_SCOPE,
+  packetLevelPath,
+  packetSummary,
+} from './packet/packetSource';
+import { parseExerciseState, type AttemptStore } from './store/attemptStore';
+import { estimatedLevel, explain, headline, levelSummary } from './store/estimate';
 import { cycleReport, type CycleSetCount } from './store/studyCycle';
 import { CeilingNote } from './ui/CeilingNote';
 import { lessonTitle } from './ui/lessonTitle';
-import { ExerciseShell, LEVEL_NAMES } from './ui/pageParts';
+import { ExerciseShell, LEVEL_NAMES, MEASURE_FIRST } from './ui/pageParts';
 import { CARD, COLUMN, LINK, MUTED, PAGE, SECONDARY } from './ui/styles';
 import { StorageNotice, useExerciseStore } from './ui/useExerciseStore';
 
 type Copied = 'idle' | 'copied' | 'failed';
+
+/** How loading a saved record went. */
+type Loaded =
+  | { readonly ok: true; readonly attempts: number; readonly dropped: number }
+  | { readonly ok: false; readonly newer: boolean };
+
+const TAP: CSSProperties = {
+  ...LINK,
+  display: 'inline-flex',
+  alignItems: 'center',
+  minHeight: 44,
+  fontWeight: 700,
+};
 
 /**
  * The learner's record: each level in one sentence, every before/after cycle
@@ -23,6 +43,13 @@ export function ReportPageBody({ store: injected }: { store?: AttemptStore }) {
   const { store, state } = useExerciseStore(injected);
   const [copied, setCopied] = useState<Copied>('idle');
   const [confirming, setConfirming] = useState(false);
+  const packet = useExerciseStore(injected, 'packet');
+  // The file holds both tracks, so the count beside it does too.
+  const recorded = state.attempts.length + packet.state.attempts.length;
+  const fileRef = useRef<HTMLInputElement>(null);
+  const [loaded, setLoaded] = useState<Loaded | null>(null);
+  /** A readable record waiting for a yes, because it replaces what is here. */
+  const [waiting, setWaiting] = useState<{ text: string; attempts: number } | null>(null);
   const estimate = estimatedLevel(state.attempts, state.placement);
 
   const count = (set: CycleSetCount) =>
@@ -35,6 +62,25 @@ export function ReportPageBody({ store: injected }: { store?: AttemptStore }) {
     link.download = 'netlab-exercises.json';
     link.click();
     URL.revokeObjectURL(url);
+  };
+  const load = (text: string) => {
+    setWaiting(null);
+    const result = store.importJson(text);
+    setLoaded(result.ok ? result : { ok: false, newer: result.reason === 'future-version' });
+  };
+  /** A file that cannot be read changes nothing; one that can asks before it replaces a record. */
+  const choose = (file: File) => {
+    const reader = new FileReader();
+    reader.onload = () => {
+      const text = String(reader.result);
+      const parsed = parseExerciseState(text);
+      setLoaded(null);
+      if (parsed.kind === 'ok' && recorded > 0)
+        setWaiting({ text, attempts: parsed.state.attempts.length });
+      else load(text);
+    };
+    reader.onerror = () => setLoaded({ ok: false, newer: false });
+    reader.readAsText(file);
   };
   const copy = () => {
     navigator.clipboard.writeText(store.exportJson()).then(
@@ -66,11 +112,15 @@ export function ReportPageBody({ store: injected }: { store?: AttemptStore }) {
               ? t('No level is cleared yet.', '達成したレベルは、まだありません。')
               : t(`Cleared up to level ${estimate}.`, `レベル ${estimate} まで達成しています。`)}
           </p>
-          {EXERCISE_LEVELS.map((level) => (
+          {OFFERED_LEVELS.map((level) => (
             <div key={level} data-testid={`report-level-${level}`}>
-              <strong>
-                {t(`Level ${level}`, `レベル ${level}`)} — {LEVEL_NAMES[level][locale]}
-              </strong>
+              <Link
+                to={`/exercises/level/${level}`}
+                data-testid={`report-level-link-${level}`}
+                style={TAP}
+              >
+                {t(`Level ${level}`, `レベル ${level}`)} — {LEVEL_NAMES[level][locale]} →
+              </Link>
               <p style={{ margin: '2px 0 0', fontWeight: 700 }}>
                 {headline(levelSummary(state.attempts, level), locale)}
               </p>
@@ -81,6 +131,29 @@ export function ReportPageBody({ store: injected }: { store?: AttemptStore }) {
           ))}
         </section>
 
+        <section data-testid="report-packet-levels" style={{ ...CARD, display: 'grid', gap: 10 }}>
+          <h2 style={{ margin: 0, fontSize: 18 }}>{t('Packet exercises', 'パケットの実習')}</h2>
+          {PACKET_LEVELS.map((level) => {
+            const summary = packetSummary(packet.state.attempts, level);
+            return (
+              <div key={level} data-testid={`report-packet-${level}`}>
+                <Link
+                  to={packetLevelPath(level)}
+                  data-testid={`report-packet-link-${level}`}
+                  style={TAP}
+                >
+                  {t(`Packet level ${level}`, `パケット レベル ${level}`)} —{' '}
+                  {PACKET_LEVEL_NAMES[level][locale]} →
+                </Link>
+                <p style={{ margin: '2px 0 0', fontWeight: 700 }}>{headline(summary, locale)}</p>
+                <p style={{ ...MUTED, margin: '2px 0 0', fontSize: 14 }}>
+                  {explain(summary, locale, PACKET_SCOPE)}
+                </p>
+              </div>
+            );
+          })}
+        </section>
+
         <section data-testid="report-cycles" style={{ ...CARD, display: 'grid', gap: 12 }}>
           <h2 style={{ margin: 0, fontSize: 18 }}>
             {t('Before and after studying', '学ぶ前と、学んだあと')}
@@ -88,8 +161,8 @@ export function ReportPageBody({ store: injected }: { store?: AttemptStore }) {
           {state.cycles.length === 0 ? (
             <p style={{ margin: 0 }}>
               {t(
-                'Nothing measured yet. On a level’s page, “Measure before studying” starts a comparison.',
-                'まだ測っていません。レベルのページの「学ぶ前に測る」から始められます。',
+                `Nothing measured yet. On a level’s page, “${MEASURE_FIRST.en}” starts a comparison.`,
+                `まだ測っていません。レベルのページの「${MEASURE_FIRST.ja}」から始められます。`,
               )}
             </p>
           ) : (
@@ -168,8 +241,8 @@ export function ReportPageBody({ store: injected }: { store?: AttemptStore }) {
           </h2>
           <p style={{ margin: 0 }}>
             {t(
-              `${state.attempts.length} attempts are recorded in this browser.`,
-              `このブラウザに、${state.attempts.length} 回分の記録があります。`,
+              `${recorded} ${recorded === 1 ? 'attempt is' : 'attempts are'} recorded in this browser. The file holds the hands-on and packet exercises; the course, the tests and the concept checks are not in it.`,
+              `このブラウザに、${recorded} 回分の記録があります。ファイルに入るのは実習問題とパケットの実習の記録です。入門コース、テスト、理解度チェックの記録は入りません。`,
             )}
           </p>
           <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap' }}>
@@ -184,6 +257,27 @@ export function ReportPageBody({ store: injected }: { store?: AttemptStore }) {
             <button type="button" data-testid="report-copy" onClick={copy} style={SECONDARY}>
               {t('Copy', 'コピーする')}
             </button>
+            <button
+              type="button"
+              data-testid="report-load"
+              onClick={() => fileRef.current?.click()}
+              style={SECONDARY}
+            >
+              {t('Load a saved file', '保存したファイルを読み込む')}
+            </button>
+            <input
+              ref={fileRef}
+              type="file"
+              accept="application/json,.json"
+              data-testid="report-load-file"
+              hidden
+              onChange={(event) => {
+                const file = event.target.files?.[0];
+                if (file) choose(file);
+                // The same file can then be chosen again.
+                event.target.value = '';
+              }}
+            />
             {confirming ? null : (
               <button
                 type="button"
@@ -205,6 +299,63 @@ export function ReportPageBody({ store: injected }: { store?: AttemptStore }) {
                   )
                 : ''}
           </p>
+          <p data-testid="report-load-status" role="status" style={{ margin: 0 }}>
+            {loaded === null
+              ? ''
+              : loaded.ok
+                ? t(
+                    `✓ Loaded: ${loaded.attempts} ${loaded.attempts === 1 ? 'attempt' : 'attempts'}.`,
+                    `✓ ${loaded.attempts} 回分の記録を読み込みました。`,
+                  ) +
+                  (loaded.dropped > 0
+                    ? t(
+                        ` ${loaded.dropped} more could not be read.`,
+                        `ほかの ${loaded.dropped} 件は読めませんでした。`,
+                      )
+                    : '')
+                : loaded.newer
+                  ? t(
+                      'This file was saved by a newer version of this app. Nothing was changed.',
+                      'このファイルは、新しい版のアプリで保存されたものです。いまの記録は変えていません。',
+                    )
+                  : t(
+                      'This is not a record file saved on this page. Nothing was changed.',
+                      'このページで保存した記録のファイルではありません。いまの記録は変えていません。',
+                    )}
+          </p>
+          {waiting ? (
+            <div
+              data-testid="report-load-confirm"
+              role="group"
+              aria-label={t('Replace the record?', '記録を入れかえますか？')}
+              style={{ display: 'grid', gap: 8 }}
+            >
+              <p style={{ margin: 0 }}>
+                {t(
+                  `The file holds ${waiting.attempts} attempts. Loading it replaces the ${recorded} recorded in this browser.`,
+                  `ファイルには ${waiting.attempts} 回分の記録があります。読み込むと、このブラウザの ${recorded} 回分の記録と入れかわります。`,
+                )}
+              </p>
+              <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap' }}>
+                <button
+                  type="button"
+                  data-testid="report-load-yes"
+                  onClick={() => load(waiting.text)}
+                  style={{ ...SECONDARY, borderColor: 'var(--netlab-accent-orange)' }}
+                >
+                  {t('Yes, replace it', 'はい、入れかえる')}
+                </button>
+                <button
+                  type="button"
+                  data-testid="report-load-no"
+                  onClick={() => setWaiting(null)}
+                  style={SECONDARY}
+                >
+                  {t('No, keep what is here', 'いいえ、いまの記録を残す')}
+                </button>
+              </div>
+            </div>
+          ) : null}
           {confirming ? (
             <div
               data-testid="report-clear-confirm"

@@ -1,15 +1,9 @@
 import { Link } from 'react-router-dom';
 import { useGalleryLocale, useT } from '../../localeContext';
 import { levelTemplates, nextOfKind } from '../exerciseSource';
-import {
-  explain,
-  headline,
-  quotedTitle,
-  stillMissing,
-  whatNext,
-  type LevelSummary,
-} from '../store/estimate';
+import { explain, headline, quotedTitle, stillMissing, type LevelSummary } from '../store/estimate';
 import type { AttemptRecord } from '../store/types';
+import { NextOnPath } from './NextOnPath';
 import { exercisePath } from './pageParts';
 import { LINK, MUTED } from './styles';
 
@@ -36,7 +30,6 @@ export function LevelLines({
     locale,
     (id) => levelTemplates(level).find((template) => template.id === id)?.title,
   );
-  const next = whatNext(summary, locale);
   // One or two kinds left: each is named with the way straight to it. (A
   // learner with one kind left waited nine exercises for it to come round.)
   const few =
@@ -86,17 +79,8 @@ export function LevelLines({
           {missing}
         </p>
       ) : null}
-      {next !== null ? (
-        <p data-testid={`exercises-level-next-${level}`} style={{ margin: 0, lineHeight: 1.6 }}>
-          {next}{' '}
-          <Link
-            to="/course/exam"
-            data-testid={`exercises-level-exam-${level}`}
-            style={{ ...LINK, display: 'inline-flex', alignItems: 'center', minHeight: 44 }}
-          >
-            {t('Go to the final test', '修了テストへ')}
-          </Link>
-        </p>
+      {summary.status === 'cleared' && level !== 5 ? (
+        <NextOnPath after={{ kind: 'config', level }} testId={`exercises-level-next-${level}`} />
       ) : null}
       <details data-testid={`exercises-level-rule-${level}`}>
         <summary style={{ cursor: 'pointer', minHeight: 32, fontSize: 14 }}>

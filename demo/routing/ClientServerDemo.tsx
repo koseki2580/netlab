@@ -13,6 +13,7 @@ import { LessonCanvas, LessonPanel, LessonSplit } from '../components/LessonPane
 import type { NetworkTopology } from '../../src/types/topology';
 import type { NetworkArea } from '../../src/types/areas';
 import { encodeTopology, decodeTopology } from '../../src/utils/topology-url';
+import { useJourneyInFlight } from '../../src/components/simulation/usePacketInFlight';
 import DemoShell from '../DemoShell';
 import { readLearningLocale } from '../learning/learningLocale';
 import { useT } from '../localeContext';
@@ -256,6 +257,11 @@ function ClientServerBrief() {
   const t = useT();
   const { state } = useSimulation();
   const trace = state.traces[state.traces.length - 1];
+  // Said once the packet has been seen to arrive, not while it is on its way.
+  const inFlight = useJourneyInFlight();
+  const arrived =
+    trace?.status === 'delivered' &&
+    (state.currentStep < 0 ? !inFlight : state.currentStep >= trace.hops.length - 1);
   // The devices the packet passed, each once and in order; the router's own
   // address lookup (ARP) happens beside the path, not along it.
   const route: string[] = [];
@@ -298,7 +304,7 @@ function ClientServerBrief() {
           'R-1 は経路表（行き先の一覧）から 203.0.113.10 に合う行を選び、その側へ送り出します。',
         )}
       </div>
-      {trace?.status === 'delivered' ? (
+      {arrived ? (
         <div
           data-testid="client-server-result"
           style={{ marginTop: 8, fontWeight: 700, color: 'var(--netlab-accent-green)' }}

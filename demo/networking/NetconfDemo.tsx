@@ -30,8 +30,10 @@ import {
   TIMEOUT_RANGE,
   confirmedFor,
   netconfChallenges,
+  survivingTrials,
   type Trial,
 } from './netconfChallenges';
+import { PredictAndSend } from './PredictAndSend';
 
 type Answer = 'accepted' | 'clamped' | 'before-error' | 'nothing';
 const ANSWERS: readonly Answer[] = ['accepted', 'clamped', 'nothing', 'before-error'];
@@ -39,6 +41,8 @@ const METHODS: readonly Method[] = ['netconf', 'netconf-all-or-none', 'cli'];
 const TRIALS: readonly Trial[] = ['mtu', 'shut-mgmt'];
 
 const DEVICES = startingDevices();
+/** The confirmed commits still in force once the default timeout is over (REQ-685). */
+const KEPT = survivingTrials(DEFAULT_CONFIRM_TIMEOUT_S);
 const ASKED_DESCRIPTION = 'uplink to core';
 const ASKED_MTU = '10000';
 const askedAddress = (name: string) => `10.1.${name.slice(1)}.1/24`;
@@ -88,6 +92,7 @@ function NetconfLesson() {
   const t = useT();
   const [guess, setGuess] = useState<Answer | null>(null);
   const [revealed, setRevealed] = useState(false);
+  const [trialsShown, setTrialsShown] = useState(false);
   const [method, setMethod] = useState<Method>('netconf');
   const [description, setDescription] = useState(ASKED_DESCRIPTION);
   const [mtus, setMtus] = useState<Record<string, string>>({
@@ -452,6 +457,42 @@ function NetconfLesson() {
               `正しい形の変更でも、内容がまちがっていることはあります。<commit><confirmed/> を使うと変更はすぐ反映されますが、confirm-timeout（初期値 ${DEFAULT_CONFIRM_TIMEOUT_S} 秒）以内に確定のための 2 回目の <commit> が来なければ、ルータは自分で元の設定に戻します。ここではスクリプトが、eth0 経由で R2 にまだ届くなら、commit の ${CONFIRM_AFTER_S} 秒後に確定を送ります。`,
             )}
           </p>
+        </div>
+      ) : null}
+
+      {revealed ? (
+        <PredictAndSend
+          prefix="nc-trials"
+          questions={[
+            {
+              id: 'kept',
+              question: {
+                en: `The script tries two confirmed commits on R2, one at a time, each with a ${DEFAULT_CONFIRM_TIMEOUT_S} s timeout: one raises eth1’s MTU, the other shuts eth0, the port the script reaches R2 through. Nobody touches R2. Which change is still in force an hour after its commit?`,
+                ja: `スクリプトが R2 で 2 つの confirmed commit を 1 つずつ試します。タイムアウトはどちらも ${DEFAULT_CONFIRM_TIMEOUT_S} 秒です。1 つは eth1 の MTU を上げ、もう 1 つは eth0（スクリプトが R2 につないでいるポート）を止めます。人は R2 に触りません。commit から 1 時間後も残っている変更は？`,
+              },
+              options: [
+                { id: 'both', label: { en: 'Both', ja: '両方' } },
+                { id: 'mtu', label: { en: 'The MTU change only', ja: 'MTU の変更だけ' } },
+                { id: 'shut-mgmt', label: { en: 'The eth0 change only', ja: 'eth0 の変更だけ' } },
+                { id: 'none', label: { en: 'Neither', ja: 'どちらも残らない' } },
+              ],
+              answer: KEPT.length === TRIALS.length ? 'both' : (KEPT[0] ?? 'none'),
+            },
+          ]}
+          sendLabel={{ en: 'Commit both, one at a time', ja: '2 つを 1 つずつ commit する' }}
+          onSend={() => setTrialsShown(true)}
+          onAgain={() => setTrialsShown(false)}
+          revealed={trialsShown}
+          sending={false}
+          why={{
+            en: `The MTU change leaves eth0 alone, so the confirmation arrives at ${CONFIRM_AFTER_S} s and the change stays. Shutting eth0 cuts the script off, its confirmation never arrives, and R2 undoes the change: a mistake that locks you out repairs itself.`,
+            ja: `MTU の変更では eth0 はそのままなので、${CONFIRM_AFTER_S} 秒後に確定が届き、変更は残ります。eth0 を止めるとスクリプトは R2 に届かなくなり、確定が来ないので、R2 は変更を元に戻します。自分を締め出すまちがいも、自然に直ります。`,
+          }}
+        />
+      ) : null}
+
+      {trialsShown ? (
+        <div style={LESSON_CARD} data-testid="nc-trials-card">
           <div role="tablist" style={{ display: 'flex', gap: 6, flexWrap: 'wrap' }}>
             {TRIALS.map((x) => (
               <button
@@ -507,6 +548,12 @@ function NetconfLesson() {
                   `Confirmed at ${confirmed.confirmedAtS} s, within the ${timeoutS} s timeout: the change stays (eth1 MTU ${confirmed.running.eth1!.mtu}).`,
                   `${confirmed.confirmedAtS} 秒後、タイムアウト ${timeoutS} 秒以内に確定しました。変更は残ります（eth1 の MTU は ${confirmed.running.eth1!.mtu}）。`,
                 )}
+          </p>
+          <p style={{ margin: '8px 0 0', fontSize: 13, color: 'var(--netlab-text-secondary)' }}>
+            {t(
+              'The timeout is the latest moment. If the NETCONF session that made the commit ends sooner, for any reason, the router must restore the configuration then, unless the commit carried <persist> (RFC 6241 §8.4.1). Here R2 has not noticed the broken session before the timeout.',
+              'タイムアウトは、いちばん遅い場合の時刻です。commit をした NETCONF のセッションがそれより先に（理由を問わず）終わると、ルータはその時点で元の設定に戻さなければなりません。commit に <persist> を付けていれば別です（RFC 6241 §8.4.1）。ここでは、セッションが切れたことに R2 がタイムアウトまで気づかないものとしています。',
+            )}
           </p>
         </div>
       ) : null}

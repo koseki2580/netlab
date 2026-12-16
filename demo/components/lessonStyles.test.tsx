@@ -1,4 +1,5 @@
 /* @vitest-environment jsdom */
+import { afterFirstDrop } from '../networking/l4s';
 import { act } from 'react';
 import { createRoot, type Root } from 'react-dom/client';
 import { MemoryRouter } from 'react-router-dom';
@@ -145,17 +146,19 @@ describe('prediction marks (TC-2360)', () => {
           </MemoryRouter>,
         ),
       );
+      // The shares offered: the right one (classic TCP after its drop), a full line and a half.
+      const right = String(afterFirstDrop('classic-shallow').usedPct);
       const option = (id: string) =>
         container!.querySelector<HTMLButtonElement>(`[data-testid="l4s-guess-${id}"]`)!;
-      act(() => option('classic-deep').click());
-      expect(option('classic-deep').textContent).toMatch(/^✓ /);
+      act(() => option('100').click());
+      expect(option('100').textContent).toMatch(/^✓ /);
       act(() =>
         container!.querySelector<HTMLButtonElement>('[data-testid="l4s-reveal-button"]')!.click(),
       );
-      expect(option('classic-deep').textContent).toMatch(/^✗ /);
-      expect(option('classic-deep').getAttribute('aria-checked')).toBe('true');
-      expect(option('l4s').textContent).toMatch(/^✓ /);
-      expect(option('classic-shallow').textContent).not.toMatch(/^[✓✗]/);
+      expect(option('100').textContent).toMatch(/^✗ /);
+      expect(option('100').getAttribute('aria-checked')).toBe('true');
+      expect(option(right).textContent).toMatch(/^✓ /);
+      expect(option('50').textContent).not.toMatch(/^[✓✗]/);
     });
   });
 });

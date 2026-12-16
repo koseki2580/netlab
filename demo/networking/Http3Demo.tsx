@@ -33,6 +33,8 @@ function Http3DemoInner() {
   // REQ-530: nothing is sent, and no outcome shown, until the learner presses Run;
   // choosing another loss puts the requests back to "not sent yet".
   const [ran, setRan] = useState(false);
+  // The mechanism is explained once the learner has seen a loss (REQ-656).
+  const [seenLoss, setSeenLoss] = useState(false);
   // REQ-451: the loss (and whether it had been run) the learner had before the
   // rule was turned off; undefined while it is on.
   const [beforeBreak, setBeforeBreak] = useState<
@@ -45,7 +47,7 @@ function Http3DemoInner() {
   const shown = ran || broken;
   const comparison = http2Comparison(lost);
   const steps = http3FrameSteps(lost);
-  const brief = http3Brief(lost);
+  const brief = http3Brief(lost, shown);
   const choose = (next: bigint | null) => {
     setLost(next);
     setRan(false);
@@ -90,13 +92,22 @@ function Http3DemoInner() {
           }}
         >
           <strong>
-            {t('Why a loss here stalls only one stream', 'ここではロスが 1 本だけを止める理由')}
+            {t(
+              'One packet is lost. Who waits under HTTP/3, and who under HTTP/2?',
+              'パケットが 1 つ失われると、HTTP/3 では誰が待ち、HTTP/2 では誰が待つでしょう？',
+            )}
           </strong>
           <div>
             {t(
-              'HTTP/3 runs over QUIC, which runs over UDP instead of TCP. QUIC numbers and recovers each stream on its own, so a lost packet holds up only the stream whose data it carried; the others are delivered at once. The HTTP/2 column below shows the same loss over one TCP connection, which hands on bytes only in order.',
-              'HTTP/3 は TCP ではなく、UDP の上の QUIC で動きます。QUIC はストリームごとに番号を付けて別々に回復するので、失われたパケットが止めるのは、そのデータを運んでいたストリームだけです。ほかのストリームはすぐ届きます。下の HTTP/2 の列は、同じロスがバイトを順番どおりにしか渡さない 1 本の TCP 接続で起きた場合です。',
+              'HTTP/3 runs over QUIC, which runs over UDP instead of TCP. QUIC numbers the bytes of each stream separately; TCP numbers all the bytes of a connection in one sequence. The table below sends the same four requests both ways.',
+              'HTTP/3 は TCP ではなく、UDP の上の QUIC で動きます。QUIC はストリームごとに別々の番号をバイトに付け、TCP は接続全体のバイトに 1 続きの番号を付けます。下の表では、同じ 4 つのリクエストを両方で送ります。',
             )}
+            {seenLoss
+              ? t(
+                  ' So in QUIC a lost packet holds up only the stream whose data it carried, and the others are delivered at once. TCP hands on bytes only in order, so everything behind the gap waits.',
+                  'だから QUIC では、失われたパケットが止めるのは、そのデータを運んでいたストリームだけで、ほかはすぐ渡されます。TCP は順番どおりにしか渡さないので、穴の後ろはすべて待ちます。',
+                )
+              : null}
           </div>
           <div data-testid="h3-brief-loss">{t(brief.en, brief.ja)}</div>
         </div>
@@ -138,7 +149,10 @@ function Http3DemoInner() {
           data-testid="h3-run"
           style={{ ...LESSON_TEAL_BUTTON, marginTop: 8 }}
           disabled={broken}
-          onClick={() => setRan(true)}
+          onClick={() => {
+            setRan(true);
+            if (loss) setSeenLoss(true);
+          }}
         >
           {ran
             ? t('Run again', 'もう一度実行')
@@ -225,21 +239,23 @@ function Http3DemoInner() {
             </p>
           ) : null}
         </div>
-        <div style={{ marginTop: 12 }}>
-          <RuleBreak
-            id={ruleBreak.id}
-            rule={ruleBreak.rule}
-            question={ruleBreak.question}
-            options={ruleBreak.options}
-            answer={ruleBreak.answer}
-            broken={broken}
-            onBreak={breakRule}
-            showTestId="h3-streams"
-            withRule={ruleBreak.withRule}
-            withoutRule={ruleBreak.withoutRule}
-            protects={ruleBreak.protects}
-          />
-        </div>
+        {seenLoss || broken ? (
+          <div style={{ marginTop: 12 }}>
+            <RuleBreak
+              id={ruleBreak.id}
+              rule={ruleBreak.rule}
+              question={ruleBreak.question}
+              options={ruleBreak.options}
+              answer={ruleBreak.answer}
+              broken={broken}
+              onBreak={breakRule}
+              showTestId="h3-streams"
+              withRule={ruleBreak.withRule}
+              withoutRule={ruleBreak.withoutRule}
+              protects={ruleBreak.protects}
+            />
+          </div>
+        ) : null}
         {/* Shown from the start: the estimates must come before the loss is seen (REQ-450). */}
         <div style={{ marginTop: 12 }}>
           <LessonChallenges lessonId="http3" challenges={http3Challenges(judged)} />
