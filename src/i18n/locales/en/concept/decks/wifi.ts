@@ -17,9 +17,9 @@ export const wifi: Catalog = {
   'learning.concept.wifi.q3.prompt': 'Before sending data, a Wi-Fi client must first…',
   'learning.concept.wifi.q3.a': 'Run OSPF with the access point first',
   'learning.concept.wifi.q3.b': 'Get a public IP address from the ISP',
-  'learning.concept.wifi.q3.c': 'Associate and authenticate with an access point',
+  'learning.concept.wifi.q3.c': 'Authenticate and associate with an access point',
   'learning.concept.wifi.q3.why':
-    'A client scans, authenticates and associates with an AP (e.g. via WPA2) before it can pass traffic.',
+    'A client scans, does 802.11 Open System authentication, then associates with an AP; on a WPA2 or WPA3 network the 4-way handshake then installs the keys, and only then can it pass traffic.',
   'learning.concept.wifi.q1.b.why':
     'CSMA/CD (detection) is wired Ethernet; a radio can’t hear while sending, so Wi-Fi uses CSMA/CA to avoid collisions.',
   'learning.concept.wifi.q1.c.why':
@@ -31,5 +31,5 @@ export const wifi: Catalog = {
   'learning.concept.wifi.q3.a.why':
     'OSPF is a router routing protocol, irrelevant here; a Wi-Fi client must first associate with an access point.',
   'learning.concept.wifi.q3.b.why':
-    'A public IP is not required (NAT/private IPs work); first the client must associate and authenticate with the AP.',
+    'A public IP is not required (NAT/private IPs work); first the client must authenticate and associate with the AP.',
 };

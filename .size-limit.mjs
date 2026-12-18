@@ -63,7 +63,8 @@ export default [
   // (REQ-418) and curl's limits and escaping (REQ-419); still loaded only on the first command.
   eager({ name: 'ui:terminal', path: 'dist/terminalCommands-*.mjs', limit: '8 kB' }),
   // The Japanese words, loaded only for a Japanese page (REQ-356).
-  eager({ name: 'locale:ja', path: 'dist/locales/ja.js', limit: '25 kB' }),
+  // REQ-742/748/770/776: ARP-to-a-switched-off-device, hop-in-transit and Wi-Fi join wording (25.14 kB measured).
+  eager({ name: 'locale:ja', path: 'dist/locales/ja.js', limit: '25.5 kB' }),
   eager({ name: 'ui:scenario-export', path: 'dist/ScenarioExportDialog-*.mjs', limit: '52 kB' }),
   pack('dns', '3.5 kB'),
   pack('gre', '3 kB'),

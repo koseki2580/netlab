@@ -472,6 +472,7 @@ describe('No-route handling', () => {
 
 describe('Failure injection', () => {
   describe('combined failures', () => {
+    // A router that is off answers no ARP (REQ-742): the client asking it keeps the packet.
     it('node-down takes precedence over edge-down when both affect same router', async () => {
       const engine = makeEngine(singleRouterTopology());
       const failureState: FailureState = {
@@ -487,8 +488,8 @@ describe('Failure injection', () => {
 
       expect(trace.status).toBe('dropped');
       const dropHop = dataHops(trace).find((hop) => hop.event === 'drop');
-      expect(dropHop?.reason).toBe('node-down');
-      expect(dropHop?.nodeId).toBe('router-1');
+      expect(dropHop?.reason).toBe('arp-no-reply');
+      expect(dropHop?.nodeId).toBe('client-1');
     });
 
     it('edge-down + interface-down on separate routers: packet dropped', async () => {
@@ -510,7 +511,7 @@ describe('Failure injection', () => {
       expect(dropHop?.reason).toBe('interface-down');
     });
 
-    it('node-down on R2 + edge-down on e3 still drops on the primary path at R2', async () => {
+    it('node-down on R2 + edge-down on e3: R1 asks R2 on the primary path, gets no answer and drops it', async () => {
       const engine = makeEngine(failureFallbackTopology());
       const failureState: FailureState = {
         downNodeIds: new Set(['router-2']),
@@ -531,13 +532,13 @@ describe('Failure injection', () => {
 
       expect(trace.status).toBe('dropped');
       const dropHop = dataHops(trace).find((hop) => hop.event === 'drop');
-      expect(dropHop?.nodeId).toBe('router-2');
-      expect(dropHop?.reason).toBe('node-down');
+      expect(dropHop?.nodeId).toBe('router-1');
+      expect(dropHop?.reason).toBe('arp-no-reply');
     });
   });
 
   describe('cascading failures', () => {
-    it('downing R2 in a two-router chain drops packet at R2 with node-down', async () => {
+    it('downing R2 in a two-router chain: R1 asks R2, gets no answer and drops it (REQ-742)', async () => {
       const engine = makeEngine(multiHopTopology());
       const failureState: FailureState = {
         downNodeIds: new Set(['router-2']),
@@ -552,10 +553,9 @@ describe('Failure injection', () => {
 
       expect(trace.status).toBe('dropped');
       const dropHop = dataHops(trace).find((hop) => hop.event === 'drop');
-      const r1Hop = dataHops(trace).find((hop) => hop.nodeId === 'router-1');
-      expect(dropHop?.nodeId).toBe('router-2');
-      expect(dropHop?.reason).toBe('node-down');
-      expect(r1Hop?.event).toBe('forward');
+      expect(dropHop?.nodeId).toBe('router-1');
+      expect(dropHop?.reason).toBe('arp-no-reply');
+      expect(trace.hops.some((hop) => hop.nodeId === 'router-2')).toBe(false);
     });
   });
 
@@ -650,7 +650,8 @@ describe('Failure injection', () => {
         downNodes: ['router-1'],
         downEdges: [] as string[],
         downInterfaces: [] as string[],
-        expectedReason: 'node-down',
+        // A router that is off answers no ARP (REQ-742).
+        expectedReason: 'arp-no-reply',
         desc: 'node only',
       },
       {
@@ -671,7 +672,7 @@ describe('Failure injection', () => {
         downNodes: ['router-1'],
         downEdges: ['e2'],
         downInterfaces: [makeInterfaceFailureId('router-1', 'eth1')],
-        expectedReason: 'node-down',
+        expectedReason: 'arp-no-reply',
         desc: 'all three',
       },
     ])(

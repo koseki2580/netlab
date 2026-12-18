@@ -49,6 +49,11 @@ export interface CanvasPacket {
   color: string;
   /** False for a viewer who prefers reduced motion: the packet is placed, not moved. */
   animate: boolean;
+  /**
+   * For a whole journey, the furthest trace step the packet has got to on
+   * reaching each device of `route` (REQ-749).
+   */
+  reached?: number[];
 }
 
 /**

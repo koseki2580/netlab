@@ -7,6 +7,10 @@ import { TraceSelector } from './TraceSelector';
 import { NARROW_CSS, hopReadout, traceOutcome } from './traceWords';
 import { useJourneyInFlight } from './usePacketInFlight';
 import { useNdpT } from './ndpWords';
+import { useI18n } from '../../i18n/useI18n';
+import { bubbleText } from '../engine/bubbleText';
+import { bubbleForHop } from '../engine/packetStory';
+import { useLazyDropWords } from './useLazyDropWords';
 
 // ── Style constants (dark theme, monospace) ───────────────────────────────────
 
@@ -246,6 +250,13 @@ interface StepEntryProps {
 
 function StepEntry({ hop, isCurrent, isLast, totalHops }: StepEntryProps) {
   const t = useNdpT();
+  const words = useI18n();
+  const dropped = hop.event === 'drop' && !hop.routingDecision && Boolean(hop.reason);
+  const lazy = useLazyDropWords(dropped);
+  // The drop said as the canvas and its status region say it (REQ-751).
+  const dropSaid = dropped
+    ? bubbleText(bubbleForHop(hop), { locale: words.locale, t: words.t, has: words.has, lazy })
+    : null;
   const circleColor = isCurrent ? 'var(--netlab-accent-cyan)' : 'var(--netlab-border)';
   const circleBorder = isCurrent ? 'var(--netlab-accent-cyan)' : 'var(--netlab-text-muted)';
 
@@ -305,7 +316,7 @@ function StepEntry({ hop, isCurrent, isLast, totalHops }: StepEntryProps) {
           </div>
         )}
 
-        {hop.event === 'drop' && !hop.routingDecision && hop.reason && (
+        {dropped && (
           <div
             style={{
               marginTop: 8,
@@ -317,7 +328,7 @@ function StepEntry({ hop, isCurrent, isLast, totalHops }: StepEntryProps) {
               color: 'var(--netlab-accent-red)',
             }}
           >
-            {t('simulation.steps.dropReason', { reason: hop.reason })}
+            {dropSaid ?? t('simulation.steps.dropReason', { reason: hop.reason ?? '' })}
           </div>
         )}
       </div>

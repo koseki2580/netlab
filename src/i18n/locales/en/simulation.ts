@@ -61,6 +61,8 @@ export const simulation: Catalog = {
 
   'simulation.hop.heading': 'HOP INSPECTOR',
   'simulation.hop.empty': 'No hop selected. Click a timeline row to inspect packet details.',
+  'simulation.hop.travelling':
+    'The packet is on its way to {{node}}; what happens there shows when it arrives.',
   'simulation.hop.position': 'Step {{current}} / {{total}}',
   'simulation.hop.fields': 'HOP FIELDS',
   'simulation.hop.arpFields': 'ARP FIELDS',

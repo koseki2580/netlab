@@ -37,6 +37,11 @@ import { NetlabUIContext } from './NetlabUIContext';
 import { NodeDetailPanel } from './NodeDetailPanel';
 import { useNodeDetailDock } from './NodeDetailPanel/useNodeDetailDock';
 import { useCanvasTopology } from './useCanvasTopology';
+import {
+  travelledEdgeIds,
+  travelledStepLimit,
+  usePacketReachOf,
+} from './simulation/usePacketReach';
 
 const AREA_NODE_TYPE: NodeTypes = {
   'netlab-area': AreaBackground as NodeTypes[string],
@@ -173,6 +178,14 @@ export interface NetlabCanvasProps {
    * rests. Default `false`.
    */
   showPacketFacts?: boolean;
+  /**
+   * Which links the simulation's path highlighting lights: `'whole'` (default)
+   * the packet's whole route as soon as it is sent; `'travelled'` only the part
+   * it has travelled so far, growing as it moves, up to a stepped or chosen hop,
+   * and the whole route once a journey rests. With the highlighting set to
+   * `'hop'` it changes nothing.
+   */
+  pathHighlight?: 'whole' | 'travelled';
 }
 
 /** A canvas pan and zoom. */
@@ -209,6 +222,7 @@ export function NetlabCanvas({
   interactiveGraph = true,
   showNeighborLookups = false,
   showPacketFacts = false,
+  pathHighlight = 'whole',
 }: NetlabCanvasProps) {
   const { topology, areas } = useNetlabContext();
   const reducedMotion = usePrefersReducedMotion();
@@ -220,9 +234,23 @@ export function NetlabCanvas({
   // Optional: read active edge IDs from SimulationContext (non-throwing)
   const simCtx = useContext(SimulationContext);
   const activeEdgeIds = simCtx?.state.activeEdgeIds ?? [];
-  const activePathEdgeIds = simCtx?.state.activePathEdgeIds ?? [];
   const highlightMode = simCtx?.state.highlightMode ?? 'path';
   const currentTraceId = simCtx?.state.currentTraceId ?? null;
+  const travelled = pathHighlight === 'travelled' && highlightMode === 'path';
+  const reach = usePacketReachOf(simCtx?.state ?? null, travelled);
+  const statePathEdgeIds = simCtx?.state.activePathEdgeIds;
+  const currentTrace = simCtx?.state.traces.find((trace) => trace.packetId === currentTraceId);
+  const travelledLimit = simCtx ? travelledStepLimit(simCtx.state, reach) : -1;
+  // Only the links of the hops the packet has got to (REQ-750).
+  const activePathEdgeIds = useMemo(
+    () =>
+      travelled
+        ? currentTrace
+          ? travelledEdgeIds(currentTrace, travelledLimit)
+          : []
+        : (statePathEdgeIds ?? []),
+    [travelled, currentTrace, travelledLimit, statePathEdgeIds],
+  );
   const currentTraceColor =
     (currentTraceId ? simCtx?.state.traceColors[currentTraceId] : null) ??
     'var(--netlab-accent-cyan)';

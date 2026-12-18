@@ -170,7 +170,7 @@ export const learning: Catalog = {
   'learning.resilience.lesson.reroute':
     '冗長な R2–R3 リンクが迂回路になりました: R1 → R3 → R2 → サーバ。冗長性はリンク断を「障害」ではなく「遠回り」に変えます。',
   'learning.resilience.lesson.lastHop':
-    'Server A は R2 にしか接続していません。R2 自体が死ぬと、他のどこに冗長性があっても到達できません — 最後の1ホップは単一障害点です。',
+    'Server A は R2 にしかつながっていません。R2 の電源が切れていると、R1 が ARP で R2 の MAC アドレスをたずねても、だれも答えません。R1 はパケットを先へ送れず、パケットは R1 で止まり、Client には「ホストに到達できない」と返ります。ほかのどこに冗長性があっても Server A には届きません — ただ 1 台のルータが単一障害点です。',
   'learning.resilience.lesson.uselessBackup':
     'バックアップリンクは、それを使う経路があって初めて役立ちます。R1 は Server B へ R3 経由の経路しか持たないため、そのリンクを失うと即破棄 — 場所違いの冗長は冗長ではありません。',
   'learning.resilience.next': '次のシナリオ',

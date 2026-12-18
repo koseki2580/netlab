@@ -32,11 +32,18 @@ All random decisions use seeded primitives. Runtime code must not call
 
 ## Association
 
-Stations move through:
+Stations move through (IEEE 802.11: Open System authentication, then
+association, then on an RSN network the 4-way handshake):
 
 ```text
-unassociated -> probing -> authenticated -> associated -> 4way -> connected
+unassociated -> probing -> authenticating -> authenticated -> associated -> 4way -> connected
 ```
+
+Each phase is entered when its frame has arrived: the probe response leads to
+`authenticating`, the Authentication response to `authenticated` (802.11
+state 2), the Association response to `associated` (state 3, data still
+blocked; an open network goes straight to `connected`), EAPOL message 1 to
+`4way`, and message 4 to `connected`.
 
 Supported events are Beacon, Probe Request/Response, Authentication,
 Association Request/Response, EAPOL M1-M4, Deauthentication, and Timeout.

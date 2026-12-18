@@ -8,7 +8,13 @@
  * the rows running back and forth so neighbours in the wide picture stay
  * neighbours; the drawing is then about as wide as the phone and is fitted at
  * full size.
+ *
+ * Where that fold would draw a link through a device it does not connect, the
+ * devices take places searched with the links in mind instead
+ * (`clearPhonePlaces`, REQ-761).
  */
+
+import { clearPhonePlaces, linksThroughDevices } from './phoneLayoutClear';
 
 /** Where each device stands, by id. */
 export type PhonePlaces = Record<string, { x: number; y: number }>;
@@ -16,6 +22,12 @@ export type PhonePlaces = Record<string, { x: number; y: number }>;
 interface Placed {
   readonly id: string;
   readonly position: { readonly x: number; readonly y: number };
+}
+
+interface Link {
+  readonly id: string;
+  readonly source: string;
+  readonly target: string;
 }
 
 interface AreaBox {
@@ -63,15 +75,35 @@ export function snakePositions(
 }
 
 /**
- * The topology with its devices at `places` (by default `snakePositions`), and
+ * Where a topology's devices stand on a phone: three to a row in reading order
+ * (`snakePositions`) when that draws every link clear of the devices it does
+ * not connect, otherwise the clear places `clearPhonePlaces` finds (REQ-761).
+ * A network with no clear places keeps the plain fold.
+ */
+export function phonePlaces(
+  topology: { readonly nodes: readonly Placed[]; readonly edges?: readonly Link[] },
+  rowGap = ROW_GAP,
+): PhonePlaces {
+  const folded = snakePositions(topology.nodes, rowGap);
+  const edges = topology.edges ?? [];
+  if (linksThroughDevices(edges, folded).length === 0) return folded;
+  return clearPhonePlaces({ nodes: topology.nodes, edges }, rowGap) ?? folded;
+}
+
+/**
+ * The topology with its devices at `places` (by default `phonePlaces`), and
  * every area with a drawn box redrawn around its own devices.
  */
 export function arrangeForPhone<
-  Topology extends { readonly nodes: readonly Placed[]; readonly areas?: readonly AreaBox[] },
+  Topology extends {
+    readonly nodes: readonly Placed[];
+    readonly edges?: readonly Link[];
+    readonly areas?: readonly AreaBox[];
+  },
 >(
   topology: Topology,
-  places: PhonePlaces = snakePositions(
-    topology.nodes,
+  places: PhonePlaces = phonePlaces(
+    topology,
     topology.areas?.some((area) => area.visualConfig) ? AREA_ROW_GAP : ROW_GAP,
   ),
 ): Topology {

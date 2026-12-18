@@ -104,15 +104,38 @@ export function travelPath(
   edges: readonly NetlabEdge[],
   route: readonly string[],
 ): Point[] {
+  return travelPoints(graph, edges, route).path;
+}
+
+/** The points the dot passes through, and where on them it is at each device of the route (-1: not drawn). */
+function travelPoints(
+  graph: Graph,
+  edges: readonly NetlabEdge[],
+  route: readonly string[],
+): { path: Point[]; at: number[] } {
   const path: Point[] = [];
+  const at: number[] = [];
   route.forEach((id, index) => {
     const rest = restPoint(graph, id);
-    if (!rest) return;
+    if (!rest) {
+      at.push(-1);
+      return;
+    }
     const previous = route[index - 1];
     if (previous !== undefined) path.push(...linkPoints(graph, edges, previous, id));
     path.push(rest);
+    at.push(path.length - 1);
   });
-  return path;
+  return { path, at };
+}
+
+/** The last device of the route the packet has got to, `elapsed` into its run; arrivals in the same unit. */
+function reachedIndex(arrivals: readonly number[], elapsed: number): number {
+  let reached = 0;
+  arrivals.forEach((arrives, index) => {
+    if (arrives >= 0 && elapsed >= arrives) reached = index;
+  });
+  return reached;
 }
 
 function translate(point: Point): string {
@@ -358,6 +381,8 @@ export function PacketMarker({
     index: 0,
     when: 'at',
   });
+  /** The last device of the route a travelling journey has got to (REQ-749). */
+  const [reached, setReached] = useState(0);
   void revision;
 
   // A showing starts still, then moves: what is said at its rest waits a moment.
@@ -377,7 +402,7 @@ export function PacketMarker({
     const element = markerRef.current;
     if (!element || !hasRest) return undefined;
     if (stops.length > 0 || packet.facts) return playStops(element);
-    const path = travelPath(graph, edges, packet.route);
+    const { path, at: pointAt } = travelPoints(graph, edges, packet.route);
     if (!packet.animate || path.length < 2 || typeof element.animate !== 'function') {
       setMoving(false);
       return undefined;
@@ -402,9 +427,27 @@ export function PacketMarker({
       easing: journey ? 'linear' : 'ease-in-out',
     });
     setMoving(true);
-    animation.onfinish = () => setMoving(false);
+    setReached(0);
+    // A journey says how far it has got as it reaches each device (REQ-749).
+    const lengthAt: number[] = [];
+    lengths.reduce((sum, length, index) => (lengthAt[index] = sum + length), 0);
+    const arrivals = pointAt.map((index) => (index < 0 ? -1 : lengthAt[index]! / total));
+    let frame = 0;
+    const follow = () => {
+      const duration = Number(animation.effect?.getTiming().duration ?? 0);
+      const elapsed = duration > 0 ? Number(animation.currentTime ?? 0) / duration : 0;
+      const index = reachedIndex(arrivals, elapsed);
+      setReached((known) => (known === index ? known : index));
+      frame = requestAnimationFrame(follow);
+    };
+    if (journey && packet.reached) follow();
+    animation.onfinish = () => {
+      cancelAnimationFrame(frame);
+      setMoving(false);
+    };
     return () => {
       animation.onfinish = null;
+      cancelAnimationFrame(frame);
       animation.cancel();
     };
 
@@ -440,9 +483,12 @@ export function PacketMarker({
       });
       let frame = 0;
       let shown: number | null = null;
+      setReached(0);
       const follow = () => {
         const time = Number(main.currentTime ?? 0);
         for (const copy of copies) copy.currentTime = time;
+        const got = reachedIndex(journey.arrive, time);
+        setReached((known) => (known === got ? known : got));
         const index = journey.waits.findIndex((wait) => time >= wait.start && time < wait.end);
         const next = index < 0 ? null : index;
         if (next !== shown) {
@@ -493,6 +539,9 @@ export function PacketMarker({
         data-testid="canvas-packet"
         data-at={packet.at}
         data-moving={moving ? 'true' : 'false'}
+        {...(moving && packet.reached
+          ? { 'data-reached-step': packet.reached[Math.min(reached, packet.reached.length - 1)] }
+          : {})}
         role="img"
         aria-label={moving ? label.moving : label.resting}
         style={{

@@ -70,9 +70,14 @@ export function nobodyAnswers(ctx: RoutedContext, next: Next): boolean {
 
 /**
  * The host's `create`, its ARP request for its gateway (or for the destination
- * when it has none) with the copies its VLAN heard, and the drop at the host.
+ * when it has none, or for `asked` when given) with the copies its VLAN heard,
+ * and the drop at the host.
  */
-export async function askUnanswered(ctx: RoutedContext, next: Next): Promise<StageResult> {
+export async function askUnanswered(
+  ctx: RoutedContext,
+  next: Next,
+  asked?: string,
+): Promise<StageResult> {
   const { ifaceResolver, macResolver, addresses, frameMaterializer, traceRecorder } = ctx.deps;
   const sender = ifaceResolver.findNode(ctx.current);
   const senderIp = sender ? (addresses.nodeIp(sender) ?? '') : '';
@@ -85,7 +90,7 @@ export async function askUnanswered(ctx: RoutedContext, next: Next): Promise<Sta
       )
     : null;
   const frame = ctx.workingPacket.frame;
-  const targetIp = gateway?.iface.ipAddress ?? frame.payload.dstIp;
+  const targetIp = asked ?? gateway?.iface.ipAddress ?? frame.payload.dstIp;
   const senderMac =
     macResolver.resolveEndpointMac(ctx.current) ?? deriveDeterministicMac(ctx.current);
   const request = new ArpBuilder().buildRequestFrame({ ip: senderIp, mac: senderMac }, targetIp);
@@ -122,17 +127,35 @@ export async function askUnanswered(ctx: RoutedContext, next: Next): Promise<Sta
       frame: { ...frame, payload: { ...frame.payload, dstIp: targetIp } },
     },
   };
-  const { copies } = await passArpThroughSwitches(asking, {
-    senderId: ctx.current,
-    senderMac,
-    targetId: '',
-    targetMac: '',
-    nextNodeId: next.nodeId,
-    edgeId: next.edgeId,
-  });
-  if (hop && copies.length > 0) hop.flood = { copies };
+  // Cabled straight to the device it asks, the question crosses no switch.
+  if (ifaceResolver.findNode(next.nodeId)?.data.role === 'switch') {
+    const { copies } = await passArpThroughSwitches(asking, {
+      senderId: ctx.current,
+      senderMac,
+      targetId: '',
+      targetMac: '',
+      nextNodeId: next.nodeId,
+      edgeId: next.edgeId,
+    });
+    if (hop && copies.length > 0) hop.flood = { copies };
+  }
   appendDropHop(ctx, 'arp-no-reply', ctx.workingPacket);
   return breakWith(ctx);
+}
+
+/**
+ * The device asked for is off (REQ-742): it answers nothing, so the question
+ * goes unanswered and the packet stops at the asker — a router drops it and
+ * tells the source, as for an address nobody has (REQ-371).
+ */
+export function askedDeviceIsOff(
+  ctx: RoutedContext,
+  next: Next,
+  asked: string,
+): Promise<StageResult> {
+  return ctx.hop.node.data.role === 'router'
+    ? routerAsksUnanswered(ctx, next, asked)
+    : askUnanswered(ctx, next, asked);
 }
 
 /**

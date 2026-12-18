@@ -1,11 +1,12 @@
-// REQ-703: the developer docs name only what the package exports, so a sample can be pasted.
-import { readdirSync, readFileSync } from 'node:fs';
+// REQ-703, REQ-767: the developer docs and protocol notes name only what the package exports, so a
+// sample can be pasted.
+import { existsSync, readdirSync, readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { describe, expect, it } from 'vitest';
 
 const root = join(__dirname, '..');
-/** Not a developer's how-to: the learner's guide, the protocol notes, and plans kept as history. */
-const SKIPPED = /^(user-guide|networking|superpowers)\//;
+/** Not a developer's how-to: the learner's guide, and plans kept as history. */
+const SKIPPED = /^(user-guide|superpowers)\//;
 
 const pages = [
   'README.md',
@@ -22,11 +23,15 @@ const namesIn = (list: string) =>
     .map((name) => name.trim().replace(/^type\s+/, ''))
     .filter((name) => /^\w/.test(name));
 
-const exported = new Set(
-  [
-    ...readFileSync(join(root, 'src/index.ts'), 'utf8').matchAll(/export (?:type )?{([^}]*)}/g),
-  ].flatMap(([, list]) => namesIn(list!).map((name) => name.split(/\s+as\s+/).pop()!)),
-);
+/** Names an entry file exports with `export {…}` lists (the entries use no `export *`). */
+const exportsOf = (entry: string) =>
+  new Set(
+    [...readFileSync(join(root, entry), 'utf8').matchAll(/export (?:type )?{([^}]*)}/g)].flatMap(
+      ([, list]) => namesIn(list!).map((name) => name.split(/\s+as\s+/).pop()!),
+    ),
+  );
+
+const exported = exportsOf('src/index.ts');
 
 describe('developer docs', () => {
   it('TC-3666: every name a sample imports from the package root is exported', () => {
@@ -52,5 +57,24 @@ describe('developer docs', () => {
       ),
     );
     expect(wrong).toEqual([]);
+  });
+
+  it('TC-3810: every name a sample imports from a package subpath is exported by that entry', () => {
+    const unknown = pages.flatMap((page) =>
+      [
+        ...readFileSync(join(root, page), 'utf8').matchAll(
+          /^import (?:type )?{([^}]*)} from '@koseki2580\/netlab\/([^']+)'/gm,
+        ),
+      ].flatMap(([, list, subpath]) => {
+        const entry = `src/${subpath}/index.ts`;
+        if (!existsSync(join(root, entry))) return [`${page}: ${subpath}`];
+        const names = exportsOf(entry);
+        return namesIn(list!)
+          .map((name) => name.split(/\s+as\s+/)[0]!)
+          .filter((name) => !names.has(name))
+          .map((name) => `${page}: ${subpath} ${name}`);
+      }),
+    );
+    expect(unknown).toEqual([]);
   });
 });

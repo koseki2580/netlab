@@ -168,7 +168,7 @@ export const learning: Catalog = {
   'learning.resilience.lesson.reroute':
     'The redundant R2–R3 link gave the packet a detour: R1 → R3 → R2 → the server. Redundancy turned a broken link into a longer route, not an outage.',
   'learning.resilience.lesson.lastHop':
-    'Server A only attaches to R2. When R2 itself dies, no amount of redundancy elsewhere can reach it — the last hop is a single point of failure.',
+    'Server A only attaches to R2. With R2 switched off, R1 asks by ARP for R2’s MAC address and nobody answers, so R1 cannot send the packet on: it stops at R1 and the Client is told the host is unreachable. No redundancy elsewhere reaches Server A — its only router is a single point of failure.',
   'learning.resilience.lesson.uselessBackup':
     'A backup link only helps if a route uses it. R1 has no route to Server B except via R3, so losing that link drops the packet immediately — redundancy in the wrong place is no redundancy.',
   'learning.resilience.next': 'Next scenario',

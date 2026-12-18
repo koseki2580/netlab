@@ -24,6 +24,8 @@ Every HTTP request opens a **new TCP connection**. The connection lifecycle is:
 
 The `Connection: close` header is always set to signal single-use connections.
 
+> **Internal API**: the HTTP/1.1 helpers on this page (`HTTP_PORT`, `isHttpRequest`, `isHttpResponse`, `buildHttpRequest`, `buildHttpResponse`, `serializeHttp`, `parseHttp`, `HttpServer`, `HttpClient`) live in `src/types/http.ts` and `src/layers/l7-application/`, and `@koseki2580/netlab` does not export them. The samples show how the simulator uses them inside this repository; they are not code to paste into an app that installs the package.
+
 ## Data Model
 
 ### Types
@@ -54,8 +56,6 @@ const HTTP_USER_AGENT = 'netlab/0.1';
 ### Type Guards
 
 ```typescript
-import { isHttpRequest, isHttpResponse } from '@koseki2580/netlab';
-
 isHttpRequest(msg); // true if method and url are present
 isHttpResponse(msg); // true if statusCode is present
 ```
@@ -72,8 +72,6 @@ Creates an `HttpMessage` with request fields. Automatically sets:
 - `Content-Length` (if body is provided)
 
 ```typescript
-import { buildHttpRequest } from '@koseki2580/netlab';
-
 const request = buildHttpRequest({
   method: 'GET',
   url: '/users/42',
@@ -91,8 +89,6 @@ Creates an `HttpMessage` with response fields. Automatically sets:
 - `Content-Length` (if body is provided)
 
 ```typescript
-import { buildHttpResponse } from '@koseki2580/netlab';
-
 const response = buildHttpResponse({
   statusCode: 200,
   body: '{"user":"42"}',
@@ -110,8 +106,6 @@ Serializes an `HttpMessage` to a wire-format string with `\r\n` line endings.
 - `Content-Length` is auto-injected based on body byte length
 
 ```typescript
-import { serializeHttp } from '@koseki2580/netlab';
-
 const wire = serializeHttp(request);
 // "GET /users/42 HTTP/1.1\r\nHost: 10.0.0.10\r\nUser-Agent: netlab/0.1\r\nConnection: close\r\nContent-Length: 0\r\n\r\n"
 ```
@@ -123,8 +117,6 @@ const wire = serializeHttp(request);
 Parses a raw string buffer into an HTTP message. Returns a discriminated union:
 
 ```typescript
-import { parseHttp } from '@koseki2580/netlab';
-
 const result = parseHttp(buffer);
 
 switch (result.type) {
@@ -159,8 +151,6 @@ switch (result.type) {
 Registers route handlers and dispatches incoming requests:
 
 ```typescript
-import { HttpServer } from '@koseki2580/netlab';
-
 const server = new HttpServer({ nodeId: 'server-1', port: 80 });
 
 server.route('GET', '/', () => ({
@@ -192,8 +182,6 @@ server.route('GET', '/users/:id', (params) => ({
 Orchestrates a full HTTP round-trip over TCP:
 
 ```typescript
-import { HttpClient } from '@koseki2580/netlab';
-
 const client = new HttpClient({
   orchestrator, // TcpOrchestrator
   dataController, // DataTransferController
@@ -287,14 +275,7 @@ This metadata drives the HTTP columns in `SessionList` and the HTTP panes in `Se
 Full working code demonstrating HTTP request/response:
 
 ```typescript
-import {
-  buildHttpRequest,
-  buildHttpResponse,
-  serializeHttp,
-  parseHttp,
-  HttpServer,
-  HTTP_PORT,
-} from '@koseki2580/netlab';
+// Internal names (see the Internal API note above): not exported by the package.
 
 // 1. Set up a server with routes
 const server = new HttpServer({ nodeId: 'server-1', port: HTTP_PORT });

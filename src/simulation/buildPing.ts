@@ -2,6 +2,7 @@ import { NetlabError } from '../errors';
 import type { InFlightPacket } from '../types/packets';
 import type { NetworkTopology } from '../types/topology';
 import { isIpv6Address } from '../utils/ipv6';
+import { isIpAddress } from '../utils/network';
 import { AddressPlane } from './AddressPlane';
 import { IcmpBuilder } from './pipeline/builders/IcmpBuilder';
 
@@ -11,7 +12,7 @@ export interface BuildPingOptions {
   topology: NetworkTopology;
   /** Id of the node that sends the ping. */
   from: string;
-  /** IPv4 address to ping, e.g. `'203.0.113.10'`. */
+  /** IPv4 address to ping, e.g. `'203.0.113.10'`; not a node id. */
   to: string;
   /** Initial TTL. Default `64`. */
   ttl?: number;
@@ -26,7 +27,9 @@ export interface BuildPingOptions {
  * engine fills in as the packet travels (ARP included).
  *
  * @throws NetlabError `invariant/not-found` when `from` names no node;
- *   `invariant/no-ip` when it has no IPv4 address or `to` is an IPv6 address.
+ *   `invariant/no-ip` when it has no IPv4 address, or `to` is not an IPv4
+ *   address (an IPv6 address, or a node id: the message names that node's
+ *   address).
  *
  * @example
  * const { sendPacket } = useSimulation();
@@ -49,6 +52,17 @@ export function buildPing({ topology, from, to, ttl = 64 }: BuildPingOptions): I
       message: isIpv6Address(to)
         ? `buildPing: ${to} is an IPv6 address; buildPing sends IPv4 only`
         : `buildPing: node "${from}" has no IPv4 address`,
+      context: { nodeId: from, to },
+    });
+  }
+  if (!isIpAddress(to) || to.split('.').some((octet) => Number(octet) > 255)) {
+    const named = addresses.findNode(to);
+    const address = named ? addresses.primaryIp(named) : undefined;
+    throw new NetlabError({
+      code: 'invariant/no-ip',
+      message: named
+        ? `buildPing: "${to}" is a node id; \`to\` takes an address${address ? `: use to: '${address}'` : ', and that node has none'}`
+        : `buildPing: "${to}" is not an IPv4 address; \`to\` takes one such as '203.0.113.10'`,
       context: { nodeId: from, to },
     });
   }

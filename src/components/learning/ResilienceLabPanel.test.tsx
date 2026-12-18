@@ -127,7 +127,10 @@ describe('ResilienceLabPanel', () => {
     click('resilience-lab-predict-survived'); // wrong: it actually drops
     expect(testid('resilience-lab-incorrect')).not.toBeNull();
     expect(testid('resilience-lab-outcome')?.textContent).toContain('💀');
-    expect(testid('resilience-lab-outcome')?.textContent).toContain('node-down');
+    // TC-3792: R1 is where it stops, because its ARP for the switched-off R2 gets no answer.
+    expect(testid('resilience-lab-outcome')?.textContent).toContain('R1');
+    expect(testid('resilience-lab-outcome')?.textContent).toContain('arp-no-reply');
+    expect(document.body.textContent).toContain('ARP');
   });
 
   it('walks all scenarios to a scored summary and restarts', async () => {

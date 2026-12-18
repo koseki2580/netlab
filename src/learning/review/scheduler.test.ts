@@ -102,6 +102,27 @@ describe('spaced-repetition scheduler', () => {
     expect(reviewQueue(s, 10)).not.toContain('overdue');
   });
 
+  it('TC-3788: a mastered question comes back once its long interval has passed', () => {
+    const mastered = climb({}, 'dns:q1', 5);
+    const masteredAt = T0 + BOX_INTERVAL_MS.slice(1, 5).reduce((sum, ms) => sum + ms, 0);
+    const dueAt = mastered['dns:q1']!.dueAt;
+    expect(dueAt - masteredAt).toBeGreaterThanOrEqual(21 * DAY());
+
+    // Not before its interval: it stays out of the queue and counts as mastered.
+    expect(reviewQueue(mastered, 10, dueAt - 1)).not.toContain('dns:q1');
+    // Once due, the review asks it again, and the stats say it is due.
+    expect(reviewQueue(mastered, 10, dueAt)).toContain('dns:q1');
+    expect(reviewStats(mastered, dueAt).dueInReview).toBe(1);
+
+    // A right answer keeps it mastered and sends it a long interval away again.
+    const kept = gradeReview(mastered, 'dns:q1', true, dueAt);
+    expect(isMastered(kept, 'dns:q1')).toBe(true);
+    expect(kept['dns:q1']!.dueAt - dueAt).toBeGreaterThanOrEqual(21 * DAY());
+    expect(reviewQueue(kept, 10, dueAt)).not.toContain('dns:q1');
+    // A wrong answer sends it back to the first step.
+    expect(gradeReview(mastered, 'dns:q1', false, dueAt)['dns:q1']!.box).toBe(1);
+  });
+
   it('respects the queue limit', () => {
     let s: ReviewState = {};
     for (const id of ['a', 'b', 'c', 'd']) s = gradeReview(s, id, false, T0);
@@ -117,7 +138,8 @@ describe('spaced-repetition scheduler', () => {
     expect(stats.mastered).toBe(1);
     expect(stats.inReview).toBe(1);
     expect(stats.due).toBe(2); // both scheduled in the past relative to now
-    expect(stats.dueInReview).toBe(1); // only the non-mastered one is actionable
+    // TC-3788: a mastered item past its long interval is asked again, so it is actionable too.
+    expect(stats.dueInReview).toBe(2);
   });
 
   it('dueInReview excludes not-yet-due items right after a session', () => {

@@ -6,6 +6,52 @@ release may change the public API.
 
 ## Unreleased
 
+- Feature: `TopologyEditor` lays itself out for its own width. Below 640px (`layout="auto"`, the
+  default) the canvas takes the full width and at least 200px of height, the side panel stands under
+  it, the toolbar wraps with 44px-high buttons, and the device list, the minimap and the mouse hint
+  are left out; at 640px or wider nothing changes. New optional props: `TopologyEditor` `layout`
+  (`'auto' | 'wide' | 'narrow'`), `EditorToolbar` `narrow`, and `GraphEngineProps.minimap` (default
+  `true`) for custom engines. The automatic phone arrangement's link-clear search counts its score on
+  flat arrays, so it finds the same places faster.
+- Fix: `transitionWirelessState` names each phase for what has happened (IEEE 802.11). The probe
+  response now leads to the new phase `authenticating` (before, `authenticated`), the
+  Authentication response to `authenticated` (before, `associated`), and on a WPA2 network the
+  Association response to `associated` and EAPOL message 1 to `4way` (before, the Association
+  response went straight to `4way`). `WirelessAssociationPhase` gains `authenticating`: a switch over
+  it that lists every phase needs the new case.
+- Feature: a host or server with `ipv6` set shows that address on the diagram under its IPv4 address
+  (`data-testid="topology-node-ipv6"`), so a dual-stack host shows both.
+- Demo: the IPv6 dual-stack lesson shows both addresses and keeps its diagram in view on a phone; the
+  HA lesson draws the LACP bundle's two members, the flow on each and the member that fails; the RSTP
+  lesson keeps its tree in view on a phone; the load balancer's links no longer run through web2; the
+  ECMP, IPv6, multicast, VLAN and VPC lessons show their trace summary and timeline while the packet
+  moves (in-progress, the hops reached) instead of hiding them. The Wi-Fi deck gives the join in
+  802.11's order.
+- Feature: `PacketTimeline`, `TraceSummary` and `HopInspector` accept `holdUnreached` (default
+  `false`). While a sent packet still travels on the canvas, the timeline lists only the hops it has
+  got to and keeps its step count back, the summary counts those hops and says in-progress, and the
+  hop details say the packet is on its way instead of showing the hop before it arrives. The canvas
+  packet marker says how far it has got on `data-reached-step` while a journey travels. New i18n key
+  `simulation.hop.travelling`.
+- Feature: `NetlabCanvas` accepts `pathHighlight`, `'whole'` (default, as before) or `'travelled'`:
+  with path highlighting on, only the links the packet has travelled so far are lit, up to a stepped
+  or chosen hop, and the whole route once a journey rests.
+- Fix: `StepControls` says a drop in the canvas's words ("Dropped here, sender told: no route"), in
+  English and Japanese, instead of its code ("no-route").
+- Demo: the lessons that show the timeline, the trace summary or the hop details keep them in step
+  with the moving packet; Step-by-step and Session light the path travelled instead of only the link
+  in use.
+- Fix: a switch sampling 1 in N with sFlow now counts the packets it forwards across sends, so
+  packets sent one at a time are sampled (the 4th, the 8th, ... at 1 in 4); before, its count
+  started afresh for every send and no packet was sampled with N > 1. Clearing the traces starts
+  the count again; a precompute is not counted. Both engines.
+- Fix: a device that is off no longer answers ARP. The asker's request goes unanswered and the
+  packet is dropped at the asker (`arp-no-reply`); a router tells the source host unreachable.
+  An address learned before the device went off is still used, and the frame is lost there.
+- Fix: `buildPing` throws `NetlabError` `invariant/no-ip` when `to` is not an IPv4 address; a node
+  id such as `'server-1'` was turned into a ping that was silently dropped. The message gives the
+  node's address.
+
 ## 0.5.0
 
 Lessons ask before they show: the canvas can carry a packet's TTL and MAC rewrites, switches

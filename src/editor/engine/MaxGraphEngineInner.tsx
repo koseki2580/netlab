@@ -32,6 +32,7 @@ export default function MaxGraphEngineInner({
   onSelectNode,
   selectedNodeId,
   onViewCentre,
+  minimap = true,
 }: GraphEngineProps) {
   const { t } = useI18n();
   const hostRef = useRef<HTMLDivElement>(null);
@@ -207,6 +208,7 @@ export default function MaxGraphEngineInner({
           background: 'var(--netlab-bg-primary)',
           overflow: 'hidden',
           zIndex: 2,
+          ...(minimap ? {} : { display: 'none' }),
         }}
       />
       <MaxGraphControls

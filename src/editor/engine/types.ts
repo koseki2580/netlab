@@ -69,6 +69,12 @@ export interface GraphEngineProps {
   /** Live zoom, so the owner can collapse detail as the learner zooms out. */
   readonly onZoomChange?: (zoom: number) => void;
 
+  /**
+   * Draw the overview of the whole diagram in a corner (default `true`). The
+   * editor turns it off on a narrow screen, where it covered the devices.
+   */
+  readonly minimap?: boolean;
+
   /** Fit the diagram on mount, with this much padding. */
   readonly fitOnMount?: { readonly padding: number } | false;
 }

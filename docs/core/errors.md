@@ -31,15 +31,15 @@ User-supplied configuration is invalid or missing.
 
 An internal assumption was violated. These indicate bugs or unexpected state.
 
-| Code                          | Thrown By                | Description                                |
-| ----------------------------- | ------------------------ | ------------------------------------------ |
-| `invariant/not-found`         | `ForwardingPipeline.ts`  | Expected node/edge not found in topology   |
-| `invariant/not-configured`    | `ServiceOrchestrator.ts` | Required service not initialized           |
-| `invariant/next-called-twice` | `HookEngine.ts`          | Middleware `next()` invoked more than once |
-| `invariant/cannot-fragment`   | `fragmentation.ts`       | MTU too small for IPv4 fragmentation       |
-| `invariant/malformed-id`      | `BridgeId.ts`            | Invalid MAC address or empty port list     |
-| `invariant/not-multicast`     | `multicastMac.ts`        | IP address is not in multicast range       |
-| `invariant/no-ip`             | Various                  | Node has no effective IP address           |
+| Code                          | Thrown By                | Description                                                                                                                                      |
+| ----------------------------- | ------------------------ | ------------------------------------------------------------------------------------------------------------------------------------------------ |
+| `invariant/not-found`         | `ForwardingPipeline.ts`  | Expected node/edge not found in topology                                                                                                         |
+| `invariant/not-configured`    | `ServiceOrchestrator.ts` | Required service not initialized                                                                                                                 |
+| `invariant/next-called-twice` | `HookEngine.ts`          | Middleware `next()` invoked more than once                                                                                                       |
+| `invariant/cannot-fragment`   | `fragmentation.ts`       | MTU too small for IPv4 fragmentation                                                                                                             |
+| `invariant/malformed-id`      | `BridgeId.ts`            | Invalid MAC address or empty port list                                                                                                           |
+| `invariant/not-multicast`     | `multicastMac.ts`        | IP address is not in multicast range                                                                                                             |
+| `invariant/no-ip`             | Various, `buildPing.ts`  | Node has no effective IP address; or `buildPing`'s `to` is not an IPv4 address (a node id is refused, and the message gives that node's address) |
 
 ### `protocol/*` — Protocol Violations
 

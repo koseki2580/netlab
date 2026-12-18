@@ -15,11 +15,11 @@ export const pon: Catalog = {
     'スプリッタはただのガラスで、速度の上限を持ちません。上限は共有の回線速度を同時に使う家の数で割ったものです。',
   'learning.concept.pon.q2.prompt':
     '下りでは、スプリッタが OLT の光を、つまりすべてのフレームを、すべての ONU に届けます。隣の家の通信を読めないのはなぜ？',
-  'learning.concept.pon.q2.a': '下りが ONU ごとの鍵で暗号化されているから',
+  'learning.concept.pon.q2.a': 'OLT が各家あての下りのポートを、その ONU の鍵で暗号化できるから',
   'learning.concept.pon.q2.b': 'スプリッタが各家に自分あてのフレームだけ送るから',
   'learning.concept.pon.q2.c': '家ごとに別の波長で受信しているから',
   'learning.concept.pon.q2.why':
-    'どの ONU もすべてを受け取り、自分の ID あてのフレームだけを残します。改造した ONU なら残りも取っておけるので、GPON や XGS-PON は下りのユニキャスト通信を ONU ごとの鍵で暗号化（AES-128）します。',
+    'どの ONU もすべてを受け取り、自分の ID あてのフレームだけを残します。改造した ONU なら残りも取っておけるので、GPON や XGS-PON では、OLT が下りのユニキャスト通信を GEM ポート（XGS-PON では XGEM ポート）ごとに、その ONU の鍵で暗号化（AES-128）できます。規格では暗号化はポートごとの任意の機能で、事業者が有効にする必要があります。',
   'learning.concept.pon.q2.b.why':
     'パッシブなスプリッタはフレームを見られません。光を、そのすべてを、各出力に分けるだけです。',
   'learning.concept.pon.q2.c.why':

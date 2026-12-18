@@ -68,6 +68,15 @@ describe('MaxGraphEngineInner', () => {
     expect(testid('maxgraph-minimap')!.querySelector('svg')).not.toBeNull();
   });
 
+  it('TC-3833: leaves the overview off the canvas when asked to, and draws it again when asked', () => {
+    // REQ-777: on a phone-sized canvas the overview covered the devices.
+    render({ nodes: [node('sw1', 'l2')], minimap: false });
+    expect(testid('maxgraph-minimap')!.style.display).toBe('none');
+    render({ nodes: [node('sw1', 'l2')] });
+    expect(testid('maxgraph-minimap')!.style.display).not.toBe('none');
+    expect(testid('maxgraph-minimap')!.querySelector('svg')).not.toBeNull();
+  });
+
   it('keeps the overview out of the accessibility tree', () => {
     // It is a duplicate view of the same diagram; announcing it twice would make
     // the canvas harder to navigate, not easier.

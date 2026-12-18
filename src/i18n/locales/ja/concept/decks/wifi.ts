@@ -17,9 +17,9 @@ export const wifi: Catalog = {
   'learning.concept.wifi.q3.prompt': 'データ送信前、Wi-Fi クライアントはまず…',
   'learning.concept.wifi.q3.a': 'アクセスポイントと OSPF を実行する',
   'learning.concept.wifi.q3.b': 'ISP から公開 IP アドレスを取得する',
-  'learning.concept.wifi.q3.c': 'アクセスポイントと結合し認証する',
+  'learning.concept.wifi.q3.c': 'アクセスポイントで認証を受け、結合（アソシエーション）する',
   'learning.concept.wifi.q3.why':
-    'クライアントはアクセスポイントを探索し、認証して結合（例: WPA2）してからトラフィックを流せます。',
+    'クライアントはアクセスポイントを探索し、802.11 の Open System 認証を受けてから結合します。WPA2 や WPA3 のネットワークでは、そのあと 4 ウェイハンドシェイクで鍵を入れて、はじめてトラフィックを流せます。',
   'learning.concept.wifi.q1.b.why':
     'CSMA/CD（検出）は有線 Ethernet です。無線は送信中に聞けないため、Wi-Fi は衝突回避の CSMA/CA を使います。',
   'learning.concept.wifi.q1.c.why':
@@ -31,5 +31,5 @@ export const wifi: Catalog = {
   'learning.concept.wifi.q3.a.why':
     'OSPF はルータのルーティングプロトコルで無関係です。Wi-Fi クライアントはまずアクセスポイントに結合します。',
   'learning.concept.wifi.q3.b.why':
-    '公開 IP は不要です（NAT/プライベート IP で動きます）。まずクライアントはアクセスポイントと結合し認証します。',
+    '公開 IP は不要です（NAT/プライベート IP で動きます）。まずクライアントはアクセスポイントで認証を受け、結合します。',
 };

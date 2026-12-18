@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import { NetlabProvider } from '../../components/NetlabProvider';
 import { NetlabThemeScope } from '../../components/NetlabThemeScope';
 import { NetlabUIContext } from '../../components/NetlabUIContext';
@@ -52,6 +52,46 @@ export interface TopologyEditorProps {
    * Passed to the editor's own `SimulationProvider`.
    */
   useMainThread?: boolean;
+  /**
+   * `auto` (default) lays the editor out for the width it is given: below
+   * {@link EDITOR_NARROW_WIDTH} pixels (a phone) the canvas takes the full
+   * width and at least 200px of height, the side panel stands under it, the
+   * toolbar wraps onto rows of 44px-high buttons, and the device list, the
+   * minimap and the mouse-and-keyboard hint are left out (the toolbar places
+   * the same four devices). `wide` and `narrow` keep one layout whatever the width.
+   */
+  layout?: 'auto' | 'wide' | 'narrow';
+}
+
+/** Width (px) of the editor below which `layout="auto"` uses the narrow layout. */
+export const EDITOR_NARROW_WIDTH = 640;
+
+/**
+ * Whether the element is narrower than {@link EDITOR_NARROW_WIDTH}, followed as
+ * it resizes. Before the first measurement a window that narrow is taken to
+ * mean the editor is too, so a phone draws the narrow layout from the start.
+ */
+function useNarrow(ref: React.RefObject<HTMLElement | null>, enabled: boolean): boolean {
+  const [narrow, setNarrow] = useState(
+    () => enabled && typeof window !== 'undefined' && window.innerWidth < EDITOR_NARROW_WIDTH,
+  );
+  useLayoutEffect(() => {
+    const element = ref.current;
+    if (!enabled || !element) return undefined;
+    const measure = (width: number) => {
+      // A host not laid out yet (width 0) says nothing about the screen.
+      if (width > 0) setNarrow(width < EDITOR_NARROW_WIDTH);
+    };
+    measure(element.getBoundingClientRect().width);
+    if (typeof ResizeObserver === 'undefined') return undefined;
+    const observer = new ResizeObserver((entries) => {
+      const entry = entries[0];
+      if (entry) measure(entry.contentRect.width);
+    });
+    observer.observe(element);
+    return () => observer.disconnect();
+  }, [ref, enabled]);
+  return enabled && narrow;
 }
 
 /** Plain-language refusal per validator code; the validator's own text is English. */
@@ -99,10 +139,12 @@ function TopologyEditorInner({
   layers,
   engine: Engine = MaxGraphEngine,
   useMainThread = false,
+  layout = 'auto',
 }: {
   layers?: readonly LayerId[];
   engine?: GraphEngine;
   useMainThread?: boolean;
+  layout?: 'auto' | 'wide' | 'narrow';
 }) {
   const {
     state,
@@ -117,6 +159,10 @@ function TopologyEditorInner({
   } = useTopologyEditorContext();
   const { t } = useI18n();
   const rootRef = useRef<HTMLDivElement>(null);
+  // The row under the toolbar is as wide as the editor in either layout.
+  const rowRef = useRef<HTMLDivElement>(null);
+  const measured = useNarrow(rowRef, layout === 'auto');
+  const narrow = layout === 'narrow' || measured;
   // The rail follows what the learner just did: Run opens the result, placing
   // a device opens its editor.
   const [sidebarTab, setSidebarTab] = useState<EditorSidebarTab>('node');
@@ -242,18 +288,40 @@ function TopologyEditorInner({
             handler an element to ask "is focus inside the editor?". */}
         <div ref={rootRef} style={{ display: 'contents' }}>
           <EditorToolbar
+            narrow={narrow}
             onPlaced={() => setSidebarTab('node')}
             onRan={() => setSidebarTab('history')}
           />
-          <div style={{ flex: 1, display: 'flex', minHeight: 0, overflow: 'hidden' }}>
-            <LayerPalette
-              {...(layers !== undefined ? { layers } : {})}
-              visibleLayers={visibleLayers}
-              onToggleLayer={toggleLayer}
-              {...(viewCentre !== null ? { viewCentre } : {})}
-              onPlaced={() => setSidebarTab('node')}
-            />
-            <div style={{ flex: 1, position: 'relative', overflow: 'hidden' }}>
+          <div
+            ref={rowRef}
+            data-layout={narrow ? 'narrow' : 'wide'}
+            style={{
+              flex: 1,
+              display: 'flex',
+              minHeight: 0,
+              overflow: 'hidden',
+              ...(narrow ? { flexDirection: 'column' } : {}),
+            }}
+          >
+            {/* On a narrow screen the device list would leave the canvas no
+                width; the toolbar places the same four devices. */}
+            {narrow ? null : (
+              <LayerPalette
+                {...(layers !== undefined ? { layers } : {})}
+                visibleLayers={visibleLayers}
+                onToggleLayer={toggleLayer}
+                {...(viewCentre !== null ? { viewCentre } : {})}
+                onPlaced={() => setSidebarTab('node')}
+              />
+            )}
+            <div
+              style={{
+                flex: narrow ? '1 1 0' : 1,
+                position: 'relative',
+                overflow: 'hidden',
+                ...(narrow ? { minHeight: 200 } : {}),
+              }}
+            >
               <NetlabUIContext.Provider value={uiCtx}>
                 <Engine
                   key={state.reactFlowKey}
@@ -291,15 +359,21 @@ function TopologyEditorInner({
                   onDeleteNode={deleteNode}
                   onDeleteEdge={deleteEdge}
                   onViewCentre={setViewCentre}
+                  // Over a canvas a few hundred pixels high the minimap covered the devices.
+                  {...(narrow ? { minimap: false } : {})}
                 />
               </NetlabUIContext.Provider>
               <div style={OVERLAY_STYLE}>
-                <p data-testid="editor-connect-hint" style={{ ...NOTE_STYLE, margin: 0 }}>
-                  {t('editor.connect.hint')}
-                  <span style={{ display: 'block', fontSize: 11 }}>
-                    {t('editor.toolbar.shortcuts')}
-                  </span>
-                </p>
+                {/* The hint speaks of a mouse and keyboard shortcuts, and covered
+                    most of a phone's canvas. */}
+                {narrow ? null : (
+                  <p data-testid="editor-connect-hint" style={{ ...NOTE_STYLE, margin: 0 }}>
+                    {t('editor.connect.hint')}
+                    <span style={{ display: 'block', fontSize: 11 }}>
+                      {t('editor.toolbar.shortcuts')}
+                    </span>
+                  </p>
+                )}
                 {refusal !== null ? (
                   <div
                     role="alert"
@@ -358,6 +432,7 @@ function TopologyEditorInner({
                 onSelectHop={onSelectHop}
                 tab={sidebarTab}
                 onTabChange={setSidebarTab}
+                narrow={narrow}
               />
             </NetlabUIContext.Provider>
           </div>
@@ -375,6 +450,7 @@ export function TopologyEditor({
   style,
   className,
   useMainThread = false,
+  layout = 'auto',
 }: TopologyEditorProps) {
   return (
     <TopologyEditorProvider
@@ -395,6 +471,7 @@ export function TopologyEditor({
           {...(layers !== undefined ? { layers } : {})}
           {...(engine !== undefined ? { engine } : {})}
           useMainThread={useMainThread}
+          layout={layout}
         />
       </NetlabThemeScope>
     </TopologyEditorProvider>

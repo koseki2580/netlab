@@ -13,6 +13,7 @@ import type { PacketHop, PacketTrace } from '../../types/simulation';
 import { TraceAnnotationAnchor } from '../sandbox/annotations/TraceAnnotationAnchor';
 import { useNetlabContext } from '../NetlabContext';
 import { usePlayback } from './playback';
+import { usePacketReach } from './usePacketReach';
 import { TraceSelector } from './TraceSelector';
 import { TRACE_FILTER_PARAM, TraceFilterInput } from './traceFilter/TraceFilterInput';
 import type { TraceFilterPredicate, TraceFilterResult } from './traceFilter/parser';
@@ -454,11 +455,17 @@ export interface PacketTimelineProps {
   readonly filter?: TraceFilterPredicate;
   /** Show each hop's TTL as a badge: `TTL 2`, `TTL 2→1`, `TTL 1→0 ✗` (REQ-592). */
   readonly showTtl?: boolean;
+  /**
+   * While the whole journey travels on the diagram, list only the hops the
+   * packet has got to, and keep the step count back until it rests (REQ-747).
+   */
+  readonly holdUnreached?: boolean;
 }
 
 export const PacketTimeline = memo(function PacketTimeline({
   filter,
   showTtl = false,
+  holdUnreached = false,
 }: PacketTimelineProps = {}) {
   const t = useNdpT();
   const { locale } = useI18n();
@@ -477,7 +484,10 @@ export const PacketTimeline = memo(function PacketTimeline({
       new URLSearchParams(window.location.search).has(TRACE_FILTER_PARAM),
   );
   const activeFilter = filter ?? inputFilter;
-  const visibleHops = trace ? trace.hops.filter(activeFilter) : [];
+  const reach = usePacketReach(holdUnreached);
+  const visibleHops = trace
+    ? trace.hops.filter((hop) => (reach === null || hop.step <= reach) && activeFilter(hop))
+    : [];
   const scrollRef = useRef<HTMLDivElement>(null);
   const activeStep = selectedHop?.step ?? currentStep;
   // One Tab stop for the whole list: the hop being shown, else the first row.
@@ -569,7 +579,7 @@ export const PacketTimeline = memo(function PacketTimeline({
         >
           {t('simulation.timeline.heading')}
         </span>
-        {trace && (
+        {trace && reach === null && (
           <span
             style={{
               background: 'var(--netlab-bg-elevated)',

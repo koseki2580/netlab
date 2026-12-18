@@ -10,6 +10,8 @@ export interface EditorRunButtonProps {
   style?: React.CSSProperties;
   /** A run finished; the editor opens the result beside the canvas. */
   onRan?: () => void;
+  /** A 44px touch target, its outcome on a row of its own under the toolbar's buttons. */
+  narrow?: boolean;
 }
 
 interface LastRun {
@@ -28,7 +30,7 @@ interface LastRun {
  * itself and says why, rather than sending a packet whose result a learner
  * could not interpret.
  */
-export function EditorRunButton({ style, onRan }: EditorRunButtonProps) {
+export function EditorRunButton({ style, onRan, narrow = false }: EditorRunButtonProps) {
   const { t } = useI18n();
   const { state } = useTopologyEditorContext();
   const simulation = useOptionalSimulation();
@@ -126,6 +128,7 @@ export function EditorRunButton({ style, onRan }: EditorRunButtonProps) {
           borderRadius: 4,
           cursor: disabled ? 'not-allowed' : 'pointer',
           font: 'inherit',
+          ...(narrow ? { minHeight: 44 } : {}),
           ...style,
         }}
       >
@@ -136,8 +139,9 @@ export function EditorRunButton({ style, onRan }: EditorRunButtonProps) {
         data-testid="editor-run-outcome"
         data-outcome={outcomeText === null ? undefined : delivered ? 'delivered' : 'not-delivered'}
         style={{
-          flex: '1 1 0',
-          marginLeft: 8,
+          // On a narrow toolbar the outcome takes a row of its own.
+          flex: narrow ? '1 1 100%' : '1 1 0',
+          marginLeft: narrow ? 0 : 8,
           fontSize: 11,
           lineHeight: 1.25,
           minWidth: 0,

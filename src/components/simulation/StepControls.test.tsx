@@ -229,7 +229,7 @@ describe('StepControls', () => {
       expect(container?.textContent).toContain('Matched 203.0.113.0/24 via direct');
     });
 
-    it('shows drop reason for dropped hops', () => {
+    it('TC-3776: says a drop in the words the canvas says it in, not its code', () => {
       simulationMock.state = makeState({
         currentStep: 1,
         traces: [
@@ -253,7 +253,18 @@ describe('StepControls', () => {
       });
       render();
 
-      expect(container?.textContent).toContain('Drop reason: no-route');
+      const history = () =>
+        container?.querySelector('[data-testid="step-history"]')?.textContent ?? '';
+      expect(history()).toContain('Dropped here, sender told: no route');
+      expect(history()).not.toContain('no-route');
+
+      render(
+        <I18nProvider locale="ja">
+          <StepControls />
+        </I18nProvider>,
+      );
+      expect(history()).toContain('ここで捨てられました：経路がなく、送信元に通知');
+      expect(history()).not.toContain('no-route');
     });
   });
 

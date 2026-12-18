@@ -1869,7 +1869,8 @@ describe('SimulationEngine failure simulation', () => {
     expect(trace.status).toBe('delivered');
   });
 
-  it('down node drops packet with reason node-down', async () => {
+  // A router that is off answers no ARP (REQ-742): the client, asking it first, keeps the packet.
+  it('down node drops packet: its ARP goes unanswered and the client drops it', async () => {
     const engine = makeEngine(singleRouterTopology());
     const failureState: FailureState = {
       downNodeIds: new Set(['router-1']),
@@ -1882,8 +1883,8 @@ describe('SimulationEngine failure simulation', () => {
     );
     expect(trace.status).toBe('dropped');
     const dropHop = dataHops(trace).find((h) => h.event === 'drop');
-    expect(dropHop?.reason).toBe('node-down');
-    expect(dropHop?.nodeId).toBe('router-1');
+    expect(dropHop?.reason).toBe('arp-no-reply');
+    expect(dropHop?.nodeId).toBe('client-1');
   });
 
   it('down source node drops packet at step 0 with reason node-down', async () => {
@@ -1951,7 +1952,7 @@ describe('SimulationEngine failure simulation', () => {
     const trace = engine.getState().traces.find((t) => t.packetId === 'p1');
     expect(trace?.status).toBe('dropped');
     const dropHop = trace?.hops.find((h) => h.event === 'drop');
-    expect(dropHop?.reason).toBe('node-down');
+    expect(dropHop?.reason).toBe('arp-no-reply');
   });
 
   describe('interface-down failure', () => {

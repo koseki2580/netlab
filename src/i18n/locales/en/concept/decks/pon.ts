@@ -15,11 +15,12 @@ export const pon: Catalog = {
     'A splitter is passive glass with no speed of its own; the limit is the shared line rate divided among the busy homes.',
   'learning.concept.pon.q2.prompt':
     'Downstream, the splitter delivers the OLT’s light, and so every frame, to every ONU. What stops one home from reading a neighbour’s traffic?',
-  'learning.concept.pon.q2.a': 'Downstream is encrypted with a key per ONU',
+  'learning.concept.pon.q2.a':
+    'The OLT can encrypt each home’s downstream ports with that ONU’s key',
   'learning.concept.pon.q2.b': 'The splitter sends each home only its own frames',
   'learning.concept.pon.q2.c': 'Each home receives on its own wavelength',
   'learning.concept.pon.q2.why':
-    'Every ONU receives everything and keeps only frames for its own IDs. Because a modified ONU could keep the rest, GPON and XGS-PON encrypt unicast downstream traffic (AES-128) with a key per ONU.',
+    'Every ONU receives everything and keeps only frames for its own IDs. Because a modified ONU could keep the rest, GPON and XGS-PON let the OLT encrypt unicast downstream traffic (AES-128) per GEM or XGEM port, with that ONU’s key. The standards make it optional per port: the operator has to turn it on.',
   'learning.concept.pon.q2.b.why':
     'A passive splitter cannot look at frames: it divides the light, and all of it, among every output.',
   'learning.concept.pon.q2.c.why':

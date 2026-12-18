@@ -14,6 +14,7 @@ import type { NetworkTopology } from '../../types/topology';
 import { CARD, FIELD_ROW, MONO_FONT_STACK, SECTION_HEADER, TEXT } from '../_styles/tokens';
 import { useNetlabContext } from '../NetlabContext';
 import { useLazyDropWords } from './useLazyDropWords';
+import { usePacketInFlight } from './usePacketInFlight';
 import { floodCopiesLabel, floodCopiesText } from './floodWords';
 import { AclMatchView } from './AclMatchView';
 import { HopObservabilityView } from './HopObservabilityView';
@@ -634,7 +635,17 @@ function ChangedFieldsBlock({ fields }: { fields: string[] }) {
   );
 }
 
-export const HopInspector = memo(function HopInspector() {
+export interface HopInspectorProps {
+  /**
+   * While the packet of the hop being shown is still moving to that hop's
+   * device, say it is on its way instead of the hop's details (REQ-748).
+   */
+  readonly holdUnreached?: boolean;
+}
+
+export const HopInspector = memo(function HopInspector({
+  holdUnreached = false,
+}: HopInspectorProps = {}) {
   const { t } = useI18n();
   const { topology } = useNetlabContext();
   const { state } = useSimulation();
@@ -642,8 +653,11 @@ export const HopInspector = memo(function HopInspector() {
   const trace = traces.find((item) => item.packetId === currentTraceId);
   const totalHops = trace?.hops.length ?? 0;
   const fragmentIp = ipv4Fragment(selectedPacket);
+  const travelling = usePacketInFlight(
+    holdUnreached && selectedHop ? `${currentTraceId}:${selectedHop.step}` : null,
+  );
 
-  if (!selectedHop) {
+  if (!selectedHop || travelling) {
     return (
       <div
         data-testid="hop-inspector"
@@ -680,7 +694,11 @@ export const HopInspector = memo(function HopInspector() {
             fontSize: 12,
           }}
         >
-          {t('simulation.hop.empty')}
+          {selectedHop
+            ? t('simulation.hop.travelling', {
+                node: resolveNodeLabel(selectedHop.nodeId, topology.nodes),
+              })
+            : t('simulation.hop.empty')}
         </div>
       </div>
     );

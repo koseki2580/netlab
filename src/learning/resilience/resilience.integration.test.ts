@@ -49,11 +49,13 @@ describe('resilience scenarios against the live engine', () => {
     expect(outcome.traversedEdgeIds).not.toContain('e-r1-r2');
   });
 
-  it('server-router-down: redundancy cannot save a server whose only router died', async () => {
+  it('TC-3792: server-router-down: the router before the dead one asks by ARP, nobody answers, it stops there', async () => {
     const outcome = await outcomeFor('server-router-down');
     expect(outcome.outcome).toBe('dropped');
-    expect(outcome.endNodeId).toBe('r2');
-    expect(outcome.dropReason).toBe('node-down');
+    // R2 is off, so it cannot answer R1's ARP request (RFC 826): R1 never learns
+    // a MAC to send to, and the packet stops at R1 (REQ-742).
+    expect(outcome.endNodeId).toBe('r1');
+    expect(outcome.dropReason).toBe('arp-no-reply');
   });
 
   it('no-usable-backup: a redundant link is useless when no route points over it', async () => {

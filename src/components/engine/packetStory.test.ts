@@ -721,3 +721,36 @@ describe('TC-3420: the ICMP error names the router with the address it came from
     });
   });
 });
+
+describe('how far the travelling packet has got (REQ-749)', () => {
+  const areas = [
+    {
+      id: 'lan',
+      name: 'LAN',
+      type: 'private' as const,
+      subnet: '10.0.0.0/24',
+      devices: ['client', 'sw'],
+    },
+  ];
+
+  it('TC-3770: each drawn device of a journey carries the furthest step reached there', () => {
+    const source = { state: state(), areas, color: 'red', animate: true };
+    const packet = canvasPacketFrom(source, new Set(['client', 'sw', 'router', 'server']));
+    expect(packet?.route).toEqual(['client', 'sw', 'router', 'server']);
+    // The ARP exchange (steps 2 and 3) happens at the router before it forwards (step 4).
+    expect(packet?.reached).toEqual([0, 1, 4, 5]);
+  });
+
+  it('TC-3770: a collapsed area carries the steps of the devices folded into it', () => {
+    const source = { state: state(), areas, color: 'red', animate: true };
+    const packet = canvasPacketFrom(source, new Set(['__cluster__lan', 'router', 'server']));
+    expect(packet?.route).toEqual(['__cluster__lan', 'router', 'server']);
+    expect(packet?.reached).toEqual([1, 4, 5]);
+  });
+
+  it('TC-3770: one hop being shown says nothing of a journey', () => {
+    const source = { state: state({ currentStep: 1 }), areas, color: 'red', animate: true };
+    const packet = canvasPacketFrom(source, new Set(['client', 'sw', 'router', 'server']));
+    expect(packet?.reached).toBeUndefined();
+  });
+});

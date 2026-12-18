@@ -43,6 +43,18 @@ export function runArpInjectionStage(ctx: RoutedContext): StageResult | Promise<
           ctx.routing.nextHopIp ?? undefined,
         )
       : null;
+  // A device that is off answers no ARP: the question goes unanswered (RFC 826, REQ-742).
+  const asked = ctx.routing.arpTarget;
+  if (
+    !v6 &&
+    asked !== null &&
+    ctx.shared.failureState.downNodeIds.has(asked.targetNodeId) &&
+    !ctx.shared.arpCache.has(arpKey(ctx.current, asked.targetIp))
+  ) {
+    return import('../arpUnanswered').then((module) =>
+      module.askedDeviceIsOff(ctx, next, asked.targetIp),
+    );
+  }
   // A router asking on its own LAN for an address nobody there has (REQ-371).
   if (node.data.role === 'router' && ctx.routing.arpTarget === null && !v6) {
     return import('../arpUnanswered').then(

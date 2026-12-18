@@ -44,7 +44,7 @@ export function ServerNode({ id, data }: NodeProps) {
       <div style={{ fontWeight: 'bold', fontSize: 11, color: 'var(--netlab-text-primary)' }}>
         {d.label}
       </div>
-      <HostAddress ip={d.ip} />
+      <HostAddress ip={d.ip} ipv6={d.ipv6} />
     </div>
   );
 }

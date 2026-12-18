@@ -2,6 +2,7 @@ import { memo } from 'react';
 import { useI18n } from '../../i18n/useI18n';
 import { useSimulation } from '../../simulation/SimulationContext';
 import { useNetlabContext } from '../NetlabContext';
+import { usePacketReach } from './usePacketReach';
 
 const STATUS_META = {
   delivered: { labelKey: 'simulation.summary.delivered', color: 'var(--netlab-accent-green)' },
@@ -9,11 +10,30 @@ const STATUS_META = {
   'in-flight': { labelKey: 'simulation.summary.inProgress', color: 'var(--netlab-text-secondary)' },
 } as const;
 
-export const TraceSummary = memo(function TraceSummary() {
+export interface TraceSummaryProps {
+  /**
+   * While the whole journey travels on the diagram, count only the hops the
+   * packet has got to and say it is in progress until it rests (REQ-747).
+   */
+  readonly holdUnreached?: boolean;
+}
+
+export const TraceSummary = memo(function TraceSummary({
+  holdUnreached = false,
+}: TraceSummaryProps = {}) {
   const { t } = useI18n();
   const { topology } = useNetlabContext();
   const { state } = useSimulation();
-  const trace = state.traces.find((item) => item.packetId === state.currentTraceId);
+  const reach = usePacketReach(holdUnreached);
+  const whole = state.traces.find((item) => item.packetId === state.currentTraceId);
+  const trace =
+    whole && reach !== null
+      ? {
+          ...whole,
+          hops: whole.hops.filter((hop) => hop.step <= reach),
+          status: 'in-flight' as const,
+        }
+      : whole;
 
   if (!trace) {
     return null;

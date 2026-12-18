@@ -18,11 +18,13 @@ export interface EditorSidebarProps {
    */
   tab?: EditorSidebarTab;
   onTabChange?: (tab: EditorSidebarTab) => void;
+  /** Stand under the canvas, across the editor's width, instead of beside it. */
+  narrow?: boolean;
 }
 
 const PANEL_STYLE: React.CSSProperties = {
   width: 300,
-  flexShrink: 0,
+  flex: '0 0 auto',
   display: 'flex',
   flexDirection: 'column',
   minHeight: 0,
@@ -30,6 +32,16 @@ const PANEL_STYLE: React.CSSProperties = {
   borderLeft: '1px solid var(--netlab-border)',
   fontFamily: 'monospace',
   color: 'var(--netlab-text-primary)',
+};
+
+/** Under the canvas: the editor's width and about a third of its height. */
+const NARROW_PANEL_STYLE: React.CSSProperties = {
+  ...PANEL_STYLE,
+  width: 'auto',
+  flex: '0 1 38%',
+  minHeight: 120,
+  borderLeft: 'none',
+  borderTop: '1px solid var(--netlab-border)',
 };
 
 const TABS: readonly { id: EditorSidebarTab; labelKey: string }[] = [
@@ -50,6 +62,7 @@ export function EditorSidebar({
   onSelectHop,
   tab: controlledTab,
   onTabChange,
+  narrow = false,
 }: EditorSidebarProps) {
   const { t } = useI18n();
   const [ownTab, setOwnTab] = useState<EditorSidebarTab>('node');
@@ -64,7 +77,11 @@ export function EditorSidebar({
   const traces = useOptionalSimulation()?.state.traces ?? [];
 
   return (
-    <aside style={PANEL_STYLE} data-testid="editor-sidebar" aria-label={t('editor.sidebar.label')}>
+    <aside
+      style={narrow ? NARROW_PANEL_STYLE : PANEL_STYLE}
+      data-testid="editor-sidebar"
+      aria-label={t('editor.sidebar.label')}
+    >
       <div
         role="tablist"
         style={{ display: 'flex', borderBottom: '1px solid var(--netlab-border)' }}

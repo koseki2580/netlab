@@ -30,24 +30,36 @@ const HANDLE_STYLE: React.CSSProperties = {
  * time, and a learner reading the diagram had to open a panel to find one.
  * Drawn just under the box rather than inside it: a taller host box moved its
  * link anchor down and put a step in every link to a switch or router.
+ * A dual-stack host (`ipv6` set as well) shows its IPv6 address on a second
+ * line, so a diagram about both stacks does not show only one.
  */
-export function HostAddress({ ip }: { ip: string | undefined }) {
-  if (!ip) return null;
+export function HostAddress({ ip, ipv6 }: { ip: string | undefined; ipv6?: string | undefined }) {
+  if (!ip && !ipv6) return null;
+  return (
+    <>
+      {ip ? <AddressLine testId="topology-node-ip" line={0} text={ip} /> : null}
+      {ipv6 ? <AddressLine testId="topology-node-ipv6" line={ip ? 1 : 0} text={ipv6} /> : null}
+    </>
+  );
+}
+
+/** One address line under the box; `line` 1 sits under the first. */
+function AddressLine({ testId, line, text }: { testId: string; line: number; text: string }) {
   return (
     <div
-      data-testid="topology-node-ip"
+      data-testid={testId}
       style={{
         position: 'absolute',
         top: '100%',
         left: 0,
         right: 0,
-        marginTop: 3,
+        marginTop: 3 + line * 13,
         fontSize: 10,
         whiteSpace: 'nowrap',
         color: 'var(--netlab-text-secondary)',
       }}
     >
-      {ip}
+      {text}
     </div>
   );
 }
@@ -70,7 +82,7 @@ export function ClientNode({ id, data }: NodeProps) {
       <div style={{ fontWeight: 'bold', fontSize: 11, color: 'var(--netlab-text-primary)' }}>
         {d.label}
       </div>
-      <HostAddress ip={d.ip} />
+      <HostAddress ip={d.ip} ipv6={d.ipv6} />
     </div>
   );
 }

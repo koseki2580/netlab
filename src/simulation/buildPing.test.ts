@@ -87,4 +87,27 @@ describe('buildPing', () => {
       'invariant/no-ip',
     );
   });
+
+  it('TC-3765: refuses a node id or any other non-address as `to`, naming the address to use', () => {
+    const topology = singleRouterTopology();
+    const errorOf = (to: string) => {
+      try {
+        buildPing({ topology, from: 'client-1', to });
+        return null;
+      } catch (error) {
+        return error instanceof NetlabError ? error : null;
+      }
+    };
+
+    const byId = errorOf('server-1');
+    expect(byId?.code).toBe('invariant/no-ip');
+    expect(byId?.message).toContain('server-1');
+    expect(byId?.message).toContain("to: '203.0.113.10'");
+    for (const notAnAddress of ['', 'nope', '10.0.0', '10.0.0.256', ' 203.0.113.10']) {
+      expect(errorOf(notAnAddress)?.code).toBe('invariant/no-ip');
+    }
+    // An address is still taken, whether or not a device owns it.
+    expect(errorOf('203.0.113.10')).toBeNull();
+    expect(errorOf('198.51.100.1')).toBeNull();
+  });
 });

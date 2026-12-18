@@ -217,8 +217,9 @@ export function Simulator() {
 `sendPacket` computes the packet's whole path at once; the canvas then plays it
 hop by hop as you press play or step. `buildPing` throws a `NetlabError`
 (`invariant/not-found`) for an unknown `from` node, and (`invariant/no-ip`) when
-it has no IPv4 address. `to` is an address, not a device id: a ping to anything
-no device owns is sent and dropped. `engine.ping(from, to)` from `useSimulation()` also
+it has no IPv4 address or `to` is not an IPv4 address. `to` is an address, not a
+device id: `to: 'server-1'` throws, and the message gives the address to use
+(`to: '203.0.113.10'`). A ping to an address no device owns is sent and dropped. `engine.ping(from, to)` from `useSimulation()` also
 sends the echo reply back.
 
 ## Next.js and server rendering

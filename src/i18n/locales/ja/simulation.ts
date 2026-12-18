@@ -55,6 +55,8 @@ export const simulation: Catalog = {
   'simulation.hop.heading': 'ホップの詳細',
   'simulation.hop.empty':
     'まだ選ばれていません。タイムラインの行を押すと、パケットの中身が見られます。',
+  'simulation.hop.travelling':
+    'パケットは {{node}} へ向かっています。そこで起きることは、着いてから表示します。',
   'simulation.hop.position': '{{current}} / {{total}} ステップ',
   'simulation.hop.fields': 'ホップの情報',
   'simulation.hop.arpFields': 'ARP の情報',

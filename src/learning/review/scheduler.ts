@@ -16,7 +16,7 @@ export const BOX_INTERVAL_MS: readonly number[] = [
   DAY, // box 2: 1 day
   3 * DAY, // box 3: 3 days
   7 * DAY, // box 4: 1 week
-  21 * DAY, // box 5: 3 weeks (mastered cadence)
+  21 * DAY, // box 5: 3 weeks (mastered: asked again after this long interval)
 ];
 
 export interface ReviewEntry {
@@ -64,7 +64,9 @@ export function isMastered(state: ReviewState, itemId: string): boolean {
 }
 
 /**
- * The review queue: seen-but-not-yet-mastered items, capped at `limit`.
+ * The review queue: seen-but-not-yet-mastered items, and with `now` also mastered
+ * items whose long interval has passed (a mastered question is checked again, not
+ * dropped for good), capped at `limit`.
  *
  * With `now`, items the scheduler says are actually due come first — otherwise a
  * backlog of just-missed box-1 items (never due yet) would fill every session and
@@ -74,7 +76,7 @@ export function isMastered(state: ReviewState, itemId: string): boolean {
 export function reviewQueue(state: ReviewState, limit = Infinity, now?: number): string[] {
   const isDueNow = ([, entry]: [string, ReviewEntry]) => now !== undefined && entry.dueAt <= now;
   return Object.entries(state)
-    .filter(([, entry]) => entry.box < MAX_BOX)
+    .filter((item) => item[1].box < MAX_BOX || isDueNow(item))
     .sort(
       (a, b) =>
         Number(isDueNow(b)) - Number(isDueNow(a)) || a[1].box - b[1].box || a[1].dueAt - b[1].dueAt,
@@ -92,7 +94,11 @@ export interface ReviewStats {
   readonly due: number;
   /** Seen items not yet at the top box (the review pool). */
   readonly inReview: number;
-  /** Review-pool items whose scheduled time has arrived — the actionable "due now". */
+  /**
+   * Items whose scheduled time has arrived and that the review asks — the
+   * actionable "due now": review-pool items, and mastered items past their long
+   * interval.
+   */
   readonly dueInReview: number;
 }
 
@@ -103,6 +109,6 @@ export function reviewStats(state: ReviewState, now: number): ReviewStats {
     mastered: entries.filter((entry) => entry.box >= MAX_BOX).length,
     due: entries.filter((entry) => entry.dueAt <= now).length,
     inReview: entries.filter((entry) => entry.box < MAX_BOX).length,
-    dueInReview: entries.filter((entry) => entry.box < MAX_BOX && entry.dueAt <= now).length,
+    dueInReview: entries.filter((entry) => entry.dueAt <= now).length,
   };
 }

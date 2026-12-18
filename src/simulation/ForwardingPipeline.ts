@@ -50,6 +50,12 @@ export class ForwardingPipeline {
    */
   private readonly netflowExporters = new Map<string, NetflowExporter>();
   /**
+   * Each switch's sFlow sampler. Like the NetFlow cache it outlives a single
+   * trace, so 1 in N counts the packets the switch forwards send after send
+   * (RFC 3176), until the traces are cleared.
+   */
+  private readonly sflowSamplers = new Map<string, SflowSampler>();
+  /**
    * What devices have learned by ARP, address to MAC, kept for the life of this
    * engine under `arpCache: 'persist'`. Null under `'per-send'`, where every
    * send starts with nothing learned.
@@ -185,9 +191,10 @@ export class ForwardingPipeline {
     ];
   }
 
-  /** Empty every router's NetFlow cache, as when the traces are cleared. */
+  /** Empty every router's NetFlow cache and restart every switch's sFlow count, as when the traces are cleared. */
   clearFlowCaches(): void {
     this.netflowExporters.clear();
+    this.sflowSamplers.clear();
   }
 
   // ── Core precomputation ────────────────────────────────────────────────────
@@ -213,7 +220,7 @@ export class ForwardingPipeline {
     const netflowExporters = options.probe
       ? new Map<string, NetflowExporter>()
       : this.netflowExporters;
-    const sflowSamplers = new Map<string, SflowSampler>();
+    const sflowSamplers = options.probe ? new Map<string, SflowSampler>() : this.sflowSamplers;
     const baseTs = Date.now();
     const current = packet.srcNodeId;
     const workingPacket = this.forwardingLoop.materializePacket(

@@ -67,6 +67,11 @@ export interface PacketStory {
   stops: PacketStop[];
   /** The header facts shown with the packet; null unless asked for (REQ-707). */
   facts: PacketFacts | null;
+  /**
+   * For a whole journey, the furthest trace step the packet has got to on
+   * reaching each device of `route` (REQ-749); absent for one hop being shown.
+   */
+  reached?: number[];
 }
 
 /** A wait on the way, at `route[routeIndex]`. */
@@ -375,6 +380,7 @@ export function packetStoryFrom(
       journey: true,
       bubble: end.event === 'drop' ? bubbleForHop(end) : icmpErrorBubble(last, reply[0]!, end),
       ...withFacts(stops),
+      reached: reachedAlong(route.length, placed),
     };
   }
   const drop = last.event === 'drop' ? bubbleForHop(last) : null;
@@ -386,7 +392,20 @@ export function packetStoryFrom(
     journey: true,
     bubble: drop ?? (rewrite ? bubbleForHop(rewrite) : null),
     ...withFacts(stops),
+    reached: reachedAlong(route.length, placed),
   };
+}
+
+/** The furthest step placed at or before each device of a route of `length` devices; -1 before any. */
+function reachedAlong(length: number, placed: readonly PlacedHop[]): number[] {
+  const reached = new Array<number>(length).fill(-1);
+  for (const { hop, routeIndex } of placed) {
+    reached[routeIndex] = Math.max(reached[routeIndex] ?? -1, hop.step);
+  }
+  for (let index = 1; index < length; index += 1) {
+    reached[index] = Math.max(reached[index]!, reached[index - 1]!);
+  }
+  return reached;
 }
 
 /**
@@ -437,6 +456,25 @@ function plainJourney(leg: readonly PacketHop[]): ToldLeg {
     placed.push({ hop, routeIndex: route.length - 1, arrivedAt: route.length - 1 });
   }
   return { route, stops: [], placed };
+}
+
+/**
+ * How far the packet has got at each drawn device: a device off the drawing
+ * counts at the next drawn device the packet reaches.
+ */
+function drawnReached(
+  reached: readonly number[],
+  drawnIndex: readonly (number | null)[],
+  length: number,
+): number[] {
+  const drawn = new Array<number>(length).fill(-1);
+  let furthest = -1;
+  reached.forEach((step, index) => {
+    furthest = Math.max(furthest, step);
+    const at = drawnIndex[index];
+    if (at != null) drawn[at] = Math.max(drawn[at]!, furthest);
+  });
+  return drawn;
 }
 
 /**
@@ -503,5 +541,6 @@ export function canvasPacketFrom(
     facts: story.facts ? drawnFacts(story.facts, drawnIndex, route.length) : null,
     color: source.color,
     animate: source.animate,
+    ...(story.reached ? { reached: drawnReached(story.reached, drawnIndex, route.length) } : {}),
   };
 }
