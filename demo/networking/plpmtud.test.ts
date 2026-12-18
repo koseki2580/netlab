@@ -71,3 +71,26 @@ describe('TC-2516: probing one byte at a time finds the exact size but needs far
     expect(slow.plpmtu).toBe(1352);
   });
 });
+
+describe('TC-3720: the stepped search gives each probe the bounds it was chosen from (REQ-723)', () => {
+  it('1400-byte path: six probes, settling at 1349', async () => {
+    const { searchSteps } = await import('./plpmtud');
+    const steps = searchSteps(1400);
+    expect(
+      steps.map((s) => [s.size, s.acked, s.good, s.bad, s.goodAfter, s.badAfter, s.sent]),
+    ).toEqual([
+      [1452, false, 1200, null, 1200, 1452, 3],
+      [1326, true, 1200, 1452, 1326, 1452, 1],
+      [1389, false, 1326, 1452, 1326, 1389, 3],
+      [1357, false, 1326, 1389, 1326, 1357, 3],
+      [1341, true, 1326, 1357, 1341, 1357, 1],
+      [1349, true, 1341, 1357, 1349, 1357, 1],
+    ]);
+  });
+  it('a 1500-byte path: the first probe is acknowledged and the search ends', async () => {
+    const { searchSteps } = await import('./plpmtud');
+    expect(searchSteps(1500).map((s) => [s.size, s.acked, s.goodAfter])).toEqual([
+      [1452, true, 1452],
+    ]);
+  });
+});

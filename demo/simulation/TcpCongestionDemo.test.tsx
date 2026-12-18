@@ -5,12 +5,14 @@ import { TcpCongestionPanel } from '../../src/components/simulation/TcpCongestio
 import { GalleryLocaleProvider, type GalleryLocale } from '../localeContext';
 import TcpCongestionDemo, {
   TcpCongestionDemoInner,
+  congestionAnswers,
   congestionWire,
   congestionWireText,
   congestionWorkingText,
   runCongestionScenario,
   runCongestionTrace,
 } from './TcpCongestionDemo';
+import { tryAnswer } from './tcpCongestionTry';
 
 describe('TcpCongestionDemo', () => {
   it('opens waiting to be run, rather than with the trace already drawn', () => {
@@ -258,5 +260,50 @@ describe('TC-3274: the congestion lesson’s packets on the wire', () => {
     );
     const dup = wire.find((packet) => packet.kind === 'dup-ack')!;
     expect(congestionWireText(dup, t)).toBe('Step 7: Server sends a duplicate ACK 3001');
+  });
+});
+
+describe('TC-3700: the congestion lesson asks before it runs, and says nothing of the outcome', () => {
+  const html = (locale: GalleryLocale) =>
+    renderToStaticMarkup(
+      <GalleryLocaleProvider locale={locale}>
+        <TcpCongestionDemoInner />
+      </GalleryLocaleProvider>,
+    );
+
+  for (const locale of ['en', 'ja'] as const) {
+    it(`in ${locale}, Run trace waits for both answers`, () => {
+      const page = html(locale);
+      expect(page).toContain('data-testid="tcp-congestion-guess-first-fast-retransmit"');
+      expect(page).toContain('data-testid="tcp-congestion-guess-tail-timeout"');
+      const send = page.match(/<button[^>]*data-testid="tcp-congestion-send"[^>]*>/)?.[0];
+      expect(send).toContain('disabled=""');
+    });
+  }
+
+  it('does not say which loss ends in fast retransmit and which in a timeout', () => {
+    const text = html('en').replace(/<[^>]+>/g, '');
+    expect(text).not.toContain('triggers fast retransmit');
+    expect(text).not.toContain('falls back to RTO');
+    const ja = html('ja').replace(/<[^>]+>/g, '');
+    expect(ja).not.toContain('高速再送が始まります');
+    expect(ja).not.toContain('RTO による再送に頼り');
+  });
+});
+
+describe('TC-3701: the trace’s own events answer the two questions', () => {
+  it('3001 ends in fast retransmit; 9001 and 10001 in a timeout', () => {
+    expect(congestionAnswers(runCongestionTrace())).toEqual({
+      first: 'fast-retransmit',
+      tail: 'timeout',
+    });
+  });
+});
+
+describe('TC-3702: the "Try it" answer comes from the model run', () => {
+  it('a timeout, a fast retransmit, or nothing lost', () => {
+    expect(tryAnswer({ ssthresh: 2000, lossRound: 3 })).toBe('timeout');
+    expect(tryAnswer({ ssthresh: 8000, lossRound: 4 })).toBe('fast-retransmit');
+    expect(tryAnswer({ ssthresh: 8000, lossRound: null })).toBe('acked');
   });
 });

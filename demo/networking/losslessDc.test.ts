@@ -90,3 +90,19 @@ describe('TC-2800: the switch checks XOFF as frames arrive, so PFC with no headr
     expect(none.drops).toBeLessThan(simulate('plain').drops);
   });
 });
+
+describe('TC-3749: the last frame time is the first arrival plus one tick per frame plus the ticks E1 sat idle', () => {
+  it('PFC: first frame at tick 4, 512 frames, never idle: 515. PFC + ECN: idle 106 ticks: 621', () => {
+    const pfc = simulate('pfc');
+    const ecn = simulate('pfc-ecn');
+    expect(pfc.firstSendTick).toBe(4);
+    expect(pfc.idleTicks).toBe(0);
+    expect(ecn.firstSendTick).toBe(4);
+    expect(ecn.idleTicks).toBe(106);
+    for (const outcome of [pfc, ecn]) {
+      expect(outcome.finishTick).toBe(
+        outcome.firstSendTick + outcome.delivered - 1 + outcome.idleTicks,
+      );
+    }
+  });
+});

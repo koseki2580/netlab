@@ -1,4 +1,5 @@
 import { useMemo } from 'react';
+import { useT } from '../localeContext';
 import { useScenarioProgress, type TrackItemInput } from '../hooks/useScenarioProgress';
 import { CategoryHero, type CategoryHeroPill } from './CategoryHero';
 import { RecommendedOrder, type RecommendedOrderItem } from './RecommendedOrder';
@@ -55,6 +56,7 @@ export function CategoryLanding({
       }),
     [demos],
   );
+  const t = useT();
   const { items, doneCount, totalCount, totalMinutes } = useScenarioProgress(inputs);
 
   const layers = useMemo(() => {
@@ -70,10 +72,16 @@ export function CategoryLanding({
   const pills: CategoryHeroPill[] = [];
   layers.forEach((layer) => pills.push({ tone: 'up', label: layer }));
   if (totalMinutes > 0) {
-    pills.push({ tone: 'info', label: `~${totalMinutes}m total` });
+    pills.push({
+      tone: 'info',
+      label: t(`~${totalMinutes}m total`, `合計 約${totalMinutes}分`),
+    });
   }
   if (sandboxCount > 0) {
-    pills.push({ tone: 'warn', label: `${sandboxCount} sandbox-ready` });
+    pills.push({
+      tone: 'warn',
+      label: t(`${sandboxCount} sandbox-ready`, `サンドボックス対応 ${sandboxCount}`),
+    });
   }
 
   const orderItems: RecommendedOrderItem[] = items.map((it, idx) => {

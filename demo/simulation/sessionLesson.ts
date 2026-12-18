@@ -153,14 +153,46 @@ const REASONS: Record<string, Bilingual> = {
   'no-route': { en: 'it has no way on to the Server', ja: 'サーバへ進む道がない' },
 };
 
-/** Why the session ended there. */
-export function sessionWhy(request: PacketTrace, response: PacketTrace | null): Bilingual {
+/**
+ * A device that is off answers no ARP (REQ-742): the asker keeps the packet.
+ * Names the device it asked for, from the address its last question carried.
+ */
+function unanswered(
+  trace: PacketTrace,
+  askerId: string,
+  topology: NetworkTopology | undefined,
+): Bilingual {
+  const asked = [...trace.hops]
+    .reverse()
+    .find((hop) => hop.event === 'arp-request' && hop.nodeId === askerId)?.arpFrame
+    ?.payload.targetIp;
+  const owner = topology?.nodes.find(
+    (node) =>
+      node.data.ip === asked ||
+      (node.data.interfaces ?? []).some((iface) => iface.ipAddress === asked),
+  );
+  const name = owner?.data.label ?? asked ?? '';
+  return {
+    en: `it asked by ARP for ${asked ?? ''}, but ${name} is off and did not answer, so it could not send the frame`,
+    ja: `ARP で ${asked ?? ''} を尋ねましたが、${name} は止まっていて答えませんでした。そのためフレームを送れません`,
+  };
+}
+
+/** Why the session ended there; `topology` lets an unanswered ARP name the device asked. */
+export function sessionWhy(
+  request: PacketTrace,
+  response: PacketTrace | null,
+  topology?: NetworkTopology,
+): Bilingual {
   const ended = (trace: PacketTrace): Bilingual => {
     const last = packetEnd(trace);
-    const reason = REASONS[last?.reason ?? ''] ?? {
-      en: last?.reason ?? '',
-      ja: last?.reason ?? '',
-    };
+    const reason = (last?.reason === 'arp-no-reply'
+      ? unanswered(trace, last.nodeId, topology)
+      : undefined) ??
+      REASONS[last?.reason ?? ''] ?? {
+        en: last?.reason ?? '',
+        ja: last?.reason ?? '',
+      };
     return {
       en: `at ${last?.nodeLabel ?? ''} (${reason.en})`,
       ja: `${last?.nodeLabel ?? ''} で止まりました（${reason.ja}）`,

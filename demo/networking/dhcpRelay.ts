@@ -237,3 +237,17 @@ export const SCENARIOS: readonly Scenario[] = [
 export function scenario(id: ScenarioId): Scenario {
   return SCENARIOS.find((entry) => entry.id === id)!;
 }
+
+export type Stop = 'pc' | 'router' | 'server';
+
+const LEG_END: Readonly<Record<Leg, Stop>> = {
+  'client-to-relay': 'router',
+  'relay-to-server': 'server',
+  'server-to-relay': 'router',
+  'relay-to-client': 'pc',
+};
+
+/** Where the packets of a relay result go, from the PC to the place the last one stops (REQ-724). */
+export function journey(result: RelayResult): Stop[] {
+  return ['pc', ...result.packets.map((packet) => LEG_END[packet.leg])];
+}

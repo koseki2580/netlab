@@ -88,3 +88,53 @@ export function translate(siteV4: string): Translation {
     v4: { src: NAT64_POOL_V4, dst: embeddedIpv4(dst) },
   };
 }
+
+interface Choice {
+  readonly id: string;
+  readonly label: { readonly en: string; readonly ja: string };
+}
+
+/**
+ * The NAT64 part's two questions for one site (REQ-718): the AAAA address
+ * DNS64 makes up, beside two wrong forms (the decimal numbers written as hex
+ * groups, and the right bits under the phone's own prefix), and the IPv4
+ * source the site sees. The choices are rotated by site, so the right one is
+ * not always in the same place.
+ */
+export function nat64Questions(siteV4: string): {
+  aaaa: { options: readonly Choice[]; answer: string };
+  source: { options: readonly Choice[]; answer: string };
+} {
+  const right = synthesize(siteV4);
+  const bits = right.replace('64:ff9b::', '');
+  const plain = (text: string) => ({ en: text, ja: text });
+  const aaaa: Choice[] = [
+    { id: 'embedded', label: plain(right) },
+    { id: 'decimal', label: plain(`64:ff9b::${siteV4.split('.').join(':')}`) },
+    { id: 'own-prefix', label: plain(`${CLIENT_V6.replace(/::.*$/, '')}::${bits}`) },
+  ];
+  const turn = Number(siteV4.split('.')[3]) % aaaa.length;
+  const { v4 } = translate(siteV4);
+  return {
+    aaaa: { options: [...aaaa.slice(turn), ...aaaa.slice(0, turn)], answer: 'embedded' },
+    source: {
+      options: [
+        {
+          id: 'nat64',
+          label: {
+            en: `${v4.src}, an IPv4 address of the NAT64’s own`,
+            ja: `${v4.src}（NAT64 自身の IPv4 アドレス）`,
+          },
+        },
+        {
+          id: 'phone',
+          label: {
+            en: `The phone’s address, ${CLIENT_V6}`,
+            ja: `スマートフォンのアドレス ${CLIENT_V6}`,
+          },
+        },
+      ],
+      answer: 'nat64',
+    },
+  };
+}

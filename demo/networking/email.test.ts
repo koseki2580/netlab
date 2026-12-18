@@ -2,6 +2,8 @@
 import { describe, expect, it } from 'vitest';
 import {
   ENVELOPE,
+  MX_OPTIONS,
+  mxAnswer,
   MESSAGES,
   MX_RECORDS,
   checkSpf,
@@ -141,5 +143,20 @@ describe('TC-2128: the policy decides what happens to a failure, never to a pass
   it('the record is found at the organisational domain for a subdomain From:', () => {
     const sub = { ...MESSAGES.forged, headerFromDomain: 'news.example.com' };
     expect(evaluate(sub, reject).policy).toBe('reject');
+  });
+});
+
+describe('TC-3705: where the message goes, as the MX question asks it', () => {
+  it('mx1 with nothing down, mx2 with mx1 down, the queue with both down', () => {
+    expect(mxAnswer(deliver(MX_RECORDS, new Set()))).toBe('mx1');
+    expect(mxAnswer(deliver(MX_RECORDS, new Set(['mx1.example.org'])))).toBe('mx2');
+    expect(mxAnswer(deliver(MX_RECORDS, new Set(['mx1.example.org', 'mx2.example.org'])))).toBe(
+      'queue',
+    );
+  });
+
+  it('offers mx1, mx2 and the queue, in English and Japanese', () => {
+    expect(MX_OPTIONS.map((option) => option.id)).toEqual(['mx1', 'mx2', 'queue']);
+    for (const option of MX_OPTIONS) expect(option.label.ja).not.toBe(option.label.en);
   });
 });

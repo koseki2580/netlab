@@ -18,7 +18,10 @@ export interface ExploreState {
   readonly target: Target;
   readonly entry: NodeId;
   readonly policy: Policy;
-  /** The source address the learner says the backend sees, or null before choosing. */
+  /**
+   * The source address the learner predicted, and locked, for this NodePort
+   * path before its trace was shown (REQ-736); null before that.
+   */
   readonly sourceGuess: string | null;
 }
 
@@ -51,8 +54,8 @@ export function k8sNetworkingChallenges(state: ExploreState): Challenge[] {
     {
       id: 'cluster-no-hop',
       goal: {
-        en: 'Keep externalTrafficPolicy: Cluster and get a NodePort request to the backend with no extra node-to-node hop. Then choose, under “Source the backend sees”, the address the backend sees on that path: only the right one counts.',
-        ja: 'externalTrafficPolicy: Cluster のまま、NodePort への要求を余分なノード間ホップなしでバックエンドへ届けてください。そのうえで「バックエンドに見える送信元」で、その経路でバックエンドに見えるアドレスを選んでください。正しいアドレスを選んだときだけ達成です。',
+        en: 'Keep externalTrafficPolicy: Cluster and get a NodePort request to the backend with no extra node-to-node hop. Before you send it, predict the source address the backend sees on that path: each path takes one prediction, and only a right one counts.',
+        ja: 'externalTrafficPolicy: Cluster のまま、NodePort への要求を余分なノード間ホップなしでバックエンドへ届けてください。送る前に、その経路でバックエンドに見える送信元のアドレスを予想します。予想は経路ごとに 1 回で、正しく予想したときだけ達成です。',
       },
       hint: {
         en: 'The extra hop is the trip from the node the request entered to the node that runs the backend.',

@@ -82,3 +82,38 @@ test('TC-2995: without the attached bit R1 has no default route and its packet s
   await expect(page.getByTestId('isis-level-R1-L1L2')).toHaveAttribute('aria-selected', 'true');
   await expect(trace).toHaveAttribute('data-reached', 'true');
 });
+
+test('TC-3744: no router’s level label overlaps a link’s metric box, before and after the reveal', async ({
+  page,
+  demoPage,
+}) => {
+  await demoPage.goto('/networking/isis');
+  const overlaps = async () => {
+    const labels = await page.locator('[data-testid^="isis-level-label-"]').all();
+    const boxes = await page.locator('[data-testid^="isis-metric-"]').all();
+    const hits: string[] = [];
+    for (const label of labels) {
+      const a = (await label.boundingBox())!;
+      for (const box of boxes) {
+        const b = (await box.boundingBox())!;
+        const apart =
+          a.x + a.width <= b.x ||
+          b.x + b.width <= a.x ||
+          a.y + a.height <= b.y ||
+          b.y + b.height <= a.y;
+        if (!apart)
+          hits.push(
+            `${await label.getAttribute('data-testid')} × ${await box.getAttribute('data-testid')}`,
+          );
+      }
+    }
+    return hits;
+  };
+  await expect(page.locator('[data-testid^="isis-level-label-"]')).toHaveCount(5);
+  expect(await overlaps()).toEqual([]);
+  await page.getByTestId('isis-guess-via-r2').click();
+  await page.getByTestId('isis-reveal-button').click();
+  await page.getByTestId('isis-level-R1-L1L2').click();
+  await page.getByTestId('isis-level-R5-L1L2').click();
+  expect(await overlaps()).toEqual([]);
+});

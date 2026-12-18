@@ -101,3 +101,14 @@ describe('TC-2035: option 82 lets the server pick by switch port', () => {
     expect(relay(elsewhere, 20, { circuitId: 'Gi1/0/7' }).offered).toBe('10.0.20.100');
   });
 });
+
+describe('TC-3722: each scenario’s journey ends where its outcome says (REQ-724)', () => {
+  it('offered: PC, R1, server, R1, PC; no helper: stops at R1; no pool: stops at the server', async () => {
+    const { journey } = await import('./dhcpRelay');
+    expect(journey(run('working'))).toEqual(['pc', 'router', 'server', 'router', 'pc']);
+    expect(journey(run('vlan10-only'))).toEqual(['pc', 'router']);
+    expect(journey(run('no-relay'))).toEqual(['pc', 'router']);
+    expect(journey(run('no-pool'))).toEqual(['pc', 'router', 'server']);
+    expect(journey(run('working', { writeGiaddr: false }))).toEqual(['pc', 'router', 'server']);
+  });
+});

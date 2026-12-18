@@ -88,7 +88,9 @@ test.describe('English', () => {
   test('TC-3276: Run trace plays the congestion trace step by step', async ({ page, demoPage }) => {
     test.setTimeout(120_000);
     await demoPage.goto('/simulation/tcp-congestion');
-    await page.getByTestId('tcp-congestion-run').click();
+    await page.getByTestId('tcp-congestion-guess-first-fast-retransmit').click();
+    await page.getByTestId('tcp-congestion-guess-tail-timeout').click();
+    await page.getByTestId('tcp-congestion-send').click();
 
     const readout = page.getByTestId('tcp-congestion-readout');
     const wire = page.getByTestId('tcp-congestion-wire');
@@ -145,7 +147,9 @@ test.describe('Japanese', () => {
     );
 
     await demoPage.goto('/simulation/tcp-congestion');
-    await page.getByTestId('tcp-congestion-run').click();
+    await page.getByTestId('tcp-congestion-guess-first-fast-retransmit').click();
+    await page.getByTestId('tcp-congestion-guess-tail-timeout').click();
+    await page.getByTestId('tcp-congestion-send').click();
     await expect(page.getByTestId('tcp-congestion-wire')).toContainText(
       'ステップ 1：Client がセグメント 1001 を送る',
     );

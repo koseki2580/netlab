@@ -573,8 +573,8 @@ function VlanDemoInner() {
               padding: 12,
             }}
           >
-            {/* Its status says how the send ended: it waits for the packet too. */}
-            {sending ? null : <TraceSummary />}
+            {/* Its status says how the send ended: in-progress until the packet rests. */}
+            <TraceSummary holdUnreached />
 
             <div
               style={{
@@ -586,11 +586,11 @@ function VlanDemoInner() {
                 overflow: 'hidden',
               }}
             >
-              <PacketTimeline />
+              <PacketTimeline holdUnreached />
             </div>
 
             <div style={{ flex: `1 0 ${INSPECTOR_PANE_HEIGHT}px`, height: INSPECTOR_PANE_HEIGHT }}>
-              <HopInspector />
+              <HopInspector holdUnreached />
             </div>
           </div>
         </div>

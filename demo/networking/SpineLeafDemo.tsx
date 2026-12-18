@@ -1,18 +1,19 @@
-import { useState } from 'react';
+import { useEffect, useState } from 'react';
 import {
   LESSON_BUTTON,
   LESSON_BUTTON_PLAIN,
   LESSON_CARD,
   LESSON_LABEL,
-  LESSON_TEAL_BUTTON,
-  LESSON_TEAL_BUTTON_DISABLED,
   lessonChoice,
-  predictionMark,
 } from '../components/lessonStyles';
 import { LessonChallenges } from '../components/LessonChallenges';
 import DemoShell from '../DemoShell';
 import { useT } from '../localeContext';
+import { showDiagram, useFlight } from './lessonFlight';
+import { PredictAndSend } from './PredictAndSend';
 import {
+  ECMP_HASHES,
+  HASH_VALUES,
   HOST_GBPS,
   HOST_PORTS,
   UPLINK_GBPS,
@@ -21,14 +22,20 @@ import {
   leafToLeafPaths,
   links,
   oversubscription,
+  rehash,
   uplinkGbps,
+  type EcmpHash,
   type Fabric,
+  type FlowMove,
 } from './spineLeaf';
 import { spineLeafChallenges } from './spineLeafChallenges';
 
-type Answer = '100' | '75' | '50' | '0';
-const ANSWERS: readonly Answer[] = ['100', '75', '50', '0'];
+/** REQ-725 — the question's fabric: flows from L1 to L5 over four spines. */
 const PREDICT_FABRIC: Fabric = { leaves: 8, spines: 4, failed: 1 };
+const FROM_LEAF = 0;
+const TO_LEAF = 4;
+/** How many flows could move: the options of the question. */
+const MOVED_OPTIONS = [3, 4, 6, 9, 12] as const;
 
 const W = 400;
 const H = 150;
@@ -47,16 +54,25 @@ function FabricDrawing({
   fabric,
   down,
   onToggle,
+  flows,
+  progress = 0,
+  moving = false,
+  testId = 'sl-drawing',
 }: {
   fabric: Fabric;
   down: ReadonlySet<number>;
-  onToggle: (spine: number) => void;
+  onToggle?: (spine: number) => void;
+  /** Flows from L1 to L5 to draw on their way, each to its spine (REQ-725). */
+  flows?: readonly FlowMove[];
+  progress?: number;
+  moving?: boolean;
+  testId?: string;
 }) {
   const t = useT();
   const x = (index: number, count: number) => ((index + 0.5) * W) / count;
   return (
     <svg
-      data-testid="sl-drawing"
+      data-testid={testId}
       viewBox={`0 0 ${W} ${H}`}
       style={{ width: '100%', maxWidth: 520 }}
       role="img"
@@ -124,19 +140,50 @@ function FabricDrawing({
           </text>
         </g>
       ))}
+      {flows && progress > 0 ? (
+        <g data-testid={`${testId}-packet`} data-moving={String(moving)}>
+          {flows.map((flow, index) => {
+            // Each flow leaves a little after the one before: up to its spine, then down.
+            const p = Math.min(1, Math.max(0, (progress - index * 0.04) / 0.52));
+            if (p <= 0) return null;
+            const spineX = x(flow.after, fabric.spines);
+            const fromX = x(FROM_LEAF, fabric.leaves);
+            const toX = x(TO_LEAF, fabric.leaves);
+            const up = p < 0.5;
+            const k = up ? p / 0.5 : (p - 0.5) / 0.5;
+            const cx = up ? fromX + (spineX - fromX) * k : spineX + (toX - spineX) * k;
+            const cy = up ? H - 24 - (H - 48) * k : 24 + (H - 48) * k;
+            return (
+              <circle
+                key={flow.hash}
+                cx={cx}
+                cy={cy}
+                r={4}
+                fill={
+                  flow.moved && !moving
+                    ? 'var(--netlab-accent-orange)'
+                    : 'var(--netlab-accent-cyan)'
+                }
+                stroke="var(--netlab-bg-primary)"
+              />
+            );
+          })}
+        </g>
+      ) : null}
       {/* The spines can be clicked to fail them; the buttons below do the same for keyboards. */}
-      {Array.from({ length: fabric.spines }, (_, spine) => (
-        <rect
-          key={`hit-${spine}`}
-          x={x(spine, fabric.spines) - 22}
-          y={10}
-          width={44}
-          height={24}
-          fill="transparent"
-          style={{ cursor: 'pointer' }}
-          onClick={() => onToggle(spine)}
-        />
-      ))}
+      {onToggle &&
+        Array.from({ length: fabric.spines }, (_, spine) => (
+          <rect
+            key={`hit-${spine}`}
+            x={x(spine, fabric.spines) - 22}
+            y={10}
+            width={44}
+            height={24}
+            fill="transparent"
+            style={{ cursor: 'pointer' }}
+            onClick={() => onToggle(spine)}
+          />
+        ))}
     </svg>
   );
 }
@@ -144,13 +191,22 @@ function FabricDrawing({
 /** The lesson, inside DemoShell so it reads the page's language (L023). */
 function SpineLeafLesson() {
   const t = useT();
-  const [guess, setGuess] = useState<Answer | null>(null);
+  const [failedSpine, setFailedSpine] = useState(1);
+  const [method, setMethod] = useState<EcmpHash>('modulo');
+  const [run, setRun] = useState<number | null>(null);
   const [revealed, setRevealed] = useState(false);
+  const flight = useFlight(run, 2000);
+  const sent = run !== null && !flight.moving;
+  useEffect(() => {
+    if (sent) setRevealed(true);
+  }, [sent]);
+  const flows = rehash(PREDICT_FABRIC.spines, failedSpine, method);
+  const movedCount = flows.filter((flow) => flow.moved).length;
+  const onFailed = flows.filter((flow) => flow.before === failedSpine).length;
   const [leaves, setLeaves] = useState(8);
   const [spines, setSpines] = useState(4);
   const [down, setDown] = useState<ReadonlySet<number>>(new Set());
   const fabric: Fabric = { leaves, spines, failed: down.size };
-  const truth = String(capacityLeftPct(PREDICT_FABRIC)) as Answer;
   const toggle = (spine: number) =>
     setDown((previous) => {
       const next = new Set(previous);
@@ -186,71 +242,167 @@ function SpineLeafLesson() {
         </p>
       </div>
 
-      <div style={LESSON_CARD} data-testid="sl-predict">
-        <div style={LESSON_LABEL}>{t('Predict first', 'まず予想')}</div>
+      <div style={LESSON_CARD} data-testid="sl-question">
+        <div style={LESSON_LABEL}>
+          {t('One flow, one spine', '1 つのフローは 1 台のスパインへ')}
+        </div>
         <p style={{ margin: '0 0 8px', lineHeight: 1.7 }}>
           {t(
-            `${PREDICT_FABRIC.leaves} leaves and ${PREDICT_FABRIC.spines} spines. One spine fails. How much of each leaf’s capacity to the other leaves is left?`,
-            `リーフ ${PREDICT_FABRIC.leaves} 台、スパイン ${PREDICT_FABRIC.spines} 台です。スパインが 1 台故障しました。各リーフから他のリーフへの容量は、どれだけ残る？`,
+            `L1 sends ${HASH_VALUES} flows to L5. For each flow the leaf hashes the addresses and ports to a number from 0 to ${HASH_VALUES - 1} and maps it to one spine, so the packets of one flow always take the same path and arrive in order. With 4 spines up the flows are spread 3 per spine. Then one spine fails and the leaf maps every flow again over the 3 that are left.`,
+            `L1 から L5 へ ${HASH_VALUES} 本のフローが流れます。リーフはフローごとにアドレスとポートをハッシュして 0〜${HASH_VALUES - 1} の数にし、それを 1 台のスパインに対応させます。だから 1 つのフローのパケットはいつも同じ道を通り、順番どおりに届きます。スパイン 4 台が動いているとき、フローは 1 台に 3 本ずつ分かれます。そこでスパインが 1 台故障し、リーフは残り 3 台に全フローを対応させ直します。`,
           )}
         </p>
-        <div
-          role="radiogroup"
-          aria-label={t('Your prediction', '予想')}
-          style={{ display: 'flex', gap: 6, flexWrap: 'wrap' }}
-        >
-          {ANSWERS.map((answer) => (
-            <button
-              key={answer}
-              type="button"
-              role="radio"
-              aria-checked={guess === answer}
-              data-testid={`sl-guess-${answer}`}
-              disabled={revealed}
-              onClick={() => setGuess(answer)}
-              style={lessonChoice(guess === answer)}
-            >
-              {predictionMark(answer, guess, truth, revealed)}
-              {answer === '0' ? t('0 % — cut off', '0 %（切れる）') : `${answer} %`}
-            </button>
-          ))}
-        </div>
-        {revealed ? (
-          <p
-            data-testid="sl-reveal"
-            data-right={String(guess === truth)}
-            role="status"
-            style={{ margin: '8px 0 0', lineHeight: 1.7 }}
+        <div style={{ display: 'grid', gap: 8 }}>
+          <div
+            role="radiogroup"
+            aria-label={t('The spine that fails', '故障するスパイン')}
+            style={{ display: 'flex', gap: 6, flexWrap: 'wrap', alignItems: 'center' }}
           >
-            <strong>
-              {guess === truth
-                ? t('As you predicted. ', '予想どおりです。')
-                : t('Not what you predicted. ', '予想とちがいました。')}
-            </strong>
+            <span style={{ fontSize: 13 }}>{t('Spine that fails', '故障するスパイン')}</span>
+            {Array.from({ length: PREDICT_FABRIC.spines }, (_, spine) => (
+              <button
+                key={spine}
+                type="button"
+                role="radio"
+                aria-checked={failedSpine === spine}
+                data-testid={`sl-fail-${spine + 1}`}
+                disabled={run !== null}
+                onClick={() => setFailedSpine(spine)}
+                style={lessonChoice(failedSpine === spine)}
+              >
+                {failedSpine === spine ? '✓ ' : ''}
+                {`S${spine + 1}`}
+              </button>
+            ))}
+          </div>
+          <div
+            role="radiogroup"
+            aria-label={t('How the leaf maps a hash', 'ハッシュの対応のさせ方')}
+            style={{ display: 'grid', gap: 6 }}
+          >
+            {ECMP_HASHES.map((id) => (
+              <button
+                key={id}
+                type="button"
+                role="radio"
+                aria-checked={method === id}
+                data-testid={`sl-hash-${id}`}
+                disabled={run !== null}
+                onClick={() => setMethod(id)}
+                style={{ ...lessonChoice(method === id), textAlign: 'left' }}
+              >
+                {method === id ? '✓ ' : ''}
+                {id === 'modulo'
+                  ? t(
+                      'Modulo-N: spine = number mod (spines up)',
+                      'モジュロ N：スパイン = 数 mod（動いているスパイン数）',
+                    )
+                  : t(
+                      `Hash-threshold: 0–${HASH_VALUES - 1} cut into equal ranges, one per spine up`,
+                      `ハッシュしきい値：0〜${HASH_VALUES - 1} を動いているスパインの数で等分し、範囲ごとに 1 台`,
+                    )}
+              </button>
+            ))}
+          </div>
+        </div>
+        <FabricDrawing
+          fabric={PREDICT_FABRIC}
+          down={new Set([failedSpine])}
+          flows={flows}
+          progress={flight.progress}
+          moving={flight.moving}
+          testId="sl-flows"
+        />
+      </div>
+
+      <PredictAndSend
+        key={`${failedSpine}-${method}`}
+        prefix="sl"
+        questions={[
+          {
+            id: 'moved',
+            question: {
+              en: `S${failedSpine + 1} fails. How many of the ${HASH_VALUES} flows end up on a different spine than before?`,
+              ja: `S${failedSpine + 1} が故障しました。${HASH_VALUES} 本のフローのうち、前と別のスパインを通るようになるのは何本？`,
+            },
+            options: MOVED_OPTIONS.map((count) => ({
+              id: String(count),
+              label:
+                count === onFailed
+                  ? {
+                      en: `${count}: only the flows that were on S${failedSpine + 1}`,
+                      ja: `${count} 本：S${failedSpine + 1} を通っていたフローだけ`,
+                    }
+                  : count === HASH_VALUES
+                    ? { en: `${count}: every flow`, ja: `${count} 本：全部` }
+                    : { en: `${count}`, ja: `${count} 本` },
+            })),
+            answer: sent ? String(movedCount) : undefined,
+          },
+        ]}
+        sendLabel={{
+          en: `Fail S${failedSpine + 1} and send`,
+          ja: `S${failedSpine + 1} を故障させて送る`,
+        }}
+        onSend={() => {
+          setRun((now) => (now ?? 0) + 1);
+          showDiagram('sl-flows');
+        }}
+        onAgain={() => setRun(null)}
+        revealed={sent}
+        sending={run !== null && flight.moving}
+        why={
+          method === 'modulo'
+            ? {
+                en: `${movedCount} of ${HASH_VALUES}. Only ${onFailed} flows were on S${failedSpine + 1}, but “mod 4” became “mod 3”, so almost every number lands on a different spine: RFC 2992 puts modulo-N’s disruption at (N − 1)/N, here 3/4. A moved flow can see its packets reordered and its TCP state reset by a stateful device; that is why switches use hash-threshold or resilient hashing.`,
+                ja: `${HASH_VALUES} 本中 ${movedCount} 本です。S${failedSpine + 1} を通っていたのは ${onFailed} 本だけですが、「mod 4」が「mod 3」に変わるので、ほとんどの数が別のスパインに移ります。RFC 2992 はモジュロ N で動くフローの割合を (N − 1)/N、ここでは 3/4 としています。移ったフローではパケットの順番が入れ替わったり、状態を持つ機器で TCP の状態が失われたりします。だからスイッチはハッシュしきい値やレジリエントハッシュを使います。`,
+              }
+            : {
+                en: `${movedCount} of ${HASH_VALUES}. The ${onFailed} flows on S${failedSpine + 1} must move, and the ranges of the spines next to it grow from ${HASH_VALUES / 4} numbers to ${HASH_VALUES / 3}, taking a few more along. RFC 2992 puts hash-threshold’s disruption between 1/4 and 1/2: least when a middle range goes (S2, S3), most at an end (S1, S4).`,
+                ja: `${HASH_VALUES} 本中 ${movedCount} 本です。S${failedSpine + 1} の ${onFailed} 本は移るしかなく、隣のスパインの範囲が ${HASH_VALUES / 4} 個から ${HASH_VALUES / 3} 個に広がるので、さらに何本かが移ります。RFC 2992 はハッシュしきい値で動く割合を 1/4〜1/2 としています。真ん中の範囲（S2・S3）が抜けるときに最も少なく、端（S1・S4）で最も多くなります。`,
+              }
+        }
+      />
+
+      {sent ? (
+        <div style={LESSON_CARD} data-testid="sl-flow-table" data-moved={movedCount}>
+          <div style={LESSON_LABEL}>{t('Each flow', 'フローごと')}</div>
+          <div style={{ overflowX: 'auto' }}>
+            <table style={{ borderCollapse: 'collapse', fontSize: 13 }}>
+              <thead>
+                <tr style={{ textAlign: 'left', color: 'var(--netlab-text-secondary)' }}>
+                  <th style={{ padding: 4 }}>{t('Hash', 'ハッシュ')}</th>
+                  <th style={{ padding: 4 }}>{t('Before', '故障前')}</th>
+                  <th style={{ padding: 4 }}>{t('After', '故障後')}</th>
+                  <th style={{ padding: 4 }}>{t('Moved', '移動')}</th>
+                </tr>
+              </thead>
+              <tbody>
+                {flows.map((flow) => (
+                  <tr
+                    key={flow.hash}
+                    data-testid={`sl-flow-${flow.hash}`}
+                    data-moved={String(flow.moved)}
+                  >
+                    <td style={{ padding: 4, fontFamily: 'monospace' }}>{flow.hash}</td>
+                    <td style={{ padding: 4, fontFamily: 'monospace' }}>{`S${flow.before + 1}`}</td>
+                    <td style={{ padding: 4, fontFamily: 'monospace' }}>{`S${flow.after + 1}`}</td>
+                    <td style={{ padding: 4 }}>
+                      {flow.moved ? t('✗ moved', '✗ 移った') : t('stays', 'そのまま')}
+                    </td>
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+          </div>
+          <p style={{ margin: '8px 0 0', lineHeight: 1.7 }}>
             {t(
-              `${truth} %. Its routes are withdrawn and ECMP spreads the traffic over the ${leafToLeafPaths(PREDICT_FABRIC)} spines left. Every leaf still reaches every other through three switches — only a quarter of the capacity goes. Try failing spines below.`,
-              `${truth} % です。故障したスパインの経路は取り下げられ、ECMP は残りの ${leafToLeafPaths(PREDICT_FABRIC)} 台に通信を分けます。どのリーフからも、ほかのリーフへは今までどおりスイッチ 3 台で届き、失われるのは容量の 4 分の 1 だけです。下でスパインを故障させてみてください。`,
+              `Either way every flow still reaches L5 through three switches, and each leaf keeps ${capacityLeftPct(PREDICT_FABRIC)} % of its uplink. Below, change the fabric and fail spines to see what that costs.`,
+              `どちらでも、どのフローもスイッチ 3 台で L5 に届き、各リーフの上りは ${capacityLeftPct(PREDICT_FABRIC)} % 残ります。下で構成を変え、スパインを故障させて、その代償を見てください。`,
             )}
           </p>
-        ) : (
-          <button
-            type="button"
-            data-testid="sl-reveal-button"
-            disabled={!guess}
-            style={{ ...(guess ? LESSON_TEAL_BUTTON : LESSON_TEAL_BUTTON_DISABLED), marginTop: 8 }}
-            onClick={() => {
-              setRevealed(true);
-              setLeaves(PREDICT_FABRIC.leaves);
-              setSpines(PREDICT_FABRIC.spines);
-              setDown(new Set([1]));
-            }}
-          >
-            {guess
-              ? t('See the fabric', '構成を見る')
-              : t('Predict first', '先に予想を選んでください')}
-          </button>
-        )}
-      </div>
+        </div>
+      ) : null}
 
       {revealed ? (
         <div style={LESSON_CARD} data-testid="sl-fabric">

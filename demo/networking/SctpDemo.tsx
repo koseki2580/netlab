@@ -25,7 +25,7 @@ import {
   type Failover,
   type MessageId,
 } from './sctp';
-import { sctpChallenges, type SctpTuning } from './sctpChallenges';
+import { sctpChallenges, sctpHolChallenges, type SctpTuning } from './sctpChallenges';
 import { sctpRuleBreak } from './sctpRuleBreak';
 
 type FailoverAnswer = 'one' | 'five' | 'thirty-one' | 'sixty-three';
@@ -155,6 +155,7 @@ function SctpLesson() {
   const askedDelayed = delayed('sctp', 'A1');
   const holTruth = HOL_ANSWERS.find((answer) => sameSet(HOL_SETS[answer], askedDelayed));
   const tcpDelayedAsked = delayed('tcp', 'A1');
+  const failoverChallenges = sctpChallenges(beforeBreak ?? { pathMaxRetrans, rtoMinMs });
   const sctpRows = deliver('sctp', lost);
   const tcpRows = deliver('tcp', lost);
 
@@ -412,11 +413,10 @@ function SctpLesson() {
         />
       ) : null}
 
-      {revealed ? (
-        <LessonChallenges
-          lessonId="sctp"
-          challenges={sctpChallenges(beforeBreak ?? { pathMaxRetrans, rtoMinMs })}
-        />
+      {/* One challenge card: here until the head-of-line part is revealed, then
+          at the end of the page with that part's challenges added (REQ-738). */}
+      {revealed && !holRevealed ? (
+        <LessonChallenges lessonId="sctp" challenges={failoverChallenges} />
       ) : null}
 
       <div style={LESSON_CARD} data-testid="sctp-hol-predict">
@@ -573,6 +573,13 @@ function SctpLesson() {
             )}
           </p>
         </div>
+      ) : null}
+
+      {holRevealed ? (
+        <LessonChallenges
+          lessonId="sctp"
+          challenges={[...(revealed ? failoverChallenges : []), ...sctpHolChallenges(lost)]}
+        />
       ) : null}
     </div>
   );

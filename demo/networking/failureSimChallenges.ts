@@ -291,11 +291,63 @@ export function failureWhy(observation: FailureObservation): Bilingual | undefin
       ja: `2 台のルータがおたがいに相手へ送り続け、${end.nodeLabel} で TTL が 0 になって捨てられました。どちらも自分の経路表に従っただけで、ループには気づけません。`,
     };
   }
+  const staticRoute = (router: string) => ({
+    en: ` R-1 kept its best route all the same: the link to ${router} still counts as up here, as it does when a switch stands in between. A static route does not notice that the router behind it has died; cut the link instead and R-1 changes its route.`,
+    ja: `それでも R-1 は一番よい経路を使い続けました。この図では ${router} へのリンクは生きたままです（あいだにスイッチがあるときと同じです）。静的ルートは、その先のルータが止まったことに気づけません。かわりにリンクを切ると、R-1 は経路を変えます。`,
+  });
   if (end.reason === 'node-down' && isRouter(topology, end.nodeId)) {
+    // Only an address learned before the router went off is used without asking (REQ-742).
+    const rest = staticRoute(end.nodeLabel);
     return {
-      en: `It was lost at ${end.nodeLabel}, which is off. The link to ${end.nodeLabel} still counts as up here, as it does when a switch stands in between, so R-1 kept its best route. A static route does not notice that the router behind it has died; cut the link instead and R-1 changes its route.`,
-      ja: `止まっている ${end.nodeLabel} で失われました。この図では ${end.nodeLabel} へのリンクは生きたままです（あいだにスイッチがあるときと同じです）。そのため R-1 は一番よい経路を使い続けました。静的ルートは、その先のルータが止まったことに気づけません。かわりにリンクを切ると、R-1 は経路を変えます。`,
+      en: `It was lost at ${end.nodeLabel}, which is off. R-1 still had ${end.nodeLabel}’s MAC address from an earlier request, so it sent the frame without asking by ARP.${rest.en}`,
+      ja: `止まっている ${end.nodeLabel} で失われました。R-1 は前のリクエストで覚えた ${end.nodeLabel} の MAC アドレスをまだ持っていたので、ARP で尋ねずにフレームを送りました。${rest.ja}`,
     };
+  }
+  if (end.reason === 'arp-no-reply') {
+    const asked = [...trace.hops]
+      .reverse()
+      .find((hop) => hop.event === 'arp-request' && hop.nodeId === end.nodeId)?.arpFrame
+      ?.payload.targetIp;
+    const owner = topology.nodes.find(
+      (node) =>
+        node.data.ip === asked ||
+        (node.data.interfaces ?? []).some((iface) => iface.ipAddress === asked),
+    );
+    if (asked && owner) {
+      const name = owner.data.label;
+      const at = trace.hops.indexOf(end);
+      const told =
+        isRouter(topology, end.nodeId) &&
+        trace.hops
+          .slice(at + 1)
+          .some((hop) => hop.event === 'deliver' && hop.nodeId === trace.srcNodeId);
+      const head = {
+        en: `${end.nodeLabel} asked by ARP for ${asked} (${name}), and nobody answered: ${name} is off, and a device that is off answers nothing.`,
+        ja: `${end.nodeLabel} は ARP で ${asked}（${name}）を尋ねましたが、だれも答えませんでした。${name} は止まっていて、止まった機器は何も答えません。`,
+      };
+      const tail = !isRouter(topology, end.nodeId)
+        ? {
+            en: ` Without ${name}’s MAC address the Client could not build the frame, so the request never left the Client (arp-no-reply).`,
+            ja: `${name} の MAC アドレスがわからないとフレームを作れないので、リクエストは Client から出ませんでした（arp-no-reply）。`,
+          }
+        : {
+            en: ` So ${end.nodeLabel} dropped the request (arp-no-reply)${told ? ' and told the Client by ICMP: host unreachable' : ''}.`,
+            ja: `そのため ${end.nodeLabel} はリクエストを捨て（arp-no-reply）${told ? '、ICMP で Client に「ホストに届かない」（host unreachable）と知らせました' : 'ました'}。`,
+          };
+      const why =
+        owner.id === trace.dstNodeId
+          ? {
+              en: ' No route can help when an end of the conversation is down.',
+              ja: '通信の端の機器が止まっていると、経路を変えても届きません。',
+            }
+          : isRouter(topology, owner.id)
+            ? staticRoute(name)
+            : { en: '', ja: '' };
+      return {
+        en: `${head.en}${tail.en}${why.en}`,
+        ja: `${head.ja}${tail.ja}${why.ja}`,
+      };
+    }
   }
   if (end.reason === 'node-down') {
     return {

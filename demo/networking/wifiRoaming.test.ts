@@ -118,3 +118,22 @@ describe('TC-2177: in local switching the packet takes the shortest wired path',
     expect(wiredPath('AP3', 'AP1')).toEqual(['AP3', 'SW2', 'Core', 'SW1', 'AP1']);
   });
 });
+
+describe('TC-3729: the roam timeline (REQ-727)', () => {
+  it('full 802.1X ends at 260 ms, 802.11r at 10 ms; each step starts where the last ended', async () => {
+    const { roamTimeline } = await import('./wifiRoaming');
+    const full = roamTimeline('full-8021x', 30);
+    expect(full.map((s) => [s.id, s.startMs, s.endMs])).toEqual([
+      ['open-auth', 0, 5],
+      ['reassoc', 5, 10],
+      ['eap', 10, 250],
+      ['four-way', 250, 260],
+    ]);
+    expect(roamTimeline('ft', 30).map((s) => [s.id, s.startMs, s.endMs])).toEqual([
+      ['ft-auth', 0, 5],
+      ['reassoc', 5, 10],
+    ]);
+    const short = roamTimeline('full-8021x', 10);
+    expect(short[short.length - 1]!.endMs).toBe(100);
+  });
+});

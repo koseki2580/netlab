@@ -26,6 +26,9 @@ test('TC-1935: a wrong prediction is marked, NTP restores the true order, and a 
   await expect(page.getByTestId('ops-pri-switch')).toHaveAttribute('data-pri', '187');
   await expect(page.getByTestId('ops-pri-firewall')).toHaveAttribute('data-pri', '164');
   // A 40 s flap is missed by the 5-minute poll; the trap reports it at once.
+  await page.getByTestId('ops-snmp-guess-trap').click();
+  await page.getByTestId('ops-snmp-reveal-button').click();
+  await expect(page.getByTestId('ops-snmp-reveal')).toHaveAttribute('data-right', 'true');
   await expect(page.getByTestId('ops-poll')).toHaveAttribute('data-learns', 'never');
   await expect(page.getByTestId('ops-trap')).toHaveAttribute('data-learns', '0');
   // A longer outage is still down at the next poll, 60 s in.
@@ -48,6 +51,8 @@ test('TC-3125: after the reveal, a 70-second outage reaches the first challenge 
   await expect(page.getByTestId('challenge-poll-sees-flap-hint')).toBeVisible();
   await page.getByTestId('challenge-poll-sees-flap-estimate-input').fill('300');
   await page.getByTestId('challenge-poll-sees-flap-estimate-set').click();
+  await page.getByTestId('ops-snmp-guess-neither').click();
+  await page.getByTestId('ops-snmp-reveal-button').click();
   await page.getByTestId('ops-flap').fill('70');
   await expect(page.getByTestId('ops-poll')).toHaveAttribute('data-learns', '60');
   await expect(first).toHaveAttribute('data-reached', 'true');
@@ -60,4 +65,24 @@ test('TC-3125: after the reveal, a 70-second outage reaches the first challenge 
   }
   await expect(page.getByTestId('ops-row-0')).toHaveAttribute('data-device', 'switch');
   await expect(page.getByTestId('ops-row-3')).toHaveAttribute('data-device', 'server');
+});
+
+test('TC-3756: the poll-versus-trap table and slider stay hidden until the learner predicts which one learns of the 40 s outage', async ({
+  page,
+  demoPage,
+}) => {
+  await demoPage.goto('/networking/net-ops');
+  await page.getByTestId('ops-guess-switch').click();
+  await page.getByTestId('ops-reveal-button').click();
+  await expect(page.getByTestId('ops-snmp')).toBeVisible();
+  await expect(page.getByTestId('ops-poll')).toHaveCount(0);
+  await expect(page.getByTestId('ops-trap')).toHaveCount(0);
+  await expect(page.getByTestId('ops-flap')).toHaveCount(0);
+  await expect(page.getByTestId('ops-snmp-reveal-button')).toBeDisabled();
+  await page.getByTestId('ops-snmp-guess-both').click();
+  await page.getByTestId('ops-snmp-reveal-button').click();
+  await expect(page.getByTestId('ops-snmp-reveal')).toHaveAttribute('data-right', 'false');
+  await expect(page.getByTestId('ops-snmp-reveal')).toHaveAttribute('data-truth', 'trap');
+  await expect(page.getByTestId('ops-poll')).toHaveAttribute('data-learns', 'never');
+  await expect(page.getByTestId('ops-trap')).toHaveAttribute('data-learns', '0');
 });

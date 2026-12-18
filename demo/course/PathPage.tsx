@@ -1,6 +1,6 @@
 import { useState, type CSSProperties } from 'react';
 import { Link } from 'react-router-dom';
-import { createReviewStore, MAX_BOX, type ReviewState } from '../../src/learning/review';
+import { createReviewStore, type ReviewState } from '../../src/learning/review';
 import type { AttemptStore } from '../exercises/store/attemptStore';
 import { ExerciseShell } from '../exercises/ui/pageParts';
 import { CARD, COLUMN, LINK, MUTED, PAGE, PRIMARY } from '../exercises/ui/styles';
@@ -39,15 +39,15 @@ const stageDecks = (stage: Stage): string[] => [
 ];
 
 /**
- * Review items due now in some decks: seen, not yet mastered, and scheduled
- * for now or earlier — what the concept checks' review would ask. Items are
+ * Review items due now in some decks: seen and scheduled for now or earlier
+ * (a mastered item too, once its long interval has passed) — what the concept
+ * checks' review would ask. Items are
  * stored as `<deckId>:<questionId>`.
  */
 function dueInDecks(review: ReviewState, decks: readonly string[], now: number): number {
   const wanted = new Set(decks);
   return Object.entries(review).filter(
-    ([itemId, entry]) =>
-      wanted.has(itemId.slice(0, itemId.indexOf(':'))) && entry.box < MAX_BOX && entry.dueAt <= now,
+    ([itemId, entry]) => wanted.has(itemId.slice(0, itemId.indexOf(':'))) && entry.dueAt <= now,
   ).length;
 }
 

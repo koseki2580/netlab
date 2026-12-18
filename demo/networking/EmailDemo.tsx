@@ -8,17 +8,20 @@ import {
   predictionMark,
 } from '../components/lessonStyles';
 import { LessonChallenges } from '../components/LessonChallenges';
+import { PredictGate } from '../simulation/PredictGate';
 import DemoShell from '../DemoShell';
 import { useT } from '../localeContext';
 import {
   CASES,
   ENVELOPE,
   MESSAGES,
+  MX_OPTIONS,
   MX_RECORDS,
   deliver,
   deliveryOrder,
   dnsData,
   evaluate,
+  mxAnswer,
   smtpTranscript,
   type Action,
   type CaseId,
@@ -41,6 +44,8 @@ const mono: React.CSSProperties = { ...cell, fontFamily: 'monospace', whiteSpace
 function EmailLesson() {
   const t = useT();
   const [down, setDown] = useState<ReadonlySet<string>>(new Set());
+  // REQ-717: where the message goes stays hidden until it has been predicted and sent.
+  const [sent, setSent] = useState(false);
   const [guess, setGuess] = useState<Answer | null>(null);
   const [revealed, setRevealed] = useState(false);
   const [policy, setPolicy] = useState<DmarcPolicy>('reject');
@@ -51,13 +56,32 @@ function EmailLesson() {
   const truth: Answer = asked.dmarc;
   const dns = dnsData(policy);
 
-  const toggle = (host: string) =>
+  const [first, second] = deliveryOrder(MX_RECORDS);
+  const mxWhy =
+    delivery.deliveredTo === first?.host
+      ? {
+          en: `${first?.host} has the lowest preference, ${first?.preference}, so it is tried first, and it answers.`,
+          ja: `${first?.host} の優先度 ${first?.preference} がいちばん小さいので最初に試され、応答します。`,
+        }
+      : delivery.deliveredTo === second?.host
+        ? {
+            en: `${first?.host} (preference ${first?.preference}) is tried first and does not answer, so the sender moves to the next, ${second?.host} (preference ${second?.preference}).`,
+            ja: `まず ${first?.host}（優先度 ${first?.preference}）を試しますが応答がないので、次の ${second?.host}（優先度 ${second?.preference}）へ進みます。`,
+          }
+        : {
+            en: 'Every MX server was tried in order and none answered, so the message waits in the queue to be tried again later.',
+            ja: 'すべての MX サーバーを順に試しましたが、どれも応答しないので、メールはキューに残ってあとで再送されます。',
+          };
+
+  const toggle = (host: string) => {
+    setSent(false);
     setDown((current) => {
       const next = new Set(current);
       if (next.has(host)) next.delete(host);
       else next.add(host);
       return next;
     });
+  };
 
   const answerName = (answer: Answer) =>
     ({
@@ -104,8 +128,8 @@ function EmailLesson() {
         </div>
         <p style={{ margin: 0, lineHeight: 1.7 }}>
           {t(
-            'Alice’s mail server (mail.example.com) has a message for bob@example.org. It asks DNS for the MX records of example.org: each names a mail server and a preference. It tries the lowest preference first, and moves to the next only if that one does not answer. Switch the servers off and on.',
-            'Alice のメールサーバー（mail.example.com）に bob@example.org 宛てのメールがあります。サーバーは DNS に example.org の MX レコードを問い合わせます。MX レコードはそれぞれメールサーバーの名前と優先度（preference）を持っています。送り手は優先度の値がいちばん小さいサーバーから試し、応答がないときだけ次へ進みます。サーバーを止めたり動かしたりしてみてください。',
+            'Alice’s mail server (mail.example.com) has a message for bob@example.org. It asks DNS for the MX records of example.org: each names a mail server and a preference. It tries the lowest preference first, and moves to the next only if that one does not answer. Switch servers off or on, predict where the message goes, and send it.',
+            'Alice のメールサーバー（mail.example.com）に bob@example.org 宛てのメールがあります。サーバーは DNS に example.org の MX レコードを問い合わせます。MX レコードはそれぞれメールサーバーの名前と優先度（preference）を持っています。送り手は優先度の値がいちばん小さいサーバーから試し、応答がないときだけ次へ進みます。サーバーを止めたり動かしたりして、メールがどこへ届くかを予想してから送ってください。',
           )}
         </p>
         <div style={{ overflowX: 'auto', marginTop: 8 }}>
@@ -142,68 +166,90 @@ function EmailLesson() {
             </tbody>
           </table>
         </div>
-        <p
-          data-testid="mail-delivered"
-          data-host={delivery.deliveredTo ?? ''}
-          data-attempts={delivery.attempts.length}
-          style={{ margin: '8px 0 0', fontWeight: 700, lineHeight: 1.7 }}
-        >
-          {delivery.attempts
-            .map((attempt) =>
-              attempt.answered
-                ? t(`${attempt.host} answers.`, `${attempt.host} が応答します。`)
-                : t(`${attempt.host}: no answer.`, `${attempt.host}：応答なし。`),
-            )
-            .join(' ')}{' '}
-          {delivery.deliveredTo
-            ? t(
-                `Delivered after ${delivery.attempts.length} attempt(s).`,
-                `${delivery.attempts.length} 回目の試行で届きました。`,
-              )
-            : t(
-                'No server accepts it, so the message stays in the queue and is retried later, typically for several days before Alice gets a bounce.',
-                'どのサーバーも受け取らないので、メールは送信キューに残り、あとで再送されます。Alice にエラーメールが返るのは、ふつう何日も再送を続けたあとです。',
-              )}
-        </p>
-        {transcript.length > 0 ? (
+        <div style={{ marginTop: 8 }}>
+          <PredictGate
+            key={[...down].sort().join(' ')}
+            prefix="mail-mx"
+            runTestId="mail-mx-send"
+            question={{
+              en: 'With the servers as they are now, where does the message go?',
+              ja: 'いまのサーバーの状態で、メールはどこへ届くでしょう？',
+            }}
+            options={MX_OPTIONS}
+            answer={mxAnswer(delivery)}
+            phase={sent ? 'done' : 'ready'}
+            runLabel={{ en: 'Send the message', ja: 'メールを送る' }}
+            why={mxWhy}
+            onRun={() => setSent(true)}
+            onAgain={() => setSent(false)}
+          />
+        </div>
+        {sent ? (
           <>
-            <div style={{ ...LESSON_LABEL, marginTop: 12 }}>
-              {t(
-                'The SMTP dialogue (S = server, C = client)',
-                'SMTP のやりとり（S = サーバー、C = クライアント）',
-              )}
-            </div>
-            <pre
-              data-testid="mail-transcript"
-              data-server={delivery.deliveredTo ?? ''}
-              style={{
-                margin: 0,
-                overflowX: 'auto',
-                fontSize: 12,
-                lineHeight: 1.5,
-                padding: 8,
-                border: '1px solid var(--netlab-border)',
-                borderRadius: 6,
-                color: 'var(--netlab-text-primary)',
-              }}
-            >
-              {transcript
-                .map((line) => `${line.from === 'server' ? 'S' : 'C'}: ${line.text}`)
-                .join('\n')}
-            </pre>
             <p
-              style={{
-                margin: '8px 0 0',
-                fontSize: 13,
-                color: 'var(--netlab-text-secondary)',
-                lineHeight: 1.7,
-              }}
+              data-testid="mail-delivered"
+              data-host={delivery.deliveredTo ?? ''}
+              data-attempts={delivery.attempts.length}
+              style={{ margin: '8px 0 0', fontWeight: 700, lineHeight: 1.7 }}
             >
-              {t(
-                'A 2xx code means done, 354 means “go ahead, send the message”, 4xx is a temporary failure (try again later) and 5xx a permanent one. After STARTTLS the rest of the dialogue is encrypted, and the client says EHLO again. MAIL FROM and RCPT TO are the envelope; the From: line inside DATA is what Bob’s mail app shows, and nothing in SMTP forces the two to match. The TLS handshake itself is left out here.',
-                '2xx は完了、354 は「本文を送ってください」、4xx は一時的な失敗（あとで再送）、5xx は恒久的な失敗です。STARTTLS のあとのやりとりは暗号化され、クライアントはもう一度 EHLO を送ります。MAIL FROM と RCPT TO は「封筒」で、DATA の中の From: 行が Bob のメールアプリに表示される差出人です。SMTP にはこの 2 つを一致させる決まりがありません。TLS のハンドシェイクそのものは省いています。',
-              )}
+              {delivery.attempts
+                .map((attempt) =>
+                  attempt.answered
+                    ? t(`${attempt.host} answers.`, `${attempt.host} が応答します。`)
+                    : t(`${attempt.host}: no answer.`, `${attempt.host}：応答なし。`),
+                )
+                .join(' ')}{' '}
+              {delivery.deliveredTo
+                ? t(
+                    `Delivered after ${delivery.attempts.length} attempt(s).`,
+                    `${delivery.attempts.length} 回目の試行で届きました。`,
+                  )
+                : t(
+                    'No server accepts it, so the message stays in the queue and is retried later, typically for several days before Alice gets a bounce.',
+                    'どのサーバーも受け取らないので、メールは送信キューに残り、あとで再送されます。Alice にエラーメールが返るのは、ふつう何日も再送を続けたあとです。',
+                  )}
             </p>
+            {transcript.length > 0 ? (
+              <>
+                <div style={{ ...LESSON_LABEL, marginTop: 12 }}>
+                  {t(
+                    'The SMTP dialogue (S = server, C = client)',
+                    'SMTP のやりとり（S = サーバー、C = クライアント）',
+                  )}
+                </div>
+                <pre
+                  data-testid="mail-transcript"
+                  data-server={delivery.deliveredTo ?? ''}
+                  style={{
+                    margin: 0,
+                    overflowX: 'auto',
+                    fontSize: 12,
+                    lineHeight: 1.5,
+                    padding: 8,
+                    border: '1px solid var(--netlab-border)',
+                    borderRadius: 6,
+                    color: 'var(--netlab-text-primary)',
+                  }}
+                >
+                  {transcript
+                    .map((line) => `${line.from === 'server' ? 'S' : 'C'}: ${line.text}`)
+                    .join('\n')}
+                </pre>
+                <p
+                  style={{
+                    margin: '8px 0 0',
+                    fontSize: 13,
+                    color: 'var(--netlab-text-secondary)',
+                    lineHeight: 1.7,
+                  }}
+                >
+                  {t(
+                    'A 2xx code means done, 354 means “go ahead, send the message”, 4xx is a temporary failure (try again later) and 5xx a permanent one. After STARTTLS the rest of the dialogue is encrypted, and the client says EHLO again. MAIL FROM and RCPT TO are the envelope; the From: line inside DATA is what Bob’s mail app shows, and nothing in SMTP forces the two to match. The TLS handshake itself is left out here.',
+                    '2xx は完了、354 は「本文を送ってください」、4xx は一時的な失敗（あとで再送）、5xx は恒久的な失敗です。STARTTLS のあとのやりとりは暗号化され、クライアントはもう一度 EHLO を送ります。MAIL FROM と RCPT TO は「封筒」で、DATA の中の From: 行が Bob のメールアプリに表示される差出人です。SMTP にはこの 2 つを一致させる決まりがありません。TLS のハンドシェイクそのものは省いています。',
+                  )}
+                </p>
+              </>
+            ) : null}
           </>
         ) : null}
       </div>
@@ -373,7 +419,11 @@ function EmailLesson() {
       ) : null}
 
       {revealed ? (
-        <LessonChallenges lessonId="email" challenges={emailChallenges({ down, policy })} />
+        <LessonChallenges
+          lessonId="email"
+          pending={!sent}
+          challenges={emailChallenges({ down, policy })}
+        />
       ) : null}
     </div>
   );

@@ -18,6 +18,11 @@ test('the trace inspector shows every hop and keeps the empty details small', as
 }) => {
   await page.setViewportSize(VIEWPORTS.desktop);
   await demoPage.goto('/simulation/trace-inspector');
+  // The record shows once a predicted packet has stopped (REQ-720).
+  await page.getByTestId('trace-guess-ttl-61').click();
+  await page.getByTestId('trace-guess-mac-r3').click();
+  await page.getByTestId('trace-send').click();
+  await expect(page.getByTestId('trace-verdict')).toBeVisible({ timeout: 30_000 });
   const timeline = page.getByTestId(LAYOUT.timeline);
   await expect(timeline.locator('[data-step]').last()).toBeVisible();
 

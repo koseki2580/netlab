@@ -34,6 +34,13 @@ async function smallestSvgText(root: Locator): Promise<number> {
 
 /** Choose the first prediction and reveal the answer. */
 async function predictAndReveal(page: Page, prefix: string): Promise<void> {
+  if (prefix === 'sl') {
+    // The spine-leaf lesson sends its flows and answers once they land.
+    await page.getByTestId('sl-guess-moved-9').tap();
+    await page.getByTestId('sl-send').tap();
+    await expect(page.getByTestId('sl-verdict')).toBeVisible({ timeout: 10_000 });
+    return;
+  }
   const guess = page.locator(`[data-testid^="${prefix}-guess-"]`).first();
   await guess.scrollIntoViewIfNeeded();
   await guess.tap();

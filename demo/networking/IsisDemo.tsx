@@ -60,6 +60,21 @@ const POS: Record<RouterId, { x: number; y: number }> = {
   R5: { x: 390, y: 200 },
 };
 
+/**
+ * Where each router's level label sits, from the router's centre (REQ-735):
+ * below R1 and R5, beside R2, R3 and R4, where no link's metric box lies.
+ */
+const LEVEL_LABEL: Record<
+  RouterId,
+  { dx: number; dy: number; anchor: 'start' | 'middle' | 'end' }
+> = {
+  R1: { dx: 0, dy: 32, anchor: 'middle' },
+  R2: { dx: -24, dy: 4, anchor: 'end' },
+  R3: { dx: 24, dy: 8, anchor: 'start' },
+  R4: { dx: 24, dy: 4, anchor: 'start' },
+  R5: { dx: 0, dy: 32, anchor: 'middle' },
+};
+
 /** Which answer a traced path matches. */
 function answerOf(network: Network): Answer {
   const result = trace(network, 'R1', 'R5');
@@ -142,6 +157,7 @@ function Topology({ network, revealed }: { network: Network; revealed: boolean }
               strokeDasharray={revealed && adj === 'none' ? '4 4' : undefined}
             />
             <rect
+              data-testid={`isis-metric-${link.a}-${link.b}`}
               x={mx - 36}
               y={my - 9}
               width={72}
@@ -187,10 +203,11 @@ function Topology({ network, revealed }: { network: Network; revealed: boolean }
               {r.id}
             </text>
             <text
-              x={p.x}
-              y={p.y + 32}
+              data-testid={`isis-level-label-${r.id}`}
+              x={p.x + LEVEL_LABEL[r.id].dx}
+              y={p.y + LEVEL_LABEL[r.id].dy}
               fontSize={11}
-              textAnchor="middle"
+              textAnchor={LEVEL_LABEL[r.id].anchor}
               fill="var(--netlab-text-secondary)"
               fontFamily="monospace"
             >

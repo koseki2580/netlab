@@ -1085,11 +1085,11 @@ function DataTransferDemoInner() {
                   overflow: 'hidden',
                 }}
               >
-                <PacketTimeline />
+                <PacketTimeline holdUnreached />
               </div>
 
               <div style={{ flex: '1 1 60%', minHeight: 0, overflow: 'hidden' }}>
-                <HopInspector />
+                <HopInspector holdUnreached />
               </div>
             </div>
           </div>

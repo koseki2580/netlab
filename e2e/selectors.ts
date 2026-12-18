@@ -219,8 +219,8 @@ export const SEL = {
     tlsAlpn: 'tls-alpn',
     /** The handshake messages in order, each with what it carries. */
     tlsHandshakeMessages: 'tls-handshake-messages',
-    tcpCongestionReset: 'tcp-congestion-reset',
-    tcpCongestionRun: 'tcp-congestion-run',
+    tcpCongestionReset: 'tcp-congestion-again',
+    tcpCongestionRun: 'tcp-congestion-send',
     tcpCongestionChart: 'tcp-congestion-chart',
     tcpCongestionEmpty: 'tcp-congestion-empty',
     /** A step can carry several events, so the id names both. */

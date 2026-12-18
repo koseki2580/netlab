@@ -5,6 +5,7 @@ import { createRoot, type Root } from 'react-dom/client';
 import { MemoryRouter } from 'react-router-dom';
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 import { ProgressProvider } from '../../src/progress';
+import { GalleryLocaleProvider } from '../localeContext';
 import { CategoryLanding, type CategoryLandingDemo } from './CategoryLanding';
 
 const actEnvironment = globalThis as typeof globalThis & {
@@ -113,5 +114,38 @@ describe('CategoryLanding', () => {
     // beginner(6) + intermediate(10) + advanced(15) = 31m
     expect(container?.textContent).toContain('~31m total');
     expect(container?.textContent).toContain('L3');
+  });
+
+  it('TC-3780: in Japanese the track header, its pills and each row state are Japanese', () => {
+    act(() => {
+      root?.render(
+        <MemoryRouter>
+          <GalleryLocaleProvider locale="ja">
+            <ProgressProvider learnerId="t3">
+              <CategoryLanding
+                trackId="routing"
+                title="ルーティング"
+                blurb=""
+                accent="var(--netlab-accent-green)"
+                demos={DEMOS}
+              />
+            </ProgressProvider>
+          </GalleryLocaleProvider>
+        </MemoryRouter>,
+      );
+    });
+    const text = container?.textContent ?? '';
+    expect(text).toContain('0 / 3 完了');
+    expect(text).toContain('合計 約31分');
+    expect(text).toContain('サンドボックス対応 2');
+    expect(text).toContain('いまここ');
+    expect(text).toContain('約6分');
+    for (const english of ['track', 'complete', 'total', 'sandbox-ready', 'current', 'next']) {
+      expect(text).not.toMatch(new RegExp(`\\b${english}\\b`, 'i'));
+    }
+    expect(text).not.toMatch(/\d+m\b/);
+    expect(container?.querySelector('[role="progressbar"]')?.getAttribute('aria-label')).toBe(
+      '3 件中 0 件完了',
+    );
   });
 });

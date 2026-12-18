@@ -490,16 +490,20 @@ export function Questions({
   questions,
   picks,
   onPick,
+  missing = [],
   slot,
   disabled,
 }: {
   questions: readonly ReadQuestion[];
   picks: Readonly<Record<string, string>>;
   onPick: (questionId: string, value: string) => void;
+  /** Questions a Check found unanswered (REQ-759): each says so. */
+  missing?: readonly string[];
   slot: number;
   disabled: boolean;
 }) {
   const locale = useGalleryLocale();
+  const t = useT();
   return (
     <section data-testid="packet-questions" style={{ display: 'grid', gap: 12 }}>
       {questions.map((question, index) => (
@@ -513,6 +517,14 @@ export function Questions({
             onChoose={(value) => onPick(question.id, value)}
             disabled={disabled}
           />
+          {missing.includes(question.id) ? (
+            <span
+              data-testid={`packet-pick-${question.id}-missing`}
+              style={{ fontSize: 13, color: 'var(--netlab-accent-orange)' }}
+            >
+              {t('Choose an answer to this question.', 'この問いの答えを選んでください。')}
+            </span>
+          ) : null}
         </div>
       ))}
     </section>

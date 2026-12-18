@@ -19,6 +19,8 @@ test('tcp congestion demo renders deterministic phase transitions', async ({ pag
     'the lesson waits to be run',
   ).toBeVisible();
 
+  await page.getByTestId('tcp-congestion-guess-first-fast-retransmit').click();
+  await page.getByTestId('tcp-congestion-guess-tail-timeout').click();
   await page.getByTestId(SEL.demo.tcpCongestionRun).click();
 
   // The trace plays step by step (REQ-522); show every step at once.
@@ -32,6 +34,8 @@ test('tcp congestion demo renders deterministic phase transitions', async ({ pag
   await page.getByTestId(SEL.demo.tcpCongestionReset).click();
   await expect(page.getByTestId(SEL.demo.tcpCongestionEmpty)).toBeVisible();
 
+  await page.getByTestId('tcp-congestion-guess-first-fast-retransmit').click();
+  await page.getByTestId('tcp-congestion-guess-tail-timeout').click();
   await page.getByTestId(SEL.demo.tcpCongestionRun).click();
 
   // The trace plays step by step (REQ-522); show every step at once.
@@ -56,6 +60,8 @@ test('TC-3139: a low ssthresh makes a round-3 loss time out, reaching the first 
 }) => {
   await demoPage.goto('/simulation/tcp-congestion');
   await expect(page.getByTestId('challenges')).toHaveCount(0);
+  await page.getByTestId('tcp-congestion-guess-first-fast-retransmit').click();
+  await page.getByTestId('tcp-congestion-guess-tail-timeout').click();
   await page.getByTestId(SEL.demo.tcpCongestionRun).click();
   // The trace plays step by step (REQ-522); show every step at once.
   await page.getByTestId('tcp-congestion-skip').click();
@@ -68,6 +74,10 @@ test('TC-3139: a low ssthresh makes a round-3 loss time out, reaching the first 
 
   await page.getByTestId('tcp-try-ssthresh').selectOption('2000');
   await page.getByTestId('tcp-try-loss-round').selectOption('3');
+  // The rounds wait for a prediction (REQ-716).
+  await expect(page.getByTestId('tcp-try-rounds')).toHaveCount(0);
+  await page.getByTestId('tcp-try-guess-timeout').click();
+  await page.getByTestId('tcp-try-run').click();
   await expect(page.getByTestId('tcp-try-round-3')).toHaveAttribute('data-outcome', 'timeout');
   await expect(first).toHaveAttribute('data-reached', 'true');
   await expect(page.getByTestId('challenge-late-timeout-why')).toBeVisible();

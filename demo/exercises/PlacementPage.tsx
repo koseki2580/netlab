@@ -40,7 +40,13 @@ export function PlacementPageBody({
   const t = useT();
   const locale = useGalleryLocale();
   const { store } = useExerciseStore(injected);
-  const [running, setRunning] = useState<Running | null>(null);
+  // A diagnostic under way is kept in the record: a reload opens the same
+  // exercise at the same count (REQ-756).
+  const [running, setRunning] = useState<Running | null>(() => {
+    const kept = store.getState().placementRun;
+    const exercise = kept ? exerciseById(kept.exerciseId, locale) : undefined;
+    return kept && exercise ? { placement: kept.state, exercise } : null;
+  });
   const pool = useMemo<readonly PlacementPoolEntry[]>(
     () =>
       EXERCISE_LEVELS.flatMap((level) => {
@@ -70,8 +76,10 @@ export function PlacementPageBody({
     const candidates = nextStep(placement, pool)?.candidates ?? [];
     const pick = candidates.find((entry) => !seen.has(entry.id)) ?? candidates[0];
     const exercise = pick ? exerciseById(pick.id, locale) : undefined;
-    if (exercise) setRunning({ placement, exercise });
-    else end(placement);
+    if (exercise) {
+      store.setPlacementRun({ state: placement, exerciseId: exercise.id });
+      setRunning({ placement, exercise });
+    } else end(placement);
   };
 
   if (running === null) {

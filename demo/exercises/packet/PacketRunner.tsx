@@ -18,6 +18,7 @@ import {
   draftFields,
   draftRows,
   initialDraft,
+  missingParts,
   referenceDraft,
   type Draft,
 } from './answers';
@@ -35,8 +36,11 @@ const LAYOUT_CSS = `
   .packet-diagram { height: 440px; }
 }`;
 
-/** Why Check did not judge: nothing entered yet, or a box that does not hold a value. */
-type Refused = 'nothing' | 'draft';
+/**
+ * Why Check did not judge: nothing entered yet, a box that does not hold a
+ * value, or an answer given in part (a box left empty, a question not answered).
+ */
+type Refused = 'nothing' | 'draft' | 'unfinished';
 
 /**
  * One packet exercise: the task, the diagram with what it needs said beside
@@ -64,6 +68,8 @@ export function PacketRunner({
   const [asking, setAsking] = useState(false);
   const [revealed, setRevealed] = useState(false);
   const [failedChecks, setFailedChecks] = useState(0);
+  /** Checks that were judged; a skip before the first one counts as not solved. */
+  const [judged, setJudged] = useState(0);
   const [briefOpen, setBriefOpen] = useState(false);
   const [replay, setReplay] = useState<DiagramReplay | null>(null);
   const attemptId = useRef<string | null>(null);
@@ -95,6 +101,7 @@ export function PacketRunner({
     return [];
   }, [exercise, draft.values]);
   const rowDrafts = useMemo(() => draftRows(exercise, draft.rows), [exercise, draft.rows]);
+  const missing = useMemo(() => missingParts(exercise, draft), [exercise, draft]);
   const passed = grade?.passed === true && !stale;
   // As on the device exercises: how this pass is recorded (`model/closedSet.ts`).
   const checksToCount = answeredByPicks(exercise) ? 1 : 2;
@@ -129,12 +136,18 @@ export function PacketRunner({
       setRefused('draft');
       return;
     }
+    if (missing.fields.length > 0 || missing.questions.length > 0) {
+      setShownDrafts(true);
+      setRefused('unfinished');
+      return;
+    }
     setBusy(true);
     setRefused(null);
     const result = await judgePacketExercise(exercise, answerFor(exercise, draft));
     setGrade(result);
     setStale(false);
     if (!result.passed) setFailedChecks((count) => count + 1);
+    setJudged((count) => count + 1);
     setBusy(false);
     if (attemptId.current) {
       store.recordCheck(attemptId.current, {
@@ -186,6 +199,13 @@ export function PacketRunner({
     setGrade(result);
     setStale(false);
     playRun(result);
+  };
+
+  // As on the device exercises: leaving before any Check is counted as not
+  // solved, and the button says so; after a Check the exercise was judged.
+  const skip = () => {
+    if (judged === 0 && attemptId.current) store.recordSkip(attemptId.current);
+    onNext();
   };
 
   const hint = () => {
@@ -383,6 +403,7 @@ export function PacketRunner({
                 questions={exercise.questions}
                 picks={draft.picks}
                 onPick={(id, value) => change({ ...draft, picks: { ...draft.picks, [id]: value } })}
+                missing={shownDrafts ? missing.questions : []}
                 slot={slot}
                 disabled={busy || settled}
               />
@@ -395,7 +416,7 @@ export function PacketRunner({
                   slot={slot}
                   disabled={busy || settled}
                   showFrame={showFrame}
-                  drafts={shownDrafts ? fieldDrafts : []}
+                  drafts={shownDrafts ? [...fieldDrafts, ...missing.fields] : []}
                   testId="packet-fix"
                   title={t('Then correct it so that it gets through', 'そのあと、届くように直す')}
                 />
@@ -426,7 +447,7 @@ export function PacketRunner({
               slot={slot}
               disabled={busy || settled}
               showFrame={showFrame}
-              drafts={shownDrafts ? fieldDrafts : []}
+              drafts={shownDrafts ? [...fieldDrafts, ...missing.fields] : []}
               testId="packet-build"
               title={t('The packet', 'パケット')}
             />
@@ -442,10 +463,15 @@ export function PacketRunner({
                     'Nothing is filled in yet: there is nothing to check.',
                     'まだ何も入れていないので、たしかめられません。',
                   )
-                : t(
-                    'The marked box is not finished, so nothing was checked. Finish it, then press Check. This press has not been counted.',
-                    '印の付いた欄がまだ途中なので、たしかめていません。直してから「たしかめる」を押してください。この 1 回は数えていません。',
-                  )}
+                : refused === 'unfinished'
+                  ? t(
+                      'Part of the answer is missing (a marked box is empty, or a marked question has no answer), so nothing was checked. Fill it in, then press Check. This press has not been counted.',
+                      '答えがまだそろっていません（印の付いた欄が空いているか、印の付いた問いに答えていません）。なので、たしかめていません。うめてから「たしかめる」を押してください。この 1 回は数えていません。',
+                    )
+                  : t(
+                      'The marked box is not finished, so nothing was checked. Finish it, then press Check. This press has not been counted.',
+                      '印の付いた欄がまだ途中なので、たしかめていません。直してから「たしかめる」を押してください。この 1 回は数えていません。',
+                    )}
             </p>
           ) : null}
           <div style={{ display: 'flex', gap: 12, flexWrap: 'wrap', alignItems: 'center' }}>
@@ -484,6 +510,11 @@ export function PacketRunner({
                   style={SECONDARY}
                 >
                   {t('Show the answer', '答えを見る')}
+                </button>
+                <button type="button" data-testid="packet-skip" onClick={skip} style={SECONDARY}>
+                  {judged === 0
+                    ? t('Skip (counts as not solved)', 'とばす（「解けなかった」と数えます）')
+                    : t('Leave it: next exercise', 'ここまでにして次の問題へ')}
                 </button>
               </>
             ) : null}

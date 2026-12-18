@@ -1,12 +1,5 @@
-import { useState } from 'react';
-import {
-  LESSON_CARD,
-  LESSON_LABEL,
-  LESSON_TEAL_BUTTON,
-  LESSON_TEAL_BUTTON_DISABLED,
-  lessonChoice,
-  predictionMark,
-} from '../components/lessonStyles';
+import { useEffect, useState } from 'react';
+import { LESSON_CARD, LESSON_LABEL, lessonChoice } from '../components/lessonStyles';
 import { LessonChallenges } from '../components/LessonChallenges';
 import { RuleBreak } from '../components/RuleBreak';
 import DemoShell from '../DemoShell';
@@ -24,10 +17,15 @@ import {
   WORDLISTS,
   airtime,
   channelCount,
+  GROWTHS,
   crackTime,
+  sixVsFive,
   type AirtimeMode,
+  type Growth,
   type Region,
 } from './modernWifi';
+import { showDiagram, useFlight } from './lessonFlight';
+import { PredictAndSend } from './PredictAndSend';
 import { modernWifiChallenges } from './modernWifiChallenges';
 import { RULE_BREAK_BYTES, RULE_BREAK_CLIENTS, modernWifiRuleBreak } from './modernWifiRuleBreak';
 
@@ -56,8 +54,14 @@ function answerOf(clients: number, bytes: number): Answer {
 /** The lesson, inside DemoShell so it reads the page's language (L023). */
 function ModernWifiLesson() {
   const t = useT();
-  const [guess, setGuess] = useState<Answer | null>(null);
-  const [revealed, setRevealed] = useState(false);
+  const [run, setRun] = useState<number | null>(null);
+  const [unlocked, setUnlocked] = useState(false);
+  const flight = useFlight(run, 1800);
+  const revealed = run !== null && !flight.moving;
+  const [chAsked, setChAsked] = useState(false);
+  useEffect(() => {
+    if (revealed) setUnlocked(true);
+  }, [revealed]);
   const [clients, setClients] = useState(CLIENTS);
   const [bytes, setBytes] = useState(BYTES);
   const [region, setRegion] = useState<Region>('us');
@@ -67,16 +71,32 @@ function ModernWifiLesson() {
   const [beforeBreak, setBeforeBreak] = useState<{ clients: number; bytes: number } | null>(null);
   const broken = beforeBreak !== null;
   const ruleBreak = modernWifiRuleBreak();
-  const truth = answerOf(CLIENTS, BYTES);
+  const truth = answerOf(clients, bytes);
   const asked = {
-    single: airtime('single', CLIENTS, BYTES),
-    faster: airtime('faster', CLIENTS, BYTES),
-    ofdma: airtime('ofdma', CLIENTS, BYTES),
+    single: airtime('single', clients, bytes),
+    faster: airtime('faster', clients, bytes),
+    ofdma: airtime('ofdma', clients, bytes),
   };
+  const growth = sixVsFive(region);
+  // What the challenges judge: the phones and packet last measured, the country last counted.
+  const [checked, setChecked] = useState({
+    clients: CLIENTS,
+    bytes: BYTES,
+    region: 'us' as Region,
+  });
+  useEffect(() => {
+    if (revealed) setChecked((now) => ({ ...now, clients, bytes }));
+  }, [revealed, clients, bytes]);
+  useEffect(() => {
+    if (chAsked) setChecked((now) => ({ ...now, region }));
+  }, [chAsked, region]);
   const results = Object.fromEntries(
     AIRTIME_MODES.map((mode) => [mode, airtime(mode, clients, bytes, broken ? 0 : OVERHEAD_US)]),
   ) as Record<AirtimeMode, ReturnType<typeof airtime>>;
   const longest = Math.max(...AIRTIME_MODES.map((mode) => results[mode].totalUs));
+  // The bars grow while the transmissions go (REQ-728); the rule break shows them at once.
+  const measured = broken || revealed;
+  const now = measured ? longest : flight.progress * longest;
   const crack = crackTime(words);
   // Turning the cost off shows the classroom the rule break is asked about;
   // restoring it returns the phones and packet size the learner had.
@@ -90,6 +110,7 @@ function ModernWifiLesson() {
       setBytes(beforeBreak.bytes);
       setBeforeBreak(null);
     }
+    setRun(null);
   };
 
   const answerName = (answer: Answer) =>
@@ -104,7 +125,14 @@ function ModernWifiLesson() {
       faster: t('One at a time, twice the rate', '1 台ずつ、レート 2 倍'),
       ofdma: t('Wi-Fi 6: OFDMA', 'Wi-Fi 6：OFDMA'),
     })[mode];
-  const regionName = (r: Region) => ({ us: t('US', '米国'), jp: t('Japan', '日本') })[r];
+  const regionName = (r: Region) => ({ us: t('the US', '米国'), jp: t('Japan', '日本') })[r];
+  const growthName = (id: Growth) =>
+    ({
+      fewer: { en: 'Fewer', ja: '少ない' },
+      same: { en: 'About as many (within one)', ja: '同じくらい（差は 1 つ以内）' },
+      more: { en: 'More, but under twice as many', ja: '多いが 2 倍未満' },
+      double: { en: 'Twice as many or more', ja: '2 倍以上' },
+    })[id];
   const duration = (s: number) => {
     if (s < 60) return t(`${Number(s.toPrecision(3))} s`, `${Number(s.toPrecision(3))} 秒`);
     if (s < 3600) return t(`${(s / 60).toFixed(1)} min`, `${(s / 60).toFixed(1)} 分`);
@@ -139,69 +167,84 @@ function ModernWifiLesson() {
         </p>
       </div>
 
-      <div style={LESSON_CARD} data-testid="wifi-predict">
-        <div style={LESSON_LABEL}>{t('Predict first', 'まず予想')}</div>
-        <p style={{ margin: '0 0 8px', lineHeight: 1.7 }}>
-          {t(
-            `To deliver these ${CLIENTS} small packets in less airtime, which helps more: sending one phone at a time at twice the data rate, or OFDMA at the same rate?`,
-            `この ${CLIENTS} 個の小さなパケットを短い電波の時間で届けるには、どちらがより効く？ 1 台ずつのままデータレートを 2 倍にするか、同じレートで OFDMA を使うか。`,
-          )}
-        </p>
-        <div
-          role="radiogroup"
-          aria-label={t('Your prediction', '予想')}
-          style={{ display: 'grid', gap: 6 }}
-        >
-          {ANSWERS.map((answer) => (
-            <button
-              key={answer}
-              type="button"
-              role="radio"
-              aria-checked={guess === answer}
-              data-testid={`wifi-guess-${answer}`}
-              disabled={revealed}
-              onClick={() => setGuess(answer)}
-              style={{ ...lessonChoice(guess === answer), textAlign: 'left' }}
-            >
-              {predictionMark(answer, guess, truth, revealed)}
-              {answerName(answer)}
-            </button>
-          ))}
+      <div style={LESSON_CARD} data-testid="wifi-setup">
+        <div style={LESSON_LABEL}>{t('The classroom', '教室')}</div>
+        <div style={{ display: 'flex', gap: 16, flexWrap: 'wrap', alignItems: 'center' }}>
+          <label style={{ display: 'flex', gap: 6, alignItems: 'center' }}>
+            {t('Phones', '台数')}
+            <input
+              type="range"
+              min={1}
+              max={60}
+              value={clients}
+              data-testid="wifi-clients"
+              disabled={broken || (run !== null && flight.moving)}
+              onChange={(event) => {
+                setClients(Number(event.target.value));
+                setRun(null);
+              }}
+              style={{ minHeight: 44 }}
+            />
+            <span style={{ fontFamily: 'monospace' }}>{clients}</span>
+          </label>
+          <label style={{ display: 'flex', gap: 6, alignItems: 'center' }}>
+            {t('Packet', 'パケット')}
+            <input
+              type="range"
+              min={100}
+              max={1500}
+              step={100}
+              value={bytes}
+              data-testid="wifi-bytes"
+              disabled={broken || (run !== null && flight.moving)}
+              onChange={(event) => {
+                setBytes(Number(event.target.value));
+                setRun(null);
+              }}
+              style={{ minHeight: 44 }}
+            />
+            <span style={{ fontFamily: 'monospace', whiteSpace: 'nowrap' }}>{`${bytes} B`}</span>
+          </label>
         </div>
-        {revealed ? (
-          <p
-            data-testid="wifi-reveal"
-            data-right={String(guess === truth)}
-            role="status"
-            style={{ margin: '8px 0 0', lineHeight: 1.7 }}
-          >
-            <strong>
-              {guess === truth
-                ? t('As you predicted. ', '予想どおりです。')
-                : t('Not what you predicted. ', '予想とちがいました。')}
-            </strong>
-            {t(
-              `OFDMA: ${asked.ofdma.totalUs} µs instead of ${asked.single.totalUs} µs, while twice the rate gives ${asked.faster.totalUs} µs. Every transmission costs about ${OVERHEAD_US} µs before and after the data — waiting for the channel, the preamble, the acknowledgement — and a ${BYTES}-byte packet takes only ${(BYTES * 8) / CHANNEL_RATE_MBPS} µs at ${CHANNEL_RATE_MBPS} Mb/s. A faster rate shortens only that small part. OFDMA puts up to ${MAX_RUS} phones in one transmission, so the overhead is paid ${asked.ofdma.transmissions} times instead of ${asked.single.transmissions}.`,
-              `OFDMA は ${asked.ofdma.totalUs} µs で、1 台ずつの ${asked.single.totalUs} µs より大幅に短くなります。レート 2 倍では ${asked.faster.totalUs} µs です。送信は 1 回ごとに、データの前後で約 ${OVERHEAD_US} µs かかります（チャネルが空くのを待つ時間、プリアンブル、ACK）。${BYTES} バイトのパケットそのものは ${CHANNEL_RATE_MBPS} Mb/s で ${(BYTES * 8) / CHANNEL_RATE_MBPS} µs しかかかりません。レートを上げて縮むのは、この小さな部分だけです。OFDMA は 1 回の送信に最大 ${MAX_RUS} 台を載せるので、オーバーヘッドを払うのが ${asked.single.transmissions} 回から ${asked.ofdma.transmissions} 回に減ります。`,
-            )}
-          </p>
-        ) : (
-          <button
-            type="button"
-            data-testid="wifi-reveal-button"
-            disabled={!guess}
-            style={{ ...(guess ? LESSON_TEAL_BUTTON : LESSON_TEAL_BUTTON_DISABLED), marginTop: 8 }}
-            onClick={() => setRevealed(true)}
-          >
-            {guess
-              ? t('Measure the airtime', '電波の時間を測る')
-              : t('Predict first', '先に予想を選んでください')}
-          </button>
-        )}
       </div>
+      <PredictAndSend
+        key={`${clients}-${bytes}`}
+        prefix="wifi"
+        questions={[
+          {
+            id: 'faster',
+            question: {
+              en: `To deliver one ${bytes}-byte packet to each of ${clients} phones in less airtime, which helps more: sending one phone at a time at twice the data rate, or OFDMA at the same rate?`,
+              ja: `${clients} 台それぞれに ${bytes} バイトのパケットを 1 つずつ、短い電波の時間で届けるには、どちらがより効く？ 1 台ずつのままデータレートを 2 倍にするか、同じレートで OFDMA を使うか。`,
+            },
+            options: ANSWERS.map((id) => ({
+              id,
+              label: { en: answerName(id), ja: answerName(id) },
+            })),
+            answer: revealed ? truth : undefined,
+          },
+        ]}
+        sendLabel={{ en: 'Send the packets', ja: 'パケットを送る' }}
+        onSend={() => {
+          setRun((now) => (now ?? 0) + 1);
+          showDiagram('wifi-airtime');
+        }}
+        onAgain={() => setRun(null)}
+        revealed={revealed}
+        sending={run !== null && flight.moving}
+        why={{
+          en: `${answerName(truth)}: one at a time ${asked.single.totalUs} µs, twice the rate ${asked.faster.totalUs} µs, OFDMA ${asked.ofdma.totalUs} µs. Every transmission costs about ${OVERHEAD_US} µs before and after the data — waiting for the channel, the preamble, the acknowledgement — and a ${bytes}-byte packet takes ${(bytes * 8) / CHANNEL_RATE_MBPS} µs at ${CHANNEL_RATE_MBPS} Mb/s. A faster rate shortens only that data part. OFDMA puts up to ${MAX_RUS} phones in one transmission, so the overhead is paid ${asked.ofdma.transmissions} times instead of ${asked.single.transmissions}, but each phone gets a narrower slice of the channel, so its data takes longer.`,
+          ja: `答えは「${answerName(truth)}」です。1 台ずつ ${asked.single.totalUs} µs、レート 2 倍 ${asked.faster.totalUs} µs、OFDMA ${asked.ofdma.totalUs} µs。送信は 1 回ごとに、データの前後で約 ${OVERHEAD_US} µs かかります（チャネルが空くのを待つ時間、プリアンブル、ACK）。${bytes} バイトのパケットそのものは ${CHANNEL_RATE_MBPS} Mb/s で ${(bytes * 8) / CHANNEL_RATE_MBPS} µs です。レートを上げて縮むのはこのデータの部分だけです。OFDMA は 1 回の送信に最大 ${MAX_RUS} 台を載せるので、オーバーヘッドを払うのが ${asked.single.transmissions} 回から ${asked.ofdma.transmissions} 回に減りますが、1 台が使えるのはチャネルの一部なので、データの部分は長くなります。`,
+        }}
+      />
 
-      {revealed ? (
-        <div style={LESSON_CARD} data-testid="wifi-airtime" data-broken={String(broken)}>
+      {unlocked || broken ? (
+        <div
+          style={LESSON_CARD}
+          data-testid="wifi-airtime"
+          data-broken={String(broken)}
+          data-moving={String(run !== null && flight.moving)}
+        >
           <div style={LESSON_LABEL}>{t('Airtime', '電波の使用時間')}</div>
           {broken ? (
             <p
@@ -219,37 +262,6 @@ function ModernWifiLesson() {
               )}
             </p>
           ) : null}
-          <div style={{ display: 'flex', gap: 16, flexWrap: 'wrap', alignItems: 'center' }}>
-            <label style={{ display: 'flex', gap: 6, alignItems: 'center' }}>
-              {t('Phones', '台数')}
-              <input
-                type="range"
-                min={1}
-                max={60}
-                value={clients}
-                data-testid="wifi-clients"
-                disabled={broken}
-                onChange={(event) => setClients(Number(event.target.value))}
-                style={{ minHeight: 44 }}
-              />
-              <span style={{ fontFamily: 'monospace' }}>{clients}</span>
-            </label>
-            <label style={{ display: 'flex', gap: 6, alignItems: 'center' }}>
-              {t('Packet', 'パケット')}
-              <input
-                type="range"
-                min={100}
-                max={1500}
-                step={100}
-                value={bytes}
-                data-testid="wifi-bytes"
-                disabled={broken}
-                onChange={(event) => setBytes(Number(event.target.value))}
-                style={{ minHeight: 44 }}
-              />
-              <span style={{ fontFamily: 'monospace', whiteSpace: 'nowrap' }}>{`${bytes} B`}</span>
-            </label>
-          </div>
           <div style={{ display: 'grid', gap: 8, marginTop: 8 }}>
             {AIRTIME_MODES.map((mode) => {
               const result = results[mode];
@@ -257,16 +269,22 @@ function ModernWifiLesson() {
                 <div
                   key={mode}
                   data-testid={`wifi-airtime-${mode}`}
-                  data-us={result.totalUs}
-                  data-tx={result.transmissions}
+                  data-us={measured ? result.totalUs : ''}
+                  data-tx={measured ? result.transmissions : ''}
                 >
                   <div style={{ fontSize: 13 }}>
                     {modeName(mode)}
                     <span style={{ fontFamily: 'monospace', marginLeft: 8, whiteSpace: 'nowrap' }}>
-                      {t(
-                        `${result.totalUs} µs, ${result.transmissions} transmissions`,
-                        `${result.totalUs} µs、送信 ${result.transmissions} 回`,
-                      )}
+                      {measured
+                        ? t(
+                            `${result.totalUs} µs, ${result.transmissions} transmissions`,
+                            `${result.totalUs} µs、送信 ${result.transmissions} 回`,
+                          )
+                        : run === null
+                          ? t('— send to measure', '— 送ると測れます')
+                          : now >= result.totalUs
+                            ? t('done', '完了')
+                            : t('sending…', '送信中…')}
                     </span>
                   </div>
                   <div
@@ -274,7 +292,7 @@ function ModernWifiLesson() {
                     style={{
                       display: 'flex',
                       height: 14,
-                      width: `${(result.totalUs / longest) * 100}%`,
+                      width: `${(Math.min(now, result.totalUs) / longest) * 100}%`,
                       borderRadius: 3,
                       overflow: 'hidden',
                     }}
@@ -300,7 +318,7 @@ function ModernWifiLesson() {
         </div>
       ) : null}
 
-      {revealed ? (
+      {unlocked ? (
         <RuleBreak
           id={ruleBreak.id}
           rule={ruleBreak.rule}
@@ -316,7 +334,7 @@ function ModernWifiLesson() {
         />
       ) : null}
 
-      {revealed ? (
+      {unlocked ? (
         <div style={LESSON_CARD} data-testid="wifi-channels">
           <div style={LESSON_LABEL}>{t('How many channels fit', 'チャネルはいくつ取れるか')}</div>
           <p style={{ margin: '0 0 8px', lineHeight: 1.7 }}>
@@ -337,56 +355,87 @@ function ModernWifiLesson() {
                 role="tab"
                 aria-selected={region === r}
                 data-testid={`wifi-region-${r}`}
-                onClick={() => setRegion(r)}
+                onClick={() => {
+                  setRegion(r);
+                  setChAsked(false);
+                }}
                 style={lessonChoice(region === r)}
               >
                 {region === r ? '✓ ' : ''}
-                {regionName(r)}
+                {r === 'us' ? t('US', '米国') : t('Japan', '日本')}
               </button>
             ))}
           </div>
-          <div style={{ overflowX: 'auto', marginTop: 8 }}>
-            <table style={{ width: '100%', borderCollapse: 'collapse' }}>
-              <thead>
-                <tr style={{ textAlign: 'left', color: 'var(--netlab-text-secondary)' }}>
-                  <th style={cell}>{t('Band', '帯域')}</th>
-                  {WIDTHS.map((width) => (
-                    <th key={width} style={{ ...cell, whiteSpace: 'nowrap' }}>
-                      {`${width} MHz`}
-                    </th>
-                  ))}
-                </tr>
-              </thead>
-              <tbody>
-                {BANDS.map((band) => (
-                  <tr key={band}>
-                    <td style={{ ...cell, whiteSpace: 'nowrap' }}>{`${band} GHz`}</td>
-                    {WIDTHS.map((width) => {
-                      const result = channelCount(region, band, width);
-                      return (
-                        <td
-                          key={width}
-                          style={mono}
-                          data-testid={`wifi-ch-${band}-${width}`}
-                          data-count={result?.count ?? ''}
-                          data-dfs={result?.dfs ?? ''}
-                        >
-                          {result === null
-                            ? '—'
-                            : result.dfs > 0
-                              ? t(
-                                  `${result.count} (${result.dfs} DFS)`,
-                                  `${result.count}（DFS ${result.dfs}）`,
-                                )
-                              : String(result.count)}
-                        </td>
-                      );
-                    })}
-                  </tr>
-                ))}
-              </tbody>
-            </table>
+          <div style={{ marginTop: 8 }}>
+            <PredictAndSend
+              key={region}
+              prefix="wifi-ch"
+              questions={[
+                {
+                  id: 'six',
+                  question: {
+                    en: `In ${regionName(region)}, how many 80 MHz channels does the 6 GHz band hold, compared with the 5 GHz band?`,
+                    ja: `${regionName(region)}では、6 GHz 帯の 80 MHz チャネルは 5 GHz 帯と比べていくつ？`,
+                  },
+                  options: GROWTHS.map((id) => ({ id, label: growthName(id) })),
+                  answer: chAsked ? growth.answer : undefined,
+                },
+              ]}
+              sendLabel={{ en: 'Count the channels', ja: 'チャネルを数える' }}
+              onSend={() => setChAsked(true)}
+              onAgain={() => setChAsked(false)}
+              revealed={chAsked}
+              sending={false}
+              why={{
+                en: `${growth.six} in 6 GHz against ${growth.five} in 5 GHz. ${region === 'us' ? 'The US opened all of 5925–7125 MHz, 1200 MHz of new spectrum, so 6 GHz alone holds more 80 MHz channels than 5 GHz.' : 'Japan opened only 5925–6425 MHz, 500 MHz, so 6 GHz adds about as many 80 MHz channels as 5 GHz already had.'} None of the 6 GHz channels needs DFS, while ${channelCount(region, '5', 80)!.dfs} of the 5 GHz ones do.`,
+                ja: `6 GHz は ${growth.six}、5 GHz は ${growth.five} です。${region === 'us' ? '米国は 5925〜7125 MHz の 1200 MHz をすべて開放したので、6 GHz だけで 5 GHz より多くの 80 MHz チャネルが取れます。' : '日本が開放したのは 5925〜6425 MHz の 500 MHz だけなので、6 GHz で増えるのは、5 GHz にもともとあったのと同じくらいの数です。'}6 GHz のチャネルはどれも DFS が要りませんが、5 GHz では ${channelCount(region, '5', 80)!.dfs} 個が DFS を必要とします。`,
+              }}
+            />
           </div>
+          {chAsked ? (
+            <div style={{ overflowX: 'auto', marginTop: 8 }}>
+              <table style={{ width: '100%', borderCollapse: 'collapse' }}>
+                <thead>
+                  <tr style={{ textAlign: 'left', color: 'var(--netlab-text-secondary)' }}>
+                    <th style={cell}>{t('Band', '帯域')}</th>
+                    {WIDTHS.map((width) => (
+                      <th key={width} style={{ ...cell, whiteSpace: 'nowrap' }}>
+                        {`${width} MHz`}
+                      </th>
+                    ))}
+                  </tr>
+                </thead>
+                <tbody>
+                  {BANDS.map((band) => (
+                    <tr key={band}>
+                      <td style={{ ...cell, whiteSpace: 'nowrap' }}>{`${band} GHz`}</td>
+                      {WIDTHS.map((width) => {
+                        const result = channelCount(region, band, width);
+                        return (
+                          <td
+                            key={width}
+                            style={mono}
+                            data-testid={`wifi-ch-${band}-${width}`}
+                            data-count={result?.count ?? ''}
+                            data-dfs={result?.dfs ?? ''}
+                          >
+                            {result === null
+                              ? '—'
+                              : result.dfs > 0
+                                ? t(
+                                    `${result.count} (${result.dfs} DFS)`,
+                                    `${result.count}（DFS ${result.dfs}）`,
+                                  )
+                                : String(result.count)}
+                          </td>
+                        );
+                      })}
+                    </tr>
+                  ))}
+                </tbody>
+              </table>
+            </div>
+          ) : null}
           <p style={{ margin: '8px 0 0', fontSize: 13, color: 'var(--netlab-text-secondary)' }}>
             {t(
               'DFS: on those 5 GHz channels the AP must first listen for radar and move away when it hears one. In 2.4 GHz, channels are 5 MHz apart but the original 802.11b signal is 22 MHz wide, so only channels 1, 6 and 11 do not overlap; wider channels are left out here. Rules differ by country and change over time: this uses the US 6 GHz band of 5925–7125 MHz and Japan’s 5925–6425 MHz, and leaves out newer additions and indoor-only limits.',
@@ -396,7 +445,7 @@ function ModernWifiLesson() {
         </div>
       ) : null}
 
-      {revealed ? (
+      {unlocked ? (
         <div style={LESSON_CARD} data-testid="wifi-wpa3">
           <div style={LESSON_LABEL}>{t('WPA2-PSK vs WPA3-SAE', 'WPA2-PSK と WPA3-SAE')}</div>
           <p style={{ margin: '0 0 8px', lineHeight: 1.7 }}>
@@ -468,10 +517,14 @@ function ModernWifiLesson() {
         </div>
       ) : null}
 
-      {revealed ? (
+      {unlocked ? (
         <LessonChallenges
           lessonId="modern-wifi"
-          challenges={modernWifiChallenges({ ...(beforeBreak ?? { clients, bytes }), region })}
+          challenges={modernWifiChallenges({
+            ...checked,
+            ...(beforeBreak ?? {}),
+          })}
+          pending={flight.moving}
         />
       ) : null}
     </div>

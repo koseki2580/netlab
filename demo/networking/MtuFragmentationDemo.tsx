@@ -680,7 +680,7 @@ function FragmentationDemoInner({
           }}
         >
           <div style={{ padding: 12, borderBottom: '1px solid var(--netlab-bg-surface)' }}>
-            <TraceSummary />
+            <TraceSummary holdUnreached />
           </div>
           <div
             style={{ minHeight: 0, borderBottom: '1px solid var(--netlab-bg-surface)' }}
@@ -689,10 +689,10 @@ function FragmentationDemoInner({
               if (event.key === 'Enter' || event.key === ' ') pauseOnRowChoice(event.target);
             }}
           >
-            <PacketTimeline />
+            <PacketTimeline holdUnreached />
           </div>
           <div style={{ minHeight: 0 }}>
-            <HopInspector />
+            <HopInspector holdUnreached />
           </div>
         </div>
       </LessonPanel>

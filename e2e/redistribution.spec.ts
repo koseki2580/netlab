@@ -34,10 +34,16 @@ test('TC-2097: without a fix R2 goes the long way through OSPF; tags and a filte
   await expect(page.getByTestId('redist-row-R2-ospf')).toHaveAttribute('data-installed', 'true');
   await expect(page.getByTestId('redist-row-R2-rip')).toHaveAttribute('data-installed', 'false');
   await page.getByTestId('redist-fix-tag').click();
+  await page.getByTestId('redist-fixguess-path-direct').click();
+  await page.getByTestId('redist-fixguess-reason-tag').click();
+  await page.getByTestId('redist-fix-apply').click();
   await expect(path).toHaveAttribute('data-path', 'R2-RA');
   await expect(path).toHaveAttribute('data-hops', '1');
   await expect(page.getByTestId('redist-row-R2-rip')).toHaveAttribute('data-installed', 'true');
   await page.getByTestId('redist-fix-distance').click();
+  await page.getByTestId('redist-fixguess-path-direct').click();
+  await page.getByTestId('redist-fixguess-reason-ad').click();
+  await page.getByTestId('redist-fix-apply').click();
   await expect(page.getByTestId('redist-row-R2-ospf')).toHaveAttribute('data-ad', '125');
   await expect(path).toHaveAttribute('data-hops', '1');
 });
@@ -76,6 +82,9 @@ test('TC-2997: redistributing every heard route makes R2 and O2 point at each ot
   await page.getByTestId('redist-reveal-button').click();
   // The learner's own fix, which comes back after the rule is restored.
   await page.getByTestId('redist-fix-tag').click();
+  await page.getByTestId('redist-fixguess-path-direct').click();
+  await page.getByTestId('redist-fixguess-reason-tag').click();
+  await page.getByTestId('redist-fix-apply').click();
   const id = 'rulebreak-redistribution-installed-only';
   await expect(page.getByTestId(`${id}-toggle`)).toBeDisabled();
   await page.getByTestId(`${id}-guess-short`).click();
@@ -101,4 +110,32 @@ test('TC-2997: redistributing every heard route makes R2 and O2 point at each ot
   await expect(path).toHaveAttribute('data-fix', 'tag');
   await expect(path).toHaveAttribute('data-hops', '1');
   await expect(path).toHaveAttribute('data-loop', 'false');
+});
+
+test('TC-3755: a fix shows R2’s path and tables only after a locked prediction, and a wrong one cannot reach the challenge by trying again', async ({
+  page,
+  demoPage,
+}) => {
+  await demoPage.goto('/networking/redistribution');
+  await page.getByTestId('redist-ad-guess-static').click();
+  await page.getByTestId('redist-ad-reveal-button').click();
+  await page.getByTestId('redist-guess-long').click();
+  await page.getByTestId('redist-reveal-button').click();
+  await page.getByTestId('redist-fix-tag').click();
+  await expect(page.getByTestId('redist-path')).toHaveCount(0);
+  await expect(page.getByTestId('redist-fix-apply')).toBeDisabled();
+  await page.getByTestId('redist-fixguess-path-direct').click();
+  await page.getByTestId('redist-fixguess-reason-ad').click();
+  await page.getByTestId('redist-fix-apply').click();
+  await expect(page.getByTestId('redist-fix-verdict')).toHaveAttribute('data-right', 'false');
+  await expect(page.getByTestId('redist-path')).toHaveAttribute('data-hops', '1');
+  await expect(page.getByTestId('redist-fixguess-reason-tag')).toBeDisabled();
+  await expect(page.getByTestId('challenge-direct-keeping-ad')).toHaveAttribute(
+    'data-reached',
+    'false',
+  );
+  // Switching away and back keeps the locked prediction.
+  await page.getByTestId('redist-fix-none').click();
+  await page.getByTestId('redist-fix-tag').click();
+  await expect(page.getByTestId('redist-fix-verdict')).toHaveAttribute('data-right', 'false');
 });

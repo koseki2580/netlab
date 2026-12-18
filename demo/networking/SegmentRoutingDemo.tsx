@@ -209,7 +209,7 @@ function SrLesson() {
                 )}
               </p>
             </div>
-            <PacketTimeline />
+            <PacketTimeline holdUnreached />
           </LessonPanel>
         </LessonSplit>
       </SimulationProvider>

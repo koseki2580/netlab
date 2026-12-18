@@ -1,5 +1,7 @@
-import { useRef, useState, type CSSProperties } from 'react';
+import { useMemo, useRef, useState, type CSSProperties } from 'react';
 import { Link } from 'react-router-dom';
+import { createReviewStore } from '../../src/learning/review';
+import { useOptionalProgress } from '../../src/progress';
 import { useGalleryLocale, useT } from '../localeContext';
 import { OFFERED_LEVELS, levelTemplates } from './exerciseSource';
 import {
@@ -9,8 +11,9 @@ import {
   packetLevelPath,
   packetSummary,
 } from './packet/packetSource';
-import { parseExerciseState, type AttemptStore } from './store/attemptStore';
+import { EXERCISE_FILE_VERSION, parseExerciseState, type AttemptStore } from './store/attemptStore';
 import { estimatedLevel, explain, headline, levelSummary } from './store/estimate';
+import { recordExtras, recordFileJson } from './store/recordFile';
 import { cycleReport, type CycleSetCount } from './store/studyCycle';
 import { CeilingNote } from './ui/CeilingNote';
 import { lessonTitle } from './ui/lessonTitle';
@@ -22,7 +25,13 @@ type Copied = 'idle' | 'copied' | 'failed';
 
 /** How loading a saved record went. */
 type Loaded =
-  | { readonly ok: true; readonly attempts: number; readonly dropped: number }
+  | {
+      readonly ok: true;
+      readonly attempts: number;
+      readonly dropped: number;
+      /** Whether the file also carried the course, the tests and the concept checks. */
+      readonly everything: boolean;
+    }
   | { readonly ok: false; readonly newer: boolean };
 
 const TAP: CSSProperties = {
@@ -37,10 +46,24 @@ const TAP: CSSProperties = {
  * The learner's record: each level in one sentence, every before/after cycle
  * as a comparison, and the record itself to take away or to clear.
  */
-export function ReportPageBody({ store: injected }: { store?: AttemptStore }) {
+export function ReportPageBody({
+  store: injected,
+  reviewStore: injectedReview,
+}: {
+  store?: AttemptStore;
+  reviewStore?: ReturnType<typeof createReviewStore>;
+}) {
   const t = useT();
   const locale = useGalleryLocale();
   const { store, state } = useExerciseStore(injected);
+  const progress = useOptionalProgress();
+  const reviewStore = useMemo(() => injectedReview ?? createReviewStore(), [injectedReview]);
+  /** The whole record as one file: the exercises, the course and tests, and the reviews (REQ-757). */
+  const fileJson = () =>
+    recordFileJson(store.getState(), {
+      progress: progress.enabled ? progress.exportJson() : null,
+      review: reviewStore.load(),
+    });
   const [copied, setCopied] = useState<Copied>('idle');
   const [confirming, setConfirming] = useState(false);
   const packet = useExerciseStore(injected, 'packet');
@@ -56,7 +79,7 @@ export function ReportPageBody({ store: injected }: { store?: AttemptStore }) {
     t(`${set.solved} of ${set.total}`, `${set.total} 問中 ${set.solved} 問`);
 
   const download = () => {
-    const url = URL.createObjectURL(new Blob([store.exportJson()], { type: 'application/json' }));
+    const url = URL.createObjectURL(new Blob([fileJson()], { type: 'application/json' }));
     const link = document.createElement('a');
     link.href = url;
     link.download = 'netlab-exercises.json';
@@ -66,14 +89,24 @@ export function ReportPageBody({ store: injected }: { store?: AttemptStore }) {
   const load = (text: string) => {
     setWaiting(null);
     const result = store.importJson(text);
-    setLoaded(result.ok ? result : { ok: false, newer: result.reason === 'future-version' });
+    if (!result.ok) {
+      setLoaded({ ok: false, newer: result.reason === 'future-version' });
+      return;
+    }
+    // A file saved before version 2 holds the exercises alone: the rest stays as it is.
+    const extras = recordExtras(text);
+    if (extras.progress && progress.enabled) {
+      progress.importJson(extras.progress, { forceLearnerId: true });
+    }
+    if (extras.review) reviewStore.save(extras.review);
+    setLoaded({ ...result, everything: extras.progress !== null || extras.review !== null });
   };
   /** A file that cannot be read changes nothing; one that can asks before it replaces a record. */
   const choose = (file: File) => {
     const reader = new FileReader();
     reader.onload = () => {
       const text = String(reader.result);
-      const parsed = parseExerciseState(text);
+      const parsed = parseExerciseState(text, EXERCISE_FILE_VERSION);
       setLoaded(null);
       if (parsed.kind === 'ok' && recorded > 0)
         setWaiting({ text, attempts: parsed.state.attempts.length });
@@ -83,7 +116,7 @@ export function ReportPageBody({ store: injected }: { store?: AttemptStore }) {
     reader.readAsText(file);
   };
   const copy = () => {
-    navigator.clipboard.writeText(store.exportJson()).then(
+    navigator.clipboard.writeText(fileJson()).then(
       () => setCopied('copied'),
       () => setCopied('failed'),
     );
@@ -241,8 +274,8 @@ export function ReportPageBody({ store: injected }: { store?: AttemptStore }) {
           </h2>
           <p style={{ margin: 0 }}>
             {t(
-              `${recorded} ${recorded === 1 ? 'attempt is' : 'attempts are'} recorded in this browser. The file holds the hands-on and packet exercises; the course, the tests and the concept checks are not in it.`,
-              `このブラウザに、${recorded} 回分の記録があります。ファイルに入るのは実習問題とパケットの実習の記録です。入門コース、テスト、理解度チェックの記録は入りません。`,
+              `${recorded} ${recorded === 1 ? 'attempt is' : 'attempts are'} recorded in this browser. One file holds everything: the hands-on and packet exercises, the course and the tests, and the concept-check reviews.`,
+              `このブラウザに、${recorded} 回分の記録があります。ファイル 1 つにすべて入ります：実習問題とパケットの実習、入門コースとテスト、理解度チェックの復習の記録です。`,
             )}
           </p>
           <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap' }}>
@@ -307,6 +340,12 @@ export function ReportPageBody({ store: injected }: { store?: AttemptStore }) {
                     `✓ Loaded: ${loaded.attempts} ${loaded.attempts === 1 ? 'attempt' : 'attempts'}.`,
                     `✓ ${loaded.attempts} 回分の記録を読み込みました。`,
                   ) +
+                  (loaded.everything
+                    ? t(
+                        ' The course, the tests and the concept-check reviews were loaded too.',
+                        '入門コース、テスト、理解度チェックの復習の記録も読み込みました。',
+                      )
+                    : '') +
                   (loaded.dropped > 0
                     ? t(
                         ` ${loaded.dropped} more could not be read.`,

@@ -151,3 +151,29 @@ export function classic(pathMtu: number, icmpDelivered: boolean): ClassicOutcome
 
 /** The path MTU the lesson asks about: a tunnel's. */
 export const ASKED_PATH_MTU = 1400;
+
+export interface ProbeStep extends Probe {
+  /** The largest size known to work when this probe was chosen. */
+  readonly good: number;
+  /** The smallest size known to fail when it was chosen; null before any loss. */
+  readonly bad: number | null;
+  /** The bounds once its answer is known. */
+  readonly goodAfter: number;
+  readonly badAfter: number | null;
+}
+
+/**
+ * The search one probe at a time (REQ-723): each probe with the bounds it was
+ * chosen from and the bounds its answer leaves, so a lesson can ask about one
+ * probe before it is sent.
+ */
+export function searchSteps(pathMtu: number, options: SearchOptions = {}): ProbeStep[] {
+  let good = BASE_PLPMTU;
+  let bad: number | null = null;
+  return search(pathMtu, options).probes.map((probe) => {
+    const before = { good, bad };
+    if (probe.acked) good = probe.size;
+    else bad = probe.size;
+    return { ...probe, ...before, goodAfter: good, badAfter: bad };
+  });
+}

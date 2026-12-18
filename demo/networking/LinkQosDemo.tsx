@@ -1217,8 +1217,8 @@ function DemoInner({
           </div>
           {shown ? (
             <div>
-              <TraceSummary />
-              <PacketTimeline />
+              <TraceSummary holdUnreached />
+              <PacketTimeline holdUnreached />
             </div>
           ) : null}
         </div>

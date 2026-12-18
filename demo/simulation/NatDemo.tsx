@@ -685,7 +685,7 @@ function NatDemoInner() {
               overflow: 'hidden',
             }}
           >
-            <PacketTimeline filter={isNatLessonRow} />
+            <PacketTimeline holdUnreached filter={isNatLessonRow} />
           </div>
           <div
             data-testid="nat-arp-note"
@@ -698,7 +698,7 @@ function NatDemoInner() {
           </div>
 
           <div style={{ flex: 2, minHeight: 0 }}>
-            <HopInspector />
+            <HopInspector holdUnreached />
           </div>
         </div>
 

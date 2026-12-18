@@ -93,7 +93,7 @@ export const NAT_DEMO_TOPOLOGY: NetworkTopology = {
         staticRoutes: [
           { destination: '203.0.113.0/30', nextHop: 'direct' },
           { destination: '198.51.100.0/24', nextHop: 'direct' },
-          { destination: '192.168.1.0/24', nextHop: '203.0.113.1' },
+          // No route to 192.168.1.0/24: private addresses work only inside (RFC 1918).
         ],
       },
     },

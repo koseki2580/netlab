@@ -236,3 +236,55 @@ describe('TC-3644: the failure lesson’s prediction is answered by the request�
     expect(seen.why?.ja).toContain('静的ルートは');
   });
 });
+
+describe('TC-3767: a device switched off answers no ARP, and the failure lesson says what happened', () => {
+  const read = (harness: ReturnType<typeof simHarness>) => {
+    const observation = failureObservation(harness.state(), harness.topology);
+    return { answer: failureAnswer(observation), why: failureWhy(observation) };
+  };
+  const sendWith = async (harness: ReturnType<typeof simHarness>, off: string | null) =>
+    failureLessonActions(harness.topology, (packet) =>
+      harness.engine.send(packet, {
+        ...harness.failure(),
+        downNodeIds: new Set(off ? [off] : []),
+      }),
+    ).send();
+
+  it('R-2 off on the first send: R-1 asks for 172.16.0.2, gets no answer, drops it and tells the Client', async () => {
+    const harness = simHarness(FAILURE_SIM_DEMO_TOPOLOGY);
+    await sendWith(harness, 'router-2');
+    const seen = read(harness);
+    expect(seen.answer).toBe('dropped');
+    expect(seen.why?.en).toContain('R-1 asked by ARP for 172.16.0.2 (R-2)');
+    expect(seen.why?.en).toContain('nobody answered');
+    expect(seen.why?.en).toContain('host unreachable');
+    expect(seen.why?.en).toContain('A static route does not notice');
+    expect(seen.why?.ja).toContain('172.16.0.2（R-2）');
+  });
+  it('R-2 off after a send with nothing cut: R-1 still has R-2’s MAC, asks nothing, and it is lost at R-2', async () => {
+    const harness = simHarness(FAILURE_SIM_DEMO_TOPOLOGY);
+    await sendWith(harness, null);
+    await sendWith(harness, 'router-2');
+    const seen = read(harness);
+    expect(seen.answer).toBe('dropped');
+    expect(seen.why?.en).toContain('It was lost at R-2, which is off');
+    expect(seen.why?.en).toContain('R-1 still had R-2’s MAC address');
+    expect(seen.why?.ja).toContain('MAC アドレス');
+  });
+  it('R-1 off: the Client asks for its gateway 10.0.0.1, gets no answer, and the request never leaves it', async () => {
+    const harness = simHarness(FAILURE_SIM_DEMO_TOPOLOGY);
+    await sendWith(harness, 'router-1');
+    const seen = read(harness);
+    expect(seen.answer).toBe('dropped');
+    expect(seen.why?.en).toContain('Client asked by ARP for 10.0.0.1 (R-1)');
+    expect(seen.why?.en).toContain('never left the Client');
+  });
+  it('the Server off: R-2 asks for the Server itself; no route can help', async () => {
+    const harness = simHarness(FAILURE_SIM_DEMO_TOPOLOGY);
+    await sendWith(harness, 'server-1');
+    const seen = read(harness);
+    expect(seen.answer).toBe('dropped');
+    expect(seen.why?.en).toContain('R-2 asked by ARP for 203.0.113.10 (Server)');
+    expect(seen.why?.en).toContain('No route can help');
+  });
+});

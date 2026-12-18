@@ -217,3 +217,21 @@ export function packetPath(mode: Switching, dstAp: ApId, srcAp: ApId = 'AP1'): P
     wiredLinks: wired.length - 1,
   };
 }
+
+export interface TimedStep extends RoamStep {
+  readonly startMs: number;
+  readonly endMs: number;
+}
+
+/** The roam's steps one after another, each with when it starts and ends (REQ-727). */
+export function roamTimeline(
+  method: RoamMethod,
+  radiusRttMs: number = DEFAULT_RADIUS_RTT_MS,
+): TimedStep[] {
+  let at = 0;
+  return roamTime(method, radiusRttMs).steps.map((step) => {
+    const startMs = at;
+    at += step.ms;
+    return { ...step, startMs, endMs: at };
+  });
+}

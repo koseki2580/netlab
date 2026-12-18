@@ -64,3 +64,13 @@ describe('pon deck strings', () => {
     expect(new Set(DECK.answers.map(([, answer]) => answer)).size).toBeGreaterThan(1);
   });
 });
+
+describe('TC-3742: the pon deck says downstream encryption is per GEM/XGEM port and optional', () => {
+  it('q2 names the port and the option in en and ja (ITU-T G.984.3, G.987.3, G.9807.1)', () => {
+    expect(en['learning.concept.pon.q2.why']).toMatch(/GEM.*port/);
+    expect(en['learning.concept.pon.q2.why']).toMatch(/optional/);
+    expect(en['learning.concept.pon.q2.a']).not.toMatch(/is encrypted/);
+    expect(ja['learning.concept.pon.q2.why']).toMatch(/GEM ポート/);
+    expect(ja['learning.concept.pon.q2.why']).toMatch(/任意/);
+  });
+});

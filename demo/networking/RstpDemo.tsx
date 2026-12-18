@@ -8,6 +8,7 @@ import { NetlabProvider } from '../../src/components/NetlabProvider';
 import {
   LessonCanvas,
   LessonPanel,
+  LessonPinned,
   LessonSplit,
   usePhoneTopology,
 } from '../components/LessonPanel';
@@ -45,6 +46,9 @@ import {
   hideElection,
   type SwitchId,
 } from './StpLoopDemo';
+
+/** Four rows of devices on a phone: the tree takes half the height to stay readable. */
+const RSTP_PINNED_SHARE = 0.5;
 
 type View = { kind: 'normal' } | { kind: 'cut' } | { kind: 'mst'; instance: 1 | 2 };
 
@@ -139,17 +143,19 @@ function RstpPing({ instance }: { instance: MstInstanceShown | null }) {
             'シミュレータは、いま表示しているツリーで転送します。回線を切る前と後、MST の各インスタンスで試してみましょう。',
           )}
         </p>
-        <button
-          type="button"
-          data-testid="rstp-ping-ac"
-          disabled={inFlight}
-          style={inFlight ? LESSON_TEAL_BUTTON_DISABLED : LESSON_TEAL_BUTTON}
-          onClick={() => void pingAC()}
-        >
-          {inFlight
-            ? t('Sending…', '送信中…')
-            : t('▶ Ping Host A → Host C', '▶ Host A → Host C に ping')}
-        </button>
+        <LessonPinned>
+          <button
+            type="button"
+            data-testid="rstp-ping-ac"
+            disabled={inFlight}
+            style={inFlight ? LESSON_TEAL_BUTTON_DISABLED : LESSON_TEAL_BUTTON}
+            onClick={() => void pingAC()}
+          >
+            {inFlight
+              ? t('Sending…', '送信中…')
+              : t('▶ Ping Host A → Host C', '▶ Host A → Host C に ping')}
+          </button>
+        </LessonPinned>
         {trace && !inFlight ? (
           <p
             data-testid="rstp-ping-path"
@@ -204,8 +210,13 @@ function RstpLesson() {
   return (
     <NetlabProvider key={`${built ? key : 'unbuilt'}-${phone.layout}`} topology={phone.topology}>
       <SimulationProvider>
-        <LessonSplit>
-          <LessonCanvas narrowHeight={STP_NARROW_CANVAS_HEIGHT} canvas={<NetlabCanvas />} />
+        {/* Pinned: on a phone the tree stays in view while the panel's verdicts are read. */}
+        <LessonSplit pinned>
+          <LessonCanvas
+            narrowHeight={STP_NARROW_CANVAS_HEIGHT}
+            pinnedShare={RSTP_PINNED_SHARE}
+            canvas={<NetlabCanvas />}
+          />
           <LessonPanel defaultWidth={460} maxWidth={720} style={PANEL_STYLE}>
             <div style={LESSON_CARD}>
               <div style={LESSON_LABEL}>{t('RSTP port roles', 'RSTP のポートの役割')}</div>
@@ -274,17 +285,19 @@ function RstpLesson() {
                   <RolesTable roles={shownRoles} testId="rstp-roles" />
                 </>
               ) : (
-                <button
-                  type="button"
-                  data-testid="rstp-build"
-                  disabled={blockedGuess === null}
-                  style={blockedGuess ? LESSON_TEAL_BUTTON : LESSON_TEAL_BUTTON_DISABLED}
-                  onClick={() => setBuilt(true)}
-                >
-                  {blockedGuess
-                    ? t('Build the tree', 'ツリーを作る')
-                    : t('Predict first', '先に予想を選んでください')}
-                </button>
+                <LessonPinned>
+                  <button
+                    type="button"
+                    data-testid="rstp-build"
+                    disabled={blockedGuess === null}
+                    style={blockedGuess ? LESSON_TEAL_BUTTON : LESSON_TEAL_BUTTON_DISABLED}
+                    onClick={() => setBuilt(true)}
+                  >
+                    {blockedGuess
+                      ? t('Build the tree', 'ツリーを作る')
+                      : t('Predict first', '先に予想を選んでください')}
+                  </button>
+                </LessonPinned>
               )}
             </div>
 

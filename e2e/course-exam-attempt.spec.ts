@@ -21,6 +21,10 @@ import type { DemoPage } from './pages/DemoPage';
  * unmarked, and a lesson opened from the test had no way back to it.
  */
 test.use({ appLocale: 'ja' });
+// Studying every missed topic opens about ten lessons: 10 s in Chromium, 80-90 s in Firefox.
+test.beforeEach(({ browserName }) =>
+  test.slow(browserName !== 'chromium', 'each lesson visit is slower here'),
+);
 
 async function startExam(page: Page, demoPage: DemoPage, route = `/course/exam?examSeed=${SEED}`) {
   await demoPage.goto(route);

@@ -99,3 +99,12 @@ describe('TC-2056: only the receivers that joined are on a tree', () => {
     expect(viaSourceTree('R3', ['R5']).links).toEqual(['R1-R4', 'R4-R5']);
   });
 });
+
+describe('TC-3727: on the shared tree one receiver waits longest for each RP (REQ-726)', () => {
+  it('R3: R5 9 ms; R4: R6 11 ms; R6: R5 13 ms; never a tie', async () => {
+    const { slowestReceiver } = await import('./pim');
+    expect(slowestReceiver('R3')).toEqual({ receiver: 'R5', delayMs: 9 });
+    expect(slowestReceiver('R4')).toEqual({ receiver: 'R6', delayMs: 11 });
+    expect(slowestReceiver('R6')).toEqual({ receiver: 'R5', delayMs: 13 });
+  });
+});

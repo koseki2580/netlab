@@ -1,4 +1,5 @@
 import type React from 'react';
+import { useT } from '../localeContext';
 
 export interface CategoryHeroPill {
   tone: 'up' | 'info' | 'warn';
@@ -55,15 +56,20 @@ export function CategoryHero({
   pills,
   eyebrowOverride,
 }: CategoryHeroProps) {
+  const t = useT();
   const ratio = totalCount === 0 ? 0 : doneCount / totalCount;
   const percent = Math.round(ratio * 100);
   const eyebrow =
-    eyebrowOverride ?? `${title.toLowerCase()} track · ${doneCount} / ${totalCount} complete`;
+    eyebrowOverride ??
+    t(
+      `${title.toLowerCase()} track · ${doneCount} / ${totalCount} complete`,
+      `${title} · ${doneCount} / ${totalCount} 完了`,
+    );
 
   return (
     <div
       role="region"
-      aria-label={`${title} track overview`}
+      aria-label={t(`${title} track overview`, `${title}の概要`)}
       style={{
         padding: 24,
         borderRadius: 14,
@@ -125,7 +131,10 @@ export function CategoryHero({
         aria-valuemin={0}
         aria-valuemax={100}
         aria-valuenow={percent}
-        aria-label={`${doneCount} of ${totalCount} complete`}
+        aria-label={t(
+          `${doneCount} of ${totalCount} complete`,
+          `${totalCount} 件中 ${doneCount} 件完了`,
+        )}
         style={{
           height: 6,
           marginTop: 14,

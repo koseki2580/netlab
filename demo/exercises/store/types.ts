@@ -5,6 +5,7 @@
 
 import type { PacketKind } from '../../packet-lab/model';
 import type { ExerciseKind, ExerciseLevel } from '../model/types';
+import type { PlacementState } from './placement';
 
 export type AttemptContext = 'practice' | 'placement' | 'pre' | 'post';
 
@@ -96,10 +97,19 @@ export interface PlacementResult {
   readonly completedAt: number;
 }
 
+/** A placement diagnostic under way, kept so that a reload goes on from it (REQ-756). */
+export interface PlacementRun {
+  readonly state: PlacementState;
+  /** The exercise on screen. */
+  readonly exerciseId: string;
+}
+
 export interface ExerciseStoreState {
   readonly version: 1;
   /** Oldest first. */
   readonly attempts: readonly AttemptRecord[];
   readonly cycles: readonly StudyCycle[];
   readonly placement?: PlacementResult;
+  /** Absent when no diagnostic is under way. */
+  readonly placementRun?: PlacementRun;
 }

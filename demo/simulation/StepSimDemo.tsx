@@ -48,8 +48,8 @@ function StepSimDemoInner() {
 
   const send = async () => {
     setSent(true);
-    // Light only the link in use: the whole path would show R-1's choice before it is made.
-    engine.setHighlightMode('hop');
+    // Light only the links travelled: the whole path would show R-1's choice before it is made.
+    engine.setHighlightMode('path');
     await sendPacket(stepPacket(dstIp));
     // The packet waits at the Client: the learner moves it.
     engine.step();
@@ -62,7 +62,10 @@ function StepSimDemoInner() {
   return (
     <LessonSplit pinned>
       {/* Three rows of devices: at 46% of a phone their names were about 6px high. */}
-      <LessonCanvas canvas={<NetlabCanvas minimap={false} />} pinnedShare={0.54} />
+      <LessonCanvas
+        canvas={<NetlabCanvas minimap={false} pathHighlight="travelled" />}
+        pinnedShare={0.54}
+      />
       <LessonStepBar />
       <LessonPanel
         defaultWidth={480}

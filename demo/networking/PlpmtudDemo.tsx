@@ -22,8 +22,11 @@ import {
   classic,
   search,
   searchByteByByte,
+  searchSteps,
+  type ProbeStep,
   type Search,
 } from './plpmtud';
+import { FlightChain, useFlight } from './lessonFlight';
 import { PATH_MTU_RANGE, plpmtudChallenges } from './plpmtudChallenges';
 import { plpmtudRuleBreak } from './plpmtudRuleBreak';
 
@@ -146,10 +149,216 @@ function ProbeChart({ result }: { result: Search }) {
   );
 }
 
+type ProbeGuess = 'acked' | 'lost';
+const PROBE_GUESSES: readonly ProbeGuess[] = ['acked', 'lost'];
+
+/**
+ * REQ-723 — the probes one at a time: the learner says whether each will be
+ * acknowledged, sends it, watches it, and only then hears what happened and why.
+ */
+function ProbeStepper({ steps, onDone }: { steps: readonly ProbeStep[]; onDone: () => void }) {
+  const t = useT();
+  const [answered, setAnswered] = useState(0);
+  const [guess, setGuess] = useState<ProbeGuess | null>(null);
+  const [run, setRun] = useState<number | null>(null);
+  const flight = useFlight(run);
+  const done = answered >= steps.length;
+  const step = steps[Math.min(answered, steps.length - 1)]!;
+  const number = Math.min(answered, steps.length - 1) + 1;
+  const sending = run !== null && flight.moving;
+  const shown = run !== null && !flight.moving;
+  const truth: ProbeGuess = step.acked ? 'acked' : 'lost';
+  const packet = step.size + HEADER_BYTES;
+  const last = number === steps.length;
+  const gap = step.badAfter === null ? null : step.badAfter - step.goodAfter;
+  const next =
+    step.badAfter === null
+      ? null
+      : step.goodAfter + Math.floor((step.badAfter - step.goodAfter) / 2);
+  const rows = steps.slice(0, answered + (shown ? 1 : 0));
+  const bound = (value: number | null) => (value === null ? t('none yet', 'まだなし') : `${value}`);
+
+  return (
+    <div
+      style={LESSON_CARD}
+      data-testid="plpmtud-step"
+      data-probe={number}
+      data-done={String(done)}
+    >
+      <div style={LESSON_LABEL}>
+        {done
+          ? t('The probes, one by one', 'プローブを 1 つずつ')
+          : t(`Probe ${number}`, `プローブ ${number}`)}
+      </div>
+      {done ? null : (
+        <>
+          <p style={{ margin: '0 0 8px', lineHeight: 1.7 }} data-testid="plpmtud-step-facts">
+            {t(
+              `The client probes ${step.size} bytes: an IPv6 packet of ${step.size} + ${HEADER_BYTES} = ${packet} bytes. The tunnel carries ${ASKED_PATH_MTU}. Known good: ${step.good}; known bad: ${bound(step.bad)}. Will this probe be acknowledged?`,
+              `クライアントは ${step.size} バイトを試します。IPv6 パケットにすると ${step.size} + ${HEADER_BYTES} = ${packet} バイトです。トンネルが運べるのは ${ASKED_PATH_MTU} バイト。わかっている「良」は ${step.good}、「不可」は ${bound(step.bad)}。このプローブに確認応答は返る？`,
+            )}
+          </p>
+          <div
+            role="radiogroup"
+            aria-label={t('Your prediction', '予想')}
+            style={{ display: 'grid', gap: 6 }}
+          >
+            {PROBE_GUESSES.map((option) => (
+              <button
+                key={option}
+                type="button"
+                role="radio"
+                aria-checked={guess === option}
+                data-testid={`plpmtud-step-guess-${option}`}
+                disabled={run !== null}
+                onClick={() => setGuess(option)}
+                style={{ ...lessonChoice(guess === option), textAlign: 'left' }}
+              >
+                {predictionMark(option, guess, truth, shown)}
+                {option === 'acked'
+                  ? t(
+                      'Acknowledged: the server’s ACK comes back',
+                      '確認応答が返る（サーバの ACK が届く）',
+                    )
+                  : t(
+                      `Lost: no answer, even after ${MAX_PROBES} tries`,
+                      `失われる（${MAX_PROBES} 回送っても返事がない）`,
+                    )}
+              </button>
+            ))}
+          </div>
+          <FlightChain
+            testId="plpmtud-flight"
+            nodes={[
+              { id: 'client', label: t('Client', 'クライアント') },
+              { id: 'tunnel', label: t('Tunnel', 'トンネル'), note: `MTU ${ASKED_PATH_MTU}` },
+              { id: 'server', label: t('Server', 'サーバ') },
+            ]}
+            path={step.acked ? [0, 1, 2, 1, 0] : [0, 1]}
+            dropped={!step.acked}
+            progress={flight.progress}
+            moving={flight.moving}
+            label={`${packet} B`}
+          />
+          {shown ? (
+            <p
+              role="status"
+              data-testid="plpmtud-step-verdict"
+              data-right={String(guess === truth)}
+              data-acked={String(step.acked)}
+              style={{ margin: '8px 0 0', lineHeight: 1.7 }}
+            >
+              <strong>
+                {guess === truth
+                  ? t('As you predicted. ', '予想どおりです。')
+                  : t('Not what you predicted. ', '予想とちがいました。')}
+              </strong>
+              {step.acked
+                ? t(
+                    `Acknowledged: ${packet} ≤ ${ASKED_PATH_MTU}, so the tunnel carries it and the server’s ACK comes back. That proves ${step.size} bytes: good becomes ${step.goodAfter}.`,
+                    `確認応答が返りました。${packet} ≤ ${ASKED_PATH_MTU} なのでトンネルが運び、サーバの ACK が戻ります。${step.size} バイトが通ると確かめられたので、「良」は ${step.goodAfter} になります。`,
+                  )
+                : t(
+                    `Lost: ${packet} > ${ASKED_PATH_MTU}, so the router in front of the tunnel drops it, and the firewall drops its Packet Too Big. The client hears nothing; after ${MAX_PROBES} probes of ${step.size} go unanswered (MAX_PROBES, RFC 8899) it rules the size out: bad becomes ${step.badAfter}.`,
+                    `失われました。${packet} > ${ASKED_PATH_MTU} なので、トンネル手前のルータが捨て、その Packet Too Big もファイアウォールが捨てます。クライアントには何も届きません。${step.size} バイトのプローブが ${MAX_PROBES} 回続けて返事なしになったので（MAX_PROBES、RFC 8899）、このサイズは通らないと判断し、「不可」は ${step.badAfter} になります。`,
+                  )}{' '}
+              {last
+                ? step.badAfter === null
+                  ? t(
+                      'The largest size the link allows works: the search ends here.',
+                      'リンクが許す最大のサイズが通ったので、探索はここで終わりです。',
+                    )
+                  : t(
+                      `bad − good = ${gap} ≤ ${SEARCH_STEP}: the search stops at ${step.goodAfter} bytes.`,
+                      `不可 − 良 = ${gap} ≤ ${SEARCH_STEP} なので、探索は ${step.goodAfter} バイトで止まります。`,
+                    )
+                : t(
+                    `Next: good + ⌊(bad − good) / 2⌋ = ${step.goodAfter} + ⌊${gap} / 2⌋ = ${next} bytes.`,
+                    `次は 良 + ⌊(不可 − 良) / 2⌋ = ${step.goodAfter} + ⌊${gap} / 2⌋ = ${next} バイトです。`,
+                  )}
+            </p>
+          ) : null}
+          <div style={{ marginTop: 8 }}>
+            {shown ? (
+              <button
+                type="button"
+                data-testid="plpmtud-step-next"
+                style={LESSON_TEAL_BUTTON}
+                onClick={() => {
+                  setAnswered((now) => now + 1);
+                  setGuess(null);
+                  setRun(null);
+                  if (last) onDone();
+                }}
+              >
+                {last
+                  ? t('See where it settles', '落ち着き先を見る')
+                  : t('Next probe', '次のプローブへ')}
+              </button>
+            ) : (
+              <button
+                type="button"
+                data-testid="plpmtud-step-send"
+                disabled={guess === null || sending}
+                style={
+                  guess !== null && !sending ? LESSON_TEAL_BUTTON : LESSON_TEAL_BUTTON_DISABLED
+                }
+                onClick={() => setRun(number)}
+              >
+                {sending
+                  ? t('Sending…', '送信中…')
+                  : guess === null
+                    ? t('Predict first', '先に予想を選んでください')
+                    : t(`Send probe ${number}`, `プローブ ${number} を送る`)}
+              </button>
+            )}
+          </div>
+        </>
+      )}
+      {rows.length > 0 ? (
+        <div style={{ overflowX: 'auto', marginTop: 8 }}>
+          <table style={{ width: '100%', borderCollapse: 'collapse' }}>
+            <thead>
+              <tr style={{ textAlign: 'left', color: 'var(--netlab-text-secondary)' }}>
+                <th style={cell}>#</th>
+                <th style={cell}>{t('Datagram', 'データグラム')}</th>
+                <th style={cell}>{t('IPv6 packet', 'IPv6 パケット')}</th>
+                <th style={cell}>{t('Result', '結果')}</th>
+                <th style={cell}>{t('Good / bad after', '後の良／不可')}</th>
+              </tr>
+            </thead>
+            <tbody>
+              {rows.map((row, index) => (
+                <tr
+                  key={row.size}
+                  data-testid={`plpmtud-step-row-${index + 1}`}
+                  data-size={row.size}
+                  data-acked={String(row.acked)}
+                >
+                  <td style={mono}>{index + 1}</td>
+                  <td style={mono}>{`${row.size} B`}</td>
+                  <td style={mono}>{`${row.size + HEADER_BYTES} B`}</td>
+                  <td style={cell}>
+                    {row.acked
+                      ? t('✓ acknowledged', '✓ 確認応答あり')
+                      : t(`✗ lost (${row.sent} sent)`, `✗ 失われた（${row.sent} 回送信）`)}
+                  </td>
+                  <td style={mono}>{`${row.goodAfter} / ${row.badAfter ?? '—'}`}</td>
+                </tr>
+              ))}
+            </tbody>
+          </table>
+        </div>
+      ) : null}
+    </div>
+  );
+}
+
 /** The lesson, inside DemoShell so it reads the page's language (L023). */
 function PlpmtudLesson() {
   const t = useT();
   const [guess, setGuess] = useState<Answer | null>(null);
+  const [started, setStarted] = useState(false);
   const [revealed, setRevealed] = useState(false);
   const [pathMtu, setPathMtu] = useState(ASKED_PATH_MTU);
   // REQ-451: the path MTU chosen before MAX_PROBES was turned off; null while it is on.
@@ -277,7 +486,7 @@ function PlpmtudLesson() {
               role="radio"
               aria-checked={guess === answer}
               data-testid={`plpmtud-guess-${answer}`}
-              disabled={revealed}
+              disabled={started}
               onClick={() => setGuess(answer)}
               style={{ ...lessonChoice(guess === answer), textAlign: 'left' }}
             >
@@ -303,20 +512,24 @@ function PlpmtudLesson() {
               `プローブ ${asked.probes.length} サイズで、${asked.plpmtu} バイトに落ち着きます。${ASKED_PATH_MTU} バイトの経路に通る UDP ペイロードは ${asked.largestFitting} バイト（${ASKED_PATH_MTU} − ${HEADER_BYTES}）です。ICMP は要りません。確認応答が返ったプローブはそのサイズが通ることを、いつまでも返らないプローブは通らないことを示すからです。差を毎回半分にすると数回で ${SEARCH_STEP} バイト以内になり、探索はそこで止まるので、ちょうどのサイズより ${asked.largestFitting - asked.plpmtu} バイト小さくなります。2 つのパケットで「ちょうど ${asked.largestFitting}」と知るには、ファイアウォールが捨てている Packet Too Big が必要です。`,
             )}
           </p>
-        ) : (
+        ) : started ? null : (
           <button
             type="button"
             data-testid="plpmtud-reveal-button"
             disabled={!guess}
             style={{ ...(guess ? LESSON_TEAL_BUTTON : LESSON_TEAL_BUTTON_DISABLED), marginTop: 8 }}
-            onClick={() => setRevealed(true)}
+            onClick={() => setStarted(true)}
           >
             {guess
-              ? t('Run the probes', 'プローブを送る')
+              ? t('Start probing', 'プローブを始める')
               : t('Predict first', '先に予想を選んでください')}
           </button>
         )}
       </div>
+
+      {started ? (
+        <ProbeStepper steps={searchSteps(ASKED_PATH_MTU)} onDone={() => setRevealed(true)} />
+      ) : null}
 
       {revealed ? (
         <div style={LESSON_CARD} data-testid="plpmtud-probes">

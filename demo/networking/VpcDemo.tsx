@@ -406,11 +406,6 @@ function VpcBuild({
   );
 }
 
-/** The packet's steps, once it has stopped: they name the outcome. */
-function VpcTimeline() {
-  return useJourneyInFlight() ? null : <PacketTimeline />;
-}
-
 /** The lesson, inside DemoShell so it reads the page's language (L023). */
 function VpcLesson() {
   const t = useT();
@@ -474,7 +469,7 @@ function VpcLesson() {
             {index >= VPC_CASES.length ? (
               <VpcBuild settings={settings} onSettings={setSettings} />
             ) : null}
-            <VpcTimeline />
+            <PacketTimeline holdUnreached />
           </LessonPanel>
         </LessonSplit>
       </SimulationProvider>

@@ -251,7 +251,7 @@ function InterfaceAwareDemoInner() {
           {/* The record of the packet, once it has been seen to arrive. */}
           {revealed && (
             <>
-              <TraceSummary />
+              <TraceSummary holdUnreached />
               <div
                 data-testid="lesson-trace-timeline"
                 style={{
@@ -261,10 +261,10 @@ function InterfaceAwareDemoInner() {
                   overflow: 'hidden',
                 }}
               >
-                <PacketTimeline />
+                <PacketTimeline holdUnreached />
               </div>
               <div data-testid="lesson-hop-details" style={{ overflowX: 'auto' }}>
-                <HopInspector />
+                <HopInspector holdUnreached />
               </div>
             </>
           )}

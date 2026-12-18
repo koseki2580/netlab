@@ -4,7 +4,15 @@
  * number in `why` comes from the failover model in sctp.ts.
  */
 import type { Challenge } from '../components/LessonChallenges';
-import { RFC_DEFAULTS, defaultFailoverParams, failover } from './sctp';
+import {
+  RECOVERY_MS,
+  RFC_DEFAULTS,
+  defaultFailoverParams,
+  delayed,
+  deliver,
+  failover,
+  type MessageId,
+} from './sctp';
 
 export interface SctpTuning {
   readonly pathMaxRetrans: number;
@@ -128,6 +136,67 @@ export function sctpChallenges(tuning: SctpTuning): Challenge[] {
       why: {
         en: `RTO.Min ${tuning.rtoMinMs} ms and Path.Max.Retrans ${tuning.pathMaxRetrans}: ${mine.timeouts.length} timeouts of ${mine.timeouts.map((x) => `${x.rtoMs} ms`).join(' + ')} = ${mine.failoverMs} ms. One more allowed error would take ${more.failoverMs} ms. A threshold this low also marks a healthy path inactive after a short burst of loss.`,
         ja: `RTO.Min ${tuning.rtoMinMs} ms、Path.Max.Retrans ${tuning.pathMaxRetrans} では、タイムアウトは ${mine.timeouts.length} 回で ${mine.timeouts.map((x) => `${x.rtoMs} ms`).join(' + ')} = ${mine.failoverMs} ms です。エラーをもう 1 つ許すと ${more.failoverMs} ms かかります。ここまで低いしきい値だと、短いロスだけで正常な経路も使用不可とみなされます。`,
+      },
+    },
+  ];
+}
+
+/**
+ * The head-of-line part's challenges (REQ-738): goals reached by choosing
+ * which message is lost. Every `reached` and every number in `why` comes from
+ * the delivery model in sctp.ts.
+ */
+export function sctpHolChallenges(lost: MessageId): Challenge[] {
+  const others = (transport: 'sctp' | 'tcp') =>
+    delayed(transport, lost).filter((id) => id !== lost);
+  const sctpOthers = others('sctp');
+  const tcpOthers = others('tcp');
+  const rows = deliver('tcp', lost);
+  const lostRow = rows.find((row) => row.id === lost)!;
+  const heldText = (ids: readonly MessageId[], sep: string) =>
+    ids
+      .map((id) => {
+        const row = rows.find((entry) => entry.id === id)!;
+        return `${id} +${row.delayMs} ms`;
+      })
+      .join(sep);
+  const sctpRows = deliver('sctp', lost);
+  const sctpHeld = sctpOthers
+    .map((id) => `${id} +${sctpRows.find((row) => row.id === id)!.delayMs} ms`)
+    .join(', ');
+  const tcpOnly = sctpOthers.length === 0 && tcpOthers.length > 0;
+  const oneBehind = sctpOthers.length === 1 && lost.startsWith('B');
+  return [
+    {
+      id: 'tcp-only',
+      goal: {
+        en: 'Lose a message so that SCTP hands every other message over on time, yet one TCP connection still holds at least one back.',
+        ja: 'SCTP ではほかのメッセージがすべて時間どおりに渡されるのに、TCP 1 本では少なくとも 1 つが止められる、そんなメッセージを失わせてください。',
+      },
+      hint: {
+        en: 'In SCTP a loss holds back only the later messages of its own stream. In one TCP connection it holds back every later message. Which message has no later message in its stream, but some after it overall?',
+        ja: 'SCTP では、ロスが止めるのは同じストリームの後のメッセージだけです。TCP 1 本では、後に送ったすべてのメッセージを止めます。同じストリームには後のメッセージがないのに、全体では後に送ったものがあるのはどれでしょう。',
+      },
+      reached: tcpOnly,
+      why: {
+        en: `${lost} arrives ${RECOVERY_MS} ms late (${lostRow.arrivesMs} ms instead of ${lostRow.arrivesMs - RECOVERY_MS} ms). It is the last message of its stream, so SCTP holds nothing else back. One TCP connection keeps a single order, so what was sent after it waits: ${heldText(tcpOthers, ', ')}.`,
+        ja: `${lost} は ${RECOVERY_MS} ms 遅れて届きます（${lostRow.arrivesMs - RECOVERY_MS} ms ではなく ${lostRow.arrivesMs} ms）。自分のストリームの最後のメッセージなので、SCTP はほかに何も止めません。TCP 1 本は順序が 1 つだけなので、後に送ったものが待たされます：${heldText(tcpOthers, '、')}。`,
+      },
+    },
+    {
+      id: 'one-behind',
+      goal: {
+        en: 'Lose a stream 2 message so that SCTP holds back exactly one other message.',
+        ja: 'ストリーム 2 のメッセージを失わせて、SCTP が止めるほかのメッセージをちょうど 1 つにしてください。',
+      },
+      hint: {
+        en: 'Count the stream 2 messages sent after each one.',
+        ja: 'ストリーム 2 のメッセージそれぞれについて、後に送ったストリーム 2 のメッセージを数えてみましょう。',
+      },
+      reached: oneBehind,
+      why: {
+        en: `Only ${sctpOthers.join(', ')} follows ${lost} on stream 2, so SCTP holds back just it (${sctpHeld}); stream 1 does not wait. One TCP connection holds back ${tcpOthers.length}: ${heldText(tcpOthers, ', ')}.`,
+        ja: `ストリーム 2 で ${lost} の後に送ったのは ${sctpOthers.join('、')} だけなので、SCTP が止めるのはそれだけです（${sctpHeld}）。ストリーム 1 は待ちません。TCP 1 本では ${tcpOthers.length} 個が止まります：${heldText(tcpOthers, '、')}。`,
       },
     },
   ];

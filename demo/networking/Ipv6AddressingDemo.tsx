@@ -65,6 +65,7 @@ const EXAMPLES = [
   'fd12:3456:789a:1::1',
   'ff02::1',
   '2001:db8::1',
+  '3fff::1',
   '::1',
 ] as const;
 
@@ -168,7 +169,10 @@ function Ipv6AddressingLesson() {
     ({
       unspecified: t('Unspecified', '未指定'),
       loopback: t('Loopback', 'ループバック'),
-      documentation: t('Documentation (RFC 3849)', 'ドキュメント用（RFC 3849）'),
+      documentation: t(
+        'Documentation (RFC 3849, RFC 9637)',
+        'ドキュメント用（RFC 3849、RFC 9637）',
+      ),
       global: t('Global unicast', 'グローバルユニキャスト'),
       'link-local': t('Link-local', 'リンクローカル'),
       ula: t('Unique local (ULA)', 'ユニークローカル（ULA）'),
@@ -426,7 +430,7 @@ function Ipv6AddressingLesson() {
               </thead>
               <tbody>
                 {KIND_PREFIXES.map(({ kind, prefix }) => (
-                  <tr key={kind}>
+                  <tr key={prefix}>
                     <td style={mono}>{prefix}</td>
                     <td style={cell}>{kindName(kind)}</td>
                     <td style={cell}>{kindReach(kind)}</td>
@@ -437,8 +441,8 @@ function Ipv6AddressingLesson() {
           </div>
           <p style={{ margin: '8px 0 0', fontSize: 13, color: 'var(--netlab-text-secondary)' }}>
             {t(
-              'Ranges from RFC 4291 (addressing architecture) and RFC 4193 (ULA: fc00::/7, of which only fd00::/8, with the L bit set, is in use; the next 40 bits should be random). 2001:db8::/32 sits inside 2000::/3 but is kept for examples. Every interface also has a link-local address, so a host usually has several addresses at once.',
-              '範囲は RFC 4291（アドレス体系）と RFC 4193（ULA：fc00::/7 のうち、使われているのは L ビットが 1 の fd00::/8 だけで、続く 40 ビットは乱数にします）によります。2001:db8::/32 は 2000::/3 の中にありますが、例示用に取っておかれています。どのインターフェースにもリンクローカルアドレスがあるので、ホストはふつう同時にいくつものアドレスを持ちます。',
+              'Ranges from RFC 4291 (addressing architecture) and RFC 4193 (ULA: fc00::/7, of which only fd00::/8, with the L bit set, is in use; the next 40 bits should be random). 2001:db8::/32 (RFC 3849) and the larger 3fff::/20 (RFC 9637, for examples that need more room) sit inside 2000::/3 but are kept for examples. Every interface also has a link-local address, so a host usually has several addresses at once.',
+              '範囲は RFC 4291（アドレス体系）と RFC 4193（ULA：fc00::/7 のうち、使われているのは L ビットが 1 の fd00::/8 だけで、続く 40 ビットは乱数にします）によります。2001:db8::/32（RFC 3849）と、より広い例が書ける 3fff::/20（RFC 9637）は 2000::/3 の中にありますが、例示用に取っておかれています。どのインターフェースにもリンクローカルアドレスがあるので、ホストはふつう同時にいくつものアドレスを持ちます。',
             )}
           </p>
         </div>

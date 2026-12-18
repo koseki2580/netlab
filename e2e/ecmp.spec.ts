@@ -52,3 +52,49 @@ test.describe('challenges', () => {
     await expect(page.getByTestId('challenges-count')).toHaveAttribute('data-reached', '1');
   });
 });
+
+/** REQ-747, REQ-749: the timeline keeps pace with the packet while it travels. */
+test.describe('the timeline keeps pace with the packet', () => {
+  test.use({ appLocale: 'en', viewportPreset: 'desktop' });
+
+  test('TC-3777: while the packet travels the timeline lists fewer rows than once it rests', async ({
+    page,
+    demoPage,
+  }) => {
+    await demoPage.goto('/networking/ecmp');
+    // Watch the marker and the rows from before the send until the packet rests.
+    const watching = page.evaluate(
+      () =>
+        new Promise<{ moving: { rows: number; reached: string | null }[] }>((resolve) => {
+          const moving: { rows: number; reached: string | null }[] = [];
+          const started = performance.now();
+          let seen = false;
+          const look = () => {
+            const marker = document.querySelector('[data-testid="canvas-packet"]');
+            const rows = document.querySelectorAll('[data-testid="trace-hop"]').length;
+            if (marker?.getAttribute('data-moving') === 'true') {
+              seen = true;
+              moving.push({ rows, reached: marker.getAttribute('data-reached-step') });
+            } else if (seen || performance.now() - started > 10000) {
+              resolve({ moving });
+              return;
+            }
+            requestAnimationFrame(look);
+          };
+          look();
+        }),
+    );
+    await page.getByTestId('ecmp-send-single').click();
+    const { moving } = await watching;
+    const rested = page.getByTestId('trace-hop');
+    await expect(rested.first()).toBeAttached();
+    const restRows = await rested.count();
+
+    expect(moving.length).toBeGreaterThan(0);
+    expect(moving.some(({ reached }) => reached !== null)).toBe(true);
+    expect(Math.min(...moving.map(({ rows }) => rows))).toBeLessThan(restRows);
+    // The rows grow with the packet, never shrink.
+    const counts = moving.map(({ rows }) => rows);
+    expect(counts).toEqual([...counts].sort((a, b) => a - b));
+  });
+});

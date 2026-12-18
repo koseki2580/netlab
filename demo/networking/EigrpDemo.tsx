@@ -229,6 +229,28 @@ function EigrpLesson() {
   const c = noFsRows.find((entry) => entry.id === 'C')!;
 
   const whatIf = select(topologyTable(withCtoN(cToN)));
+  // After a passive failover: the neighbours left, judged against the FD R1 kept.
+  const failedRows = tabRows.filter((entry) => entry.id !== failover.failed);
+  const feasibleAfterText = {
+    en: failedRows
+      .filter((entry) => entry.id !== failover.newSuccessor)
+      .map((entry) =>
+        Number.isFinite(entry.rd) && entry.rd < failover.feasibleDistanceAfter
+          ? `${entry.id} reports ${entry.rd} < ${failover.feasibleDistanceAfter}, so it stays a feasible successor`
+          : `${entry.id} reports ${metric(entry.rd)}, not below ${failover.feasibleDistanceAfter}, so it is still not one${entry.rd < failover.newDistance ? ` (measured against the new ${failover.newDistance} it would have passed)` : ''}`,
+      )
+      .join('; ')
+      .concat('.'),
+    ja: failedRows
+      .filter((entry) => entry.id !== failover.newSuccessor)
+      .map((entry) =>
+        Number.isFinite(entry.rd) && entry.rd < failover.feasibleDistanceAfter
+          ? `${entry.id} の報告は ${entry.rd} < ${failover.feasibleDistanceAfter} なので、フィージブルサクセサのままです`
+          : `${entry.id} の報告 ${metric(entry.rd)} は ${failover.feasibleDistanceAfter} より小さくないので、やはり予備になれません${entry.rd < failover.newDistance ? `（新しい ${failover.newDistance} と比べていたら合格していました）` : ''}`,
+      )
+      .join('。')
+      .concat('。'),
+  };
 
   const answerName = (answer: Answer) =>
     ({
@@ -264,8 +286,8 @@ function EigrpLesson() {
         </p>
         <p style={{ margin: '0 0 8px', lineHeight: 1.7 }}>
           {t(
-            'R1 has four neighbours, A to D, and each tells R1 its own distance to network N: the reported distance (RD). R1 adds the cost of its link to that neighbour. The neighbour with the lowest total is the successor, the route R1 uses, and that lowest total is R1’s feasible distance (FD).',
-            'R1 には A から D の 4 つのネイバーがあり、それぞれが自分からネットワーク N までの距離を R1 に伝えます。これが報告距離（RD）です。R1 はそこに、そのネイバーとのリンクのコストを足します。合計がいちばん小さいネイバーがサクセサ（R1 が実際に使う経路）で、その最小の合計が R1 のフィージブルディスタンス（FD）です。',
+            'R1 has four neighbours, A to D, and each tells R1 its own distance to network N: the reported distance (RD). R1 adds the cost of its link to that neighbour. The neighbour with the lowest total is the successor, the route R1 uses. R1’s feasible distance (FD) is the lowest total it has had since the route last finished a recalculation (went from active to passive, RFC 7868). R1 has just converged here, so the FD is the successor’s total.',
+            'R1 には A から D の 4 つのネイバーがあり、それぞれが自分からネットワーク N までの距離を R1 に伝えます。これが報告距離（RD）です。R1 はそこに、そのネイバーとのリンクのコストを足します。合計がいちばん小さいネイバーがサクセサ（R1 が実際に使う経路）です。R1 のフィージブルディスタンス（FD）は、経路が最後に計算し直しを終えて（アクティブからパッシブに戻って）から、R1 が持ったいちばん小さい合計です（RFC 7868）。ここでは R1 が収束したばかりなので、FD はサクセサの合計です。',
           )}
         </p>
         <TopologyDiagram topology={WITH_FS} />
@@ -406,6 +428,8 @@ function EigrpLesson() {
             data-queried={failover.queried.join(',')}
             data-new-successor={failover.newSuccessor ?? ''}
             data-new-distance={failover.newDistance}
+            data-fd-after={failover.feasibleDistanceAfter}
+            data-fs-after={failover.feasibleSuccessorsAfter.map((entry) => entry.id).join(',')}
             style={{ margin: '8px 0 0', lineHeight: 1.7 }}
           >
             {ruleOff && failover.state === 'passive'
@@ -415,12 +439,12 @@ function EigrpLesson() {
                 )
               : failover.state === 'passive'
                 ? t(
-                    `${failover.failed}’s link goes down. R1 already has a feasible successor, so it switches to ${failover.newSuccessor} at once (distance ${failover.newDistance}). The route stays passive: no queries are sent, and nobody else has to recompute anything before traffic flows again.`,
-                    `${failover.failed} へのリンクが切れます。R1 にはもうフィージブルサクセサがあるので、すぐに ${failover.newSuccessor} へ切り替えます（距離 ${failover.newDistance}）。経路はパッシブのままです。クエリは送らず、通信が再開するまでにほかのルータが計算し直す必要もありません。`,
+                    `${failover.failed}’s link goes down. R1 already has a feasible successor, so it switches to ${failover.newSuccessor} at once (distance ${failover.newDistance}). The route stays passive: no queries are sent, and nobody else has to recompute anything before traffic flows again. Because it stays passive, R1’s FD stays ${failover.feasibleDistanceAfter}, the lowest distance since the route last went passive, not the new ${failover.newDistance}. The next backup is checked against ${failover.feasibleDistanceAfter}: ${feasibleAfterText.en}`,
+                    `${failover.failed} へのリンクが切れます。R1 にはもうフィージブルサクセサがあるので、すぐに ${failover.newSuccessor} へ切り替えます（距離 ${failover.newDistance}）。経路はパッシブのままです。クエリは送らず、通信が再開するまでにほかのルータが計算し直す必要もありません。パッシブのままなので、R1 の FD は新しい距離 ${failover.newDistance} ではなく、経路が最後にパッシブになってからの最小の ${failover.feasibleDistanceAfter} のままです。次の予備も ${failover.feasibleDistanceAfter} と比べて決まります。${feasibleAfterText.ja}`,
                   )
                 : t(
-                    `${failover.failed}’s link goes down and R1 has no feasible successor, so the route goes active: R1 sends a query to every other neighbour (${failover.queried.join(', ')}) and must wait for every reply before choosing. The replies: ${failover.replies.map((reply) => `${reply.id} ${metric(reply.distance)}`).join(', ')}. The new successor is ${failover.newSuccessor} at ${failover.newDistance}. Until the replies arrive, traffic for N has nowhere safe to go.`,
-                    `${failover.failed} へのリンクが切れ、R1 にはフィージブルサクセサがないので、経路はアクティブになります。R1 はほかのすべてのネイバー（${failover.queried.join('、')}）にクエリを送り、全員の返事（リプライ）を待ってから選びます。返事は ${failover.replies.map((reply) => `${reply.id} ${metric(reply.distance)}`).join('、')}。新しいサクセサは ${failover.newSuccessor}（距離 ${failover.newDistance}）です。返事がそろうまで、N 行きの通信には安全な行き先がありません。`,
+                    `${failover.failed}’s link goes down and R1 has no feasible successor, so the route goes active: R1 sends a query to every other neighbour (${failover.queried.join(', ')}) and must wait for every reply before choosing. The replies: ${failover.replies.map((reply) => `${reply.id} ${metric(reply.distance)}`).join(', ')}. The new successor is ${failover.newSuccessor} at ${failover.newDistance}. Until the replies arrive, traffic for N has nowhere safe to go. With every reply in, the route goes passive again and the FD is reset to the new distance, ${failover.feasibleDistanceAfter}.`,
+                    `${failover.failed} へのリンクが切れ、R1 にはフィージブルサクセサがないので、経路はアクティブになります。R1 はほかのすべてのネイバー（${failover.queried.join('、')}）にクエリを送り、全員の返事（リプライ）を待ってから選びます。返事は ${failover.replies.map((reply) => `${reply.id} ${metric(reply.distance)}`).join('、')}。新しいサクセサは ${failover.newSuccessor}（距離 ${failover.newDistance}）です。返事がそろうまで、N 行きの通信には安全な行き先がありません。返事がそろうと経路はパッシブに戻り、FD は新しい距離 ${failover.feasibleDistanceAfter} にリセットされます。`,
                   )}
           </p>
           {shownTab === 'no-fs' && !ruleOff ? (
@@ -474,8 +498,8 @@ function EigrpLesson() {
           </p>
           <p style={{ margin: '8px 0 0', lineHeight: 1.7 }}>
             {t(
-              'Below 30, C reports less than the FD and becomes a feasible successor. Lower still and C becomes the successor itself; the FD drops, and neighbours that qualified before can stop qualifying.',
-              '30 より小さくすると、C の報告は FD を下回り、フィージブルサクセサになります。さらに下げると C 自身がサクセサになり、FD が下がるので、それまで合格していたネイバーが外れることもあります。',
+              'Below 30, C reports less than the FD and becomes a feasible successor. Lower still and C becomes the successor itself; the FD drops, and neighbours that qualified before can stop qualifying. Each setting is shown as a network R1 has just converged on. On a running router, a distance that rises while the route stays passive does not raise the FD: it only goes up when the route next goes active and back.',
+              '30 より小さくすると、C の報告は FD を下回り、フィージブルサクセサになります。さらに下げると C 自身がサクセサになり、FD が下がるので、それまで合格していたネイバーが外れることもあります。どの設定も、R1 がそのネットワークで収束したばかりの状態として表示しています。動いているルータでは、パッシブのまま距離が上がっても FD は上がりません。FD が上がるのは、次に経路がアクティブになってパッシブに戻ったときだけです。',
             )}
           </p>
         </div>

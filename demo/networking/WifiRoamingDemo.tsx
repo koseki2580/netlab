@@ -1,12 +1,5 @@
-import { useMemo, useState } from 'react';
-import {
-  LESSON_CARD,
-  LESSON_LABEL,
-  LESSON_TEAL_BUTTON,
-  LESSON_TEAL_BUTTON_DISABLED,
-  lessonChoice,
-  predictionMark,
-} from '../components/lessonStyles';
+import { useEffect, useMemo, useState } from 'react';
+import { LESSON_CARD, LESSON_LABEL, lessonChoice } from '../components/lessonStyles';
 import { LessonChallenges } from '../components/LessonChallenges';
 import { RuleBreak } from '../components/RuleBreak';
 import DemoShell from '../DemoShell';
@@ -24,13 +17,17 @@ import {
   callVerdict,
   packetPath,
   roamTime,
+  roamTimeline,
   rssiDbm,
   walk,
   type ApId,
   type RoamMethod,
   type RoamStepId,
   type Switching,
+  wiredPath,
 } from './wifiRoaming';
+import { showDiagram, useFlight } from './lessonFlight';
+import { PredictAndSend } from './PredictAndSend';
 import { wifiRoamingChallenges } from './wifiRoamingChallenges';
 import { FADING_DB, wifiRoamingRuleBreak } from './wifiRoamingRuleBreak';
 
@@ -184,8 +181,16 @@ function CorridorChart({ thresholdDbm, broken }: { thresholdDbm: number; broken:
 /** The lesson, inside DemoShell so it reads the page's language (L023). */
 function WifiRoamingLesson() {
   const t = useT();
-  const [guess, setGuess] = useState<Answer | null>(null);
-  const [revealed, setRevealed] = useState(false);
+  const [run, setRun] = useState<number | null>(null);
+  const [unlocked, setUnlocked] = useState(false);
+  const flight = useFlight(run, 2200);
+  const revealed = run !== null && !flight.moving;
+  const [pathRun, setPathRun] = useState<number | null>(null);
+  const pathFlight = useFlight(pathRun, 1800);
+  const pathShown = pathRun !== null && !pathFlight.moving;
+  useEffect(() => {
+    if (revealed) setUnlocked(true);
+  }, [revealed]);
   const [radiusRttMs, setRadiusRttMs] = useState(DEFAULT_RADIUS_RTT_MS);
   const [thresholdDbm, setThresholdDbm] = useState(DEFAULT_POLICY.thresholdDbm);
   const [mode, setMode] = useState<Switching>('central');
@@ -196,9 +201,14 @@ function WifiRoamingLesson() {
   const ruleBreak = wifiRoamingRuleBreak();
 
   const asked = {
-    full: callVerdict(roamTime('full-8021x').totalMs),
-    ft: callVerdict(roamTime('ft').totalMs),
+    full: callVerdict(roamTime('full-8021x', radiusRttMs).totalMs),
+    ft: callVerdict(roamTime('ft', radiusRttMs).totalMs),
   };
+  // What the challenges judge: the switching and phone last sent and stopped.
+  const [checkedPath, setCheckedPath] = useState<{ mode: Switching; dstAp: ApId }>({
+    mode: 'central',
+    dstAp: 'AP3',
+  });
   const truth = answerOf(asked.full.survives, asked.ft.survives);
   const walked = walkCorridor(thresholdDbm, broken);
   // Turning the margin off walks at the default threshold the rule break is asked
@@ -213,6 +223,14 @@ function WifiRoamingLesson() {
     }
   };
   const path = packetPath(mode, dstAp);
+  // The RADIUS round trip the challenges judge: the one last roamed with.
+  const [checkedRtt, setCheckedRtt] = useState(DEFAULT_RADIUS_RTT_MS);
+  useEffect(() => {
+    if (revealed) setCheckedRtt(radiusRttMs);
+  }, [revealed, radiusRttMs]);
+  useEffect(() => {
+    if (pathShown) setCheckedPath({ mode, dstAp });
+  }, [pathShown, mode, dstAp]);
 
   const answerName = (answer: Answer) =>
     ({
@@ -275,123 +293,158 @@ function WifiRoamingLesson() {
         </p>
       </div>
 
-      <div style={LESSON_CARD} data-testid="roam-predict">
-        <div style={LESSON_LABEL}>{t('Predict first', 'まず予想')}</div>
-        <p style={{ margin: '0 0 8px', lineHeight: 1.7 }}>
-          {t(
-            `The call can hide a gap of up to ${CALL_GAP_BUDGET_MS} ms. The RADIUS server is a ${DEFAULT_RADIUS_RTT_MS} ms round trip away. Does the call survive the roam from AP1 to AP2?`,
-            `この通話は ${CALL_GAP_BUDGET_MS} ms までの途切れなら隠せます。RADIUS サーバまでは往復 ${DEFAULT_RADIUS_RTT_MS} ms です。AP1 から AP2 へのローミングで、通話は切れずにすむでしょうか？`,
-          )}
-        </p>
-        <div
-          role="radiogroup"
-          aria-label={t('Your prediction', '予想')}
-          style={{ display: 'grid', gap: 6 }}
-        >
-          {ANSWERS.map((answer) => (
-            <button
-              key={answer}
-              type="button"
-              role="radio"
-              aria-checked={guess === answer}
-              data-testid={`roam-guess-${answer}`}
-              disabled={revealed}
-              onClick={() => setGuess(answer)}
-              style={{ ...lessonChoice(guess === answer), textAlign: 'left' }}
-            >
-              {predictionMark(answer, guess, truth, revealed)}
-              {answerName(answer)}
-            </button>
-          ))}
-        </div>
-        {revealed ? (
-          <p
-            data-testid="roam-reveal"
-            data-right={String(guess === truth)}
-            role="status"
-            style={{ margin: '8px 0 0', lineHeight: 1.7 }}
-          >
-            <strong>
-              {guess === truth
-                ? t('As you predicted. ', '予想どおりです。')
-                : t('Not what you predicted. ', '予想とちがいました。')}
-            </strong>
-            {t(
-              `${answerName(truth)}. Logging in again costs ${EAP_ROUND_TRIPS} EAP round trips to the RADIUS server, ${EAP_ROUND_TRIPS} × ${DEFAULT_RADIUS_RTT_MS} ms, so the roam takes ${asked.full.gapMs} ms: more than ${CALL_GAP_BUDGET_MS} ms, and about ${asked.full.packetsLost} voice packets are missing. With 802.11r the keys for the new AP were derived from the first login ahead of time, so the roam is just two frame exchanges with the AP: ${asked.ft.gapMs} ms.`,
-              `答えは「${answerName(truth)}」です。ログインし直すと RADIUS サーバとの EAP が ${EAP_ROUND_TRIPS} 往復、${EAP_ROUND_TRIPS} × ${DEFAULT_RADIUS_RTT_MS} ms かかり、ローミングは ${asked.full.gapMs} ms になります。${CALL_GAP_BUDGET_MS} ms を超え、音声パケットが約 ${asked.full.packetsLost} 個抜けます。802.11r では、新しい AP 用の鍵が最初のログインからあらかじめ導出されているので、ローミングは AP との 2 回のフレーム交換だけ、${asked.ft.gapMs} ms で終わります。`,
-            )}
-          </p>
-        ) : (
-          <button
-            type="button"
-            data-testid="roam-reveal-button"
-            disabled={!guess}
-            style={{ ...(guess ? LESSON_TEAL_BUTTON : LESSON_TEAL_BUTTON_DISABLED), marginTop: 8 }}
-            onClick={() => setRevealed(true)}
-          >
-            {guess
-              ? t('Time the roams', 'ローミングを計る')
-              : t('Predict first', '先に予想を選んでください')}
-          </button>
-        )}
+      <div style={LESSON_CARD} data-testid="roam-setup">
+        <div style={LESSON_LABEL}>{t('The network', 'ネットワーク')}</div>
+        <label style={{ display: 'flex', gap: 6, alignItems: 'center', flexWrap: 'wrap' }}>
+          {t('RADIUS round trip', 'RADIUS の往復時間')}
+          <input
+            type="range"
+            min={5}
+            max={60}
+            step={5}
+            value={radiusRttMs}
+            data-testid="roam-radius"
+            disabled={run !== null && flight.moving}
+            onChange={(event) => {
+              setRadiusRttMs(Number(event.target.value));
+              setRun(null);
+            }}
+            style={{ minHeight: 44 }}
+          />
+          <span style={{ fontFamily: 'monospace' }}>{`${radiusRttMs} ms`}</span>
+        </label>
       </div>
+      <PredictAndSend
+        key={radiusRttMs}
+        prefix="roam"
+        questions={[
+          {
+            id: 'call',
+            question: {
+              en: `The call can hide a gap of up to ${CALL_GAP_BUDGET_MS} ms. The RADIUS server is a ${radiusRttMs} ms round trip away. Does the call survive the roam from AP1 to AP2?`,
+              ja: `この通話は ${CALL_GAP_BUDGET_MS} ms までの途切れなら隠せます。RADIUS サーバまでは往復 ${radiusRttMs} ms です。AP1 から AP2 へのローミングで、通話は切れずにすむでしょうか？`,
+            },
+            options: ANSWERS.map((id) => ({
+              id,
+              label: { en: answerName(id), ja: answerName(id) },
+            })),
+            answer: revealed ? truth : undefined,
+          },
+        ]}
+        sendLabel={{ en: 'Roam both ways', ja: '両方の方法でローミングする' }}
+        onSend={() => {
+          setRun((now) => (now ?? 0) + 1);
+          showDiagram('roam-times');
+        }}
+        onAgain={() => setRun(null)}
+        revealed={revealed}
+        sending={run !== null && flight.moving}
+        why={{
+          en: `${answerName(truth)}. Logging in again costs ${EAP_ROUND_TRIPS} EAP round trips to the RADIUS server, ${EAP_ROUND_TRIPS} × ${radiusRttMs} ms, so the roam takes ${asked.full.gapMs} ms: ${asked.full.survives ? `within ${CALL_GAP_BUDGET_MS} ms, so the call hides it` : `more than ${CALL_GAP_BUDGET_MS} ms, and about ${asked.full.packetsLost} voice packets are missing`}. With 802.11r the keys for the new AP were derived from the first login ahead of time, so the roam is just two frame exchanges with the AP: ${asked.ft.gapMs} ms.`,
+          ja: `答えは「${answerName(truth)}」です。ログインし直すと RADIUS サーバとの EAP が ${EAP_ROUND_TRIPS} 往復、${EAP_ROUND_TRIPS} × ${radiusRttMs} ms かかり、ローミングは ${asked.full.gapMs} ms になります。${asked.full.survives ? `${CALL_GAP_BUDGET_MS} ms 以内なので、通話はこの途切れを隠せます` : `${CALL_GAP_BUDGET_MS} ms を超え、音声パケットが約 ${asked.full.packetsLost} 個抜けます`}。802.11r では、新しい AP 用の鍵が最初のログインからあらかじめ導出されているので、ローミングは AP との 2 回のフレーム交換だけ、${asked.ft.gapMs} ms で終わります。`,
+        }}
+      />
 
-      {revealed ? (
+      {run !== null ? (
         <div style={LESSON_CARD} data-testid="roam-times">
           <div style={LESSON_LABEL}>{t('What each roam waits for', 'ローミングが待つもの')}</div>
-          {ROAM_METHODS.map((method) => {
-            const time = roamTime(method, radiusRttMs);
-            const verdict = callVerdict(time.totalMs);
-            return (
-              <div key={method} style={{ marginBottom: 10 }}>
-                <div style={{ fontWeight: 700, margin: '4px 0' }}>{methodName(method)}</div>
-                <div style={{ overflowX: 'auto' }}>
-                  <table style={{ width: '100%', borderCollapse: 'collapse' }}>
-                    <tbody>
-                      {time.steps.map((step) => (
-                        <tr key={step.id}>
-                          <td style={cell}>{stepName(step.id)}</td>
-                          <td style={mono}>{`${step.ms} ms`}</td>
-                        </tr>
-                      ))}
-                      <tr
-                        data-testid={`roam-total-${method}`}
-                        data-ms={time.totalMs}
-                        data-survives={String(verdict.survives)}
-                      >
-                        <td style={{ ...cell, fontWeight: 700 }}>
-                          {verdict.survives
-                            ? t(
-                                `Total — the call survives (≤ ${CALL_GAP_BUDGET_MS} ms)`,
-                                `合計 — 通話は切れない（${CALL_GAP_BUDGET_MS} ms 以内）`,
-                              )
-                            : t(
-                                `Total — the call breaks up (> ${CALL_GAP_BUDGET_MS} ms)`,
-                                `合計 — 通話が途切れる（${CALL_GAP_BUDGET_MS} ms 超）`,
-                              )}
-                        </td>
-                        <td style={{ ...mono, fontWeight: 700 }}>{`${time.totalMs} ms`}</td>
-                      </tr>
-                    </tbody>
-                  </table>
-                </div>
-              </div>
+          {(() => {
+            const longest = Math.max(
+              ...ROAM_METHODS.map((method) => roamTime(method, radiusRttMs).totalMs),
+              CALL_GAP_BUDGET_MS,
             );
-          })}
-          <label style={{ display: 'flex', gap: 6, alignItems: 'center', flexWrap: 'wrap' }}>
-            {t('RADIUS round trip', 'RADIUS の往復時間')}
-            <input
-              type="range"
-              min={5}
-              max={60}
-              step={5}
-              value={radiusRttMs}
-              data-testid="roam-radius"
-              onChange={(event) => setRadiusRttMs(Number(event.target.value))}
-              style={{ minHeight: 44 }}
-            />
-            <span style={{ fontFamily: 'monospace' }}>{`${radiusRttMs} ms`}</span>
-          </label>
+            const now = Math.round(flight.progress * longest);
+            return (
+              <>
+                <p
+                  data-testid="roam-clock"
+                  data-moving={String(flight.moving)}
+                  style={{ margin: '0 0 6px', fontFamily: 'monospace', fontWeight: 700 }}
+                >
+                  {t(
+                    `t = ${now} ms (the call hides up to ${CALL_GAP_BUDGET_MS} ms)`,
+                    `t = ${now} ms（通話が隠せるのは ${CALL_GAP_BUDGET_MS} ms まで）`,
+                  )}
+                </p>
+                {ROAM_METHODS.map((method) => {
+                  const steps = roamTimeline(method, radiusRttMs);
+                  const total = steps[steps.length - 1]!.endMs;
+                  const verdict = callVerdict(total);
+                  return (
+                    <div key={method} style={{ marginBottom: 10 }}>
+                      <div style={{ fontWeight: 700, margin: '4px 0' }}>{methodName(method)}</div>
+                      <div
+                        aria-hidden="true"
+                        style={{
+                          position: 'relative',
+                          height: 12,
+                          background: 'var(--netlab-bg-surface)',
+                          borderRadius: 3,
+                        }}
+                      >
+                        <div
+                          style={{
+                            width: `${(Math.min(now, total) / longest) * 100}%`,
+                            height: '100%',
+                            borderRadius: 3,
+                            background:
+                              now >= total && !verdict.survives
+                                ? 'var(--netlab-accent-red)'
+                                : 'var(--netlab-accent-cyan)',
+                          }}
+                        />
+                        <div
+                          style={{
+                            position: 'absolute',
+                            top: -3,
+                            bottom: -3,
+                            left: `${(CALL_GAP_BUDGET_MS / longest) * 100}%`,
+                            borderLeft: '2px dashed var(--netlab-accent-yellow)',
+                          }}
+                        />
+                      </div>
+                      <div style={{ overflowX: 'auto' }}>
+                        <table style={{ width: '100%', borderCollapse: 'collapse' }}>
+                          <tbody>
+                            {steps
+                              .filter((step) => step.startMs <= now)
+                              .map((step) => (
+                                <tr key={step.id} data-testid={`roam-step-${method}-${step.id}`}>
+                                  <td style={cell}>{stepName(step.id)}</td>
+                                  <td style={mono}>
+                                    {now >= step.endMs ? `${step.ms} ms` : t('…', '…')}
+                                  </td>
+                                </tr>
+                              ))}
+                            {revealed ? (
+                              <tr
+                                data-testid={`roam-total-${method}`}
+                                data-ms={total}
+                                data-survives={String(verdict.survives)}
+                              >
+                                <td style={{ ...cell, fontWeight: 700 }}>
+                                  {verdict.survives
+                                    ? t(
+                                        `Total — the call survives (≤ ${CALL_GAP_BUDGET_MS} ms)`,
+                                        `合計 — 通話は切れない（${CALL_GAP_BUDGET_MS} ms 以内）`,
+                                      )
+                                    : t(
+                                        `Total — the call breaks up (> ${CALL_GAP_BUDGET_MS} ms)`,
+                                        `合計 — 通話が途切れる（${CALL_GAP_BUDGET_MS} ms 超）`,
+                                      )}
+                                </td>
+                                <td style={{ ...mono, fontWeight: 700 }}>{`${total} ms`}</td>
+                              </tr>
+                            ) : null}
+                          </tbody>
+                        </table>
+                      </div>
+                    </div>
+                  );
+                })}
+              </>
+            );
+          })()}
           <p style={{ margin: '8px 0 0', fontSize: 13, color: 'var(--netlab-text-secondary)' }}>
             {t(
               `Assumptions for this lesson: ${AIR_EXCHANGE_MS} ms per frame exchange over the air, ${EAP_ROUND_TRIPS} EAP round trips (the real number depends on the EAP method and certificate sizes), and the time spent scanning for the next AP left out. A ${CALL_GAP_BUDGET_MS} ms gap budget stands for the phone's jitter buffer and packet-loss concealment; voice is one packet every ${VOICE_PACKET_MS} ms. In 802.11r the controller holds the top key (PMK-R0) and hands each AP its own key (PMK-R1), which is why the RADIUS server is no longer in the roam. Caching the key per AP (PMK caching, OKC) is another way to skip the full login.`,
@@ -401,7 +454,7 @@ function WifiRoamingLesson() {
         </div>
       ) : null}
 
-      {revealed ? (
+      {unlocked ? (
         <RuleBreak
           id={ruleBreak.id}
           rule={ruleBreak.rule}
@@ -417,7 +470,7 @@ function WifiRoamingLesson() {
         />
       ) : null}
 
-      {revealed ? (
+      {unlocked ? (
         <div style={LESSON_CARD} data-testid="roam-corridor" data-broken={String(broken)}>
           <div style={LESSON_LABEL}>{t('Where the phone roams', '電話がローミングする場所')}</div>
           {broken ? (
@@ -478,7 +531,7 @@ function WifiRoamingLesson() {
         </div>
       ) : null}
 
-      {revealed ? (
+      {unlocked ? (
         <div style={LESSON_CARD} data-testid="roam-capwap">
           <div style={LESSON_LABEL}>
             {t('Where a packet travels: CAPWAP', 'パケットの通り道：CAPWAP')}
@@ -497,7 +550,11 @@ function WifiRoamingLesson() {
                 role="tab"
                 aria-selected={mode === id}
                 data-testid={`roam-mode-${id}`}
-                onClick={() => setMode(id)}
+                disabled={pathRun !== null && pathFlight.moving}
+                onClick={() => {
+                  setMode(id);
+                  setPathRun(null);
+                }}
                 style={{ ...lessonChoice(mode === id), minHeight: 44 }}
               >
                 {mode === id ? '✓ ' : ''}
@@ -515,7 +572,11 @@ function WifiRoamingLesson() {
                 role="radio"
                 aria-checked={dstAp === id}
                 data-testid={`roam-dst-${id}`}
-                onClick={() => setDstAp(id)}
+                disabled={pathRun !== null && pathFlight.moving}
+                onClick={() => {
+                  setDstAp(id);
+                  setPathRun(null);
+                }}
                 style={{ ...lessonChoice(dstAp === id), minHeight: 44 }}
               >
                 {dstAp === id ? '✓ ' : ''}
@@ -523,39 +584,69 @@ function WifiRoamingLesson() {
               </button>
             ))}
           </div>
-          <p
-            data-testid="roam-path"
-            data-hops={path.hops.join(' > ')}
-            data-links={path.wiredLinks}
-            data-via-wlc={String(path.viaController)}
-            style={{ margin: '10px 0 0', fontFamily: 'monospace', lineHeight: 1.8 }}
-          >
-            {path.hops.map((hop, index) => (
-              <span key={`${hop}-${index}`}>
-                {index > 0 ? ' → ' : ''}
-                <span
-                  style={{
-                    fontWeight: hop === 'WLC' ? 700 : 400,
-                    color:
-                      hop === 'WLC' ? 'var(--netlab-accent-red)' : 'var(--netlab-text-primary)',
-                  }}
-                >
-                  {nodeName(hop)}
-                </span>
-              </span>
-            ))}
-          </p>
-          <p style={{ margin: '6px 0 0', fontWeight: 700 }}>
-            {path.viaController
-              ? t(
-                  `${path.wiredLinks} cable links, through the controller.`,
-                  `ケーブル ${path.wiredLinks} 区間、コントローラ経由です。`,
-                )
-              : t(
-                  `${path.wiredLinks} cable links, without touching the controller.`,
-                  `ケーブル ${path.wiredLinks} 区間、コントローラを通りません。`,
-                )}
-          </p>
+          <div style={{ marginTop: 8 }}>
+            <PredictAndSend
+              key={`${mode}-${dstAp}`}
+              prefix="roam-path"
+              questions={[
+                {
+                  id: 'links',
+                  question: {
+                    en: `${mode === 'central' ? 'Central' : 'Local'} switching, Phone B on ${dstAp}. How many cable links does Phone A’s packet cross?`,
+                    ja: `${mode === 'central' ? 'セントラル' : 'ローカル'}スイッチング、電話 B は ${dstAp}。電話 A のパケットはケーブルを何区間通る？`,
+                  },
+                  options: [2, 4, 6, 8].map((count) => ({
+                    id: String(count),
+                    label: { en: `${count}`, ja: `${count} 区間` },
+                  })),
+                  answer: pathShown ? String(path.wiredLinks) : undefined,
+                },
+              ]}
+              sendLabel={{ en: 'Send from Phone A', ja: '電話 A から送る' }}
+              onSend={() => setPathRun((now) => (now ?? 0) + 1)}
+              onAgain={() => setPathRun(null)}
+              revealed={pathShown}
+              sending={pathRun !== null && pathFlight.moving}
+              why={
+                path.viaController
+                  ? {
+                      en: `${path.wiredLinks}: with central switching AP1 puts the frame into its CAPWAP tunnel to the WLC, ${wiredPath('AP1', 'WLC').join(' → ')}, and the WLC sends it down the tunnel of ${dstAp}, ${wiredPath('WLC', dstAp).join(' → ')}.`,
+                      ja: `${path.wiredLinks} 区間です。セントラルスイッチングでは AP1 がフレームを WLC への CAPWAP トンネルに入れ（${wiredPath('AP1', 'WLC').join(' → ')}）、WLC がそれを ${dstAp} のトンネルへ送ります（${wiredPath('WLC', dstAp).join(' → ')}）。`,
+                    }
+                  : {
+                      en: `${path.wiredLinks}: with local switching AP1 puts the frame on the wired VLAN itself, and the switches forward it straight to ${dstAp}, ${wiredPath('AP1', dstAp).join(' → ')}; the WLC is not on the way.`,
+                      ja: `${path.wiredLinks} 区間です。ローカルスイッチングでは AP1 自身がフレームを有線の VLAN に流し、スイッチがそのまま ${dstAp} へ転送します（${wiredPath('AP1', dstAp).join(' → ')}）。WLC は通りません。`,
+                    }
+              }
+            />
+          </div>
+          {pathRun !== null ? (
+            <p
+              data-testid="roam-path"
+              data-hops={pathShown ? path.hops.join(' > ') : ''}
+              data-links={pathShown ? path.wiredLinks : ''}
+              data-via-wlc={pathShown ? String(path.viaController) : ''}
+              style={{ margin: '10px 0 0', fontFamily: 'monospace', lineHeight: 1.8 }}
+            >
+              {path.hops
+                .slice(0, Math.max(1, Math.ceil(pathFlight.progress * path.hops.length)))
+                .map((hop, index, shown) => (
+                  <span key={`${hop}-${index}`}>
+                    {index > 0 ? ' → ' : ''}
+                    <span
+                      style={{
+                        fontWeight: hop === 'WLC' ? 700 : 400,
+                        color:
+                          hop === 'WLC' ? 'var(--netlab-accent-red)' : 'var(--netlab-text-primary)',
+                      }}
+                    >
+                      {index === shown.length - 1 && pathFlight.moving ? '● ' : ''}
+                      {nodeName(hop)}
+                    </span>
+                  </span>
+                ))}
+            </p>
+          ) : null}
           <p style={{ margin: '8px 0 0', lineHeight: 1.7 }}>
             {t(
               'With central switching every client frame rides the tunnel to the controller and back, even between two APs on the same switch. The upside: the client’s VLAN and IP address live at the controller, so roaming from AP to AP never changes them, and policy is applied in one place. With local switching the AP bridges the traffic onto the wired VLAN itself, which is shorter and keeps a remote office working if the link to the controller is slow, but every AP’s switch port must carry the clients’ VLANs.',
@@ -571,15 +662,15 @@ function WifiRoamingLesson() {
         </div>
       ) : null}
 
-      {revealed ? (
+      {unlocked ? (
         <LessonChallenges
           lessonId="wifi-roaming"
           challenges={wifiRoamingChallenges({
-            radiusRttMs,
+            radiusRttMs: checkedRtt,
             thresholdDbm: beforeBreak ?? thresholdDbm,
-            mode,
-            dstAp,
+            ...checkedPath,
           })}
+          pending={flight.moving || pathFlight.moving}
         />
       ) : null}
     </div>

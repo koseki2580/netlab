@@ -51,10 +51,14 @@ test.describe('the canvas and its panels by keyboard and screen reader', () => {
     await expect(device).toHaveAttribute('aria-expanded', 'false');
     await expect(device).toHaveAttribute('aria-description', 'router');
     // Arrive by Tab, as a keyboard learner does (a scripted focus after a click is not keyboard focus).
-    await device.focus();
-    await page.keyboard.press('Shift+Tab');
-    await page.keyboard.press('Tab');
-    await expect(device).toBeFocused();
+    // Retried: while the diagram first mounts its devices are moved once in the DOM, and Firefox
+    // drops the focus of a moved element.
+    await expect(async () => {
+      await device.focus();
+      await page.keyboard.press('Shift+Tab');
+      await page.keyboard.press('Tab');
+      await expect(device).toBeFocused({ timeout: 1_000 });
+    }).toPass();
     await page.keyboard.press('Enter');
     await expect(page.getByRole('dialog')).toBeFocused();
     await expect(device).toHaveAttribute('aria-expanded', 'true');

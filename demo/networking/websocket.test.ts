@@ -1,6 +1,6 @@
 /** REQ-439 — Real-time web: polling, long polling, WebSocket, and safe retries (TC-2500..TC-2507). */
 import { describe, expect, it } from 'vitest';
-import { REQUESTS, cost, frameHeaderBytes, isIdempotent, retry } from './websocket';
+import { FRAME_NOTE, REQUESTS, cost, frameHeaderBytes, isIdempotent, retry } from './websocket';
 
 const request = (id: string) => REQUESTS.find((entry) => entry.id === id)!;
 
@@ -106,5 +106,21 @@ describe('TC-2507: a retried POST or PATCH applies twice', () => {
   });
   it('every request’s retry outcome matches its method’s idempotency', () => {
     for (const r of REQUESTS) expect(retry(r).sameAfterRetry, r.id).toBe(isIdempotent(r.method));
+  });
+});
+
+describe('TC-3709: the masking note says the same plain thing in both languages', () => {
+  it('names the 4-byte key, the proxy and HTTP in English, with no attack framing', () => {
+    expect(FRAME_NOTE.en).toMatch(/4-byte key/);
+    expect(FRAME_NOTE.en).toMatch(/proxy/);
+    expect(FRAME_NOTE.en).toMatch(/HTTP request/);
+    expect(FRAME_NOTE.en).not.toMatch(/malicious|attack|trick/i);
+  });
+
+  it('names the same in Japanese, with no malicious page or attack', () => {
+    expect(FRAME_NOTE.ja).toMatch(/4 バイトの鍵/);
+    expect(FRAME_NOTE.ja).toMatch(/プロキシ/);
+    expect(FRAME_NOTE.ja).toMatch(/HTTP のリクエスト/);
+    expect(FRAME_NOTE.ja).not.toMatch(/悪意|攻撃|だま/);
   });
 });

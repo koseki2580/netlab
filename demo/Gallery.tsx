@@ -1416,7 +1416,11 @@ export default function Gallery({
                 >
                   {locale === 'ja' ? '対象' : 'Audience'}
                 </span>
-                <AudiencePill variant="learning" value={audience} onChange={setAudience} />
+                {/* The pill names its options from the library catalogue: give it
+                    the gallery's language, or 「対象」 sat over "learner / pro". */}
+                <I18nProvider locale={locale}>
+                  <AudiencePill variant="learning" value={audience} onChange={setAudience} />
+                </I18nProvider>
               </div>
               <ThemeModeToggle themeMode={themeMode} onChange={chooseThemeMode} />
               <LocaleToggle locale={locale} label={copy.localeLabel} onChange={chooseLocale} />

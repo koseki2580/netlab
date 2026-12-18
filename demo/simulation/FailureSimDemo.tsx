@@ -49,7 +49,8 @@ import {
 //
 // Toggle e2 down → R-1 falls back to its default route via R-3 and still delivers;
 //   cutting R-1↔R-3 as well leaves R-1 with no route → no-route drop at R-1
-// Toggle R-2 down → packet arrives at R-2 but drops with node-down
+// Toggle R-2 down → R-1's ARP for 172.16.0.2 goes unanswered and R-1 drops it (arp-no-reply);
+//   if R-1 learned R-2's MAC on an earlier send, it asks nothing and the packet is lost at R-2 (node-down)
 // ────────────────────────────────────────────────────────────────────────────
 
 const TOPOLOGY: NetworkTopology = {

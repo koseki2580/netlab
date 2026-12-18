@@ -323,6 +323,68 @@ describe('a press that cannot be judged, and an answer with its reason', () => {
     expect(draftFields(fields, { dstMac: '02:00:00:00:00:0A', dstIp: '' })).toEqual([]);
   });
 
+  it('TC-3789: a question set answered in part is not judged, and says what is missing', async () => {
+    const exercise = packet<ReadExercise>('p2-traceroute~0');
+    const { screen: view, store } = open(exercise.id);
+    const [first, second] = exercise.questions;
+    if (!first || !second) throw new Error('the exercise lost a question');
+    const right = (question: typeof first) =>
+      question.candidates.find((candidate) => candidate.why === 'right')!.value;
+    await view.click(`packet-pick-${first.id}-option-${String(right(first))}`);
+    await view.click('packet-check');
+    expect(view.find('packet-result')).toBeNull();
+    expect(view.get('packet-refused').dataset.reason).toBe('unfinished');
+    expect(view.get('packet-refused').textContent).toContain('数えていません');
+    expect(view.find(`packet-pick-${second.id}-missing`)).not.toBeNull();
+    expect(view.find(`packet-pick-${first.id}-missing`)).toBeNull();
+    expect(store.getState().attempts[0]?.checkPresses).toBe(0);
+
+    await view.click(`packet-pick-${second.id}-option-${String(right(second))}`);
+    await checkAndWait(view);
+    expect(view.get('packet-result').dataset.passed).toBe('true');
+    expect(store.getState().attempts[0]?.checkPresses).toBe(1);
+  });
+
+  it('TC-3789: a packet with a box left empty is not judged; the empty box is marked', async () => {
+    const exercise = packet<BuildExercise>('p4-two-faults~0');
+    const { screen: view, store } = open(exercise.id);
+    await view.enter('packet-field-ttl', String(exercise.reference.ttl ?? 64));
+    await view.enter('packet-field-dstPort', '');
+    await view.click('packet-check');
+    expect(view.find('packet-result')).toBeNull();
+    expect(view.get('packet-refused').dataset.reason).toBe('unfinished');
+    expect(view.get('packet-field-dstPort').getAttribute('aria-invalid')).toBe('true');
+    expect(view.get('packet-field-ttl').getAttribute('aria-invalid')).toBe('false');
+    expect(store.getState().attempts[0]?.checkPresses).toBe(0);
+  });
+
+  it('TC-3790: an exercise can be skipped; before any Check it counts as not solved', async () => {
+    const store = testStore();
+    const first = packet<BuildExercise>('p1-send-to~0');
+    screen = render(<PacketExerciseBody store={store} />, {
+      locale: 'en',
+      path: `/exercises/packet/do/${first.id}`,
+      route: '/exercises/packet/do/:exerciseId',
+    });
+    const view = screen;
+    expect(view.get('packet-skip').textContent).toBe('Skip (counts as not solved)');
+    await view.click('packet-skip');
+    expect(store.getState().attempts[0]).toMatchObject({ skipped: true, checkPresses: 0 });
+    await view.until(() => view.get('packet-exercise').dataset.exerciseId !== first.id);
+
+    view.unmount();
+
+    // After a judged Check the exercise is not skipped: it is left as it was judged.
+    const again = testStore();
+    const { screen: judged } = open(first.id, again, 'en');
+    await judged.enter('packet-field-dstIp', '10.99.99.99');
+    await checkAndWait(judged);
+    expect(judged.get('packet-skip').textContent).toBe('Leave it: next exercise');
+    await judged.click('packet-skip');
+    expect(again.getState().attempts[0]).not.toHaveProperty('skipped');
+    expect(again.getState().attempts[0]?.checkPresses).toBe(1);
+  });
+
   it('TC-3601: the answer is shown only after a yes, then run, with the steps to it', async () => {
     const exercise = packet<BuildExercise>('p1-send-to~0');
     const { screen: view, store } = open(exercise.id);

@@ -300,7 +300,7 @@ function AclDemoInner() {
               overflow: 'hidden',
             }}
           >
-            <PacketTimeline />
+            <PacketTimeline holdUnreached />
           </div>
 
           {/* Shown from the start: the goals are there to plan the sends by. */}
@@ -310,7 +310,7 @@ function AclDemoInner() {
           />
 
           <div style={{ flex: 2, minHeight: 0 }}>
-            <HopInspector />
+            <HopInspector holdUnreached />
           </div>
 
           {/* No generic send: it started a flow the tracker had never seen, so a

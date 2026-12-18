@@ -80,6 +80,10 @@ function formatOffset(sec: number): string {
   return abs >= 1 ? `${sign}${abs} s` : `${sign}${Math.round(abs * 1000)} ms`;
 }
 
+/** Which method learns of the outage at all (REQ-731). */
+type SnmpAnswer = 'both' | 'trap' | 'poll' | 'neither';
+const SNMP_ANSWERS: readonly SnmpAnswer[] = ['both', 'trap', 'poll', 'neither'];
+
 /** Seconds after the incident started, as the true clock reads. */
 function formatTrue(sec: number): string {
   return `+${sec.toFixed(1)} s`;
@@ -99,6 +103,8 @@ function NetOpsLesson() {
   const toggleSynced = (device: DeviceId) =>
     setSynced(synced.includes(device) ? synced.filter((d) => d !== device) : [...synced, device]);
   const [flapSec, setFlapSec] = useState(FLAP_SEC);
+  const [snmpGuess, setSnmpGuess] = useState<SnmpAnswer | null>(null);
+  const [snmpRevealed, setSnmpRevealed] = useState(false);
 
   const collected = sortedByTimestamp('no-ntp');
   const trueFirst = trueOrder()[0]!;
@@ -111,6 +117,22 @@ function NetOpsLesson() {
   const poll = pollDetection(flapSec, POLL_INTERVAL_SEC, LAST_POLL_BEFORE_SEC);
   const trap = trapDetection();
   const nextPollSec = POLL_INTERVAL_SEC - LAST_POLL_BEFORE_SEC;
+  // The question is about the incident's own outage, FLAP_SEC long.
+  const askedPoll = pollDetection(FLAP_SEC, POLL_INTERVAL_SEC, LAST_POLL_BEFORE_SEC);
+  const pollLearns = askedPoll.learnsAfterSec !== null;
+  const trapLearns = trap.learnsAfterSec !== null;
+  const snmpTruth: SnmpAnswer =
+    pollLearns && trapLearns ? 'both' : trapLearns ? 'trap' : pollLearns ? 'poll' : 'neither';
+  const snmpName = (answer: SnmpAnswer) =>
+    ({
+      both: t(
+        'Both: the trap at once, the poll at its next poll',
+        '両方。トラップはすぐ、ポーリングは次の問い合わせで',
+      ),
+      trap: t('Only the trap', 'トラップだけ'),
+      poll: t('Only the poll', 'ポーリングだけ'),
+      neither: t('Neither', 'どちらも気づかない'),
+    })[answer];
 
   return (
     <div
@@ -381,87 +403,167 @@ function NetOpsLesson() {
             </div>
             <p style={{ margin: '0 0 8px', lineHeight: 1.7 }}>
               {t(
-                `The uplink was down for ${FLAP_SEC} s. A monitoring server polls the switch over SNMP every ${POLL_INTERVAL_SEC / 60} minutes, reading the interface’s status (ifOperStatus); its last poll was ${LAST_POLL_BEFORE_SEC} s before the link went down. The switch can also send a linkDown trap: a message it sends by itself the moment the interface goes down. Change how long the link stays down:`,
-                `アップリンクは ${FLAP_SEC} 秒間ダウンしていました。監視サーバは SNMP で ${POLL_INTERVAL_SEC / 60} 分ごとにスイッチへ問い合わせ（ポーリング）、インターフェースの状態（ifOperStatus）を読みます。最後の問い合わせはリンクが落ちる ${LAST_POLL_BEFORE_SEC} 秒前でした。スイッチは linkDown トラップも送れます。インターフェースが落ちた瞬間に、スイッチが自分から送るメッセージです。リンクが落ちている時間を変えてみましょう。`,
+                `The uplink was down for ${FLAP_SEC} s. A monitoring server polls the switch over SNMP every ${POLL_INTERVAL_SEC / 60} minutes, reading the interface’s status (ifOperStatus); its last poll was ${LAST_POLL_BEFORE_SEC} s before the link went down. The switch can also send a linkDown trap: a message it sends by itself the moment the interface goes down.`,
+                `アップリンクは ${FLAP_SEC} 秒間ダウンしていました。監視サーバは SNMP で ${POLL_INTERVAL_SEC / 60} 分ごとにスイッチへ問い合わせ（ポーリング）、インターフェースの状態（ifOperStatus）を読みます。最後の問い合わせはリンクが落ちる ${LAST_POLL_BEFORE_SEC} 秒前でした。スイッチは linkDown トラップも送れます。インターフェースが落ちた瞬間に、スイッチが自分から送るメッセージです。`,
               )}
             </p>
-            <label style={{ display: 'grid', gap: 4, fontSize: 13 }}>
-              <span>{t(`Link down for ${flapSec} s`, `リンクのダウン時間：${flapSec} 秒`)}</span>
-              <input
-                type="range"
-                min={FLAP_RANGE.min}
-                max={FLAP_RANGE.max}
-                step={FLAP_RANGE.step}
-                value={flapSec}
-                data-testid="ops-flap"
-                onChange={(event) => setFlapSec(Number(event.target.value))}
-                style={{ minHeight: 44, width: '100%' }}
-              />
-            </label>
-            <div style={{ overflowX: 'auto', marginTop: 8 }}>
-              <table style={{ width: '100%', borderCollapse: 'collapse' }}>
-                <thead>
-                  <tr style={{ color: 'var(--netlab-text-secondary)' }}>
-                    <th style={cell}>{t('Method', '方法')}</th>
-                    <th style={cell}>{t('Learns the link went down', 'ダウンに気づく時点')}</th>
-                  </tr>
-                </thead>
-                <tbody>
-                  <tr>
-                    <td style={cell}>
-                      {t(
-                        `Poll every ${POLL_INTERVAL_SEC} s`,
-                        `${POLL_INTERVAL_SEC} 秒ごとのポーリング`,
+            <div data-testid="ops-snmp-predict">
+              <p style={{ margin: '0 0 6px', fontWeight: 700, lineHeight: 1.6 }}>
+                {t(
+                  `Predict first: which of them learns that the link went down during those ${FLAP_SEC} s?`,
+                  `まず予想：その ${FLAP_SEC} 秒のダウンに気づくのはどれ？`,
+                )}
+              </p>
+              <div
+                role="radiogroup"
+                aria-label={t('Your prediction', '予想')}
+                style={{ display: 'grid', gap: 6 }}
+              >
+                {SNMP_ANSWERS.map((answer) => (
+                  <button
+                    key={answer}
+                    type="button"
+                    role="radio"
+                    aria-checked={snmpGuess === answer}
+                    data-testid={`ops-snmp-guess-${answer}`}
+                    disabled={snmpRevealed}
+                    onClick={() => setSnmpGuess(answer)}
+                    style={{ ...lessonChoice(snmpGuess === answer), textAlign: 'left' }}
+                  >
+                    {predictionMark(answer, snmpGuess, snmpTruth, snmpRevealed)}
+                    {snmpName(answer)}
+                  </button>
+                ))}
+              </div>
+              {snmpRevealed ? (
+                <p
+                  data-testid="ops-snmp-reveal"
+                  data-right={String(snmpGuess === snmpTruth)}
+                  data-truth={snmpTruth}
+                  role="status"
+                  style={{ margin: '8px 0 0', lineHeight: 1.7 }}
+                >
+                  <strong>
+                    {snmpGuess === snmpTruth
+                      ? t('As you predicted. ', '予想どおりです。')
+                      : t('Not what you predicted. ', '予想とちがいました。')}
+                  </strong>
+                  {askedPoll.learnsAfterSec === null
+                    ? t(
+                        `The last poll was ${LAST_POLL_BEFORE_SEC} s before the link went down, so the next one lands ${nextPollSec} s in. The ${FLAP_SEC} s outage is over by then: the poll reads ifOperStatus up and never learns. The trap is sent the moment the interface goes down: +${trap.learnsAfterSec} s.`,
+                        `最後の問い合わせはリンクが落ちる ${LAST_POLL_BEFORE_SEC} 秒前だったので、次の問い合わせは落ちてから ${nextPollSec} 秒後です。${FLAP_SEC} 秒のダウンはそのとき終わっていて、ポーリングは ifOperStatus が up だと読み、ずっと気づきません。トラップはインターフェースが落ちた瞬間に送られるので +${trap.learnsAfterSec} 秒です。`,
+                      )
+                    : t(
+                        `The next poll lands ${nextPollSec} s in, while the link is still down: the poll learns at +${askedPoll.learnsAfterSec} s. The trap is sent the moment the interface goes down: +${trap.learnsAfterSec} s.`,
+                        `次の問い合わせは落ちてから ${nextPollSec} 秒後で、そのときまだ落ちているので、ポーリングは +${askedPoll.learnsAfterSec} 秒で気づきます。トラップはインターフェースが落ちた瞬間に送られるので +${trap.learnsAfterSec} 秒です。`,
                       )}
-                    </td>
-                    <td
-                      style={mono}
-                      data-testid="ops-poll"
-                      data-learns={poll.learnsAfterSec === null ? 'never' : poll.learnsAfterSec}
-                    >
-                      {poll.learnsAfterSec === null
-                        ? t(
-                            `never — the next poll, at +${nextPollSec} s, finds it up again`,
-                            `気づかない（次の問い合わせ +${nextPollSec} 秒にはもう復旧している）`,
-                          )
-                        : t(
-                            `+${poll.learnsAfterSec} s, at the next poll`,
-                            `+${poll.learnsAfterSec} 秒（次の問い合わせ）`,
-                          )}
-                    </td>
-                  </tr>
-                  <tr>
-                    <td style={cell}>{t('linkDown trap', 'linkDown トラップ')}</td>
-                    <td
-                      style={mono}
-                      data-testid="ops-trap"
-                      data-learns={trap.learnsAfterSec ?? 'never'}
-                    >
-                      {t(
-                        `+${trap.learnsAfterSec} s, as it happens`,
-                        `+${trap.learnsAfterSec} 秒（その瞬間）`,
-                      )}
-                    </td>
-                  </tr>
-                </tbody>
-              </table>
+                </p>
+              ) : (
+                <button
+                  type="button"
+                  data-testid="ops-snmp-reveal-button"
+                  disabled={!snmpGuess}
+                  style={{
+                    ...(snmpGuess ? LESSON_TEAL_BUTTON : LESSON_TEAL_BUTTON_DISABLED),
+                    marginTop: 8,
+                  }}
+                  onClick={() => setSnmpRevealed(true)}
+                >
+                  {snmpGuess
+                    ? t('Show what each learns', 'それぞれが気づく時点を見る')
+                    : t('Predict first', '先に予想を選んでください')}
+                </button>
+              )}
             </div>
-            <p
-              style={{
-                margin: '8px 0 0',
-                fontSize: 13,
-                color: 'var(--netlab-text-secondary)',
-                lineHeight: 1.6,
-              }}
-            >
-              {t(
-                'Polling is still useful: it collects counters and graphs over time, and it notices a device that has gone silent, which a trap never can. A poller that also reads ifLastChange or error counters can tell afterwards that something changed. Traps travel over UDP without an acknowledgement, so one can be lost; an SNMP inform is the acknowledged version. Streaming telemetry, where the device pushes its counters every few seconds, has its own lesson:',
-                'ポーリングにも役割があります。カウンタを集めて時間ごとのグラフにでき、黙り込んだ機器にも気づけます。これはトラップにはできません。ifLastChange やエラーカウンタも読むポーリングなら、何かが変わったことを後から知ることはできます。トラップは確認応答なしの UDP で運ばれるので失われることがあり、確認応答付きのものは SNMP の inform と呼ばれます。機器が数秒ごとにカウンタを送り出すストリーミングテレメトリには、別のレッスンがあります：',
-              )}{' '}
-              <Link to="/networking/telemetry" style={{ color: 'var(--netlab-accent-cyan)' }}>
-                {t('Streaming telemetry', 'ストリーミングテレメトリ')}
-              </Link>
-            </p>
+            {snmpRevealed ? (
+              <>
+                <p style={{ margin: '10px 0 6px', lineHeight: 1.7 }}>
+                  {t(
+                    'Now change how long the link stays down:',
+                    'リンクが落ちている時間を変えてみましょう。',
+                  )}
+                </p>
+                <label style={{ display: 'grid', gap: 4, fontSize: 13 }}>
+                  <span>
+                    {t(`Link down for ${flapSec} s`, `リンクのダウン時間：${flapSec} 秒`)}
+                  </span>
+                  <input
+                    type="range"
+                    min={FLAP_RANGE.min}
+                    max={FLAP_RANGE.max}
+                    step={FLAP_RANGE.step}
+                    value={flapSec}
+                    data-testid="ops-flap"
+                    onChange={(event) => setFlapSec(Number(event.target.value))}
+                    style={{ minHeight: 44, width: '100%' }}
+                  />
+                </label>
+                <div style={{ overflowX: 'auto', marginTop: 8 }}>
+                  <table style={{ width: '100%', borderCollapse: 'collapse' }}>
+                    <thead>
+                      <tr style={{ color: 'var(--netlab-text-secondary)' }}>
+                        <th style={cell}>{t('Method', '方法')}</th>
+                        <th style={cell}>{t('Learns the link went down', 'ダウンに気づく時点')}</th>
+                      </tr>
+                    </thead>
+                    <tbody>
+                      <tr>
+                        <td style={cell}>
+                          {t(
+                            `Poll every ${POLL_INTERVAL_SEC} s`,
+                            `${POLL_INTERVAL_SEC} 秒ごとのポーリング`,
+                          )}
+                        </td>
+                        <td
+                          style={mono}
+                          data-testid="ops-poll"
+                          data-learns={poll.learnsAfterSec === null ? 'never' : poll.learnsAfterSec}
+                        >
+                          {poll.learnsAfterSec === null
+                            ? t(
+                                `never — the next poll, at +${nextPollSec} s, finds it up again`,
+                                `気づかない（次の問い合わせ +${nextPollSec} 秒にはもう復旧している）`,
+                              )
+                            : t(
+                                `+${poll.learnsAfterSec} s, at the next poll`,
+                                `+${poll.learnsAfterSec} 秒（次の問い合わせ）`,
+                              )}
+                        </td>
+                      </tr>
+                      <tr>
+                        <td style={cell}>{t('linkDown trap', 'linkDown トラップ')}</td>
+                        <td
+                          style={mono}
+                          data-testid="ops-trap"
+                          data-learns={trap.learnsAfterSec ?? 'never'}
+                        >
+                          {t(
+                            `+${trap.learnsAfterSec} s, as it happens`,
+                            `+${trap.learnsAfterSec} 秒（その瞬間）`,
+                          )}
+                        </td>
+                      </tr>
+                    </tbody>
+                  </table>
+                </div>
+                <p
+                  style={{
+                    margin: '8px 0 0',
+                    fontSize: 13,
+                    color: 'var(--netlab-text-secondary)',
+                    lineHeight: 1.6,
+                  }}
+                >
+                  {t(
+                    'Polling is still useful: it collects counters and graphs over time, and it notices a device that has gone silent, which a trap never can. A poller that also reads ifLastChange or error counters can tell afterwards that something changed. Traps travel over UDP without an acknowledgement, so one can be lost; an SNMP inform is the acknowledged version. Streaming telemetry, where the device pushes its counters every few seconds, has its own lesson:',
+                    'ポーリングにも役割があります。カウンタを集めて時間ごとのグラフにでき、黙り込んだ機器にも気づけます。これはトラップにはできません。ifLastChange やエラーカウンタも読むポーリングなら、何かが変わったことを後から知ることはできます。トラップは確認応答なしの UDP で運ばれるので失われることがあり、確認応答付きのものは SNMP の inform と呼ばれます。機器が数秒ごとにカウンタを送り出すストリーミングテレメトリには、別のレッスンがあります：',
+                  )}{' '}
+                  <Link to="/networking/telemetry" style={{ color: 'var(--netlab-accent-cyan)' }}>
+                    {t('Streaming telemetry', 'ストリーミングテレメトリ')}
+                  </Link>
+                </p>
+              </>
+            ) : null}
           </div>
 
           <LessonChallenges lessonId="net-ops" challenges={netOpsChallenges({ synced, flapSec })} />

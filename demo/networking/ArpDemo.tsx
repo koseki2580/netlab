@@ -617,7 +617,7 @@ function ArpDemoInner({ scene, onScene }: { scene: ArpScene; onScene: (next: Arp
                 overflow: 'hidden',
               }}
             >
-              <PacketTimeline />
+              <PacketTimeline holdUnreached />
             </div>
           )}
           {/* After the timeline: the timeline stays at the top of the panel once a packet has run.
@@ -637,7 +637,7 @@ function ArpDemoInner({ scene, onScene }: { scene: ArpScene; onScene: (next: Arp
               // scroll here, inside their own card, instead of widening the page.
               style={{ overflowX: 'auto', ...(hopChosen ? { height: 360 } : {}) }}
             >
-              <HopInspector />
+              <HopInspector holdUnreached />
             </div>
           )}
         </div>

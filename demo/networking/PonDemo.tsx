@@ -439,8 +439,8 @@ function PonLesson() {
             >
               <Verdict right={shareGuess === shareTruth} />
               {t(
-                `${rate(asked.downMbps)}. The splitter cannot switch anything: it sends the OLT’s light to all ${SPLIT} homes, so one ${rate(xgs.downMbps)} stream carries everyone’s traffic and ${rate(xgs.downMbps)} ÷ ${SPLIT} = ${rate(asked.downMbps)}. Every ONU receives every frame and keeps only its own; unicast downstream traffic is encrypted (AES-128) with a key per ONU, so neighbours cannot read each other’s. The “10 Gb/s” is what one home gets when the others are quiet, which is most of the time.`,
-                `${rate(asked.downMbps)} です。スプリッタは何も切り替えられず、OLT の光を ${SPLIT} 軒すべてに届けます。つまり 1 本の ${rate(xgs.downMbps)} の流れで全員の通信を運ぶので、${rate(xgs.downMbps)} ÷ ${SPLIT} = ${rate(asked.downMbps)} です。どの ONU もすべてのフレームを受け取り、自分あての分だけを取り出します。下りのユニキャスト通信は ONU ごとの鍵で暗号化（AES-128）されているので、隣の家の通信は読めません。「10 Gb/s」は、ほかの家が静かなときに 1 軒が得られる速さで、たいていの時間はそうなっています。`,
+                `${rate(asked.downMbps)}. The splitter cannot switch anything: it sends the OLT’s light to all ${SPLIT} homes, so one ${rate(xgs.downMbps)} stream carries everyone’s traffic and ${rate(xgs.downMbps)} ÷ ${SPLIT} = ${rate(asked.downMbps)}. Every ONU receives every frame and keeps only its own; to stop neighbours reading each other’s, the OLT can encrypt unicast downstream traffic (AES-128) per GEM or XGEM port with that ONU’s key. The standards (ITU-T G.984.3, G.987.3, G.9807.1) make that optional per port: the operator turns it on. The “10 Gb/s” is what one home gets when the others are quiet, which is most of the time.`,
+                `${rate(asked.downMbps)} です。スプリッタは何も切り替えられず、OLT の光を ${SPLIT} 軒すべてに届けます。つまり 1 本の ${rate(xgs.downMbps)} の流れで全員の通信を運ぶので、${rate(xgs.downMbps)} ÷ ${SPLIT} = ${rate(asked.downMbps)} です。どの ONU もすべてのフレームを受け取り、自分あての分だけを取り出します。隣の家に読まれないよう、OLT は下りのユニキャスト通信を GEM ポート（XGS-PON では XGEM ポート）ごとに、その ONU の鍵で暗号化（AES-128）できます。規格（ITU-T G.984.3、G.987.3、G.9807.1）では、これはポートごとの任意の機能で、事業者が有効にします。「10 Gb/s」は、ほかの家が静かなときに 1 軒が得られる速さで、たいていの時間はそうなっています。`,
               )}
             </p>
             <div

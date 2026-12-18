@@ -190,3 +190,11 @@ export function rpfCheck(router: RouterId, arrivedFrom: RouterId, mode: RpfMode)
   const rpfNeighbour = router === target ? null : shortestPath(router, target)[1]!;
   return { rpfNeighbour, accepted: rpfNeighbour === arrivedFrom };
 }
+
+/** The receiver that waits longest on the shared tree for an RP, and its delay (REQ-726). */
+export function slowestReceiver(rp: RouterId): { receiver: RouterId; delayMs: number } {
+  const slowest = viaSharedTree(rp).deliveries.reduce((worst, d) =>
+    d.delayMs > worst.delayMs ? d : worst,
+  );
+  return { receiver: slowest.receiver, delayMs: slowest.delayMs };
+}

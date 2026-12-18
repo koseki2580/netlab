@@ -301,12 +301,12 @@ function MultiHopTools() {
             overflow: 'hidden',
           }}
         >
-          <PacketTimeline showTtl />
+          <PacketTimeline holdUnreached showTtl />
         </div>
       )}
       {state.traces.length > 0 && (
         <div data-testid="lesson-hop-details" style={{ overflowX: 'auto' }}>
-          <HopInspector />
+          <HopInspector holdUnreached />
         </div>
       )}
     </div>

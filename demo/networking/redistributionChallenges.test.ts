@@ -3,6 +3,7 @@ import { describe, expect, it } from 'vitest';
 import type { SourceId } from './redistribution';
 import {
   START_STATE,
+  fixTruth,
   redistributionChallenges,
   type RedistributionState,
 } from './redistributionChallenges';
@@ -32,12 +33,31 @@ describe('TC-2966: the redistribution challenges are reached by the sources and 
   });
 
   it('direct-keeping-ad: the tag fix sends R2 → RA in 1 hop with OSPF still at AD 110; the distance fix does too but at AD 125', () => {
-    const reached = challenge({ fix: 'tag' }, 'direct-keeping-ad');
+    const reached = challenge({ fix: 'tag', fixPredictedRight: true }, 'direct-keeping-ad');
     expect(reached.reached).toBe(true);
     expect(reached.why.en).toContain('AD 110');
     expect(reached.why.en).toContain('tag 100, so R2 refuses to install it');
     expect(reached.why.en).toContain('R2 → RA, 1 hop instead of 4');
     expect(reached.why.ja).toContain('4 ホップではなく 1 ホップ');
-    expect(challenge({ fix: 'distance' }, 'direct-keeping-ad').reached).toBe(false);
+    expect(
+      challenge({ fix: 'distance', fixPredictedRight: true }, 'direct-keeping-ad').reached,
+    ).toBe(false);
+  });
+});
+
+/** REQ-737 — a fix counts only after a locked, right prediction of its outcome (TC-3754). */
+describe('TC-3754: each fix has a path and a reason to predict, and the challenge needs the right prediction', () => {
+  it('the model’s answers: tag → direct by the tag filter, distance → direct by AD, none → the long way', () => {
+    expect(fixTruth('tag')).toEqual({ path: 'direct', reason: 'tag' });
+    expect(fixTruth('distance')).toEqual({ path: 'direct', reason: 'ad' });
+    expect(fixTruth('none')).toEqual({ path: 'long', reason: 'ospf-wins' });
+  });
+  it('the tag fix with a wrong locked prediction does not reach direct-keeping-ad', () => {
+    expect(challenge({ fix: 'tag', fixPredictedRight: false }, 'direct-keeping-ad').reached).toBe(
+      false,
+    );
+    expect(challenge({ fix: 'tag', fixPredictedRight: true }, 'direct-keeping-ad').reached).toBe(
+      true,
+    );
   });
 });

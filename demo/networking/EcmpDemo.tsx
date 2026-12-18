@@ -471,8 +471,8 @@ function DemoInner() {
           />
         </div>
         <div style={{ marginTop: 14 }}>
-          {inFlight ? null : <TraceSummary />}
-          <PacketTimeline />
+          <TraceSummary holdUnreached />
+          <PacketTimeline holdUnreached />
         </div>
       </aside>
     </main>

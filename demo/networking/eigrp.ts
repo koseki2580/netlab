@@ -137,7 +137,11 @@ export function topologyTable(topology: Topology): NeighbourRow[] {
 
 export interface Selection {
   readonly successor: NeighbourRow;
-  /** The feasible distance: the successor's total distance. */
+  /**
+   * The feasible distance (RFC 7868): the lowest distance to N since the
+   * route last went from active to passive. On a freshly converged route it
+   * is the successor's total; while the route stays passive it never rises.
+   */
   readonly feasibleDistance: number;
   /** Neighbours other than the successor whose RD < the feasible distance. */
   readonly feasibleSuccessors: readonly NeighbourRow[];
@@ -150,13 +154,19 @@ export interface DualOptions {
    * (REQ-451 rule break).
    */
   readonly feasibilityCondition?: boolean;
+  /**
+   * The FD the route already holds while passive. The new FD is the lower of
+   * it and the current best total. Left out: the route has just gone passive,
+   * so the FD is the current best total.
+   */
+  readonly feasibleDistance?: number;
 }
 
 /** DUAL's choice: lowest total distance wins; others qualify only if RD < FD. */
 export function select(rows: readonly NeighbourRow[], options: DualOptions = {}): Selection {
   const condition = options.feasibilityCondition ?? true;
   const successor = rows.reduce((best, row) => (row.fd < best.fd ? row : best));
-  const feasibleDistance = successor.fd;
+  const feasibleDistance = Math.min(options.feasibleDistance ?? Infinity, successor.fd);
   const feasibleSuccessors = rows.filter(
     (row) =>
       row.id !== successor.id && (condition ? row.rd < feasibleDistance : Number.isFinite(row.rd)),
@@ -178,15 +188,26 @@ export interface Failover {
   readonly replies: readonly Reply[];
   readonly newSuccessor: string | null;
   readonly newDistance: number;
+  /**
+   * R1's FD once traffic flows again. Passive: unchanged, the old low, though
+   * the new distance is higher. Active: reset to the new distance when the
+   * route goes passive again.
+   */
+  readonly feasibleDistanceAfter: number;
+  /** The feasible successors R1 holds then, checked against that FD. */
+  readonly feasibleSuccessorsAfter: readonly NeighbourRow[];
 }
 
 /** The successor's link fails. */
 export function failSuccessor(topology: Topology, options: DualOptions = {}): Failover {
   const rows = topologyTable(topology);
-  const { successor, feasibleSuccessors } = select(rows, options);
+  const { successor, feasibleDistance, feasibleSuccessors } = select(rows, options);
   const failed = successor.id;
+  const left = rows.filter((row) => row.id !== failed);
   if (feasibleSuccessors.length > 0) {
     const next = feasibleSuccessors.reduce((best, row) => (row.fd < best.fd ? row : best));
+    // The route stays passive, so the FD keeps its old, lower value.
+    const after = select(left, { ...options, feasibleDistance });
     return {
       failed,
       state: 'passive',
@@ -194,6 +215,8 @@ export function failSuccessor(topology: Topology, options: DualOptions = {}): Fa
       replies: [],
       newSuccessor: next.id,
       newDistance: next.fd,
+      feasibleDistanceAfter: after.feasibleDistance,
+      feasibleSuccessorsAfter: after.feasibleSuccessors,
     };
   }
   // No feasible successor: the route goes active and R1 queries every
@@ -214,6 +237,14 @@ export function failSuccessor(topology: Topology, options: DualOptions = {}): Fa
       newDistance = total;
     }
   }
+  // All replies in, the route goes passive again and the FD is reset to the
+  // new distance. Afterwards R1 hears the neighbours' updated distances; the
+  // lesson shows the replies, so the backups are checked against those.
+  const heard = remaining.map((row) => {
+    const distance = replies.find((reply) => reply.id === row.id)!.distance;
+    return { ...row, rd: distance, fd: row.link + distance };
+  });
+  const after = newSuccessor === null ? null : select(heard, options);
   return {
     failed,
     state: 'active',
@@ -221,6 +252,8 @@ export function failSuccessor(topology: Topology, options: DualOptions = {}): Fa
     replies,
     newSuccessor,
     newDistance,
+    feasibleDistanceAfter: newDistance,
+    feasibleSuccessorsAfter: after?.feasibleSuccessors ?? [],
   };
 }
 

@@ -31,7 +31,12 @@ import {
   type SourceId,
   type Step,
 } from './redistribution';
-import { redistributionChallenges } from './redistributionChallenges';
+import {
+  fixTruth,
+  redistributionChallenges,
+  type FixReason,
+  type PathAnswer,
+} from './redistributionChallenges';
 import { redistributionRuleBreak } from './redistributionRuleBreak';
 
 type AdAnswer = SourceId | 'share';
@@ -176,6 +181,12 @@ function RedistributionLesson() {
   const [guess, setGuess] = useState<Answer | null>(null);
   const [revealed, setRevealed] = useState(false);
   const [fix, setFix] = useState<Fix>('none');
+  // REQ-737: a fix's outcome shows only after the learner has locked a
+  // prediction of R2's path and why; one prediction per fix.
+  const [fixDraft, setFixDraft] = useState<{ path?: PathAnswer; reason?: FixReason }>({});
+  const [fixPicks, setFixPicks] = useState<
+    Partial<Record<Fix, { readonly path: PathAnswer; readonly reason: FixReason }>>
+  >({});
   // REQ-451: with the rule off (border routers redistribute every route they
   // hear, not only the installed one), the tables show the question's case
   // (no fix); the learner's fix is kept and comes back when the rule is restored.
@@ -188,6 +199,34 @@ function RedistributionLesson() {
   const broken = simulate('none');
   const truth = answerOf(broken.pathFromR2);
   const shown = simulate(shownFix, { installedOnly: !ruleOff });
+  const fixPick = fixPicks[shownFix];
+  const fixAnswer = fixTruth(shownFix);
+  const fixRight =
+    fixPick !== undefined && fixPick.path === fixAnswer.path && fixPick.reason === fixAnswer.reason;
+  const predictFix = !ruleOff && shownFix !== 'none';
+  const outcomeShown = !predictFix || fixPick !== undefined;
+  const learnerPick = fixPicks[fix];
+  const learnerTruth = fixTruth(fix);
+  const fixPredictedRight =
+    learnerPick !== undefined &&
+    learnerPick.path === learnerTruth.path &&
+    learnerPick.reason === learnerTruth.reason;
+  const r2Ospf = shown.tables.R2.candidates.find((candidate) => candidate.protocol === 'ospf');
+  const reasonName = (reason: FixReason) =>
+    ({
+      tag: t(
+        'R2 refuses the OSPF route because of its tag',
+        'タグがあるので、R2 は OSPF の経路を経路表に入れない',
+      ),
+      ad: t(
+        'R2’s own RIP route now wins on administrative distance',
+        'R2 自身の RIP 経路が AD で勝つようになる',
+      ),
+      'ospf-wins': t(
+        'R2 still installs the OSPF external route',
+        'R2 は変わらず OSPF の外部経路を経路表に入れる',
+      ),
+    })[reason];
 
   const protocolName = (protocol: Protocol) =>
     ({
@@ -546,7 +585,10 @@ function RedistributionLesson() {
                 aria-selected={shownFix === value}
                 data-testid={`redist-fix-${value}`}
                 disabled={ruleOff}
-                onClick={() => setFix(value)}
+                onClick={() => {
+                  setFix(value);
+                  setFixDraft({});
+                }}
                 style={{ ...lessonChoice(shownFix === value), minHeight: 44 }}
               >
                 {shownFix === value ? '✓ ' : ''}
@@ -572,87 +614,220 @@ function RedistributionLesson() {
               }[shownFix]
             }
           </p>
-          <p
-            data-testid="redist-path"
-            data-fix={shownFix}
-            data-hops={shown.pathFromR2.hops}
-            data-path={shown.pathFromR2.routers.join('-')}
-            data-loop={String(shown.pathFromR2.loop)}
-            style={{ margin: '0 0 8px', fontWeight: 700 }}
-          >
-            {shown.pathFromR2.loop
-              ? t(
-                  `R2 → ${PREFIX}: ${shown.pathFromR2.routers.join(' → ')}, a loop: the packet never reaches RA.`,
-                  `R2 → ${PREFIX}：${shown.pathFromR2.routers.join(' → ')}。ループになり、パケットは RA に届きません。`,
-                )
-              : shown.pathFromR2.reached
-                ? t(
-                    `R2 → ${PREFIX}: ${shown.pathFromR2.routers.join(' → ')} (${shown.pathFromR2.hops} hop${shown.pathFromR2.hops === 1 ? '' : 's'})`,
-                    `R2 → ${PREFIX}：${shown.pathFromR2.routers.join(' → ')}（${shown.pathFromR2.hops} ホップ）`,
-                  )
-                : t(
-                    `R2 → ${PREFIX}: ${shown.pathFromR2.routers.join(' → ')}, then no route: the packet is dropped.`,
-                    `R2 → ${PREFIX}：${shown.pathFromR2.routers.join(' → ')} の先は経路がなく、パケットは捨てられます。`,
-                  )}
-          </p>
-          <div style={{ overflowX: 'auto' }}>
-            <table style={{ width: '100%', borderCollapse: 'collapse' }}>
-              <thead>
-                <tr style={{ textAlign: 'left', color: 'var(--netlab-text-secondary)' }}>
-                  <th style={cell}>{t('Router', 'ルータ')}</th>
-                  <th style={cell}>{t('Learned from', '学習元')}</th>
-                  <th style={cell}>{t('Next hop', 'ネクストホップ')}</th>
-                  <th style={cell}>AD</th>
-                  <th style={cell}>{t('Metric', 'メトリック')}</th>
-                  <th style={cell}>{t('Tag', 'タグ')}</th>
-                  <th style={cell}>{t('Used?', '使う？')}</th>
-                </tr>
-              </thead>
-              <tbody>
-                {(['R1', 'R2'] as const).flatMap((router) =>
-                  shown.tables[router].candidates.map((candidate) => {
-                    const route = shown.tables[router].installed;
-                    const installed =
-                      route?.protocol === candidate.protocol && route.via === candidate.via;
-                    return (
-                      <tr
-                        key={`${router}-${candidate.protocol}`}
-                        data-testid={`redist-row-${router}-${candidate.protocol}`}
-                        data-ad={candidate.ad}
-                        data-installed={String(installed)}
-                      >
-                        <td style={mono}>{router}</td>
-                        <td style={cell}>
-                          {candidate.protocol === 'ospf'
-                            ? t('OSPF external (E2)', 'OSPF 外部（E2）')
-                            : protocolName(candidate.protocol)}
-                        </td>
-                        <td style={mono}>{candidate.via}</td>
-                        <td style={mono}>{candidate.ad}</td>
-                        <td style={mono}>{unit(candidate)}</td>
-                        <td style={mono}>{candidate.tag ?? '—'}</td>
-                        <td style={cell}>
-                          {installed
-                            ? t('✓ installed', '✓ 経路表へ')
-                            : candidate.filtered
-                              ? t('filtered (tag)', 'フィルタ（タグ）')
-                              : t('loses on AD', 'AD で負け')}
-                        </td>
-                      </tr>
-                    );
-                  }),
-                )}
-              </tbody>
-            </table>
-          </div>
-          <div style={{ ...LESSON_LABEL, marginTop: 12 }}>
-            {t('What happened, in order', '起きた順に')}
-          </div>
-          <ol data-testid="redist-steps" style={{ margin: 0, paddingLeft: 20, lineHeight: 1.7 }}>
-            {shown.steps.map((step, index) => (
-              <li key={index}>{stepText(step)}</li>
-            ))}
-          </ol>
+          {predictFix ? (
+            <div data-testid="redist-fix-predict" style={{ margin: '0 0 8px' }}>
+              <p style={{ margin: '0 0 6px', fontWeight: 700, lineHeight: 1.6 }}>
+                {fixPick
+                  ? t('Your prediction for this fix', 'この対策でのあなたの予想')
+                  : t(
+                      'Predict first: with this fix, where does R2 send traffic for the prefix?',
+                      'まず予想：この対策で、R2 はプレフィックスあての通信をどこへ送る？',
+                    )}
+              </p>
+              <div
+                role="radiogroup"
+                aria-label={t('R2’s path', 'R2 の経路')}
+                style={{ display: 'grid', gap: 6 }}
+              >
+                {ANSWERS.map((answer) => (
+                  <button
+                    key={answer}
+                    type="button"
+                    role="radio"
+                    aria-checked={(fixPick ?? fixDraft).path === answer}
+                    data-testid={`redist-fixguess-path-${answer}`}
+                    disabled={fixPick !== undefined}
+                    onClick={() => setFixDraft({ ...fixDraft, path: answer })}
+                    style={{
+                      ...lessonChoice((fixPick ?? fixDraft).path === answer),
+                      textAlign: 'left',
+                    }}
+                  >
+                    {predictionMark(
+                      answer,
+                      (fixPick ?? fixDraft).path,
+                      fixAnswer.path,
+                      fixPick !== undefined,
+                    )}
+                    {answerName(answer)}
+                  </button>
+                ))}
+              </div>
+              <p style={{ margin: '10px 0 6px', fontWeight: 700, lineHeight: 1.6 }}>
+                {t('And why?', 'その理由は？')}
+              </p>
+              <div
+                role="radiogroup"
+                aria-label={t('Why', '理由')}
+                style={{ display: 'grid', gap: 6 }}
+              >
+                {(['tag', 'ad', 'ospf-wins'] as const).map((reason) => (
+                  <button
+                    key={reason}
+                    type="button"
+                    role="radio"
+                    aria-checked={(fixPick ?? fixDraft).reason === reason}
+                    data-testid={`redist-fixguess-reason-${reason}`}
+                    disabled={fixPick !== undefined}
+                    onClick={() => setFixDraft({ ...fixDraft, reason })}
+                    style={{
+                      ...lessonChoice((fixPick ?? fixDraft).reason === reason),
+                      textAlign: 'left',
+                    }}
+                  >
+                    {predictionMark(
+                      reason,
+                      (fixPick ?? fixDraft).reason,
+                      fixAnswer.reason,
+                      fixPick !== undefined,
+                    )}
+                    {reasonName(reason)}
+                  </button>
+                ))}
+              </div>
+              {fixPick ? (
+                <p
+                  role="status"
+                  data-testid="redist-fix-verdict"
+                  data-right={String(fixRight)}
+                  style={{ margin: '8px 0 0', lineHeight: 1.7 }}
+                >
+                  <strong>
+                    {fixRight
+                      ? t('As you predicted. ', '予想どおりです。')
+                      : t('Not what you predicted. ', '予想とちがいました。')}
+                  </strong>
+                  {fixAnswer.reason === 'tag'
+                    ? t(
+                        `R2’s OSPF route keeps AD ${r2Ospf?.ad ?? '—'} but carries tag ${r2Ospf?.tag ?? '—'}, so R2 will not install it: R2 uses its RIP route via ${shown.tables.R2.installed?.via ?? '—'}, ${shown.pathFromR2.hops} hop.`,
+                        `R2 の OSPF 経路の AD は ${r2Ospf?.ad ?? '—'} のままですが、タグ ${r2Ospf?.tag ?? '—'} が付いているので、R2 は経路表に入れません。R2 は ${shown.tables.R2.installed?.via ?? '—'} 経由の RIP 経路を使い、${shown.pathFromR2.hops} ホップです。`,
+                      )
+                    : fixAnswer.reason === 'ad'
+                      ? t(
+                          `R2’s OSPF route now has AD ${r2Ospf?.ad ?? '—'}, above RIP’s ${DEFAULT_AD.rip}, so R2’s RIP route via ${shown.tables.R2.installed?.via ?? '—'} wins: ${shown.pathFromR2.hops} hop. Every OSPF external route on R1 and R2 now loses to RIP, not only this one.`,
+                          `R2 の OSPF 経路の AD は ${r2Ospf?.ad ?? '—'} になり、RIP の ${DEFAULT_AD.rip} より大きいので、${shown.tables.R2.installed?.via ?? '—'} 経由の RIP 経路が勝ちます。${shown.pathFromR2.hops} ホップです。R1 と R2 では、この経路だけでなく OSPF の外部経路すべてが RIP に負けるようになります。`,
+                        )
+                      : t(
+                          `R2 still installs the OSPF external route (AD ${r2Ospf?.ad ?? '—'}).`,
+                          `R2 は変わらず OSPF の外部経路（AD ${r2Ospf?.ad ?? '—'}）を経路表に入れます。`,
+                        )}
+                  {fixRight
+                    ? ''
+                    : t(' Each fix is predicted once.', ' 予想は対策ごとに 1 回です。')}
+                </p>
+              ) : (
+                <button
+                  type="button"
+                  data-testid="redist-fix-apply"
+                  disabled={!fixDraft.path || !fixDraft.reason}
+                  style={{
+                    ...(fixDraft.path && fixDraft.reason
+                      ? LESSON_TEAL_BUTTON
+                      : LESSON_TEAL_BUTTON_DISABLED),
+                    marginTop: 8,
+                  }}
+                  onClick={() => {
+                    const { path, reason } = fixDraft;
+                    if (!path || !reason) return;
+                    setFixPicks({ ...fixPicks, [shownFix]: { path, reason } });
+                    setFixDraft({});
+                  }}
+                >
+                  {fixDraft.path && fixDraft.reason
+                    ? t('Apply the fix', '対策を適用する')
+                    : t('Predict first', '先に予想を選んでください')}
+                </button>
+              )}
+            </div>
+          ) : null}
+          {outcomeShown ? (
+            <>
+              <p
+                data-testid="redist-path"
+                data-fix={shownFix}
+                data-hops={shown.pathFromR2.hops}
+                data-path={shown.pathFromR2.routers.join('-')}
+                data-loop={String(shown.pathFromR2.loop)}
+                style={{ margin: '0 0 8px', fontWeight: 700 }}
+              >
+                {shown.pathFromR2.loop
+                  ? t(
+                      `R2 → ${PREFIX}: ${shown.pathFromR2.routers.join(' → ')}, a loop: the packet never reaches RA.`,
+                      `R2 → ${PREFIX}：${shown.pathFromR2.routers.join(' → ')}。ループになり、パケットは RA に届きません。`,
+                    )
+                  : shown.pathFromR2.reached
+                    ? t(
+                        `R2 → ${PREFIX}: ${shown.pathFromR2.routers.join(' → ')} (${shown.pathFromR2.hops} hop${shown.pathFromR2.hops === 1 ? '' : 's'})`,
+                        `R2 → ${PREFIX}：${shown.pathFromR2.routers.join(' → ')}（${shown.pathFromR2.hops} ホップ）`,
+                      )
+                    : t(
+                        `R2 → ${PREFIX}: ${shown.pathFromR2.routers.join(' → ')}, then no route: the packet is dropped.`,
+                        `R2 → ${PREFIX}：${shown.pathFromR2.routers.join(' → ')} の先は経路がなく、パケットは捨てられます。`,
+                      )}
+              </p>
+              <div style={{ overflowX: 'auto' }}>
+                <table style={{ width: '100%', borderCollapse: 'collapse' }}>
+                  <thead>
+                    <tr style={{ textAlign: 'left', color: 'var(--netlab-text-secondary)' }}>
+                      <th style={cell}>{t('Router', 'ルータ')}</th>
+                      <th style={cell}>{t('Learned from', '学習元')}</th>
+                      <th style={cell}>{t('Next hop', 'ネクストホップ')}</th>
+                      <th style={cell}>AD</th>
+                      <th style={cell}>{t('Metric', 'メトリック')}</th>
+                      <th style={cell}>{t('Tag', 'タグ')}</th>
+                      <th style={cell}>{t('Used?', '使う？')}</th>
+                    </tr>
+                  </thead>
+                  <tbody>
+                    {(['R1', 'R2'] as const).flatMap((router) =>
+                      shown.tables[router].candidates.map((candidate) => {
+                        const route = shown.tables[router].installed;
+                        const installed =
+                          route?.protocol === candidate.protocol && route.via === candidate.via;
+                        return (
+                          <tr
+                            key={`${router}-${candidate.protocol}`}
+                            data-testid={`redist-row-${router}-${candidate.protocol}`}
+                            data-ad={candidate.ad}
+                            data-installed={String(installed)}
+                          >
+                            <td style={mono}>{router}</td>
+                            <td style={cell}>
+                              {candidate.protocol === 'ospf'
+                                ? t('OSPF external (E2)', 'OSPF 外部（E2）')
+                                : protocolName(candidate.protocol)}
+                            </td>
+                            <td style={mono}>{candidate.via}</td>
+                            <td style={mono}>{candidate.ad}</td>
+                            <td style={mono}>{unit(candidate)}</td>
+                            <td style={mono}>{candidate.tag ?? '—'}</td>
+                            <td style={cell}>
+                              {installed
+                                ? t('✓ installed', '✓ 経路表へ')
+                                : candidate.filtered
+                                  ? t('filtered (tag)', 'フィルタ（タグ）')
+                                  : t('loses on AD', 'AD で負け')}
+                            </td>
+                          </tr>
+                        );
+                      }),
+                    )}
+                  </tbody>
+                </table>
+              </div>
+              <div style={{ ...LESSON_LABEL, marginTop: 12 }}>
+                {t('What happened, in order', '起きた順に')}
+              </div>
+              <ol
+                data-testid="redist-steps"
+                style={{ margin: 0, paddingLeft: 20, lineHeight: 1.7 }}
+              >
+                {shown.steps.map((step, index) => (
+                  <li key={index}>{stepText(step)}</li>
+                ))}
+              </ol>
+            </>
+          ) : null}
           <p style={{ margin: '8px 0 0', fontSize: 13, color: 'var(--netlab-text-secondary)' }}>
             {t(
               `Simplified: one prefix; Cisco default distances; OSPF externals are type E2 with seed metric ${E2_SEED_METRIC}; routers update one at a time with R1 first, and updates arrive instantly. Here the feedback only makes the path longer. In larger designs, or while a link is failing and routes are being withdrawn, the same feedback can make routers point at each other — a routing loop — or flap between the two sources. Tags and filters stop a route from re-entering the domain it came from.`,
@@ -681,7 +856,7 @@ function RedistributionLesson() {
       {adRevealed && revealed ? (
         <LessonChallenges
           lessonId="redistribution"
-          challenges={redistributionChallenges({ present, fix })}
+          challenges={redistributionChallenges({ present, fix, fixPredictedRight })}
         />
       ) : null}
     </div>

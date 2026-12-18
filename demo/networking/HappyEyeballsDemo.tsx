@@ -9,6 +9,7 @@ import {
 } from '../components/lessonStyles';
 import { LessonChallenges } from '../components/LessonChallenges';
 import { RuleBreak } from '../components/RuleBreak';
+import { PredictAndSend } from './PredictAndSend';
 import DemoShell from '../DemoShell';
 import { useT } from '../localeContext';
 import {
@@ -18,6 +19,7 @@ import {
   SCENARIOS,
   connectionAttempts,
   happyEyeballs,
+  nat64Questions,
   oneAtATime,
   synthesize,
   translate,
@@ -52,6 +54,8 @@ function HappyEyeballsLesson() {
   const [guess, setGuess] = useState<Answer | null>(null);
   const [revealed, setRevealed] = useState(false);
   const [site, setSite] = useState<(typeof SITES)[number]>(SITES[0]);
+  // REQ-718: the addresses show once both NAT64 questions are answered for this site.
+  const [nat64Shown, setNat64Shown] = useState(false);
   const [delayMs, setDelayMs] = useState(ATTEMPT_DELAY_MS);
   // REQ-451: with the rule off, IPv6 and IPv4 start together (no Connection Attempt Delay).
   const [ruleBroken, setRuleBroken] = useState(false);
@@ -72,6 +76,7 @@ function HappyEyeballsLesson() {
       never: t('It never connects', 'つながらない'),
     })[answer];
   const packet = translate(site);
+  const nat64 = nat64Questions(site);
 
   return (
     <div
@@ -302,45 +307,97 @@ function HappyEyeballsLesson() {
                 role="tab"
                 aria-selected={site === ip}
                 data-testid={`he-site-${ip}`}
-                onClick={() => setSite(ip)}
+                onClick={() => {
+                  setSite(ip);
+                  setNat64Shown(false);
+                }}
                 style={lessonChoice(site === ip)}
               >
                 {ip}
               </button>
             ))}
           </div>
-          <div style={{ overflowX: 'auto', marginTop: 8 }}>
-            <table style={{ borderCollapse: 'collapse', fontSize: 13 }}>
-              <tbody>
-                <tr>
-                  <td style={cell}>{t('DNS64 answers (AAAA)', 'DNS64 の答え（AAAA）')}</td>
-                  <td style={{ ...cell, fontFamily: 'monospace' }} data-testid="he-synth">
-                    {synthesize(site)}
-                  </td>
-                </tr>
-                <tr>
-                  <td style={cell}>
-                    {t('The phone sends (IPv6)', 'スマートフォンが送る（IPv6）')}
-                  </td>
-                  <td
-                    style={{ ...cell, fontFamily: 'monospace', whiteSpace: 'nowrap' }}
-                    data-testid="he-v6"
-                  >
-                    {`${packet.v6.src} → ${packet.v6.dst}`}
-                  </td>
-                </tr>
-                <tr>
-                  <td style={cell}>{t('The NAT64 sends on (IPv4)', 'NAT64 が送り出す（IPv4）')}</td>
-                  <td
-                    style={{ ...cell, fontFamily: 'monospace', whiteSpace: 'nowrap' }}
-                    data-testid="he-v4"
-                  >
-                    {`${packet.v4.src} → ${packet.v4.dst}`}
-                  </td>
-                </tr>
-              </tbody>
-            </table>
+          <div style={{ marginTop: 8 }}>
+            <PredictAndSend
+              key={site}
+              prefix="he-nat64"
+              questions={[
+                {
+                  id: 'aaaa',
+                  question: {
+                    en: `The phone asks DNS64 for the site’s AAAA. Its only address is ${site}. Which IPv6 address comes back?`,
+                    ja: `スマートフォンが DNS64 にサイトの AAAA を問い合わせます。サイトのアドレスは ${site} だけです。どの IPv6 アドレスが返るでしょう？`,
+                  },
+                  options: nat64.aaaa.options,
+                  answer: nat64Shown ? nat64.aaaa.answer : undefined,
+                },
+                {
+                  id: 'source',
+                  question: {
+                    en: 'The NAT64 sends the packet on to the site as IPv4. What is its source address?',
+                    ja: 'NAT64 はパケットを IPv4 にしてサイトへ送ります。送り元のアドレスはどれでしょう？',
+                  },
+                  options: nat64.source.options,
+                  answer: nat64Shown ? nat64.source.answer : undefined,
+                },
+              ]}
+              sendLabel={{ en: 'Show the translation', ja: '変換を見る' }}
+              onSend={() => setNat64Shown(true)}
+              onAgain={() => setNat64Shown(false)}
+              revealed={nat64Shown}
+              sending={false}
+              why={{
+                en: `${site} is ${site
+                  .split('.')
+                  .map((n) => Number(n).toString(16).padStart(2, '0'))
+                  .join(
+                    ' ',
+                  )} in hex; DNS64 puts those 32 bits after 64:ff9b::, as ${synthesize(site)}. Writing the decimal numbers as groups (64:ff9b::${site.split('.').join(':')}) would be a different address. The phone has no IPv4 address and an IPv6 one cannot go in an IPv4 header, so the NAT64 uses one of its own, ${packet.v4.src}, and remembers the mapping to send the reply back.`,
+                ja: `${site} は 16 進で ${site
+                  .split('.')
+                  .map((n) => Number(n).toString(16).padStart(2, '0'))
+                  .join(
+                    ' ',
+                  )} です。DNS64 はこの 32 ビットを 64:ff9b:: のあとに入れ、${synthesize(site)} とします。10 進の数をそのまま区切りに書いた 64:ff9b::${site.split('.').join(':')} は別のアドレスです。スマートフォンには IPv4 アドレスがなく、IPv6 アドレスは IPv4 のヘッダーに入らないので、NAT64 は自分の ${packet.v4.src} を使い、返事を戻せるよう対応を覚えておきます。`,
+              }}
+            />
           </div>
+          {nat64Shown ? (
+            <div style={{ overflowX: 'auto', marginTop: 8 }}>
+              <table style={{ borderCollapse: 'collapse', fontSize: 13 }}>
+                <tbody>
+                  <tr>
+                    <td style={cell}>{t('DNS64 answers (AAAA)', 'DNS64 の答え（AAAA）')}</td>
+                    <td style={{ ...cell, fontFamily: 'monospace' }} data-testid="he-synth">
+                      {synthesize(site)}
+                    </td>
+                  </tr>
+                  <tr>
+                    <td style={cell}>
+                      {t('The phone sends (IPv6)', 'スマートフォンが送る（IPv6）')}
+                    </td>
+                    <td
+                      style={{ ...cell, fontFamily: 'monospace', whiteSpace: 'nowrap' }}
+                      data-testid="he-v6"
+                    >
+                      {`${packet.v6.src} → ${packet.v6.dst}`}
+                    </td>
+                  </tr>
+                  <tr>
+                    <td style={cell}>
+                      {t('The NAT64 sends on (IPv4)', 'NAT64 が送り出す（IPv4）')}
+                    </td>
+                    <td
+                      style={{ ...cell, fontFamily: 'monospace', whiteSpace: 'nowrap' }}
+                      data-testid="he-v4"
+                    >
+                      {`${packet.v4.src} → ${packet.v4.dst}`}
+                    </td>
+                  </tr>
+                </tbody>
+              </table>
+            </div>
+          ) : null}
           <p style={{ margin: '8px 0 0', fontSize: 13, color: 'var(--netlab-text-secondary)' }}>
             {t(
               'An app that uses IPv4 addresses directly cannot be helped by DNS64; 464XLAT adds a small translator (CLAT) on the phone that turns its IPv4 into IPv6 for the NAT64 to turn back.',

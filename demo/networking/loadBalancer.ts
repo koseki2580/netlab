@@ -189,7 +189,9 @@ export function lbTopology(
       ...SERVERS.map((name, index) => ({
         id: name,
         type: 'server' as const,
-        position: { x: 680, y: 80 + index * 120 },
+        // Fanned out: web2 to the right, level with the switch, so the links to
+        // web1 and web3 turn short of it instead of running through it.
+        position: { x: index === 1 ? 800 : 660, y: 60 + index * 140 },
         data: {
           label: name,
           role: 'server',

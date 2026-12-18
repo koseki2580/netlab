@@ -108,3 +108,15 @@ test('TC-2855: with the OLT’s grants off, all four bursts start at 0 µs and o
   await expect(page.getByTestId('pn-onu1')).toHaveValue('1000');
   await expect(page.getByTestId('pn-grant-1')).toHaveAttribute('data-delivered', '1000');
 });
+
+test('TC-3743: the shared-speed verdict says downstream encryption is per GEM/XGEM port and optional', async ({
+  page,
+  demoPage,
+}) => {
+  await demoPage.goto('/networking/pon');
+  await page.getByTestId('pn-guess-line-rate').click();
+  await page.getByTestId('pn-reveal-button').click();
+  await expect(page.getByTestId('pn-reveal')).toContainText('GEM ポート');
+  await expect(page.getByTestId('pn-reveal')).toContainText('任意の機能');
+  await expect(page.getByTestId('pn-reveal')).not.toContainText('暗号化（AES-128）されているので');
+});

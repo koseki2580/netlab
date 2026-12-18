@@ -339,7 +339,7 @@ function ObservabilityLesson({
             </div>
             {inFlight || busy ? null : (
               <div style={{ marginTop: 12 }}>
-                <PacketTimeline />
+                <PacketTimeline holdUnreached />
               </div>
             )}
           </div>
@@ -351,7 +351,8 @@ function ObservabilityLesson({
 
 export default function ObservabilityDemo() {
   const [settings, setSettings] = useState<ObservabilitySettings>(OBSERVABILITY_START);
-  const topology = useMemo(() => buildTopology(), []);
+  // SW1 samples at the learner's N, so a new N is a new network (REQ-680).
+  const topology = useMemo(() => buildTopology(settings.rate), [settings.rate]);
 
   return (
     <DemoShell

@@ -46,7 +46,8 @@ describe('reviews due on the learning path', () => {
       'arp:q1': { box: 1, dueAt: 0 }, // stage 2, due
       'vlan:q2': { box: 2, dueAt: 0 }, // stage 2, due
       'vlan:q3': { box: 2, dueAt: later }, // stage 2, not yet due
-      'stp:q1': { box: 5, dueAt: 0 }, // stage 5, mastered: no longer reviewed
+      'stp:q1': { box: 5, dueAt: later }, // stage 5, mastered: its long interval runs on
+      'stp:q2': { box: 5, dueAt: 0 }, // stage 5, mastered and past its long interval (TC-3788)
       'dns:q1': { box: 1, dueAt: 0 }, // stage 4, due
     });
     const stage2 = page.querySelector('[data-testid="path-stage-2-review"]');
@@ -59,7 +60,9 @@ describe('reviews due on the learning path', () => {
     expect(page.querySelector('[data-testid="path-stage-4-review"]')?.textContent).toBe(
       '1 due for review',
     );
-    expect(page.querySelector('[data-testid="path-stage-5-review"]')).toBeNull();
+    expect(page.querySelector('[data-testid="path-stage-5-review"]')?.textContent).toBe(
+      '1 due for review',
+    );
   });
 
   it('TC-2295: nothing due shows no review line', () => {

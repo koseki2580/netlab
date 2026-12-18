@@ -25,7 +25,7 @@ export function TraceInspectorColumn() {
         padding: 12,
       }}
     >
-      <TraceSummary />
+      <TraceSummary holdUnreached />
 
       <div
         data-testid="lesson-trace-timeline"
@@ -40,14 +40,14 @@ export function TraceInspectorColumn() {
           overflow: 'hidden',
         }}
       >
-        <PacketTimeline />
+        <PacketTimeline holdUnreached />
       </div>
 
       <div
         data-testid="lesson-hop-details"
         style={hopChosen ? { flex: '1 1 0', minHeight: 200 } : { flex: '0 0 auto' }}
       >
-        <HopInspector />
+        <HopInspector holdUnreached />
       </div>
     </div>
   );

@@ -190,3 +190,18 @@ export function crackTime(words: number): CrackTime {
   const onlineS = words / ONLINE_GUESSES_PER_S;
   return { offlineS, onlineS, ratio: onlineS / offlineS };
 }
+
+export type Growth = 'fewer' | 'same' | 'more' | 'double';
+export const GROWTHS: readonly Growth[] = ['fewer', 'same', 'more', 'double'];
+
+/**
+ * How 6 GHz's 80 MHz channels compare with 5 GHz's in a country (REQ-728):
+ * fewer, about as many (within one), more but under twice, twice or more.
+ */
+export function sixVsFive(region: Region): { five: number; six: number; answer: Growth } {
+  const five = channelCount(region, '5', 80)!.count;
+  const six = channelCount(region, '6', 80)!.count;
+  const answer: Growth =
+    Math.abs(six - five) <= 1 ? 'same' : six < five ? 'fewer' : six < 2 * five ? 'more' : 'double';
+  return { five, six, answer };
+}

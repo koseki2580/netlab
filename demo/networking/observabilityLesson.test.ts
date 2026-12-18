@@ -12,7 +12,10 @@ import {
 
 async function run(change: Partial<ObservabilitySettings> = {}) {
   const settings = { ...OBSERVABILITY_START, ...change };
-  const engine = new MainThreadEngine(enrichTopology(buildTopology()), new HookEngine());
+  const engine = new MainThreadEngine(
+    enrichTopology(buildTopology(settings.rate)),
+    new HookEngine(),
+  );
   const result = await sendBatch(engine, settings);
   return {
     result,
@@ -69,5 +72,26 @@ describe('TC-3621: the observability challenges are reached only by their settin
   });
   it('copying more packets does not count as seeing the query cheaply', async () => {
     expect((await run({ rate: 2 })).reached).toEqual([]);
+  });
+});
+
+describe('TC-3766: the samples are the packets SW1 itself copied', () => {
+  it('at 1 in 4 and 1 in 2, SW1 is set to that rate and its traces mark exactly the sampled places', async () => {
+    for (const [rate, places] of [
+      [4, [4, 8]],
+      [2, [2, 4, 6, 8]],
+    ] as const) {
+      const topology = buildTopology(rate);
+      expect(topology.nodes.find((node) => node.id === 'switch-1')?.data.sflow?.rate).toBe(rate);
+      const engine = new MainThreadEngine(enrichTopology(topology), new HookEngine());
+      const result = await sendBatch(engine, { ...OBSERVABILITY_START, rate });
+      const marked = engine
+        .getState()
+        .traces.filter((trace) =>
+          trace.hops.some((hop) => hop.observabilityTrace?.kind === 'sflow:sampled'),
+        ).length;
+      expect(result.samples.map(({ place }) => place)).toEqual([...places]);
+      expect(marked).toBe(places.length);
+    }
   });
 });

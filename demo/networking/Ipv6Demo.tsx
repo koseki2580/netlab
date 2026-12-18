@@ -10,6 +10,7 @@ import type { NetworkTopology } from '../../src/types/topology';
 import DemoShell from '../DemoShell';
 import { useT } from '../localeContext';
 import { LESSON_BUTTON } from '../components/lessonStyles';
+import { LessonCanvas, LessonPanel, LessonPinned, LessonSplit } from '../components/LessonPanel';
 import { useNetlabContext } from '../../src/components/NetlabContext';
 import { solicitedNodeAddress, solicitedNodeMac } from './ndp';
 import { LessonChallenges } from '../components/LessonChallenges';
@@ -120,6 +121,15 @@ export function buildIpv6DualStackTopology(): NetworkTopology {
   };
 }
 
+const PANEL_STYLE: React.CSSProperties = {
+  background: 'var(--netlab-bg-primary)',
+  borderLeft: '1px solid var(--netlab-bg-surface)',
+  padding: 12,
+  display: 'flex',
+  flexDirection: 'column',
+  gap: 12,
+};
+
 function DemoInner() {
   const t = useT();
   const { engine, state: latest } = useSimulation();
@@ -135,19 +145,10 @@ function DemoInner() {
   );
 
   return (
-    <div
-      data-lesson-grid=""
-      style={{
-        display: 'grid',
-        gridTemplateColumns: 'minmax(0, 1fr) 360px',
-        gap: 16,
-        minHeight: 620,
-      }}
-    >
-      <section style={{ minHeight: 560, border: '1px solid var(--netlab-border-subtle)' }}>
-        <NetlabCanvas style={{ height: 560 }} />
-      </section>
-      <aside style={{ display: 'flex', flexDirection: 'column', gap: 12 }}>
+    // Pinned: on a phone the diagram stays in view while the echo travels.
+    <LessonSplit pinned>
+      <LessonCanvas canvas={<NetlabCanvas />} />
+      <LessonPanel defaultWidth={400} maxWidth={720} style={PANEL_STYLE}>
         <div
           data-testid="lesson-brief"
           style={{
@@ -189,18 +190,22 @@ function DemoInner() {
             ))}
           </select>
         </label>
-        <button
-          type="button"
-          data-testid="ipv6-send-echo"
-          style={LESSON_BUTTON}
-          onClick={() => void sendEcho(echoTarget)}
-        >
-          {t('Send IPv6 Echo', 'IPv6 の Echo を送る')}
-        </button>
-        <button type="button" data-testid="ipv6-forget" style={LESSON_BUTTON} onClick={forget}>
-          {t('Forget the neighbour caches', '近隣キャッシュを消す')}
-        </button>
-        {inFlight ? null : <TraceSummary />}
+        <LessonPinned half>
+          <button
+            type="button"
+            data-testid="ipv6-send-echo"
+            style={LESSON_BUTTON}
+            onClick={() => void sendEcho(echoTarget)}
+          >
+            {t('Send IPv6 Echo', 'IPv6 の Echo を送る')}
+          </button>
+        </LessonPinned>
+        <LessonPinned half order={1}>
+          <button type="button" data-testid="ipv6-forget" style={LESSON_BUTTON} onClick={forget}>
+            {t('Forget the neighbour caches', '近隣キャッシュを消す')}
+          </button>
+        </LessonPinned>
+        <TraceSummary holdUnreached />
         {/* Goals reached by what the engine did with the last echo; shown from the start. */}
         <LessonChallenges
           lessonId="ipv6"
@@ -240,9 +245,9 @@ function DemoInner() {
             ))
           )}
         </div>
-        <PacketTimeline />
-      </aside>
-    </div>
+        <PacketTimeline holdUnreached />
+      </LessonPanel>
+    </LessonSplit>
   );
 }
 

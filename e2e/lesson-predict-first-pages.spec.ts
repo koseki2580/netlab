@@ -93,6 +93,23 @@ test.describe('desktop', () => {
     await expect(verdict).toContainText('A static route does not notice');
   });
 
+  test('TC-3769: with R-2 off before the first send, R-1’s ARP goes unanswered and the lesson says so', async ({
+    page,
+    demoPage,
+  }) => {
+    await demoPage.goto('/simulation/failure');
+    const panel = page.getByTestId('failure-toggle-panel');
+    await panel.locator('[role="switch"][aria-label*="R-2"]').first().click();
+    await page.getByTestId('failure-guess-end-dropped').click();
+    await page.getByTestId('failure-send').click();
+    const verdict = page.getByTestId('failure-verdict');
+    await expect(verdict).toHaveAttribute('data-right', 'true');
+    await expect(verdict).toContainText(
+      'R-1 asked by ARP for 172.16.0.2 (R-2), and nobody answered',
+    );
+    await expect(verdict).toContainText('host unreachable');
+  });
+
   test('TC-3649: the enterprise devices are drawn, not folded, at 1280×720', async ({
     page,
     demoPage,

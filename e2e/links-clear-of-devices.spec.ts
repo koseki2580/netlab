@@ -51,7 +51,15 @@ async function diagramAtRest(page: Page) {
 
 const PHONE = { width: 390, height: 844 };
 
-for (const path of ['/networking/vlan', '/networking/wireless']) {
+for (const path of [
+  '/networking/vlan',
+  '/networking/wireless',
+  '/basic/star',
+  '/areas/dmz',
+  '/simulation/step',
+  '/networking/ipv6',
+  '/networking/rstp',
+]) {
   test(`TC-3591: on a phone ${path} draws no link through another device`, async ({
     page,
     demoPage,
@@ -62,6 +70,73 @@ for (const path of ['/networking/vlan', '/networking/wireless']) {
     expect(await linksThroughDevices(page)).toEqual([]);
   });
 }
+
+/** REQ-773 — the load balancer draws no link through web2, on a desktop or a phone (TC-3820). */
+for (const size of [PHONE, { width: 1280, height: 720 }]) {
+  test(`TC-3820: at ${size.width}x${size.height} the load balancer draws no link through another device`, async ({
+    page,
+    demoPage,
+  }) => {
+    await page.setViewportSize(size);
+    await demoPage.goto('/networking/load-balancer');
+    await diagramAtRest(page);
+    expect(await linksThroughDevices(page)).toEqual([]);
+  });
+}
+
+/**
+ * REQ-761 — lessons whose phone places are worked out automatically (TC-3797).
+ * Three to a row drew the terminal's client link through the laptop and the
+ * DHCP server; now they stand where no link crosses a device it does not join.
+ */
+const ARRANGED_FOR_PHONE = [
+  '/tools/terminal',
+  '/simulation/nat',
+  '/services/dhcp-dns',
+  '/networking/ecmp',
+  '/networking/load-balancer',
+  '/networking/ha',
+  '/networking/tunneling/gre',
+  '/networking/tunneling/mpls-l3vpn',
+  '/networking/segment-routing',
+  '/networking/ipv6-routing',
+  '/networking/vpc',
+  '/routing/ospf-convergence',
+  '/routing/ospf-areas',
+  '/simulation/trace-inspector',
+];
+
+test('TC-3797: on a phone the lessons arranged automatically draw no link through another device', async ({
+  page,
+  demoPage,
+}) => {
+  test.setTimeout(240_000);
+  await page.setViewportSize(PHONE);
+  const found: Record<string, string[]> = {};
+  for (const path of ARRANGED_FOR_PHONE) {
+    await demoPage.goto(path);
+    await demoPage.dismissBrief();
+    await diagramAtRest(page);
+    const hits = await linksThroughDevices(page);
+    if (hits.length > 0) found[path] = hits;
+    const smallest = await page.getByTestId(SEL.canvas.node).evaluateAll((nodes) =>
+      Math.min(
+        ...nodes.flatMap((node) => {
+          const el = node as HTMLElement;
+          const scale = el.offsetHeight ? node.getBoundingClientRect().height / el.offsetHeight : 1;
+          return [...node.querySelectorAll<HTMLElement>('*')]
+            .filter(
+              (child) => child.children.length === 0 && (child.textContent ?? '').trim().length > 2,
+            )
+            .map((child) => parseFloat(getComputedStyle(child).fontSize) * scale);
+        }),
+      ),
+    );
+    if (smallest < 7.5)
+      found[path] = [...(found[path] ?? []), `device text ${smallest.toFixed(1)}px`];
+  }
+  expect(found).toEqual({});
+});
 
 test('TC-3591: on a phone the wireless diagram stands above its text, not over it', async ({
   page,

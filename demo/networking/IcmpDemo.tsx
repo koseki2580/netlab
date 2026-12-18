@@ -459,10 +459,10 @@ function IcmpLesson() {
                 overflow: 'hidden',
               }}
             >
-              <PacketTimeline showTtl />
+              <PacketTimeline holdUnreached showTtl />
             </div>
             <div data-testid="lesson-hop-details" style={{ overflowX: 'auto' }}>
-              <HopInspector />
+              <HopInspector holdUnreached />
             </div>
           </LessonPanel>
         </LessonSplit>

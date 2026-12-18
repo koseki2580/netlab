@@ -86,3 +86,11 @@ describe('TC-1995: guessing offline against a captured WPA2 handshake vs online 
     expect(time.onlineS / (365 * 24 * 3600)).toBeGreaterThan(3);
   });
 });
+
+describe('TC-3731: 6 GHz against 5 GHz in 80 MHz channels (REQ-728)', () => {
+  it('US: 6 against 14, twice or more; Japan: 5 against 6, about as many', async () => {
+    const { sixVsFive } = await import('./modernWifi');
+    expect(sixVsFive('us')).toEqual({ five: 6, six: 14, answer: 'double' });
+    expect(sixVsFive('jp')).toEqual({ five: 5, six: 6, answer: 'same' });
+  });
+});

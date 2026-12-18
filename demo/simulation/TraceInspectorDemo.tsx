@@ -1,30 +1,38 @@
-import { useEffect, useRef } from 'react';
+import { useState } from 'react';
 import { NetlabProvider } from '../components/PhoneNetlabProvider';
 import { NetlabCanvas } from '../../src/components/NetlabCanvas';
 import { LessonCanvas, LessonNote, LessonPanel, LessonSplit } from '../components/LessonPanel';
 import { useNetlabContext } from '../../src/components/NetlabContext';
 import { SimulationControls } from '../../src/components/simulation/SimulationControls';
+import { useJourneyInFlight } from '../../src/components/simulation/usePacketInFlight';
 import { SimulationProvider, useSimulation } from '../../src/simulation/SimulationContext';
 import DemoShell from '../DemoShell';
 import { useT } from '../localeContext';
+import { PredictAndSend } from '../networking/PredictAndSend';
 import { STEP_SIM_TOPOLOGY, buildStepSimPacket } from './stepSimShared';
 import { TraceInspectorColumn } from './TraceInspectorColumn';
+import { MAC_OPTIONS, TTL_OPTIONS, traceAnswers, traceWhy } from './traceInspectorLesson';
 
 function TraceInspectorDemoInner() {
   const { topology } = useNetlabContext();
-  const { sendPacket, state } = useSimulation();
+  const { engine, sendPacket, state } = useSimulation();
   const t = useT();
+  // The learner's send (REQ-720): nothing goes until a prediction is made.
+  // `id` is the engine's trace once it has made one.
+  const [run, setRun] = useState<{ id: string | null } | null>(null);
+  const inFlight = useJourneyInFlight();
+  const trace = run ? state.traces.find((candidate) => candidate.packetId === run.id) : undefined;
+  const revealed = trace !== undefined && !inFlight;
+  const sending = run !== null && !revealed;
+  const answers = traceAnswers(trace, topology);
 
-  // Once per visit: the effect runs twice in development, and a second
-  // identical trace put two flows the learner never sent into the list.
-  const sent = useRef(false);
-  useEffect(() => {
-    if (sent.current || state.status !== 'idle') return;
-    sent.current = true;
+  const send = async () => {
     const packet = buildStepSimPacket(topology);
     if (!packet) return;
-    void sendPacket(packet);
-  }, []);
+    setRun({ id: null });
+    await sendPacket(packet);
+    setRun({ id: engine.getState().currentTraceId });
+  };
 
   return (
     <LessonSplit pinned>
@@ -54,20 +62,20 @@ function TraceInspectorDemoInner() {
           </div>
           <div data-testid="trace-ttl-brief">
             {t(
-              'TTL: the Client sends it with 64, and each router takes 1 off as it forwards. Each timeline row shows the TTL as the packet reached that device: 64 at R-1, 63 at R-2, 62 at R-3, 61 at the Server.',
-              'TTL：Client は 64 で送り、ルータは転送するたびに 1 減らします。タイムラインの各行は、その機器に着いたときの TTL です。R-1 で 64、R-2 で 63、R-3 で 62、Server で 61 です。',
+              'TTL: the Client sends the packet with TTL 64, and a router takes 1 off each time it forwards it.',
+              'TTL：Client はパケットを TTL 64 で送り、ルータは転送するたびに 1 減らします。',
             )}
           </div>
           <div data-testid="trace-mac-brief">
             {t(
-              'MAC addresses are rewritten for every link: each router puts its own as the sender. The IP addresses, 10.0.0.10 to 203.0.113.10, stay the same from end to end.',
-              'MAC アドレスはリンクごとに書き換わり、各ルータが自分の MAC を送り元にします。IP アドレス（10.0.0.10 から 203.0.113.10）は、最初から最後まで変わりません。',
+              'MAC addresses belong to one link: a router puts the packet in a new frame for the next link.',
+              'MAC アドレスは 1 本のリンクの中だけで使います。ルータは次のリンク用に、パケットを新しいフレームに入れ直します。',
             )}
           </div>
           <div style={{ color: 'var(--netlab-text-secondary)', marginTop: 4 }}>
             {t(
-              'The same network and packet as Step-by-Step, which showed R-1 choosing a route. Press a row of the timeline on the right to open that hop.',
-              '「1ホップずつ進める」と同じネットワークとパケットです。あちらは R-1 の経路の選び方を見ました。右のタイムラインの行を押すと、そのホップの詳細が開きます。',
+              'The same network and packet as Step-by-Step, which showed R-1 choosing a route. Predict, send, and once the packet has stopped press a row of the timeline to open that hop.',
+              '「1ホップずつ進める」と同じネットワークとパケットです。あちらは R-1 の経路の選び方を見ました。予想して送り、パケットが止まったらタイムラインの行を押すと、そのホップの詳細が開きます。',
             )}
           </div>
         </LessonNote>
@@ -81,10 +89,43 @@ function TraceInspectorDemoInner() {
           borderLeft: '1px solid var(--netlab-bg-surface)',
         }}
       >
-        <div style={{ display: 'flex', flexDirection: 'column', height: '100%' }}>
-          <TraceInspectorColumn />
+        <div style={{ display: 'flex', flexDirection: 'column', minHeight: '100%' }}>
+          <div style={{ padding: '12px 12px 0' }}>
+            <PredictAndSend
+              prefix="trace"
+              questions={[
+                {
+                  id: 'ttl',
+                  question: {
+                    en: 'What TTL does the packet have when it reaches the Server?',
+                    ja: 'Server に着いたとき、パケットの TTL はいくつでしょう？',
+                  },
+                  options: TTL_OPTIONS,
+                  answer: answers.ttl,
+                },
+                {
+                  id: 'mac',
+                  question: {
+                    en: 'Whose MAC address is the source of the frame the Server gets?',
+                    ja: 'Server が受け取るフレームの送り元 MAC アドレスは、だれのものでしょう？',
+                  },
+                  options: MAC_OPTIONS,
+                  answer: answers.mac,
+                },
+              ]}
+              sendLabel={{ en: 'Send the packet', ja: 'パケットを送る' }}
+              onSend={() => void send()}
+              onAgain={() => setRun(null)}
+              revealed={revealed}
+              sending={sending}
+              why={traceWhy(trace, topology)}
+            />
+          </div>
+          {/* The record of the packet, once it has been seen to arrive. */}
+          {revealed ? <TraceInspectorColumn /> : null}
 
-          <SimulationControls />
+          {/* Replaying the recorded packet; a new send goes through the prediction. */}
+          {revealed ? <SimulationControls showSend={false} /> : null}
         </div>
       </LessonPanel>
     </LessonSplit>

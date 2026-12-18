@@ -92,8 +92,10 @@ test.describe('TC-3553: no outcome shows while the packet moves', () => {
     await page.getByTestId('ecmp-send-single').click();
     await expect(moving(page)).toBeVisible();
     await expect(page.getByTestId('ecmp-single-decisions')).toHaveCount(0);
-    await expect(page.getByTestId('trace-summary')).toHaveCount(0);
+    // TC-3821: the summary is there while the packet moves, but says in-progress, not how it ended.
+    await expect(page.getByTestId('trace-summary')).toContainText('in-progress');
     await expect(page.getByTestId('ecmp-single-decision-1')).toContainText('via', ARRIVES);
+    await expect(page.getByTestId('trace-summary')).toContainText('delivered');
   });
 
   test('IPv6 lists who asked after the echo has been seen', async ({ page, demoPage }) => {

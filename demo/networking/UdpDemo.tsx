@@ -477,7 +477,7 @@ function UdpDemoInner() {
           {settled && (
             <>
               {/* Each panel carries its own heading; an outer label repeated it. */}
-              <TraceSummary />
+              <TraceSummary holdUnreached />
               <div
                 data-testid="lesson-trace-timeline"
                 style={{
@@ -486,9 +486,9 @@ function UdpDemoInner() {
                   overflow: 'hidden',
                 }}
               >
-                <PacketTimeline />
+                <PacketTimeline holdUnreached />
               </div>
-              <HopInspector />
+              <HopInspector holdUnreached />
             </>
           )}
         </div>

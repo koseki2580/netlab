@@ -1,7 +1,7 @@
 /** REQ-449 — the SCTP lesson's challenges, checked by the failover model (TC-2660). */
 import { describe, expect, it } from 'vitest';
-import { RFC_DEFAULTS } from './sctp';
-import { sctpChallenges, type SctpTuning } from './sctpChallenges';
+import { MESSAGES, RFC_DEFAULTS, type MessageId } from './sctp';
+import { sctpChallenges, sctpHolChallenges, type SctpTuning } from './sctpChallenges';
 
 const DEFAULTS: SctpTuning = {
   pathMaxRetrans: RFC_DEFAULTS.pathMaxRetrans,
@@ -84,5 +84,24 @@ describe('TC-2826: the SCTP estimate says it asks for a Path.Max.Retrans value i
     expect(est.gapHigh?.en).toContain('already means 3 timeouts');
     expect(est.gapHigh?.en).toContain('takes 15 s');
     expect(est.gapHigh?.ja).toContain('9 回まで収まる');
+  });
+});
+
+/** REQ-738 — the head-of-line part's challenges, checked by the delivery model (TC-3751). */
+describe('TC-3751: the head-of-line challenges are reached only by the lost message the delivery model says', () => {
+  const hol = (lost: MessageId) =>
+    Object.fromEntries(sctpHolChallenges(lost).map((c) => [c.id, c.reached]));
+  it('only A3 lets SCTP hand every other message over on time while TCP still holds one back', () => {
+    const reachedBy = MESSAGES.map((m) => m.id).filter((id) => hol(id)['tcp-only']);
+    expect(reachedBy).toEqual(['A3']);
+    const why = sctpHolChallenges('A3').find((c) => c.id === 'tcp-only')!.why.en;
+    expect(why).toContain('B3');
+  });
+  it('only B2 makes SCTP hold back exactly one other message, on stream 2', () => {
+    const reachedBy = MESSAGES.map((m) => m.id).filter((id) => hol(id)['one-behind']);
+    expect(reachedBy).toEqual(['B2']);
+  });
+  it('the lesson’s starting loss, A1, reaches neither', () => {
+    expect(hol('A1')).toEqual({ 'tcp-only': false, 'one-behind': false });
   });
 });

@@ -1,12 +1,5 @@
-import { useState } from 'react';
-import {
-  LESSON_CARD,
-  LESSON_LABEL,
-  LESSON_TEAL_BUTTON,
-  LESSON_TEAL_BUTTON_DISABLED,
-  lessonChoice,
-  predictionMark,
-} from '../components/lessonStyles';
+import { useEffect, useState } from 'react';
+import { LESSON_CARD, LESSON_LABEL, lessonChoice } from '../components/lessonStyles';
 import { LessonChallenges } from '../components/LessonChallenges';
 import { RuleBreak } from '../components/RuleBreak';
 import DemoShell from '../DemoShell';
@@ -23,14 +16,18 @@ import {
   SSM_GROUP,
   linkKey,
   neighbours,
+  pathDelay,
   rpfCheck,
+  slowestReceiver,
   ssmTree,
   viaSharedTree,
   viaSourceTree,
   type RouterId,
   type TreeResult,
 } from './pim';
+import { FlightChain, showDiagram, useFlight } from './lessonFlight';
 import { pimChallenges } from './pimChallenges';
+import { PredictAndSend } from './PredictAndSend';
 import { RULE_BREAK_RP, pimRuleBreak, switchCopies, switchSummary } from './pimRuleBreak';
 
 type Answer = 'all' | 'r6' | 'r5-r7' | 'none';
@@ -65,17 +62,51 @@ function answerOf(viaRp: readonly RouterId[]): Answer {
   return 'r5-r7';
 }
 
-/** The routers and links; the links of `tree` are drawn bold when given. */
-function Topology({ rp, tree }: { rp: RouterId | null; tree: TreeResult | null }) {
+/** Where a packet that has travelled `ms` along `path` is: link cost is delay. */
+function along(path: readonly RouterId[], ms: number): { x: number; y: number } {
+  for (let i = 1; i < path.length; i += 1) {
+    const start = pathDelay(path.slice(0, i));
+    const end = pathDelay(path.slice(0, i + 1));
+    if (ms <= end) {
+      const k = (ms - start) / (end - start);
+      const a = POS[path[i - 1]!];
+      const b = POS[path[i]!];
+      return { x: a.x + (b.x - a.x) * k, y: a.y + (b.y - a.y) * k };
+    }
+  }
+  return POS[path[path.length - 1]!];
+}
+
+/**
+ * The routers and links; the links of `tree` are drawn bold when given. With
+ * `flows`, one packet goes along each path, all at the same speed, so the one
+ * with the longest delay arrives last (REQ-726).
+ */
+function Topology({
+  rp,
+  tree,
+  flows,
+  progress = 0,
+  moving = false,
+  testId = 'pim-map',
+}: {
+  rp: RouterId | null;
+  tree: TreeResult | null;
+  flows?: readonly (readonly RouterId[])[];
+  progress?: number;
+  moving?: boolean;
+  testId?: string;
+}) {
   const t = useT();
   const used = new Set(tree?.links ?? []);
+  const longest = flows ? Math.max(...flows.map(pathDelay)) : 0;
   // On a phone the diagram would shrink its labels below ~9 px, so it keeps a
   // minimum width and scrolls sideways inside its card instead
   // (viewBox 560 wide with 11-unit labels: 560 × 9/11 ≈ 460).
   return (
     <div style={{ overflowX: 'auto' }}>
       <svg
-        data-testid="pim-map"
+        data-testid={testId}
         viewBox="-10 20 560 320"
         style={{ width: '100%', maxWidth: 560, minWidth: 460 }}
         role="img"
@@ -167,6 +198,24 @@ function Topology({ rp, tree }: { rp: RouterId | null; tree: TreeResult | null }
             </g>
           );
         })}
+        {flows && progress > 0 ? (
+          <g data-testid={`${testId}-packet`} data-moving={String(moving)}>
+            {flows.map((path) => {
+              const at = along(path, progress * longest);
+              return (
+                <circle
+                  key={path.join('')}
+                  cx={at.x}
+                  cy={at.y}
+                  r={7}
+                  fill="var(--netlab-accent-cyan)"
+                  stroke="var(--netlab-bg-primary)"
+                  strokeWidth={2}
+                />
+              );
+            })}
+          </g>
+        ) : null}
       </svg>
     </div>
   );
@@ -175,9 +224,15 @@ function Topology({ rp, tree }: { rp: RouterId | null; tree: TreeResult | null }
 /** The lesson, inside DemoShell so it reads the page's language (L023). */
 function PimLesson() {
   const t = useT();
-  const [guess, setGuess] = useState<Answer | null>(null);
-  const [revealed, setRevealed] = useState(false);
+  const [run, setRun] = useState<number | null>(null);
+  const [unlocked, setUnlocked] = useState(false);
+  const flight = useFlight(run, 1800);
+  const revealed = run !== null && !flight.moving;
   const [rp, setRp] = useState<RouterId>(DEFAULT_RP);
+  const [rpRun, setRpRun] = useState<number | null>(null);
+  const rpFlight = useFlight(rpRun, 1800);
+  const [rpfRun, setRpfRun] = useState<number | null>(null);
+  const rpfFlight = useFlight(rpfRun);
   const [view, setView] = useState<View>('shared');
   const [rpfRouter, setRpfRouter] = useState<RouterId>('R5');
   const [rpfFrom, setRpfFrom] = useState<RouterId>('R3');
@@ -194,7 +249,26 @@ function PimLesson() {
       setRp(beforeBreak);
       setBeforeBreak(null);
     }
+    setRpRun(null);
   };
+  // The trees and the table for an RP wait for its question (REQ-726), unless the rule break shows them.
+  const treesShown = broken || (rpRun !== null && !rpFlight.moving);
+  const rpfShown = rpfRun !== null && !rpfFlight.moving;
+  // What the challenges judge: the RP and the RPF copy last sent and stopped.
+  const [checked, setChecked] = useState<{ rp: RouterId; rpfRouter: RouterId; rpfFrom: RouterId }>({
+    rp: DEFAULT_RP,
+    rpfRouter: 'R5',
+    rpfFrom: 'R3',
+  });
+  useEffect(() => {
+    if (revealed) setUnlocked(true);
+  }, [revealed]);
+  useEffect(() => {
+    if (treesShown && !broken) setChecked((now) => ({ ...now, rp }));
+  }, [treesShown, broken, rp]);
+  useEffect(() => {
+    if (rpfShown) setChecked((now) => ({ ...now, rpfRouter, rpfFrom }));
+  }, [rpfShown, rpfRouter, rpfFrom]);
   const copies = switchCopies(rp, !broken);
   const brokenSummary = switchSummary(false);
 
@@ -264,7 +338,6 @@ function PimLesson() {
             '最初のパケットが届くと、ラストホップルータは送信元のアドレスを知り、切り替えができます。自分から送信元に向けて、自分の最短経路に沿って (S,G) の Join を送り、そのあと共有ツリーからはその送信元を外す（Prune する）のです。',
           )}
         </p>
-        <Topology rp={DEFAULT_RP} tree={null} />
         <p style={{ margin: 0, fontSize: 13, color: 'var(--netlab-text-secondary)' }}>
           {t(
             'Each link’s cost is also its one-way delay in ms, and unicast routing takes the path with the lowest total cost.',
@@ -273,71 +346,47 @@ function PimLesson() {
         </p>
       </div>
 
-      <div style={LESSON_CARD} data-testid="pim-predict">
-        <div style={LESSON_LABEL}>{t('Predict first', 'まず予想')}</div>
-        <p style={{ margin: '0 0 8px', lineHeight: 1.7 }}>
-          {t(
-            'R5, R6 and R7 have all switched to the source tree. Whose traffic still passes through the RP router R3?',
-            'R5・R6・R7 がすべて送信元ツリーに切り替えました。まだ RP のルータ R3 を通っているのは、どの受信者の通信？',
-          )}
-        </p>
-        <div
-          role="radiogroup"
-          aria-label={t('Your prediction', '予想')}
-          style={{ display: 'grid', gap: 6 }}
-        >
-          {ANSWERS.map((answer) => (
-            <button
-              key={answer}
-              type="button"
-              role="radio"
-              aria-checked={guess === answer}
-              data-testid={`pim-guess-${answer}`}
-              disabled={revealed}
-              onClick={() => setGuess(answer)}
-              style={{ ...lessonChoice(guess === answer), textAlign: 'left', minHeight: 44 }}
-            >
-              {predictionMark(answer, guess, truth, revealed)}
-              {answerName(answer)}
-            </button>
-          ))}
-        </div>
-        {revealed ? (
-          <p
-            data-testid="pim-reveal"
-            data-right={String(guess === truth)}
-            role="status"
-            style={{ margin: '8px 0 0', lineHeight: 1.7 }}
-          >
-            <strong>
-              {guess === truth
-                ? t('As you predicted. ', '予想どおりです。')
-                : t('Not what you predicted. ', '予想とちがいました。')}
-            </strong>
-            {t(
-              `Only ${askedViaRp.join(', ')}. After the switch each receiver gets the traffic on its own shortest path from the source, and the RP has no special role on that tree. R5’s path is ${route(r5After.path)} (${r5After.delayMs} ms) instead of ${route(r5Before.path)} (${r5Before.delayMs} ms). R6’s shortest path to the source happens to run through R3, so its traffic still crosses that router — now on the (S,G) tree, not because R3 is the RP.`,
-              `${askedViaRp.join('、')} だけです。切り替えたあとは、各受信者が送信元からの自分の最短経路で通信を受け取り、そのツリーでは RP に特別な役目はありません。R5 の経路は ${route(r5Before.path)}（${r5Before.delayMs} ms）から ${route(r5After.path)}（${r5After.delayMs} ms）に変わります。R6 は送信元への最短経路がたまたま R3 を通るので、通信はいまも R3 を通ります。ただし R3 が RP だからではなく、(S,G) ツリーの途中にあるからです。`,
-            )}
-          </p>
-        ) : (
-          <button
-            type="button"
-            data-testid="pim-reveal-button"
-            disabled={!guess}
-            style={{
-              ...(guess ? LESSON_TEAL_BUTTON : LESSON_TEAL_BUTTON_DISABLED),
-              marginTop: 8,
-            }}
-            onClick={() => setRevealed(true)}
-          >
-            {guess
-              ? t('Build both trees', '2 つのツリーを作る')
-              : t('Predict first', '先に予想を選んでください')}
-          </button>
-        )}
+      <PredictAndSend
+        prefix="pim"
+        questions={[
+          {
+            id: 'via-rp',
+            question: {
+              en: 'R5, R6 and R7 have all switched to the source tree. Whose traffic still passes through the RP router R3?',
+              ja: 'R5・R6・R7 がすべて送信元ツリーに切り替えました。まだ RP のルータ R3 を通っているのは、どの受信者の通信？',
+            },
+            options: ANSWERS.map((id) => ({
+              id,
+              label: { en: answerName(id), ja: answerName(id) },
+            })),
+            answer: revealed ? truth : undefined,
+          },
+        ]}
+        sendLabel={{ en: 'Send on the source tree', ja: '送信元ツリーで送る' }}
+        onSend={() => {
+          setRun((now) => (now ?? 0) + 1);
+          showDiagram('pim-flight');
+        }}
+        onAgain={() => setRun(null)}
+        revealed={revealed}
+        sending={run !== null && flight.moving}
+        why={{
+          en: `Only ${askedViaRp.join(', ')}. After the switch each receiver gets the traffic on its own shortest path from the source, and the RP has no special role on that tree. R5’s path is ${route(r5After.path)} (${r5After.delayMs} ms) instead of ${route(r5Before.path)} (${r5Before.delayMs} ms). R6’s shortest path to the source happens to run through R3, so its traffic still crosses that router — now on the (S,G) tree, not because R3 is the RP.`,
+          ja: `${askedViaRp.join('、')} だけです。切り替えたあとは、各受信者が送信元からの自分の最短経路で通信を受け取り、そのツリーでは RP に特別な役目はありません。R5 の経路は ${route(r5Before.path)}（${r5Before.delayMs} ms）から ${route(r5After.path)}（${r5After.delayMs} ms）に変わります。R6 は送信元への最短経路がたまたま R3 を通るので、通信はいまも R3 を通ります。ただし R3 が RP だからではなく、(S,G) ツリーの途中にあるからです。`,
+        }}
+      />
+      <div style={LESSON_CARD} data-testid="pim-send-map">
+        <Topology
+          rp={DEFAULT_RP}
+          tree={revealed ? asked : null}
+          flows={asked.deliveries.map((d) => d.path)}
+          progress={flight.progress}
+          moving={flight.moving}
+          testId="pim-flight"
+        />
       </div>
 
-      {revealed ? (
+      {unlocked ? (
         <div style={LESSON_CARD} data-testid="pim-trees" data-broken={String(broken)}>
           <div style={LESSON_LABEL}>{t('Before and after the switch', '切り替えの前と後')}</div>
           {broken ? (
@@ -370,8 +419,11 @@ function PimLesson() {
                   role="tab"
                   aria-selected={rp === choice}
                   data-testid={`pim-rp-${choice}`}
-                  disabled={broken}
-                  onClick={() => setRp(choice)}
+                  disabled={broken || (rpRun !== null && rpFlight.moving)}
+                  onClick={() => {
+                    setRp(choice);
+                    setRpRun(null);
+                  }}
                   style={{ ...lessonChoice(rp === choice), minHeight: 44 }}
                 >
                   {rp === choice ? '✓ ' : ''}
@@ -380,87 +432,132 @@ function PimLesson() {
               ))}
             </div>
           </div>
-          <div
-            role="tablist"
-            aria-label={t('Tree to draw', '描くツリー')}
-            style={{ display: 'flex', gap: 6, flexWrap: 'wrap', marginTop: 8 }}
-          >
-            {VIEWS.map((v) => (
-              <button
-                key={v}
-                type="button"
-                role="tab"
-                aria-selected={view === v}
-                data-testid={`pim-view-${v}`}
-                onClick={() => setView(v)}
-                style={{ ...lessonChoice(view === v), minHeight: 44 }}
+          {broken ? null : (
+            <div style={{ marginTop: 8 }}>
+              <PredictAndSend
+                key={rp}
+                prefix="pim-slow"
+                questions={[
+                  {
+                    id: 'last',
+                    question: {
+                      en: `RP on ${rp}, before the switch: every packet goes R1 → ${rp} → down the shared tree. Which receiver gets it last?`,
+                      ja: `RP は ${rp}、切り替え前：パケットはすべて R1 → ${rp} → 共有ツリーを下ります。最後に届くのはどの受信者？`,
+                    },
+                    options: RECEIVERS.map((id) => ({ id, label: { en: id, ja: id } })),
+                    answer: treesShown ? slowestReceiver(rp).receiver : undefined,
+                  },
+                ]}
+                sendLabel={{ en: 'Send down the shared tree', ja: '共有ツリーで送る' }}
+                onSend={() => {
+                  setRpRun((now) => (now ?? 0) + 1);
+                  showDiagram('pim-shared-send');
+                }}
+                onAgain={() => setRpRun(null)}
+                revealed={treesShown}
+                sending={rpRun !== null && rpFlight.moving}
+                why={{
+                  en: `${slowestReceiver(rp).receiver}, after ${slowestReceiver(rp).delayMs} ms (${before.deliveries.map((d) => `${d.receiver} ${d.delayMs} ms`).join(', ')}). On the shared tree a packet first goes to the RP and then along each receiver’s join path, so a receiver far from the RP waits even if it is close to the source.`,
+                  ja: `${slowestReceiver(rp).receiver} で、${slowestReceiver(rp).delayMs} ms かかります（${before.deliveries.map((d) => `${d.receiver} ${d.delayMs} ms`).join('、')}）。共有ツリーでは、パケットはまず RP へ行き、そこから各受信者の Join の道を下ります。だから送信元に近くても、RP から遠い受信者は待たされます。`,
+                }}
+              />
+            </div>
+          )}
+          {treesShown ? null : (
+            <Topology
+              rp={rp}
+              tree={null}
+              flows={before.deliveries.map((d) => d.path)}
+              progress={rpFlight.progress}
+              moving={rpFlight.moving}
+              testId="pim-shared-send"
+            />
+          )}
+          {treesShown ? (
+            <>
+              <div
+                role="tablist"
+                aria-label={t('Tree to draw', '描くツリー')}
+                style={{ display: 'flex', gap: 6, flexWrap: 'wrap', marginTop: 8 }}
               >
-                {view === v ? '✓ ' : ''}
-                {viewName(v)}
-              </button>
-            ))}
-          </div>
-          <Topology rp={view === 'ssm' ? null : rp} tree={shown} />
-          <div style={{ overflowX: 'auto' }}>
-            <table style={{ width: '100%', borderCollapse: 'collapse' }}>
-              <thead>
-                <tr style={{ textAlign: 'left', color: 'var(--netlab-text-secondary)' }}>
-                  <th style={cell}>{t('Receiver', '受信者')}</th>
-                  <th style={cell}>{t('Shared tree: path', '共有ツリーの経路')}</th>
-                  <th style={cell}>{t('Delay', '遅延')}</th>
-                  <th style={cell}>{t('Source tree: path', '送信元ツリーの経路')}</th>
-                  <th style={cell}>{t('Delay', '遅延')}</th>
-                  {broken ? (
-                    <th style={cell}>{t('Copies at the switch', '切り替え時のコピー数')}</th>
-                  ) : null}
-                </tr>
-              </thead>
-              <tbody>
-                {RECEIVERS.map((receiver, i) => {
-                  const b = before.deliveries[i]!;
-                  const a = after.deliveries[i]!;
-                  return (
-                    <tr
-                      key={receiver}
-                      data-testid={`pim-row-${receiver}`}
-                      data-before={b.delayMs}
-                      data-after={a.delayMs}
-                      data-via-rp={String(a.viaRp)}
-                    >
-                      <td style={mono}>{receiver}</td>
-                      <td style={mono}>{route(b.path)}</td>
-                      <td style={mono}>{`${b.delayMs} ms`}</td>
-                      <td style={mono}>{route(a.path)}</td>
-                      <td style={mono}>{`${a.delayMs} ms`}</td>
+                {VIEWS.map((v) => (
+                  <button
+                    key={v}
+                    type="button"
+                    role="tab"
+                    aria-selected={view === v}
+                    data-testid={`pim-view-${v}`}
+                    onClick={() => setView(v)}
+                    style={{ ...lessonChoice(view === v), minHeight: 44 }}
+                  >
+                    {view === v ? '✓ ' : ''}
+                    {viewName(v)}
+                  </button>
+                ))}
+              </div>
+              <Topology rp={view === 'ssm' ? null : rp} tree={shown} />
+              <div style={{ overflowX: 'auto' }}>
+                <table style={{ width: '100%', borderCollapse: 'collapse' }}>
+                  <thead>
+                    <tr style={{ textAlign: 'left', color: 'var(--netlab-text-secondary)' }}>
+                      <th style={cell}>{t('Receiver', '受信者')}</th>
+                      <th style={cell}>{t('Shared tree: path', '共有ツリーの経路')}</th>
+                      <th style={cell}>{t('Delay', '遅延')}</th>
+                      <th style={cell}>{t('Source tree: path', '送信元ツリーの経路')}</th>
+                      <th style={cell}>{t('Delay', '遅延')}</th>
                       {broken ? (
-                        <td
-                          style={mono}
-                          data-testid={`pim-row-${receiver}-copies`}
-                          data-copies={copies[i]!.copies}
-                        >
-                          {t(
-                            `${copies[i]!.copies} (from ${copies[i]!.arrivals.join(', ')})`,
-                            `${copies[i]!.copies}（${copies[i]!.arrivals.join('・')} から）`,
-                          )}
-                        </td>
+                        <th style={cell}>{t('Copies at the switch', '切り替え時のコピー数')}</th>
                       ) : null}
                     </tr>
-                  );
-                })}
-              </tbody>
-            </table>
-          </div>
-          <p
-            data-testid="pim-links"
-            data-before-links={before.links.length}
-            data-after-links={after.links.length}
-            style={{ margin: '8px 0 0', lineHeight: 1.7 }}
-          >
-            {t(
-              `Links carrying the group: ${before.links.length} (cost ${before.linkCost}) on the shared tree, ${after.links.length} (cost ${after.linkCost}) on the source tree. Total delay to the three receivers: ${before.deliveries.reduce((s, d) => s + d.delayMs, 0)} ms before, ${after.deliveries.reduce((s, d) => s + d.delayMs, 0)} ms after.`,
-              `グループの通信が流れるリンク：共有ツリーで ${before.links.length} 本（コスト ${before.linkCost}）、送信元ツリーで ${after.links.length} 本（コスト ${after.linkCost}）。3 受信者への遅延の合計：切り替え前 ${before.deliveries.reduce((s, d) => s + d.delayMs, 0)} ms、切り替え後 ${after.deliveries.reduce((s, d) => s + d.delayMs, 0)} ms。`,
-            )}
-          </p>
+                  </thead>
+                  <tbody>
+                    {RECEIVERS.map((receiver, i) => {
+                      const b = before.deliveries[i]!;
+                      const a = after.deliveries[i]!;
+                      return (
+                        <tr
+                          key={receiver}
+                          data-testid={`pim-row-${receiver}`}
+                          data-before={b.delayMs}
+                          data-after={a.delayMs}
+                          data-via-rp={String(a.viaRp)}
+                        >
+                          <td style={mono}>{receiver}</td>
+                          <td style={mono}>{route(b.path)}</td>
+                          <td style={mono}>{`${b.delayMs} ms`}</td>
+                          <td style={mono}>{route(a.path)}</td>
+                          <td style={mono}>{`${a.delayMs} ms`}</td>
+                          {broken ? (
+                            <td
+                              style={mono}
+                              data-testid={`pim-row-${receiver}-copies`}
+                              data-copies={copies[i]!.copies}
+                            >
+                              {t(
+                                `${copies[i]!.copies} (from ${copies[i]!.arrivals.join(', ')})`,
+                                `${copies[i]!.copies}（${copies[i]!.arrivals.join('・')} から）`,
+                              )}
+                            </td>
+                          ) : null}
+                        </tr>
+                      );
+                    })}
+                  </tbody>
+                </table>
+              </div>
+              <p
+                data-testid="pim-links"
+                data-before-links={before.links.length}
+                data-after-links={after.links.length}
+                style={{ margin: '8px 0 0', lineHeight: 1.7 }}
+              >
+                {t(
+                  `Links carrying the group: ${before.links.length} (cost ${before.linkCost}) on the shared tree, ${after.links.length} (cost ${after.linkCost}) on the source tree. Total delay to the three receivers: ${before.deliveries.reduce((s, d) => s + d.delayMs, 0)} ms before, ${after.deliveries.reduce((s, d) => s + d.delayMs, 0)} ms after.`,
+                  `グループの通信が流れるリンク：共有ツリーで ${before.links.length} 本（コスト ${before.linkCost}）、送信元ツリーで ${after.links.length} 本（コスト ${after.linkCost}）。3 受信者への遅延の合計：切り替え前 ${before.deliveries.reduce((s, d) => s + d.delayMs, 0)} ms、切り替え後 ${after.deliveries.reduce((s, d) => s + d.delayMs, 0)} ms。`,
+                )}
+              </p>
+            </>
+          ) : null}
           <p style={{ margin: '8px 0 0', fontSize: 13, color: 'var(--netlab-text-secondary)' }}>
             {t(
               'Try the RP on R6: while R1 still sends in Register messages, traffic for R5 and R7 climbs up to R6 and comes back down the same link, because the shared tree must pass the RP. An RP placed off the receivers’ paths costs delay until the switch. Many routers switch as soon as the first packet arrives; the switch is the last-hop router’s choice, not a rule of the protocol.',
@@ -470,7 +567,7 @@ function PimLesson() {
         </div>
       ) : null}
 
-      {revealed ? (
+      {unlocked ? (
         <RuleBreak
           id={ruleBreak.id}
           rule={ruleBreak.rule}
@@ -486,7 +583,7 @@ function PimLesson() {
         />
       ) : null}
 
-      {revealed ? (
+      {unlocked ? (
         <div style={LESSON_CARD} data-testid="pim-rpf">
           <div style={LESSON_LABEL}>{t('The RPF check', 'RPF チェック')}</div>
           {broken ? (
@@ -523,7 +620,11 @@ function PimLesson() {
                 role="tab"
                 aria-selected={rpfTree === mode}
                 data-testid={`pim-rpf-tree-${mode}`}
-                onClick={() => setRpfTree(mode)}
+                disabled={rpfRun !== null && rpfFlight.moving}
+                onClick={() => {
+                  setRpfTree(mode);
+                  setRpfRun(null);
+                }}
                 style={{ ...lessonChoice(rpfTree === mode), minHeight: 44 }}
               >
                 {rpfTree === mode ? '✓ ' : ''}
@@ -545,9 +646,11 @@ function PimLesson() {
                 role="tab"
                 aria-selected={rpfRouter === router}
                 data-testid={`pim-rpf-router-${router}`}
+                disabled={rpfRun !== null && rpfFlight.moving}
                 onClick={() => {
                   setRpfRouter(router);
                   setRpfFrom(neighbours(router)[0]!);
+                  setRpfRun(null);
                 }}
                 style={{ ...lessonChoice(rpfRouter === router), minHeight: 44 }}
               >
@@ -575,7 +678,11 @@ function PimLesson() {
                 role="tab"
                 aria-selected={rpfFrom === from}
                 data-testid={`pim-rpf-from-${from}`}
-                onClick={() => setRpfFrom(from)}
+                disabled={rpfRun !== null && rpfFlight.moving}
+                onClick={() => {
+                  setRpfFrom(from);
+                  setRpfRun(null);
+                }}
                 style={{ ...lessonChoice(rpfFrom === from), minHeight: 44 }}
               >
                 {rpfFrom === from ? '✓ ' : ''}
@@ -583,27 +690,85 @@ function PimLesson() {
               </button>
             ))}
           </div>
-          <p
-            data-testid="pim-rpf-result"
-            data-accepted={String(rpf.accepted)}
-            data-rpf={rpf.rpfNeighbour ?? ''}
-            style={{ margin: '8px 0 0', fontWeight: 700, lineHeight: 1.7 }}
-          >
-            {rpf.rpfNeighbour === null
-              ? t(
-                  `${rpfRouter} is the RP itself: it is the root of the shared tree and gets the source’s traffic from R1 (Register, then an (S,G) branch).`,
-                  `${rpfRouter} は RP そのものです。共有ツリーの根で、送信元の通信は R1 から（Register、そのあと (S,G) の枝で）受け取ります。`,
-                )
-              : rpf.accepted
+          {rpf.rpfNeighbour === null ? null : (
+            <div style={{ marginTop: 8 }}>
+              <PredictAndSend
+                key={`${rpfTree}-${rpfRouter}-${rpfFrom}`}
+                prefix="pim-rpf"
+                questions={[
+                  {
+                    id: 'copy',
+                    question: {
+                      en: `A copy reaches ${rpfRouter} from ${rpfFrom}. Does ${rpfRouter} accept it?`,
+                      ja: `コピーが ${rpfFrom} から ${rpfRouter} に届きます。${rpfRouter} は受け入れる？`,
+                    },
+                    options: [
+                      {
+                        id: 'accepted',
+                        label: { en: 'Accepted and forwarded', ja: '受け入れて転送する' },
+                      },
+                      { id: 'dropped', label: { en: 'Dropped', ja: '捨てる' } },
+                    ],
+                    answer: rpfShown ? (rpf.accepted ? 'accepted' : 'dropped') : undefined,
+                  },
+                ]}
+                sendLabel={{ en: 'Send the copy', ja: 'コピーを送る' }}
+                onSend={() => {
+                  setRpfRun((now) => (now ?? 0) + 1);
+                  showDiagram('pim-rpf-flight');
+                }}
+                onAgain={() => setRpfRun(null)}
+                revealed={rpfShown}
+                sending={rpfRun !== null && rpfFlight.moving}
+                why={
+                  rpf.accepted
+                    ? {
+                        en: `Accepted: ${rpfRouter} would itself reach ${rpfTree === 'source' ? 'the source' : `the RP ${rp}`} through ${rpf.rpfNeighbour}, and the copy came from ${rpfFrom}, so it passes the RPF check.`,
+                        ja: `受け入れます。${rpfRouter} 自身が${rpfTree === 'source' ? '送信元' : ` RP の ${rp} `}へ向かうときに使う隣は ${rpf.rpfNeighbour} で、コピーも ${rpfFrom} から来たので、RPF チェックに通ります。`,
+                      }
+                    : {
+                        en: `Dropped: ${rpfRouter} would reach ${rpfTree === 'source' ? 'the source' : `the RP ${rp}`} through ${rpf.rpfNeighbour}, not ${rpfFrom}. A copy from any other neighbour fails the RPF check, whatever its group.`,
+                        ja: `捨てます。${rpfRouter} が${rpfTree === 'source' ? '送信元' : ` RP の ${rp} `}へ向かう隣は ${rpf.rpfNeighbour} で、${rpfFrom} ではありません。ほかの隣から来たコピーは、どのグループでも RPF チェックに落ちます。`,
+                      }
+                }
+              />
+              <FlightChain
+                testId="pim-rpf-flight"
+                nodes={[
+                  { id: rpfFrom, label: rpfFrom },
+                  { id: rpfRouter, label: rpfRouter },
+                ]}
+                path={[0, 1]}
+                dropped={!rpf.accepted}
+                progress={rpfFlight.progress}
+                moving={rpfFlight.moving}
+                label={`(${SOURCE_IP}, ${ASM_GROUP})`}
+              />
+            </div>
+          )}
+          {rpf.rpfNeighbour === null || rpfShown ? (
+            <p
+              data-testid="pim-rpf-result"
+              data-accepted={String(rpf.accepted)}
+              data-rpf={rpf.rpfNeighbour ?? ''}
+              style={{ margin: '8px 0 0', fontWeight: 700, lineHeight: 1.7 }}
+            >
+              {rpf.rpfNeighbour === null
                 ? t(
-                    `Accepted: ${rpfRouter} reaches ${rpfTree === 'source' ? 'the source' : 'the RP'} through ${rpf.rpfNeighbour}, and the copy came from ${rpfFrom}.`,
-                    `受け入れます。${rpfRouter} は ${rpf.rpfNeighbour} を通って${rpfTree === 'source' ? '送信元' : ' RP '}へ向かい、コピーも ${rpfFrom} から届きました。`,
+                    `${rpfRouter} is the RP itself: it is the root of the shared tree and gets the source’s traffic from R1 (Register, then an (S,G) branch).`,
+                    `${rpfRouter} は RP そのものです。共有ツリーの根で、送信元の通信は R1 から（Register、そのあと (S,G) の枝で）受け取ります。`,
                   )
-                : t(
-                    `Dropped: ${rpfRouter} reaches ${rpfTree === 'source' ? 'the source' : 'the RP'} through ${rpf.rpfNeighbour}, but the copy came from ${rpfFrom}.`,
-                    `捨てます。${rpfRouter} は ${rpf.rpfNeighbour} を通って${rpfTree === 'source' ? '送信元' : ' RP '}へ向かうのに、コピーは ${rpfFrom} から届きました。`,
-                  )}
-          </p>
+                : rpf.accepted
+                  ? t(
+                      `Accepted: ${rpfRouter} reaches ${rpfTree === 'source' ? 'the source' : 'the RP'} through ${rpf.rpfNeighbour}, and the copy came from ${rpfFrom}.`,
+                      `受け入れます。${rpfRouter} は ${rpf.rpfNeighbour} を通って${rpfTree === 'source' ? '送信元' : ' RP '}へ向かい、コピーも ${rpfFrom} から届きました。`,
+                    )
+                  : t(
+                      `Dropped: ${rpfRouter} reaches ${rpfTree === 'source' ? 'the source' : 'the RP'} through ${rpf.rpfNeighbour}, but the copy came from ${rpfFrom}.`,
+                      `捨てます。${rpfRouter} は ${rpf.rpfNeighbour} を通って${rpfTree === 'source' ? '送信元' : ' RP '}へ向かうのに、コピーは ${rpfFrom} から届きました。`,
+                    )}
+            </p>
+          ) : null}
           <p style={{ margin: '8px 0 0', lineHeight: 1.7 }}>
             {t(
               'This is what stops loops. The links R3–R5–R4–R7–R3 form a ring; if every router forwarded every copy it heard, copies would circle it for ever. With the RPF check each router takes the packet from exactly one neighbour, so the accepted copies form a tree. It also explains the switch: R5 accepts from R3 on the shared tree but from R4 on the source tree, which is why it joins the source tree before pruning the shared one.',
@@ -613,14 +778,15 @@ function PimLesson() {
         </div>
       ) : null}
 
-      {revealed ? (
+      {unlocked ? (
         <LessonChallenges
           lessonId="pim"
-          challenges={pimChallenges({ rp: beforeBreak ?? rp, rpfRouter, rpfFrom })}
+          challenges={pimChallenges(checked)}
+          pending={rpFlight.moving || rpfFlight.moving}
         />
       ) : null}
 
-      {revealed ? (
+      {unlocked ? (
         <div
           style={LESSON_CARD}
           data-testid="pim-ssm"

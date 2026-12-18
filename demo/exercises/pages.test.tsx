@@ -1,6 +1,15 @@
 /* @vitest-environment jsdom */
 import { act } from 'react';
 import { afterEach, describe, expect, it, vi } from 'vitest';
+import { createReviewStore } from '../../src/learning/review';
+import {
+  createEmptyProgress,
+  createMemoryProgressStorage,
+  progressStorageKey,
+  ProgressProvider,
+  type LearnerProgress,
+  type SafeProgressStorage,
+} from '../../src/progress';
 import { TEMPLATES as PACKET_TEMPLATES } from '../packet-lab/templates';
 import { ExerciseHubBody } from './ExerciseHub';
 import { ExercisePageBody } from './ExercisePage';
@@ -14,6 +23,7 @@ import {
 import { LevelPageBody } from './LevelPage';
 import { PlacementPageBody } from './PlacementPage';
 import { ReportPageBody } from './ReportPage';
+import { createAttemptStore, type AttemptStore } from './store/attemptStore';
 import { EXERCISE_LEVELS, explain, headline, levelSummary } from './store/estimate';
 import { postSet } from './store/studyCycle';
 import { attempt, clearingRun, failed, solved, solvedRun } from './store/testSupport';
@@ -371,6 +381,37 @@ describe('placement', () => {
   });
 });
 
+// TC-3784
+describe('placement across a reload', () => {
+  it('opens where the learner was: the same exercise, the same count, and the answers so far', async () => {
+    const storage = createMemoryProgressStorage();
+    const open = () => createAttemptStore({ learnerId: 'local-test', storage, now: () => 9000 });
+    const first = open();
+    screen = render(<PlacementPageBody store={first} now={() => 9000} />);
+    await screen.click('placement-answer-no');
+    await screen.click('exercise-skip');
+    const onScreen = screen.get('exercise-panel').getAttribute('data-exercise-id');
+    expect(screen.get('placement-progress').textContent).toContain('2 問目');
+    screen.unmount();
+
+    // A reload: a new store over the same storage, a new page.
+    const second = open();
+    screen = render(<PlacementPageBody store={second} now={() => 9000} />);
+    expect(screen.find('placement-question')).toBeNull();
+    expect(screen.get('exercise-panel').getAttribute('data-exercise-id')).toBe(onScreen);
+    expect(screen.get('placement-progress').textContent).toContain('2 問目');
+
+    // The diagnostic goes on from there and ends as it would have.
+    await screen.click('exercise-skip');
+    expect(screen.get('placement-result').getAttribute('data-level')).toBe('0');
+    expect(second.getState().placement).toEqual({ level: 0, exercises: 2, completedAt: 9000 });
+    // Once over, the next visit asks the opening question again.
+    screen.unmount();
+    screen = render(<PlacementPageBody store={open()} now={() => 9000} />);
+    expect(screen.find('placement-question')).not.toBeNull();
+  });
+});
+
 // TC-512
 describe('the report', () => {
   it('shows each level, a cycle as before → after per kind of task, and clears only after a yes', async () => {
@@ -673,6 +714,73 @@ describe('the record page and levels without exercises', () => {
     await loadFile(view, SAVED());
     await view.until(() => view.find('report-load-confirm') !== null);
     await view.click('report-load-yes');
+    expect(store.getState().attempts).toHaveLength(clearingRun(1).length);
+  });
+
+  /** The record page in a browser whose course, tests and concept checks live in `storage`. */
+  const recordPage = (store: AttemptStore, storage: SafeProgressStorage) =>
+    render(
+      <ProgressProvider learnerId="local-test" storage={storage}>
+        <ReportPageBody store={store} reviewStore={createReviewStore(storage)} />
+      </ProgressProvider>,
+    );
+  const courseRecord = (storage: SafeProgressStorage) => {
+    const raw = storage.get(progressStorageKey('local-test'));
+    return raw.ok && raw.value ? (JSON.parse(raw.value) as LearnerProgress) : null;
+  };
+
+  it('TC-3786: one file carries the exercises, the course and tests, and the concept-check reviews', async () => {
+    const here = createMemoryProgressStorage();
+    createReviewStore(here).save({ 'arp:q1': { box: 3, dueAt: 5000 } });
+    const completion = {
+      kind: 'tutorial' as const,
+      id: 'course:step-1',
+      completedAt: '2026-01-01T00:00:00.000Z',
+    };
+    here.set(
+      progressStorageKey('local-test'),
+      JSON.stringify({ ...createEmptyProgress('local-test'), completions: [completion] }),
+    );
+    let copied = '';
+    Object.defineProperty(navigator, 'clipboard', {
+      configurable: true,
+      value: { writeText: (text: string) => ((copied = text), Promise.resolve()) },
+    });
+    screen = recordPage(storeWith(clearingRun(1)), here);
+    expect(screen.get('report-export').textContent).toContain('理解度チェック');
+    expect(screen.get('report-export').textContent).not.toContain('入りません');
+    await screen.click('report-copy');
+    await screen.until(() => copied !== '');
+    screen.unmount();
+
+    // Another browser: nothing in it yet.
+    const there = createMemoryProgressStorage();
+    const store = testStore();
+    screen = recordPage(store, there);
+    const view = screen;
+    await loadFile(view, copied);
+    await view.until(() => view.get('report-load-status').textContent !== '');
+    expect(store.getState().attempts).toHaveLength(clearingRun(1).length);
+    expect(createReviewStore(there).load()).toEqual({ 'arp:q1': { box: 3, dueAt: 5000 } });
+    expect(courseRecord(there)?.completions.map((entry) => entry.id)).toEqual(['course:step-1']);
+    expect(view.get('report-load-status').textContent).toContain('理解度チェック');
+  });
+
+  it('TC-3787: a file saved by an older version still loads, and leaves the rest as it was', async () => {
+    const here = createMemoryProgressStorage();
+    createReviewStore(here).save({ 'dns:q2': { box: 2, dueAt: 7000 } });
+    const store = testStore();
+    screen = recordPage(store, here);
+    const view = screen;
+    // Version 1 files hold the exercises only.
+    await loadFile(view, SAVED());
+    await view.until(() => view.get('report-load-status').textContent !== '');
+    expect(store.getState().attempts).toHaveLength(clearingRun(1).length);
+    expect(createReviewStore(here).load()).toEqual({ 'dns:q2': { box: 2, dueAt: 7000 } });
+    expect(view.get('report-load-status').textContent).not.toContain('理解度チェック');
+    // A file from a version after this one changes nothing.
+    await loadFile(view, JSON.stringify({ version: 3, attempts: [], cycles: [] }));
+    await view.until(() => view.get('report-load-status').textContent!.includes('新しい版'));
     expect(store.getState().attempts).toHaveLength(clearingRun(1).length);
   });
 

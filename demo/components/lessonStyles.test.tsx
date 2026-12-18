@@ -3,7 +3,7 @@ import { afterFirstDrop } from '../networking/l4s';
 import { act } from 'react';
 import { createRoot, type Root } from 'react-dom/client';
 import { MemoryRouter } from 'react-router-dom';
-import { afterEach, describe, expect, it } from 'vitest';
+import { afterEach, describe, expect, it, vi } from 'vitest';
 import AnycastDemo from '../networking/AnycastDemo';
 import L4sDemo from '../networking/L4sDemo';
 import ModernWifiDemo from '../networking/ModernWifiDemo';
@@ -38,10 +38,28 @@ describe('lesson legends name a line style, not a theme colour (TC-2337)', () =>
     root = null;
     container = null;
     window.localStorage.removeItem('netlab-locale');
+    vi.unstubAllGlobals();
   });
 
+  /** The Wi-Fi lesson sends a packet first; with reduced motion it lands at once. */
+  function reduceMotion(): void {
+    vi.stubGlobal('matchMedia', (query: string) => ({
+      matches: query.includes('reduce'),
+      media: query,
+      addEventListener: () => undefined,
+      removeEventListener: () => undefined,
+      addListener: () => undefined,
+      removeListener: () => undefined,
+    }));
+  }
+
   /** Render a lesson in `locale`, choose its first prediction and reveal the answer. */
-  function revealed(Lesson: () => JSX.Element, prefix: string, locale: 'en' | 'ja'): string {
+  function revealed(
+    Lesson: () => JSX.Element,
+    prefix: string,
+    locale: 'en' | 'ja',
+    revealId = `${prefix}-reveal-button`,
+  ): string {
     if (locale === 'ja') window.localStorage.setItem('netlab-locale', 'ja');
     container = document.createElement('div');
     document.body.appendChild(container);
@@ -56,9 +74,7 @@ describe('lesson legends name a line style, not a theme colour (TC-2337)', () =>
     const guess = container.querySelector<HTMLButtonElement>(`[data-testid^="${prefix}-guess-"]`);
     expect(guess).not.toBeNull();
     act(() => guess!.click());
-    const reveal = container.querySelector<HTMLButtonElement>(
-      `[data-testid="${prefix}-reveal-button"]`,
-    );
+    const reveal = container.querySelector<HTMLButtonElement>(`[data-testid="${revealId}"]`);
     expect(reveal?.disabled).toBe(false);
     act(() => reveal!.click());
     return container.textContent ?? '';
@@ -79,13 +95,15 @@ describe('lesson legends name a line style, not a theme colour (TC-2337)', () =>
   });
 
   it('the Wi-Fi airtime legend names the parts of a bar, not their colours', () => {
-    const en = revealed(ModernWifiDemo, 'wifi', 'en');
+    reduceMotion();
+    const en = revealed(ModernWifiDemo, 'wifi', 'en', 'wifi-send');
     expect(en).toContain('Left part of each bar: overhead; right part: data.');
     expect(en).not.toMatch(/cyan/i);
   });
 
   it('the Wi-Fi airtime legend names the parts of a bar in Japanese', () => {
-    const ja = revealed(ModernWifiDemo, 'wifi', 'ja');
+    reduceMotion();
+    const ja = revealed(ModernWifiDemo, 'wifi', 'ja', 'wifi-send');
     expect(ja).toContain('各バーの左側はオーバーヘッド、右側はデータです。');
     expect(ja).not.toContain('水色');
   });

@@ -109,3 +109,9 @@ export function runCongestionTry(settings: CongestionTrySettings): CongestionTry
   }
   return rounds;
 }
+
+/** How the sender learns of the loss in the chosen round (REQ-716), from the model run. */
+export function tryAnswer(settings: CongestionTrySettings): CongestionTryRound['outcome'] {
+  if (settings.lossRound === null) return 'acked';
+  return runCongestionTry(settings)[settings.lossRound - 1]?.outcome ?? 'acked';
+}

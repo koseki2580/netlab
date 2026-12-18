@@ -1133,7 +1133,7 @@ function OspfConvergenceInner({
             </div>
 
             <div style={{ minHeight: 0 }}>
-              <PacketTimeline />
+              <PacketTimeline holdUnreached />
             </div>
             {isNarrow && (
               <div style={{ padding: 12 }}>

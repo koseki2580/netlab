@@ -8,9 +8,15 @@ test('TC-2129: mail falls back to mx2 when mx1 is down, and a forwarded message 
   demoPage,
 }) => {
   await demoPage.goto('/networking/email');
+  // Where the message goes waits for a prediction and a send (REQ-717).
+  await expect(page.getByTestId('mail-delivered')).toHaveCount(0);
+  await page.getByTestId('mail-mx-guess-mx1').click();
+  await page.getByTestId('mail-mx-send').click();
   await expect(page.getByTestId('mail-delivered')).toHaveAttribute('data-host', 'mx1.example.org');
   await expect(page.getByTestId('mail-delivered')).toHaveAttribute('data-attempts', '1');
   await page.getByTestId('mail-mx-toggle-mx1').click();
+  await page.getByTestId('mail-mx-guess-mx2').click();
+  await page.getByTestId('mail-mx-send').click();
   await expect(page.getByTestId('mail-delivered')).toHaveAttribute('data-host', 'mx2.example.org');
   await expect(page.getByTestId('mail-delivered')).toHaveAttribute('data-attempts', '2');
   await expect(page.getByTestId('mail-transcript')).toContainText('220 mx2.example.org ESMTP');
@@ -48,10 +54,16 @@ test('TC-3117: after the reveal, switching mx1 off reaches the backup-MX challen
   await page.getByTestId('challenge-backup-mx-hint-button').click();
   await expect(page.getByTestId('challenge-backup-mx-hint')).toBeVisible();
   await page.getByTestId('mail-mx-toggle-mx2').click();
+  await page.getByTestId('mail-mx-guess-mx1').click();
+  await page.getByTestId('mail-mx-send').click();
   await expect(page.getByTestId('mail-delivered')).toHaveAttribute('data-host', 'mx1.example.org');
   await expect(first).toHaveAttribute('data-reached', 'false');
   await page.getByTestId('mail-mx-toggle-mx2').click();
   await page.getByTestId('mail-mx-toggle-mx1').click();
+  // Not ticked while the result is hidden (REQ-717).
+  await expect(first).toHaveAttribute('data-reached', 'false');
+  await page.getByTestId('mail-mx-guess-mx2').click();
+  await page.getByTestId('mail-mx-send').click();
   await expect(page.getByTestId('mail-delivered')).toHaveAttribute('data-host', 'mx2.example.org');
   await expect(first).toHaveAttribute('data-reached', 'true');
   await expect(page.getByTestId('challenge-backup-mx-why')).toContainText('2 回目の試行');

@@ -96,6 +96,33 @@ export function draftFields(fields: readonly PacketField[], entered: Entered): F
     .map((field) => field.id);
 }
 
+/**
+ * The boxes left empty, and the questions not answered (REQ-759): an answer
+ * given in part is not judged, as an unfinished value is not. A mark (a flag)
+ * is never empty: it is set or clear.
+ */
+export function missingParts(
+  exercise: PacketExercise,
+  draft: Draft,
+): { readonly fields: FieldId[]; readonly questions: string[] } {
+  const fields = editable(exercise)?.fields ?? [];
+  return {
+    fields: fields
+      .filter((field) => {
+        if (field.input.kind === 'flag') return false;
+        const entered = draft.values[field.id];
+        return entered === undefined || (typeof entered === 'string' && entered.trim() === '');
+      })
+      .map((field) => field.id),
+    questions:
+      exercise.kind === 'read-packet'
+        ? exercise.questions
+            .filter((question) => draft.picks[question.id] === undefined)
+            .map((question) => question.id)
+        : [],
+  };
+}
+
 /** The rows of a fragment table that are not yet numbers (counted from 1). */
 export function draftRows(exercise: PacketExercise, rows: readonly FragmentDraft[]): number[] {
   if (exercise.kind !== 'fragment') return [];

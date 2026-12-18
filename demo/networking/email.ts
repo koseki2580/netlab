@@ -58,6 +58,27 @@ export function deliver(records: readonly MxRecord[], down: ReadonlySet<string>)
   return { attempts, deliveredTo: null };
 }
 
+/** The MX question's choices (REQ-717): where Alice's server delivers the message. */
+export type MxAnswer = 'mx1' | 'mx2' | 'queue';
+
+export const MX_OPTIONS: readonly { id: MxAnswer; label: { en: string; ja: string } }[] = [
+  { id: 'mx1', label: { en: 'mx1.example.org takes it', ja: 'mx1.example.org が受け取る' } },
+  { id: 'mx2', label: { en: 'mx2.example.org takes it', ja: 'mx2.example.org が受け取る' } },
+  {
+    id: 'queue',
+    label: {
+      en: 'Neither: it stays in Alice’s server’s queue',
+      ja: 'どちらも受け取らず、Alice のサーバーのキューに残る',
+    },
+  },
+];
+
+/** Which choice a delivery is. */
+export function mxAnswer(delivery: Delivery): MxAnswer {
+  if (delivery.deliveredTo === null) return 'queue';
+  return delivery.deliveredTo.startsWith('mx1.') ? 'mx1' : 'mx2';
+}
+
 export interface SmtpLine {
   readonly from: 'server' | 'client';
   readonly text: string;

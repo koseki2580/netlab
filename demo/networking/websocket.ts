@@ -161,3 +161,12 @@ export function retry(request: ShopRequest): Retry {
   const twice = request.apply(once);
   return { once, twice, sameAfterRetry: JSON.stringify(once) === JSON.stringify(twice) };
 }
+
+/**
+ * The lesson's frame note (REQ-719): the same reason for masking in both
+ * languages, as RFC 6455 §5.3 and §10.3 give it, in plain words.
+ */
+export const FRAME_NOTE = {
+  en: 'The connection starts as an HTTP/1.1 GET with “Upgrade: websocket”; the server answers 101 Switching Protocols, and from then on both sides send frames (RFC 6455). A frame’s header always starts with 2 bytes. If the payload is 125 bytes or less, its length fits in 7 bits of that header; up to 65,535 bytes it takes 2 more bytes, and anything larger takes 8 more bytes. Frames from the client are also masked: the payload is mixed with a new random 4-byte key for each frame, carried in the header, and the server uses the key to undo it. So the bytes on the wire are not the bytes the page wrote, and a proxy on the way that does not know WebSocket does not read them as an HTTP request.',
+  ja: '接続は「Upgrade: websocket」付きの HTTP/1.1 の GET で始まり、サーバーが 101 Switching Protocols と答えると、そこから先は両方がフレームを送ります（RFC 6455）。フレームのヘッダーは最低 2 バイトです。ペイロードが 125 バイト以下なら長さはヘッダー内の 7 ビットで表し、65,535 バイト以下なら追加の 2 バイト、それより大きければ追加の 8 バイトを使います。クライアントから送るフレームはさらにマスクされます。フレームごとに新しいランダムな 4 バイトの鍵をヘッダーに入れ、ペイロードをその鍵で混ぜ、サーバーは同じ鍵で元に戻します。こうすると回線上のバイト列はページが書いたバイト列と同じにならないので、WebSocket を知らないプロキシが途中にあっても、それを HTTP のリクエストとして読むことはありません。',
+} as const;

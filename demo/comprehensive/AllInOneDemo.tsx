@@ -1,8 +1,15 @@
-import { useEffect, useRef, useState } from 'react';
+import { useState } from 'react';
 import DemoShell from '../DemoShell';
-import { NetlabProvider } from '../../src/components/NetlabProvider';
+import { NetlabProvider } from '../components/PhoneNetlabProvider';
 import { NetlabCanvas } from '../../src/components/NetlabCanvas';
-import { LessonCanvas, LessonNote, LessonPanel, LessonSplit } from '../components/LessonPanel';
+import {
+  LessonCanvas,
+  LessonNote,
+  LessonPanel,
+  LessonPinned,
+  LessonSplit,
+  LessonStepBar,
+} from '../components/LessonPanel';
 import { StepControls } from '../../src/components/simulation/StepControls';
 import { FailureTogglePanel } from '../../src/components/simulation/FailureTogglePanel';
 import { SimulationControls } from '../../src/components/simulation/SimulationControls';
@@ -14,6 +21,7 @@ import type { EditorTopology } from '../../src/editor/types';
 import type { InFlightPacket } from '../../src/types/packets';
 import type { NetworkTopology } from '../../src/types/topology';
 import { readDemoEmbedParams } from '../embedParams';
+import { useViewport } from '../../src/utils/useViewport';
 import { TraceInspectorColumn } from '../simulation/TraceInspectorColumn';
 import { useT } from '../localeContext';
 
@@ -163,6 +171,8 @@ export const ALL_IN_ONE_INITIAL_TOPOLOGY = INITIAL_TOPOLOGY;
 
 function TabBar({ activeTab, onChange }: { activeTab: TabId; onChange: (tab: TabId) => void }) {
   const t = useT();
+  // On a phone the four tabs share the width, each a thumb's height (REQ-765).
+  const { isNarrow } = useViewport();
   return (
     <div
       style={{
@@ -178,7 +188,8 @@ function TabBar({ activeTab, onChange }: { activeTab: TabId; onChange: (tab: Tab
           data-testid={`all-in-one-tab-${tab.id}`}
           onClick={() => onChange(tab.id)}
           style={{
-            padding: '8px 18px',
+            padding: isNarrow ? '4px 2px' : '8px 18px',
+            ...(isNarrow ? { flex: '1 1 0', minWidth: 0, minHeight: 44 } : {}),
             background: activeTab === tab.id ? 'var(--netlab-bg-elevated)' : 'transparent',
             border: 'none',
             borderBottom:
@@ -277,32 +288,65 @@ function EditorTab({
   onChange: (nextTopology: EditorTopology) => void;
 }) {
   return (
-    <TopologyEditor
-      initialTopology={topology}
-      onTopologyChange={onChange}
-      style={{ width: '100%', height: '100%' }}
-    />
+    // On a phone the editor puts its canvas full width, its panels under it (REQ-763, REQ-777).
+    <div style={{ width: '100%', height: '100%' }}>
+      <TopologyEditor
+        initialTopology={topology}
+        onTopologyChange={onChange}
+        style={{ width: '100%', height: '100%' }}
+      />
+    </div>
   );
 }
 
-function SimulationTabInner() {
-  const { topology } = useNetlabContext();
-  const { sendPacket, state } = useSimulation();
+/**
+ * The share of a phone's height the Step, Failure and Trace diagrams keep:
+ * two rows of devices, their names readable over the action bar (REQ-765).
+ */
+const PINNED_SHARE = 0.46;
 
-  // One flow per visit to the tab; the effect otherwise re-sent whenever the
-  // run went idle again, stacking identical flows in the list.
-  const sent = useRef(false);
-  useEffect(() => {
-    if (sent.current || state.status !== 'idle') return;
-    sent.current = true;
-    const packet = makePacket(topology);
+/** The blue send button of the Step and Failure tabs. */
+const SEND_STYLE: React.CSSProperties = {
+  padding: '6px 14px',
+  background: '#1d4ed8',
+  color: '#fff',
+  border: 'none',
+  borderRadius: 5,
+  cursor: 'pointer',
+  fontFamily: 'monospace',
+  fontSize: 12,
+};
+
+function SimulationTabInner() {
+  const t = useT();
+  const { topology } = useNetlabContext();
+  const { sendPacket } = useSimulation();
+  // Nothing is sent until the learner sends (REQ-764): the tab used to send a
+  // packet as it opened, so the run had happened before anyone looked.
+  const [sentCount, setSentCount] = useState(0);
+  const handleSend = () => {
+    const packet = makePacket(topology, sentCount + 1);
+    setSentCount((count) => count + 1);
     if (!packet) return;
     void sendPacket(packet);
-  }, [sendPacket, state.status, topology]);
+  };
 
   return (
-    <LessonSplit>
-      <LessonCanvas canvas={<NetlabCanvas />} />
+    <LessonSplit pinned>
+      <LessonCanvas canvas={<NetlabCanvas />} pinnedShare={PINNED_SHARE}>
+        <LessonNote style={{ position: 'absolute', top: 12, left: 12 }}>
+          <LessonPinned>
+            <button
+              data-testid="all-in-one-simulation-send"
+              onClick={handleSend}
+              style={SEND_STYLE}
+            >
+              {t('Send a packet: Client → Server', 'パケットを送る：Client → Server')}
+            </button>
+          </LessonPinned>
+        </LessonNote>
+      </LessonCanvas>
+      <LessonStepBar />
       <LessonPanel
         defaultWidth={380}
         style={{
@@ -361,8 +405,8 @@ function FailureTabInner() {
     failureState.downInterfaceIds.size;
 
   return (
-    <LessonSplit>
-      <LessonCanvas canvas={<NetlabCanvas />}>
+    <LessonSplit pinned>
+      <LessonCanvas canvas={<NetlabCanvas />} pinnedShare={PINNED_SHARE}>
         <LessonNote
           style={{
             position: 'absolute',
@@ -373,22 +417,11 @@ function FailureTabInner() {
             alignItems: 'center',
           }}
         >
-          <button
-            data-testid="all-in-one-failure-send"
-            onClick={handleSend}
-            style={{
-              padding: '6px 14px',
-              background: '#1d4ed8',
-              color: '#fff',
-              border: 'none',
-              borderRadius: 5,
-              cursor: 'pointer',
-              fontFamily: 'monospace',
-              fontSize: 12,
-            }}
-          >
-            {t('Send Packet', 'パケットを送る')}
-          </button>
+          <LessonPinned>
+            <button data-testid="all-in-one-failure-send" onClick={handleSend} style={SEND_STYLE}>
+              {t('Send Packet', 'パケットを送る')}
+            </button>
+          </LessonPinned>
           {downCount > 0 && (
             <span
               style={{ fontSize: 11, color: 'var(--netlab-accent-red)', fontFamily: 'monospace' }}
@@ -401,6 +434,7 @@ function FailureTabInner() {
           )}
         </LessonNote>
       </LessonCanvas>
+      <LessonStepBar step={false} />
       <LessonPanel
         defaultWidth={300}
         style={{
@@ -448,21 +482,10 @@ function FailureTab({
 }
 
 function TraceTabInner() {
-  const { topology } = useNetlabContext();
-  const { sendPacket, state } = useSimulation();
-
-  const sent = useRef(false);
-  useEffect(() => {
-    if (sent.current || state.status !== 'idle') return;
-    sent.current = true;
-    const packet = makePacket(topology);
-    if (!packet) return;
-    void sendPacket(packet);
-  }, [sendPacket, state.status, topology]);
-
+  // Nothing is sent until the learner presses Send Packet (REQ-764).
   return (
-    <LessonSplit>
-      <LessonCanvas canvas={<NetlabCanvas />} />
+    <LessonSplit pinned>
+      <LessonCanvas canvas={<NetlabCanvas />} pinnedShare={PINNED_SHARE} />
       <LessonPanel
         defaultWidth={420}
         maxWidth={700}
@@ -473,7 +496,10 @@ function TraceTabInner() {
       >
         <div style={{ display: 'flex', flexDirection: 'column', height: '100%' }}>
           <TraceInspectorColumn />
-          <SimulationControls />
+          {/* On a phone the controls stand under the diagram they drive. */}
+          <LessonPinned>
+            <SimulationControls />
+          </LessonPinned>
         </div>
       </LessonPanel>
     </LessonSplit>

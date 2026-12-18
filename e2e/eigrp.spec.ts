@@ -98,3 +98,20 @@ test('TC-2994: without the feasibility condition R1 switches to X at once and tr
   await expect(failover).toHaveAttribute('data-new-successor', 'B');
   await expect(failover).toHaveAttribute('data-new-distance', '33');
 });
+
+test('TC-3748: after A fails and B takes over at 33, R1 keeps FD 30, so C stays out and D stays the backup; the active case resets the FD', async ({
+  page,
+  demoPage,
+}) => {
+  await demoPage.goto('/networking/eigrp');
+  await page.getByTestId('eigrp-guess-bd').click();
+  await page.getByTestId('eigrp-reveal-button').click();
+  const failover = page.getByTestId('eigrp-failover');
+  await expect(failover).toHaveAttribute('data-new-distance', '33');
+  await expect(failover).toHaveAttribute('data-fd-after', '30');
+  await expect(failover).toHaveAttribute('data-fs-after', 'D');
+  await expect(failover).toContainText('パッシブのままなので、R1 の FD は新しい距離 33 ではなく');
+  await page.getByTestId('eigrp-tab-no-fs').click();
+  await expect(failover).toHaveAttribute('data-fd-after', '36');
+  await expect(failover).toContainText('FD は新しい距離 36 にリセット');
+});

@@ -351,6 +351,18 @@ function LosslessDcLesson() {
               `時間の単位はフレーム時間です。${LINK_GBPS} Gb/s で ${FRAME_BYTES} バイトのフレーム 1 つ、${FRAME_NS} ns です。受信側は 1 フレーム時間に 1 フレームしか受け取れないので、${outcomes.pfc.offered} フレームには少なくとも ${outcomes.pfc.offered} フレーム時間かかります。`,
             )}
           </p>
+          <p
+            data-testid="ll-finish-why"
+            data-pfc-finish={outcomes.pfc.finishTick}
+            data-ecn-finish={outcomes['pfc-ecn'].finishTick}
+            data-ecn-idle={outcomes['pfc-ecn'].idleTicks}
+            style={{ margin: '8px 0 0', lineHeight: 1.7 }}
+          >
+            {t(
+              `Why the last frame leaves later with ECN: E1 sends one frame per frame time whenever its queue holds one. The first frame arrives at frame time ${outcomes.pfc.firstSendTick} (the cable delay), so ${outcomes.pfc.delivered} frames cannot finish before ${outcomes.pfc.firstSendTick} + ${outcomes.pfc.delivered} − 1 = ${outcomes.pfc.firstSendTick + outcomes.pfc.delivered - 1}. With PFC alone the pauses only hold frames back while E1 drains a full queue, so E1 is never idle: ${outcomes.pfc.finishTick}. With ECN each sender halves its rate on a CNP and wins back only 1/16 of line rate every ${DEFAULT_CONFIG.recoverEvery} frame times, so the senders together sometimes offer less than E1 can send: its queue ran empty for ${outcomes['pfc-ecn'].idleTicks} frame times, and ${outcomes['pfc-ecn'].firstSendTick + outcomes['pfc-ecn'].delivered - 1} + ${outcomes['pfc-ecn'].idleTicks} = ${outcomes['pfc-ecn'].finishTick}. That is the cost of slowing the senders down instead of pausing them.`,
+              `ECN ありで最後のフレームが遅くなる理由：E1 は待ち行列にフレームがあれば、1 フレーム時間に 1 フレーム送ります。最初のフレームが届くのはフレーム時間 ${outcomes.pfc.firstSendTick}（ケーブルの遅延）なので、${outcomes.pfc.delivered} フレームは ${outcomes.pfc.firstSendTick} + ${outcomes.pfc.delivered} − 1 = ${outcomes.pfc.firstSendTick + outcomes.pfc.delivered - 1} より前には終わりません。PFC だけなら、PAUSE は E1 がいっぱいの待ち行列を送り出している間フレームを止めておくだけなので、E1 は一度も手が空かず ${outcomes.pfc.finishTick} です。ECN では、各送信側が CNP を受けるとレートを半分にし、${DEFAULT_CONFIG.recoverEvery} フレーム時間ごとに回線速度の 1/16 ずつしか戻しません。そのため送信側の合計が E1 の送れる量を下回る時間があり、待ち行列が空で何も送れなかった時間が ${outcomes['pfc-ecn'].idleTicks} フレーム時間ありました。${outcomes['pfc-ecn'].firstSendTick + outcomes['pfc-ecn'].delivered - 1} + ${outcomes['pfc-ecn'].idleTicks} = ${outcomes['pfc-ecn'].finishTick} です。止めるかわりに減速させることの代償です。`,
+            )}
+          </p>
           <p style={{ margin: '8px 0 0', lineHeight: 1.7 }}>
             {t(
               `With ECN (RFC 3168) the switch marks frames CE once E1 holds more than ${DEFAULT_CONFIG.ecnThreshold} frames instead of waiting to pause. The receiver tells each sender (a CNP in RoCEv2), and the sender cuts its rate, as DCQCN does. Here ${outcomes['pfc-ecn'].marks} marks slowed the senders before the buffer reached XOFF, so PFC fired ${outcomes['pfc-ecn'].pauses} time instead of ${pfc.pauses}, and V got ${percent(outcomes['pfc-ecn'].innocentSent, outcomes['pfc-ecn'].innocentMax)} % through. PFC stays as the safety net; ECN keeps it from being used.`,

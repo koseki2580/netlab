@@ -1,4 +1,6 @@
 import type React from 'react';
+// The build takes the version from package.json, so the sidebar names the release it is.
+import { version } from '../../package.json';
 import { useT } from '../localeContext';
 
 interface Category {
@@ -236,7 +238,7 @@ export function Sidebar({
             marginTop: 2,
           }}
         >
-          v0.1.0
+          v{version}
         </span>
       </div>
 

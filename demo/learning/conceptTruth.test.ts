@@ -48,3 +48,16 @@ describe('TC-1772: the new questions agree with the lessons and the simulator', 
     expect(right('addressing', 'q9')).toContain('192');
   });
 });
+
+describe('TC-3783: the concept-check card counts what the decks hold', () => {
+  it('names the number of protocols and questions the decks have, in both languages', async () => {
+    const { LESSONS } = await import('../lessonManifest');
+    const card = LESSONS.find((lesson) => lesson.path === '/learning/protocols');
+    const protocols = CONCEPT_DECKS.filter((deck) => deck.layer !== 'fundamentals').length;
+    const questions = CONCEPT_DECKS.reduce((sum, deck) => sum + deck.questions.length, 0);
+    expect(card?.desc.en).toContain(`${protocols} protocols`);
+    expect(card?.desc.en).toContain(`${questions} explained questions`);
+    expect(card?.desc.ja).toContain(`${protocols}のプロトコル`);
+    expect(card?.desc.ja).toContain(`${questions} 問`);
+  });
+});

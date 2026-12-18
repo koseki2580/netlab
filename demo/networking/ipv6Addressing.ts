@@ -83,8 +83,9 @@ export type AddressKind =
 export const KIND_PREFIXES: readonly { readonly kind: AddressKind; readonly prefix: string }[] = [
   { kind: 'unspecified', prefix: '::/128' },
   { kind: 'loopback', prefix: '::1/128' },
-  // RFC 3849: inside 2000::/3, but kept for examples and never routed.
+  // RFC 3849 and RFC 9637: inside 2000::/3, but kept for examples and never routed.
   { kind: 'documentation', prefix: '2001:db8::/32' },
+  { kind: 'documentation', prefix: '3fff::/20' },
   { kind: 'global', prefix: '2000::/3' },
   { kind: 'link-local', prefix: 'fe80::/10' },
   // RFC 4193: fc00::/7, with the L bit set (fd00::/8) for locally assigned.

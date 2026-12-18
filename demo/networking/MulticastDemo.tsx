@@ -678,7 +678,7 @@ function MulticastDemoInner() {
               pending={sendFlying}
               challenges={multicastChallenges(multicastObservation(state, topology))}
             />
-            {flying ? null : <TraceSummary />}
+            <TraceSummary holdUnreached />
             <div
               style={{
                 flex: `1 0 ${TRACE_PANE_HEIGHT}px`,
@@ -689,10 +689,10 @@ function MulticastDemoInner() {
                 overflow: 'hidden',
               }}
             >
-              <PacketTimeline />
+              <PacketTimeline holdUnreached />
             </div>
             <div style={{ flex: `1 0 ${INSPECTOR_PANE_HEIGHT}px`, height: INSPECTOR_PANE_HEIGHT }}>
-              <HopInspector />
+              <HopInspector holdUnreached />
             </div>
           </div>
         </div>

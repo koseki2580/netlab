@@ -35,6 +35,9 @@ const FIRSTS: readonly First[] = ['node', 'cluster-ip', 'pod'];
 type Outcome = 'kept' | 'snat' | 'dropped';
 const OUTCOMES: readonly Outcome[] = ['kept', 'snat', 'dropped'];
 
+/** The source answer for a request that never reaches the backend. */
+const NO_SOURCE = 'none';
+
 const outcomeOf = (result: Trace): Outcome =>
   !result.delivered ? 'dropped' : result.backendSees === EXTERNAL.ip ? 'kept' : 'snat';
 
@@ -350,7 +353,10 @@ function K8sNetworkingLesson() {
   const [target, setTarget] = useState<Target>('node-port');
   const [entry, setEntry] = useState<NodeId>('node-b');
   const [policy, setPolicy] = useState<Policy>('Local');
-  const [sourceGuess, setSourceGuess] = useState<string | null>(null);
+  // REQ-736: a NodePort path's trace shows only after the learner has locked a
+  // prediction of the source the backend sees on it; one prediction per path.
+  const [sourceDraft, setSourceDraft] = useState<string | null>(null);
+  const [sourcePicks, setSourcePicks] = useState<Readonly<Record<string, string>>>({});
   const [reverseNatBroken, setReverseNatBroken] = useState(false);
 
   const viaService = trace('cluster-ip');
@@ -369,6 +375,21 @@ function K8sNetworkingLesson() {
     'cluster-ip': t(`${SERVICE.clusterIp} (the ClusterIP)`, `${SERVICE.clusterIp}（ClusterIP）`),
   };
   const explored = trace(target, entry, policy);
+  const pathKey = `${entry}-${policy}`;
+  // The two paths the NodePort questions already asked keep the learner's answers there.
+  const outcomeSource: Record<Outcome, string> = {
+    kept: EXTERNAL.ip,
+    snat: NODE_IP['node-a'],
+    dropped: NO_SOURCE,
+  };
+  const picks: Readonly<Record<string, string>> = {
+    ...(clusterShown && cluster ? { 'node-a-Cluster': outcomeSource[cluster] } : {}),
+    ...(localShown && local ? { 'node-a-Local': outcomeSource[local] } : {}),
+    ...sourcePicks,
+  };
+  const lockedSource = target === 'node-port' ? (picks[pathKey] ?? null) : null;
+  const traceShown = target !== 'node-port' || lockedSource !== null;
+  const sourceTruth = explored.backendSees ?? NO_SOURCE;
   const targetName: Record<Target, string> = {
     pod: t('Pod IP, from the client Pod', 'Pod の IP へ（クライアント Pod から）'),
     'cluster-ip': t('ClusterIP, from the client Pod', 'ClusterIP へ（クライアント Pod から）'),
@@ -561,63 +582,141 @@ function K8sNetworkingLesson() {
               )}
             </>
           ) : null}
-          <HopTable result={explored} testId="k8s-trace" />
-          <div style={{ overflowX: 'auto' }}>
-            <table style={{ width: '100%', borderCollapse: 'collapse', marginTop: 8 }}>
-              <tbody>
-                <tr>
-                  <td style={cell}>{t('Backend sees the source', 'バックエンドに見える送信元')}</td>
-                  <td style={num}>{explored.backendSees ?? t('(not reached)', '（届かない）')}</td>
-                </tr>
-                <tr>
-                  <td style={cell}>{t('Extra node-to-node hops', '余分なノード間ホップ')}</td>
-                  <td style={num}>{explored.extraHops}</td>
-                </tr>
-                {target === 'node-port' ? (
-                  <tr data-testid="k8s-health" data-status={healthCheck(entry, policy) ?? 'none'}>
-                    <td style={cell}>
-                      {t(
-                        `Health check on ${entry} (type LoadBalancer)`,
-                        `${entry} のヘルスチェック（LoadBalancer 型の場合）`,
-                      )}
-                    </td>
-                    <td style={num}>
-                      {healthCheck(entry, policy) ??
-                        t(
-                          'none: no health-check port under Cluster',
-                          'なし（Cluster では割り当てられない）',
-                        )}
-                    </td>
-                  </tr>
-                ) : null}
-              </tbody>
-            </table>
-          </div>
           {target === 'node-port' ? (
-            <div style={{ marginTop: 8 }}>
-              <div style={{ margin: '0 0 6px' }}>
-                {t('Source the backend sees', 'バックエンドに見える送信元')}
-              </div>
+            <div style={{ marginBottom: 8 }} data-testid="k8s-source-predict">
+              <p style={{ margin: '0 0 6px', fontWeight: 700, lineHeight: 1.6 }}>
+                {lockedSource === null
+                  ? t(
+                      `Predict first: entering ${entry} under ${policy}, what source address does the backend see?`,
+                      `まず予想：${policy} で ${entry} から入ると、バックエンドに見える送信元は？`,
+                    )
+                  : t(
+                      `Your prediction for ${entry} under ${policy}`,
+                      `${policy} で ${entry} から入る場合のあなたの予想`,
+                    )}
+              </p>
               <div
                 role="radiogroup"
                 aria-label={t('Source the backend sees', 'バックエンドに見える送信元')}
                 style={{ display: 'flex', gap: 6, flexWrap: 'wrap' }}
               >
-                {[EXTERNAL.ip, NODE_IP['node-a'], NODE_IP['node-b']].map((address) => (
-                  <button
-                    key={address}
-                    type="button"
-                    role="radio"
-                    aria-checked={sourceGuess === address}
-                    data-testid={`k8s-source-${address}`}
-                    onClick={() => setSourceGuess(address)}
-                    style={lessonChoice(sourceGuess === address)}
-                  >
-                    {sourceGuess === address ? '✓ ' : ''}
-                    {address}
-                  </button>
-                ))}
+                {[EXTERNAL.ip, NODE_IP['node-a'], NODE_IP['node-b'], NO_SOURCE].map((address) => {
+                  const chosen = (lockedSource ?? sourceDraft) === address;
+                  return (
+                    <button
+                      key={address}
+                      type="button"
+                      role="radio"
+                      aria-checked={chosen}
+                      data-testid={`k8s-source-${address}`}
+                      disabled={lockedSource !== null}
+                      onClick={() => setSourceDraft(address)}
+                      style={lessonChoice(chosen)}
+                    >
+                      {predictionMark(
+                        address,
+                        lockedSource ?? sourceDraft,
+                        sourceTruth,
+                        lockedSource !== null,
+                      )}
+                      {address === NO_SOURCE
+                        ? t('none: it is not delivered', 'なし（届かない）')
+                        : address}
+                    </button>
+                  );
+                })}
               </div>
+              {lockedSource === null ? (
+                <button
+                  type="button"
+                  data-testid="k8s-source-check"
+                  disabled={sourceDraft === null}
+                  style={{
+                    ...(sourceDraft !== null ? LESSON_TEAL_BUTTON : LESSON_TEAL_BUTTON_DISABLED),
+                    marginTop: 8,
+                  }}
+                  onClick={() => {
+                    if (sourceDraft === null) return;
+                    setSourcePicks({ ...sourcePicks, [pathKey]: sourceDraft });
+                    setSourceDraft(null);
+                  }}
+                >
+                  {sourceDraft !== null
+                    ? t('Send the request', '要求を送る')
+                    : t('Predict first', '先に予想を選んでください')}
+                </button>
+              ) : (
+                <p
+                  role="status"
+                  data-testid="k8s-source-verdict"
+                  data-right={String(lockedSource === sourceTruth)}
+                  style={{ margin: '8px 0 0', lineHeight: 1.7 }}
+                >
+                  <strong>
+                    {lockedSource === sourceTruth
+                      ? t('As you predicted. ', '予想どおりです。')
+                      : t('Not what you predicted. ', '予想とちがいました。')}
+                  </strong>
+                  {explored.backendSees === null
+                    ? t(
+                        `${entry} runs no backend, and under Local it sends NodePort traffic only to its own: the request is dropped.`,
+                        `${entry} にはバックエンドがなく、Local では NodePort の通信を自分の上のバックエンドにしか送らないので、要求は破棄されます。`,
+                      )
+                    : explored.backendSees === EXTERNAL.ip
+                      ? t(
+                          `The backend sees the client, ${EXTERNAL.ip}: only the destination is rewritten (DNAT), because the backend is on ${entry} and the reply leaves from there anyway.`,
+                          `バックエンドにはクライアントの ${EXTERNAL.ip} が見えます。書き換えるのは宛先（DNAT）だけです。バックエンドは ${entry} にあり、返信はどのみちそこから出ていくからです。`,
+                        )
+                      : t(
+                          `The backend sees ${explored.backendSees}, ${entry}’s own address: under Cluster the entry node also rewrites the source (SNAT), whatever node the backend is on, so that the reply comes back through it for conntrack to undo the DNAT.`,
+                          `バックエンドに見えるのは ${entry} 自身のアドレス ${explored.backendSees} です。Cluster では、バックエンドがどのノードにあっても、入口のノードは送信元も書き換えます（SNAT）。返信が自分を通って戻り、conntrack が DNAT を戻せるようにするためです。`,
+                        )}
+                  {lockedSource !== sourceTruth
+                    ? t(
+                        ' A path is predicted once: choose another node or policy to predict again.',
+                        ' 予想は経路ごとに 1 回です。別のノードやポリシーを選ぶと、また予想できます。',
+                      )
+                    : ''}
+                </p>
+              )}
+            </div>
+          ) : null}
+          {traceShown ? <HopTable result={explored} testId="k8s-trace" /> : null}
+          {traceShown ? (
+            <div style={{ overflowX: 'auto' }}>
+              <table style={{ width: '100%', borderCollapse: 'collapse', marginTop: 8 }}>
+                <tbody>
+                  <tr>
+                    <td style={cell}>
+                      {t('Backend sees the source', 'バックエンドに見える送信元')}
+                    </td>
+                    <td style={num}>
+                      {explored.backendSees ?? t('(not reached)', '（届かない）')}
+                    </td>
+                  </tr>
+                  <tr>
+                    <td style={cell}>{t('Extra node-to-node hops', '余分なノード間ホップ')}</td>
+                    <td style={num}>{explored.extraHops}</td>
+                  </tr>
+                  {target === 'node-port' ? (
+                    <tr data-testid="k8s-health" data-status={healthCheck(entry, policy) ?? 'none'}>
+                      <td style={cell}>
+                        {t(
+                          `Health check on ${entry} (type LoadBalancer)`,
+                          `${entry} のヘルスチェック（LoadBalancer 型の場合）`,
+                        )}
+                      </td>
+                      <td style={num}>
+                        {healthCheck(entry, policy) ??
+                          t(
+                            'none: no health-check port under Cluster',
+                            'なし（Cluster では割り当てられない）',
+                          )}
+                      </td>
+                    </tr>
+                  ) : null}
+                </tbody>
+              </table>
             </div>
           ) : null}
           <p style={{ margin: '8px 0 0', fontSize: 13, color: 'var(--netlab-text-secondary)' }}>
@@ -632,7 +731,7 @@ function K8sNetworkingLesson() {
       {localShown ? (
         <LessonChallenges
           lessonId="k8s-networking"
-          challenges={k8sNetworkingChallenges({ target, entry, policy, sourceGuess })}
+          challenges={k8sNetworkingChallenges({ target, entry, policy, sourceGuess: lockedSource })}
         />
       ) : null}
     </div>

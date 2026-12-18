@@ -83,3 +83,23 @@ test('TC-3622: R1 holds 2 records, SW1 copies packets 4 and 8, and the query is 
   );
   await expect(seeQuery).toHaveAttribute('data-reached', 'true');
 });
+
+/** REQ-741 — SW1 itself samples at the N the learner chose. */
+test('TC-3768: at 1 in 2, SW1 copies packets 2, 4, 6 and 8', async ({ page, demoPage }) => {
+  await demoPage.goto('/networking/observability');
+  await page.getByTestId('observability-rate-2').click();
+  await page.getByTestId('observability-guess-records-2').click();
+  await page.getByTestId('observability-guess-seen-both').click();
+  await page.getByTestId('observability-send').click();
+  await expect(page.getByTestId('observability-record')).toHaveCount(2);
+  for (const place of [1, 2, 3, 4, 5, 6, 7, 8]) {
+    await expect(page.getByTestId(`observability-packet-${place}`)).toHaveAttribute(
+      'data-copied',
+      place % 2 === 0 ? 'true' : 'false',
+    );
+  }
+  await expect(page.getByTestId('observability-estimate-dns')).toHaveAttribute(
+    'data-estimate',
+    '2',
+  );
+});

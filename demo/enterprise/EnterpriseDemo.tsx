@@ -1104,11 +1104,11 @@ function EnterpriseDemoInner({
               overflow: 'hidden',
             }}
           >
-            <PacketTimeline />
+            <PacketTimeline holdUnreached />
           </div>
 
           <div style={{ flex: 2, minHeight: 220 }}>
-            <HopInspector />
+            <HopInspector holdUnreached />
           </div>
         </div>
 

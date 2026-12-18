@@ -12,6 +12,7 @@ import { RuleBreak } from '../components/RuleBreak';
 import DemoShell from '../DemoShell';
 import { useT } from '../localeContext';
 import {
+  FRAME_NOTE,
   LONG_POLL_HOLD_S,
   METHODS,
   ONE_WAY_MS,
@@ -272,12 +273,7 @@ function WebSocketLesson() {
       {revealed ? (
         <div style={LESSON_CARD} data-testid="ws-frames">
           <div style={LESSON_LABEL}>{t('A WebSocket frame', 'WebSocket のフレーム')}</div>
-          <p style={{ margin: '0 0 8px', lineHeight: 1.7 }}>
-            {t(
-              'The connection starts as an HTTP/1.1 GET with “Upgrade: websocket”; the server answers 101 Switching Protocols, and from then on both sides send frames (RFC 6455). A frame’s header always starts with 2 bytes. If the payload is 125 bytes or less, its length fits in 7 bits of that header; up to 65,535 bytes it takes 2 more bytes, and anything larger takes 8 more bytes. Frames from the client are also masked with a 4-byte key, so that proxies on the way cannot be tricked into treating them as HTTP.',
-              '接続は「Upgrade: websocket」付きの HTTP/1.1 の GET で始まり、サーバーが 101 Switching Protocols と答えると、そこから先は両方がフレームを送ります（RFC 6455）。フレームのヘッダーは最低 2 バイトです。ペイロードが 125 バイト以下なら長さはヘッダー内の 7 ビットで表し、65,535 バイト以下なら追加の 2 バイト、それより大きければ追加の 8 バイトを使います。クライアントから送るフレームはさらに 4 バイトの鍵でマスクされます。悪意のあるページが、途中のプロキシにフレームを HTTP のリクエストと誤解させられないようにするためです。',
-            )}
-          </p>
+          <p style={{ margin: '0 0 8px', lineHeight: 1.7 }}>{t(FRAME_NOTE.en, FRAME_NOTE.ja)}</p>
           <div
             role="tablist"
             aria-label={t('Payload', 'ペイロード')}

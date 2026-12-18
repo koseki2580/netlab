@@ -269,9 +269,10 @@ test('TC-712: the Step-by-Step and Trace Inspector lessons each say what to look
   await lessonPage.stepUntil(() => page.getByTestId('step-route-verdict').isVisible());
   await expect(page.getByTestId('step-route-verdict')).toContainText('203.0.113.0/24');
 
+  // The trace inspector states the rules, not the TTL any device sees (REQ-720).
   await demoPage.goto('/simulation/trace-inspector');
   const traceBrief = page.getByTestId(ID.brief);
   await expect(traceBrief).toContainText('TTL');
-  await expect(traceBrief).toContainText('61');
   await expect(traceBrief).toContainText('MAC');
+  await expect(traceBrief).not.toContainText('61');
 });

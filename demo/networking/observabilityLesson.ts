@@ -1,11 +1,10 @@
 /**
  * The flow observability lesson (REQ-680): 8 packets of known flows cross R1,
  * which counts every one per flow (NetFlow, RFC 3954), and SW1, which copies
- * one packet in N (sFlow, RFC 3176). The records are read from R1's NetFlow
- * cache in the simulator's traces. The simulator's sFlow sampler starts afresh
- * for each packet it is given, so SW1 is configured to hand over every packet
- * (rate 1) and this module applies the 1-in-N count to the packets whose trace
- * crosses SW1, with the sampler's own rule (the Nth, 2Nth, ... packet). The
+ * one packet in N (sFlow, RFC 3176). Both are read from the simulator's
+ * traces: R1's NetFlow cache, and the packets SW1's sampler copied. SW1 is
+ * configured with the learner's N, and its sampler counts packets across
+ * sends until the engine is cleared (the Nth, 2Nth, ... packet). The
  * estimate is samples × N, as a collector computes it.
  *
  * Simplified: SW1 copies exactly every Nth packet, so a run can be predicted
@@ -36,8 +35,8 @@ export const OBSERVABILITY_START: ObservabilitySettings = { rate: 4, dnsAt: 2, c
 export const SFLOW_RATES: readonly number[] = [1, 2, 4, 8];
 export const PACKETS = 8;
 
-/** The lesson's network: a client, R1 running NetFlow, SW1 handing every packet it forwards to sFlow, a server. */
-export function buildTopology(): NetworkTopology {
+/** The lesson's network: a client, R1 running NetFlow, SW1 copying one packet in `rate` with sFlow, a server. */
+export function buildTopology(rate: number = OBSERVABILITY_START.rate): NetworkTopology {
   return {
     nodes: [
       {
@@ -91,7 +90,7 @@ export function buildTopology(): NetworkTopology {
           label: 'SW1',
           role: 'switch',
           layerId: 'l2',
-          sflow: { enabled: true, rate: 1 },
+          sflow: { enabled: true, rate },
           ports: [
             { id: 'p0', name: 'p0', macAddress: '02:00:00:00:02:00' },
             { id: 'p1', name: 'p1', macAddress: '02:00:00:00:02:01' },
@@ -209,12 +208,9 @@ function readBatch(
 ): BatchResult {
   const records = new Map<string, FlowRecord>();
   const samples: BatchPacket[] = [];
-  let crossedSw1 = 0;
   traces.forEach((trace, at) => {
-    if (trace?.hops.some((hop) => hop.observabilityTrace?.kind === 'sflow:sampled')) {
-      crossedSw1 += 1;
-      if (crossedSw1 % settings.rate === 0) samples.push(packets[at]!);
-    }
+    if (trace?.hops.some((hop) => hop.observabilityTrace?.kind === 'sflow:sampled'))
+      samples.push(packets[at]!);
     const { flow, srcPort, dstPort } = packets[at]!;
     for (const { observabilityTrace: seen } of trace?.hops ?? []) {
       if (seen?.kind === 'netflow:flow-update')
@@ -240,7 +236,11 @@ function readBatch(
 
 let batches = 0;
 
-/** Sends the 8 packets through empty caches and reads what R1 and SW1 recorded. */
+/**
+ * Sends the 8 packets through empty caches and a fresh sampler count, and
+ * reads what R1 and SW1 recorded. The engine's SW1 must sample at
+ * `settings.rate` (`buildTopology(settings.rate)`).
+ */
 export async function sendBatch(
   engine: Pick<SimulationEngine, 'clear' | 'send' | 'getState'>,
   settings: ObservabilitySettings,

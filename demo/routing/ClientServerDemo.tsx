@@ -429,7 +429,7 @@ export default function ClientServerDemo() {
                     <PacketViewerPanel />
                   </div>
                 )}
-                <PacketTimeline />
+                <PacketTimeline holdUnreached />
               </LessonPanel>
             </LessonSplit>
           </div>

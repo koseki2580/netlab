@@ -24,12 +24,47 @@ import {
 export interface RedistributionState {
   readonly present: readonly SourceId[];
   readonly fix: Fix;
+  /**
+   * The learner locked a prediction of this fix's outcome (R2's path and why)
+   * before the tables were shown, and it was right (REQ-737).
+   */
+  readonly fixPredictedRight: boolean;
 }
 
 export const START_STATE: RedistributionState = {
   present: SOURCES.map((source) => source.id),
   fix: 'none',
+  fixPredictedRight: false,
 };
+
+/** Where a packet from R2 to the prefix goes. */
+export type PathAnswer = 'direct' | 'long' | 'loop' | 'none';
+
+export function pathAnswerOf(path: {
+  readonly loop: boolean;
+  readonly reached: boolean;
+  readonly hops: number;
+}): PathAnswer {
+  if (path.loop) return 'loop';
+  if (!path.reached) return 'none';
+  return path.hops === 1 ? 'direct' : 'long';
+}
+
+/** Why R2 uses the route it uses under a fix. */
+export type FixReason = 'tag' | 'ad' | 'ospf-wins';
+
+/** What a fix does, from the model: R2's path and the reason for its choice (REQ-737). */
+export function fixTruth(fix: Fix): { readonly path: PathAnswer; readonly reason: FixReason } {
+  const outcome = simulate(fix);
+  const r2 = outcome.tables.R2;
+  const ospf = r2.candidates.find((candidate) => candidate.protocol === 'ospf');
+  const reason: FixReason = ospf?.filtered
+    ? 'tag'
+    : r2.installed?.protocol === 'rip'
+      ? 'ad'
+      : 'ospf-wins';
+  return { path: pathAnswerOf(outcome.pathFromR2), reason };
+}
 
 const SOURCE_NAME: Record<SourceId, { en: string; ja: string }> = {
   static: { en: 'the static route', ja: 'スタティックルート' },
@@ -58,7 +93,11 @@ export function redistributionChallenges(state: RedistributionState): Challenge[
 
   const viaR7 = chosen === 'ospf-r7' && state.present.includes('rip-r9');
   const directKeepingAd =
-    path.reached && path.hops === 1 && r2Ospf !== undefined && r2Ospf.ad === DEFAULT_AD.ospf;
+    state.fixPredictedRight &&
+    path.reached &&
+    path.hops === 1 &&
+    r2Ospf !== undefined &&
+    r2Ospf.ad === DEFAULT_AD.ospf;
 
   return [
     {

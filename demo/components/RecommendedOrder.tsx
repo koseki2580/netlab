@@ -109,6 +109,11 @@ function rowStyle(state: TrackItemState): React.CSSProperties {
   };
 }
 
+function stateLabel(state: TrackItemState, t: (en: string, ja: string) => string): string {
+  if (state === 'done') return t('done', '完了');
+  return state === 'current' ? t('current', 'いまここ') : t('next', 'このあと');
+}
+
 function actionLabel(state: TrackItemState, t: (en: string, ja: string) => string): string {
   return state === 'done' ? t('Review →', 'もう一度 →') : t('Open →', '開く →');
 }
@@ -174,11 +179,11 @@ export function RecommendedOrder({ items, onOpen }: RecommendedOrderProps) {
                     marginTop: 2,
                   }}
                 >
-                  {it.desc} · ~{it.minutes}m
+                  {it.desc} · {t(`~${it.minutes}m`, `約${it.minutes}分`)}
                 </div>
               </div>
               <div style={{ display: 'flex', gap: 8, alignItems: 'center' }}>
-                <span style={statePillStyle(it.state)}>{it.state}</span>
+                <span style={statePillStyle(it.state)}>{stateLabel(it.state, t)}</span>
                 <span style={actionStyle(it.state)}>{actionLabel(it.state, t)}</span>
               </div>
             </Link>

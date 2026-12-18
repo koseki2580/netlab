@@ -102,6 +102,13 @@ export interface IncastOutcome {
   readonly maxQueue: number;
   /** Tick at which E1 sent the last incast frame. */
   readonly finishTick: number;
+  /** Tick at which E1 sent the first incast frame: the cable delay. */
+  readonly firstSendTick: number;
+  /**
+   * Ticks between the first and the last frame when E1's queue was empty, so
+   * it sent nothing: finishTick = firstSendTick + delivered − 1 + idleTicks.
+   */
+  readonly idleTicks: number;
   /** Frames V got through, and the most it could have sent (every even tick). */
   readonly innocentSent: number;
   readonly innocentMax: number;
@@ -136,6 +143,7 @@ export function simulate(mode: Mode, config: IncastConfig = DEFAULT_CONFIG): Inc
   let maxQueue = 0;
   let delivered = 0;
   let finishTick = 0;
+  let firstSendTick = -1;
   let innocentSent = 0;
   let innocentMax = 0;
   const trace: number[] = [];
@@ -176,6 +184,7 @@ export function simulate(mode: Mode, config: IncastConfig = DEFAULT_CONFIG): Inc
       queue -= 1;
       delivered += 1;
       finishTick = tick;
+      if (firstSendTick < 0) firstSendTick = tick;
     }
 
     // 4. DCQCN-style reaction at the senders.
@@ -226,6 +235,8 @@ export function simulate(mode: Mode, config: IncastConfig = DEFAULT_CONFIG): Inc
     marks,
     maxQueue,
     finishTick,
+    firstSendTick: Math.max(0, firstSendTick),
+    idleTicks: delivered === 0 ? 0 : finishTick - firstSendTick + 1 - delivered,
     innocentSent,
     innocentMax,
     queue: trace,

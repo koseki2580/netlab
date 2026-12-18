@@ -193,7 +193,7 @@ function SessionDemoInner() {
     session.current = { id, request: httpRequest };
     setStage('sending');
     setResponse(null);
-    engine.setHighlightMode('hop');
+    engine.setHighlightMode('path');
     startSession(id, {
       srcNodeId: 'client',
       dstNodeId: 'server',
@@ -263,7 +263,7 @@ function SessionDemoInner() {
 
   return (
     <LessonSplit pinned>
-      <LessonCanvas canvas={<NetlabCanvas minimap={false} />} />
+      <LessonCanvas canvas={<NetlabCanvas minimap={false} pathHighlight="travelled" />} />
       <LessonStepBar step={false} />
 
       <LessonPanel
@@ -318,7 +318,7 @@ function SessionDemoInner() {
             answer={request ? sessionEnd(request, response) : undefined}
             phase={stage === 'done' ? 'done' : running ? 'running' : 'ready'}
             runLabel={{ en: 'Send Request', ja: '要求を送る' }}
-            why={request ? sessionWhy(request, response) : undefined}
+            why={request ? sessionWhy(request, response, topology) : undefined}
             onRun={() => void send()}
             onAgain={() => setStage('idle')}
           />

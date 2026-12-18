@@ -66,6 +66,8 @@ describe('TC-2154: losing the successor with a feasible successor switches at on
       replies: [],
       newSuccessor: 'B',
       newDistance: 33,
+      feasibleDistanceAfter: 30,
+      feasibleSuccessorsAfter: [{ id: 'D', link: 25, rd: 15, fd: 40 }],
     });
   });
   it('the instant choice is also the best path left after the failure', () => {
@@ -93,6 +95,8 @@ describe('TC-2155: with no feasible successor, the route goes active and R1 quer
       ],
       newSuccessor: 'C',
       newDistance: 36,
+      feasibleDistanceAfter: 36,
+      feasibleSuccessorsAfter: [],
     });
   });
 });
@@ -113,5 +117,36 @@ describe('TC-2157: a neighbour that reaches N through R1 advertises the route ba
     const y = topologyTable(NO_FS).find((row) => row.id === 'Y')!;
     expect(y.rd).toBe(Infinity);
     expect(y.fd).toBe(Infinity);
+  });
+});
+
+/**
+ * RFC 7868 §2 / §5.3.3: the feasible distance is the lowest distance to the
+ * destination since the route last went from active to passive, not the
+ * current distance. A feasible successor taking over keeps the route passive,
+ * so the FD does not rise with it; finishing an active computation resets it.
+ */
+describe('TC-3746: after a passive failover the FD stays at its old low; after active→passive it is reset', () => {
+  it('A fails, B takes over at 33 but the FD stays 30: C (RD 30) still does not qualify, D (15) does', () => {
+    const failover = failSuccessor(WITH_FS);
+    expect(failover.state).toBe('passive');
+    expect(failover.newDistance).toBe(33);
+    expect(failover.feasibleDistanceAfter).toBe(30);
+    expect(ids(failover.feasibleSuccessorsAfter)).toEqual(['D']);
+  });
+  it('in the network without a backup, the route goes active and comes back passive with FD 36', () => {
+    const failover = failSuccessor(NO_FS);
+    expect(failover.state).toBe('active');
+    expect(failover.feasibleDistanceAfter).toBe(36);
+  });
+});
+
+describe('TC-3747: a passive route’s FD is the lower of its old FD and its current distance', () => {
+  it('a remembered FD of 30 is kept when the best total is now 33, and lowered when it is 25', () => {
+    const rows = topologyTable(WITH_FS).filter((row) => row.id !== 'A');
+    expect(select(rows, { feasibleDistance: 30 }).feasibleDistance).toBe(30);
+    expect(ids(select(rows, { feasibleDistance: 30 }).feasibleSuccessors)).toEqual(['D']);
+    expect(select(rows, { feasibleDistance: 25 }).feasibleDistance).toBe(25);
+    expect(select(topologyTable(WITH_FS), { feasibleDistance: 40 }).feasibleDistance).toBe(30);
   });
 });

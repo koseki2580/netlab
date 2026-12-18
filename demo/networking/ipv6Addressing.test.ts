@@ -90,3 +90,12 @@ describe('TC-2416: subnet IDs are hex, and a /56 runs out after 256 LANs', () =>
     expect(lanPrefix('2001:db8:1234:5670::/60', 17)).toBeNull();
   });
 });
+
+describe('TC-3740: 3fff::/20 is documentation space too (RFC 9637)', () => {
+  it('classifies 3fff::/20 as documentation and the rest of 3fff::/16 as global', () => {
+    expect(kind('3fff::1')).toBe('documentation');
+    expect(kind('3fff:fff:ffff::1')).toBe('documentation');
+    expect(kind('3fff:1000::1')).toBe('global');
+    expect(kind('2001:db8::1')).toBe('documentation');
+  });
+});

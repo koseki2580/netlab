@@ -568,7 +568,8 @@ describe('export and import', () => {
     ['[]', 'not-exercise-data'],
     ['{"attempts":[]}', 'not-exercise-data'],
     ['{"version":0,"attempts":[]}', 'not-exercise-data'],
-    ['{"version":2,"attempts":[]}', 'future-version'],
+    // Version 2 is the saved file of REQ-757; the first version after it is newer.
+    ['{"version":3,"attempts":[]}', 'future-version'],
   ])('refuses %j without throwing or changing anything', (text, reason) => {
     const { store } = filled();
     const before = store.getState();

@@ -446,7 +446,7 @@ function LoadBalancerLesson() {
                 </p>
               </div>
             ) : null}
-            <PacketTimeline />
+            <PacketTimeline holdUnreached />
           </LessonPanel>
         </LessonSplit>
       </SimulationProvider>

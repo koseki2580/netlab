@@ -3,6 +3,7 @@ import { ResizableSidebar } from '../../src/components/ResizableSidebar';
 import { TopologyEditor } from '../../src/editor/components/TopologyEditor';
 import type { EditorTopology } from '../../src/editor/types';
 import { decodeTopology, encodeTopology } from '../../src/utils/topology-url';
+import { useViewport } from '../../src/utils/useViewport';
 import DemoShell from '../DemoShell';
 import { readLearningLocale } from '../learning/learningLocale';
 
@@ -102,6 +103,7 @@ export default function EditorDemo() {
   // shell's language context; read the learner's choice the way the shell does.
   const [locale] = useState(readLearningLocale);
   const t = (en: string, ja: string) => (locale === 'ja' ? ja : en);
+  const { isNarrow } = useViewport();
 
   const handleCopyLink = () => {
     const qs = encodeTopology({ ...topology, areas: [] });
@@ -172,10 +174,18 @@ export default function EditorDemo() {
           </button>
         </div>
 
-        {/* Main area */}
-        <div style={{ display: 'flex', flex: 1, overflow: 'hidden' }}>
+        {/* Main area: on a phone the JSON stands under the editor (REQ-763). */}
+        <div
+          style={{
+            display: 'flex',
+            flex: 1,
+            overflow: 'hidden',
+            ...(isNarrow ? { flexDirection: 'column' } : {}),
+          }}
+        >
           {/* Editor */}
-          <div style={{ flex: 1, overflow: 'hidden' }}>
+          {/* The editor lays itself out for a phone by its own width (REQ-777). */}
+          <div style={{ flex: 1, overflow: 'hidden', minHeight: 0 }}>
             <TopologyEditor
               initialTopology={topology}
               onTopologyChange={setTopology}
@@ -184,7 +194,26 @@ export default function EditorDemo() {
           </div>
 
           {/* JSON panel */}
-          {jsonOpen && (
+          {jsonOpen && isNarrow && (
+            <pre
+              data-testid="editor-json"
+              style={{
+                flex: '0 0 40%',
+                overflowY: 'auto',
+                margin: 0,
+                padding: '8px 12px',
+                borderTop: '1px solid var(--netlab-bg-surface)',
+                fontFamily: 'monospace',
+                fontSize: 12,
+                color: 'var(--netlab-text-secondary)',
+                whiteSpace: 'pre-wrap',
+                wordBreak: 'break-all',
+              }}
+            >
+              {JSON.stringify(topology, null, 2)}
+            </pre>
+          )}
+          {jsonOpen && !isNarrow && (
             <ResizableSidebar
               defaultWidth={300}
               style={{

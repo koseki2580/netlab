@@ -36,3 +36,38 @@ export const capacityLeftPct = (fabric: Fabric) =>
 /** Host bandwidth a leaf can take in over what it can send up: 3 means 3:1. */
 export const oversubscription = (fabric: Fabric) =>
   alive(fabric) === 0 ? null : (HOST_PORTS * HOST_GBPS) / uplinkGbps(fabric);
+
+/**
+ * ECMP per flow (REQ-725). The leaf hashes a flow's addresses and ports to a
+ * value from 0 to HASH_VALUES − 1 and maps the value to one working spine.
+ * RFC 2992 compares the two ways: modulo-N (value mod the working spines) and
+ * hash-threshold (the value's region, the range split into equal parts).
+ */
+export const HASH_VALUES = 12;
+export type EcmpHash = 'modulo' | 'threshold';
+export const ECMP_HASHES: readonly EcmpHash[] = ['modulo', 'threshold'];
+
+/** The spine (its index) a hash value goes to among the working spines. */
+export function pickSpine(hash: number, working: readonly number[], method: EcmpHash): number {
+  const slot =
+    method === 'modulo' ? hash % working.length : Math.floor((hash * working.length) / HASH_VALUES);
+  return working[slot]!;
+}
+
+export interface FlowMove {
+  readonly hash: number;
+  readonly before: number;
+  readonly after: number;
+  readonly moved: boolean;
+}
+
+/** One flow per hash value, before and after spine `failed` (an index) goes down. */
+export function rehash(spines: number, failed: number, method: EcmpHash): FlowMove[] {
+  const all = Array.from({ length: spines }, (_, index) => index);
+  const left = all.filter((index) => index !== failed);
+  return Array.from({ length: HASH_VALUES }, (_, hash) => {
+    const before = pickSpine(hash, all, method);
+    const after = pickSpine(hash, left, method);
+    return { hash, before, after, moved: before !== after };
+  });
+}

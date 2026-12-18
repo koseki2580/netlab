@@ -186,17 +186,20 @@ function TerminalSide({
     },
     [onCommand],
   );
+  const intro = (
+    <div style={LESSON_CARD}>
+      <div style={LESSON_LABEL}>{t('A terminal on a device', '機器の端末')}</div>
+      <p style={{ margin: 0, lineHeight: 1.6 }}>
+        {t(
+          'Type the commands you would type on a real machine. They run on the simulator: the packets move on the diagram, and the servers that answer — DNS, the web server www and DHCP — run in this page.',
+          '実機で打つのと同じコマンドを打ってください。コマンドはシミュレータの上で動きます。パケットは図の上を動き、答えるサーバ（DNS、Web サーバの www、DHCP）もこのページの中で動いています。',
+        )}
+      </p>
+    </div>
+  );
   return (
     <>
-      <div style={LESSON_CARD}>
-        <div style={LESSON_LABEL}>{t('A terminal on a device', '機器の端末')}</div>
-        <p style={{ margin: 0, lineHeight: 1.6 }}>
-          {t(
-            'Type the commands you would type on a real machine. They run on the simulator: the packets move on the diagram, and the servers that answer — DNS, the web server www and DHCP — run in this page.',
-            '実機で打つのと同じコマンドを打ってください。コマンドはシミュレータの上で動きます。パケットは図の上を動き、答えるサーバ（DNS、Web サーバの www、DHCP）もこのページの中で動いています。',
-          )}
-        </p>
-      </div>
+      {phone ? null : intro}
       {/* On a phone the terminal comes first: below the cards it was a long scroll away. */}
       {phone ? null : faults}
       {phone ? null : <Missions done={done} />}
@@ -249,6 +252,7 @@ function TerminalSide({
         focusRequest={focusRequest}
         onRun={onRun}
       />
+      {phone ? intro : null}
       {phone ? faults : null}
       <ServerAppCard
         cardRef={appCard}
@@ -451,8 +455,13 @@ export default function TerminalDemo() {
     >
       <NetlabProvider key={fault?.id ?? 'working'} topology={topology}>
         <SimulationProvider>
-          <LessonSplit>
+          {/* Pinned on a phone (REQ-762): the diagram stays in view while the
+              learner types and the packets move; only the panel scrolls. */}
+          <LessonSplit pinned>
             <LessonCanvas
+              // Three rows of devices on a phone: more of the height, so their
+              // names and addresses stay readable (REQ-762).
+              pinnedShare={0.56}
               canvas={
                 <>
                   {/* The router's addresses, which traceroute prints (REQ-512).

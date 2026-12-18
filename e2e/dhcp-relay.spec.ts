@@ -1,63 +1,102 @@
+import type { Page } from '@playwright/test';
 import { expect, test } from './fixtures/harness';
 
-/** REQ-399 — DHCP relay: predict the offered address, follow each hop, break the relay, option 82 (TC-2036). */
+/** REQ-399, REQ-724 — DHCP relay: predict, send, then read each hop; every configuration asks first (TC-2036, TC-3723). */
 test.use({ appLocale: 'ja', viewportPreset: 'desktop' });
 
-test('TC-2036: the server offers from the giaddr pool, each hop carries its own addresses, misconfigurations get no OFFER, and option 82 picks by port', async ({
+/** Guess, send, and wait for the verdict of one predict-and-send card. */
+async function ask(page: Page, prefix: string, question: string, option: string) {
+  await page.getByTestId(`${prefix}-guess-${question}-${option}`).click();
+  await page.getByTestId(`${prefix}-send`).click();
+  const verdict = page.getByTestId(`${prefix}-verdict`);
+  await expect(verdict).toBeVisible();
+  return verdict;
+}
+
+test('TC-2036, TC-3723: the server offers from the giaddr pool after the packet stops; each configuration and port asks before it answers', async ({
   page,
   demoPage,
 }) => {
   await demoPage.goto('/networking/dhcp-relay');
-  await expect(page.getByTestId('relay-reveal-button')).toBeDisabled();
+  await expect(page.getByTestId('relay-send')).toBeDisabled();
   await expect(page.getByTestId('relay-trace')).toHaveCount(0);
-  await page.getByTestId('relay-guess-first-pool').click();
-  await page.getByTestId('relay-reveal-button').click();
-  await expect(page.getByTestId('relay-reveal')).toHaveAttribute('data-right', 'false');
-  await expect(page.getByTestId('relay-reveal')).toHaveAttribute('data-offered', '10.0.20.100');
+  await expect(page.getByTestId('relay-asked-hops')).toHaveCount(0);
+  await page.getByTestId('relay-guess-offer-first-pool').click();
+  await page.getByTestId('relay-send').click();
+  // While the DISCOVER and OFFER move, nothing is judged.
+  if ((await page.getByTestId('relay-flight-packet').getAttribute('data-moving')) === 'true') {
+    await expect(page.getByTestId('relay-verdict')).toHaveCount(0);
+    await expect(page.getByTestId('relay-asked-hops')).toHaveCount(0);
+  }
+  const verdict = page.getByTestId('relay-verdict');
+  await expect(verdict).toHaveAttribute('data-right', 'false');
+  await expect(verdict).toContainText('10.0.20.100');
+  await expect(verdict).toContainText('giaddr');
+  await expect(page.getByTestId('relay-flight-packet')).toHaveAttribute('data-at', 'pc');
 
-  const toServer = page.getByTestId('relay-hops-relay-to-server');
+  const toServer = page.getByTestId('relay-asked-hops-relay-to-server');
   await expect(toServer).toHaveAttribute('data-dst', '10.0.100.5');
   await expect(toServer).toHaveAttribute('data-giaddr', '10.0.20.1');
   await expect(toServer).toHaveAttribute('data-hops', '1');
-  await expect(page.getByTestId('relay-hops-client-to-relay')).toHaveAttribute(
+  await expect(page.getByTestId('relay-asked-hops-client-to-relay')).toHaveAttribute(
     'data-dst',
     '255.255.255.255',
   );
-  await expect(page.getByTestId('relay-hops-server-to-relay')).toHaveAttribute(
+  await expect(page.getByTestId('relay-asked-hops-server-to-relay')).toHaveAttribute(
     'data-dst',
     '10.0.20.1',
   );
 
+  // A configuration tab asks first: no hop table, no outcome until the send stops.
   await page.getByTestId('relay-scenario-vlan10-only').click();
+  await expect(page.getByTestId('relay-outcome')).toHaveCount(0);
+  await expect(page.getByTestId('relay-hops')).toHaveCount(0);
+  const scenario = await ask(page, 'relay-scenario', 'end', 'router');
+  await expect(scenario).toHaveAttribute('data-right', 'true');
   await expect(page.getByTestId('relay-outcome')).toHaveAttribute('data-outcome', 'no-helper');
   await expect(page.getByTestId('relay-outcome')).toHaveAttribute('data-packets', '1');
+  await expect(page.getByTestId('relay-scenario-flight-packet')).toHaveAttribute(
+    'data-at',
+    'router',
+  );
+
   await page.getByTestId('relay-scenario-no-pool').click();
+  await expect(page.getByTestId('relay-outcome')).toHaveCount(0);
+  await ask(page, 'relay-scenario', 'end', 'pc');
+  await expect(page.getByTestId('relay-scenario-verdict')).toHaveAttribute('data-right', 'false');
   await expect(page.getByTestId('relay-outcome')).toHaveAttribute('data-outcome', 'no-pool');
   await expect(page.getByTestId('relay-hops-relay-to-server')).toHaveAttribute(
     'data-giaddr',
     '10.0.30.1',
   );
 
-  await expect(page.getByTestId('relay-port-result')).toHaveAttribute(
-    'data-offered',
-    '10.0.20.100',
-  );
+  // Option 82: the port is chosen, then predicted, then sent.
+  await expect(page.getByTestId('relay-port-result')).toHaveCount(0);
   await page.getByTestId('relay-port-Gi1-0-7').click();
+  await ask(page, 'relay-port', 'offer', 'circuit-id');
+  await expect(page.getByTestId('relay-port-verdict')).toHaveAttribute('data-right', 'true');
   await expect(page.getByTestId('relay-port-result')).toHaveAttribute('data-offered', '10.0.20.50');
   await expect(page.getByTestId('relay-port-result')).toHaveAttribute(
     'data-selected-by',
     'circuit-id',
   );
+  await page.getByTestId('relay-port-Gi1-0-5').click();
+  await expect(page.getByTestId('relay-port-result')).toHaveCount(0);
+  await ask(page, 'relay-port', 'offer', 'circuit-id');
+  await expect(page.getByTestId('relay-port-verdict')).toHaveAttribute('data-right', 'false');
+  await expect(page.getByTestId('relay-port-result')).toHaveAttribute(
+    'data-offered',
+    '10.0.20.100',
+  );
 });
 
-test('TC-2971: after the reveal, the VLAN 30 client reaches the first challenge: the DISCOVER reaches the server but no pool fits giaddr', async ({
+test('TC-2971: after the first verdict, the VLAN 30 client reaches the first challenge once its DISCOVER has been sent', async ({
   page,
   demoPage,
 }) => {
   await demoPage.goto('/networking/dhcp-relay');
   await expect(page.getByTestId('challenges')).toHaveCount(0);
-  await page.getByTestId('relay-guess-giaddr').click();
-  await page.getByTestId('relay-reveal-button').click();
+  await ask(page, 'relay', 'offer', 'giaddr');
 
   const first = page.getByTestId('challenge-silent-server');
   await expect(first).toHaveAttribute('data-reached', 'false');
@@ -67,10 +106,14 @@ test('TC-2971: after the reveal, the VLAN 30 client reaches the first challenge:
 
   // Near miss: with no relay the DISCOVER stops at the router.
   await page.getByTestId('relay-scenario-no-relay').click();
+  await ask(page, 'relay-scenario', 'end', 'router');
   await expect(page.getByTestId('relay-outcome')).toHaveAttribute('data-packets', '1');
   await expect(first).toHaveAttribute('data-reached', 'false');
 
+  // Choosing the tab alone does not reach it: the DISCOVER must be sent.
   await page.getByTestId('relay-scenario-no-pool').click();
+  await expect(first).toHaveAttribute('data-reached', 'false');
+  await ask(page, 'relay-scenario', 'end', 'server');
   await expect(page.getByTestId('relay-outcome')).toHaveAttribute('data-outcome', 'no-pool');
   await expect(first).toHaveAttribute('data-reached', 'true');
   await expect(page.getByTestId('challenge-silent-server-why')).toBeVisible();
@@ -83,10 +126,10 @@ test('TC-3006: with giaddr left 0.0.0.0, the relayed DISCOVER gets no OFFER, and
   demoPage,
 }) => {
   await demoPage.goto('/networking/dhcp-relay');
-  await page.getByTestId('relay-guess-giaddr').click();
-  await page.getByTestId('relay-reveal-button').click();
+  await ask(page, 'relay', 'offer', 'giaddr');
   // The learner's own setting, which comes back after the rule is restored.
   await page.getByTestId('relay-scenario-vlan10-only').click();
+  await ask(page, 'relay-scenario', 'end', 'router');
   await expect(page.getByTestId('relay-outcome')).toHaveAttribute('data-outcome', 'no-helper');
   const id = 'rulebreak-dhcp-relay-giaddr';
   await expect(page.getByTestId(`${id}-toggle`)).toBeDisabled();
@@ -117,5 +160,8 @@ test('TC-3006: with giaddr left 0.0.0.0, the relayed DISCOVER gets no OFFER, and
     'aria-selected',
     'true',
   );
+  // Restored, the configuration asks again before it answers.
+  await expect(page.getByTestId('relay-outcome')).toHaveCount(0);
+  await ask(page, 'relay-scenario', 'end', 'router');
   await expect(page.getByTestId('relay-outcome')).toHaveAttribute('data-outcome', 'no-helper');
 });

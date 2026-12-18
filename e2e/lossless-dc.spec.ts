@@ -136,3 +136,18 @@ test('TC-2786, TC-2814: PFC with no headroom drops 223 of 512 frames, close to p
   await expect(page.getByTestId('ll-headroom')).toHaveValue('10');
   await expect(page.getByTestId('ll-headroom')).toBeEnabled();
 });
+
+test('TC-3750: the results explain 515 against 621 from the idle frame times the model counts', async ({
+  page,
+  demoPage,
+}) => {
+  await demoPage.goto('/networking/lossless-dc');
+  await expect(page.getByTestId('ll-finish-why')).toHaveCount(0);
+  await page.getByTestId('ll-guess-unaffected').click();
+  await page.getByTestId('ll-reveal-button').click();
+  const why = page.getByTestId('ll-finish-why');
+  await expect(why).toHaveAttribute('data-pfc-finish', '515');
+  await expect(why).toHaveAttribute('data-ecn-finish', '621');
+  await expect(why).toHaveAttribute('data-ecn-idle', '106');
+  await expect(why).toContainText('515 + 106 = 621');
+});

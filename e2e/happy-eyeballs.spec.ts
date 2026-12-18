@@ -18,8 +18,16 @@ test('TC-1903: with IPv6 silently broken the browser is on IPv4 at 280 ms, and D
   await expect(broken).toHaveAttribute('data-ms', '280');
   await expect(page.getByTestId('he-naive-v6-broken')).toHaveAttribute('data-ms', '21030');
   await expect(page.getByTestId('he-happy-v6-slow')).toHaveAttribute('data-family', 'IPv4');
+  // The addresses wait for the two NAT64 questions (REQ-718).
+  await expect(page.getByTestId('he-synth')).toHaveCount(0);
+  await page.getByTestId('he-nat64-guess-aaaa-embedded').click();
+  await page.getByTestId('he-nat64-guess-source-nat64').click();
+  await page.getByTestId('he-nat64-send').click();
   await expect(page.getByTestId('he-synth')).toHaveText('64:ff9b::c000:221');
   await page.getByTestId('he-site-198.51.100.7').click();
+  await page.getByTestId('he-nat64-guess-aaaa-embedded').click();
+  await page.getByTestId('he-nat64-guess-source-nat64').click();
+  await page.getByTestId('he-nat64-send').click();
   await expect(page.getByTestId('he-synth')).toHaveText('64:ff9b::c633:6407');
   await expect(page.getByTestId('he-v4')).toHaveText('203.0.113.1 → 198.51.100.7');
 });

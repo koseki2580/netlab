@@ -2,6 +2,7 @@ import type { ComponentProps } from 'react';
 import { renderToStaticMarkup } from 'react-dom/server';
 import { MemoryRouter } from 'react-router-dom';
 import { describe, expect, it } from 'vitest';
+import { version } from '../package.json';
 import DemoShell from './DemoShell';
 import Gallery, { CATEGORIES, progressTargetIdFor } from './Gallery';
 
@@ -349,5 +350,13 @@ describe('progress target ids', () => {
     expect(progressTargetIdFor(ospf!)).toBe('ospf-convergence');
     const minimal = allDemos.find((demo) => demo.path === '/basic/minimal');
     expect(progressTargetIdFor(minimal!)).toBe('/basic/minimal');
+  });
+});
+
+describe('the release the gallery names', () => {
+  it('TC-3782: the sidebar names the version in package.json, not a fixed one', () => {
+    const html = renderGallery();
+    expect(html).toContain(`v${version}<`);
+    if (version !== '0.1.0') expect(html).not.toContain('v0.1.0<');
   });
 });

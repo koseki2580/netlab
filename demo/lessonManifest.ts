@@ -10,6 +10,12 @@
  * lessons in the order they appear here.
  */
 
+import { CONCEPT_DECKS } from '../src/learning/concept-check/decks';
+
+/** What the concept-check card counts, taken from the decks so it cannot fall behind (REQ-755). */
+const CONCEPT_PROTOCOLS = CONCEPT_DECKS.filter((deck) => deck.layer !== 'fundamentals').length;
+const CONCEPT_QUESTIONS = CONCEPT_DECKS.reduce((sum, deck) => sum + deck.questions.length, 0);
+
 export type LessonCategoryId =
   | 'basic'
   | 'routing'
@@ -115,8 +121,8 @@ export const LESSONS = [
     module: './learning/ConceptCheckDemo',
     title: { en: 'Protocol Concept Checks', ja: 'プロトコルの理解度チェック' },
     desc: {
-      en: 'Foundations first (layered model, addressing, ports), then 42 protocols across every layer — switching, routing (OSPF/BGP/IS-IS/EIGRP), transport, email, security, VPN and more. 156 explained questions, bilingual.',
-      ja: 'まず土台（階層モデル、アドレス、ポート）から。そのあと各層の42のプロトコル（スイッチング、OSPF/BGP などのルーティング、TCP/UDP、HTTP など）を四択で確認します。',
+      en: `Foundations first (layered model, addressing, ports), then ${CONCEPT_PROTOCOLS} protocols across every layer — switching, routing (OSPF/BGP/IS-IS/EIGRP), transport, email, security, VPN and more. ${CONCEPT_QUESTIONS} explained questions, bilingual.`,
+      ja: `まず土台（階層モデル、アドレス、ポート）から。そのあと各層の${CONCEPT_PROTOCOLS}のプロトコル（スイッチング、OSPF/BGP などのルーティング、TCP/UDP、HTTP など）を選択式で確認します。全 ${CONCEPT_QUESTIONS} 問、すべて解説つきです。`,
     },
     difficulty: 'beginner',
     tags: ['Quiz', 'Protocols'],

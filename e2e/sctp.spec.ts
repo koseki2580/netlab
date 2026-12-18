@@ -88,3 +88,21 @@ test('TC-2788, TC-2826: with the RTO not doubled, a 10-s outage makes A give up 
   await expect(page.getByTestId('sctp-pmr')).toBeEnabled();
   await expect(page.getByTestId('sctp-failover')).toHaveAttribute('data-failover-ms', '7000');
 });
+
+test('TC-3752: after the head-of-line reveal, losing A3 reaches the TCP-only challenge and A1 does not', async ({
+  page,
+  demoPage,
+}) => {
+  await demoPage.goto('/networking/sctp');
+  await expect(page.getByTestId('challenge-tcp-only')).toHaveCount(0);
+  await page.getByTestId('sctp-hol-guess-stream1').click();
+  await page.getByTestId('sctp-hol-reveal-button').click();
+  const goal = page.getByTestId('challenge-tcp-only');
+  await expect(goal).toHaveAttribute('data-reached', 'false');
+  await page.getByTestId('sctp-lose-A3').click();
+  await expect(page.getByTestId('sctp-msg-B3')).toHaveAttribute('data-tcp-delay', '190');
+  await expect(goal).toHaveAttribute('data-reached', 'true');
+  await expect(page.getByTestId('challenge-tcp-only-why')).toContainText('B3 +190 ms');
+  await page.getByTestId('sctp-lose-B2').click();
+  await expect(page.getByTestId('challenge-one-behind')).toHaveAttribute('data-reached', 'true');
+});

@@ -23,10 +23,18 @@ import type {
   AttemptRecord,
   ExerciseStoreState,
   PlacementResult,
+  PlacementRun,
   StudyCycle,
 } from './types';
+import type { PlacementAnswer } from './placement';
 
 export const EXERCISE_STORE_VERSION = 1;
+/**
+ * The saved file's version. Version 2 adds the course and tests record and the
+ * concept-check reviews (`recordFile.ts`, REQ-757); its exercises are read as in
+ * version 1, so a file saved by either loads.
+ */
+export const EXERCISE_FILE_VERSION = 2;
 export const EXERCISE_STORE_KEY_PREFIX = 'netlab-exercises:v1:';
 /** The oldest attempts are dropped beyond this many. */
 export const MAX_ATTEMPTS = 2000;
@@ -225,6 +233,42 @@ function parsePlacement(value: unknown): PlacementResult | null {
   };
 }
 
+function parsePlacementAnswer(value: unknown): PlacementAnswer | null {
+  if (
+    !isObject(value) ||
+    !LEVELS.slice(0, 4).includes(value.level) ||
+    (value.templateId !== undefined && !isText(value.templateId)) ||
+    (value.kind !== undefined && !KINDS.includes(value.kind)) ||
+    typeof value.solved !== 'boolean'
+  ) {
+    return null;
+  }
+  return {
+    level: value.level as PlacementAnswer['level'],
+    ...(value.templateId === undefined ? {} : { templateId: value.templateId as string }),
+    ...(value.kind === undefined
+      ? {}
+      : { kind: value.kind as NonNullable<PlacementAnswer['kind']> }),
+    solved: value.solved,
+  };
+}
+
+function parsePlacementRun(value: unknown): PlacementRun | null {
+  if (!isObject(value) || !isText(value.exerciseId) || !isObject(value.state)) return null;
+  const { level, answers, done } = value.state;
+  if (!LEVELS.slice(0, 4).includes(level) || done !== false || !Array.isArray(answers)) return null;
+  const parsed = answers.map(parsePlacementAnswer);
+  if (parsed.some((answer) => answer === null)) return null;
+  return {
+    state: {
+      level: level as PlacementRun['state']['level'],
+      answers: parsed as PlacementAnswer[],
+      done: false,
+    },
+    exerciseId: value.exerciseId,
+  };
+}
+
 export type ParsedExerciseState =
   /** `dropped` counts the attempts, cycles and placement that were not valid. */
   | { readonly kind: 'ok'; readonly state: ExerciseStoreState; readonly dropped: number }
@@ -235,8 +279,13 @@ export type ParsedExerciseState =
 /**
  * Read stored or imported text. Invalid records are dropped one by one, and a
  * second record with an id already seen is dropped too; the rest is kept.
+ * `newest` is the newest version understood: storage holds version 1, a saved
+ * file may be version 2.
  */
-export function parseExerciseState(raw: string): ParsedExerciseState {
+export function parseExerciseState(
+  raw: string,
+  newest: number = EXERCISE_STORE_VERSION,
+): ParsedExerciseState {
   let value: unknown;
   try {
     value = JSON.parse(raw);
@@ -244,8 +293,10 @@ export function parseExerciseState(raw: string): ParsedExerciseState {
     return { kind: 'invalid-json' };
   }
   if (!isObject(value) || typeof value.version !== 'number') return { kind: 'not-exercise-data' };
-  if (value.version > EXERCISE_STORE_VERSION) return { kind: 'future-version' };
-  if (value.version !== EXERCISE_STORE_VERSION) return { kind: 'not-exercise-data' };
+  if (value.version > newest) return { kind: 'future-version' };
+  if (value.version !== EXERCISE_STORE_VERSION && value.version !== EXERCISE_FILE_VERSION) {
+    return { kind: 'not-exercise-data' };
+  }
 
   let dropped = 0;
   function keep<T extends { readonly id: string }>(
@@ -270,6 +321,9 @@ export function parseExerciseState(raw: string): ParsedExerciseState {
   const cycles = keep(value.cycles, parseCycle);
   const placement = value.placement === undefined ? null : parsePlacement(value.placement);
   if (value.placement !== undefined && !placement) dropped += 1;
+  const placementRun =
+    value.placementRun === undefined ? null : parsePlacementRun(value.placementRun);
+  if (value.placementRun !== undefined && !placementRun) dropped += 1;
 
   return {
     kind: 'ok',
@@ -278,6 +332,7 @@ export function parseExerciseState(raw: string): ParsedExerciseState {
       attempts: attempts.slice(-MAX_ATTEMPTS),
       cycles,
       ...(placement ? { placement } : {}),
+      ...(placementRun ? { placementRun } : {}),
     },
     dropped,
   };
@@ -467,8 +522,15 @@ export function createAttemptStore(options: AttemptStoreOptions) {
       commit({ ...state, cycles });
     },
 
+    /** Keep what the diagnostic found; the run that found it is over. */
     setPlacement(placement: PlacementResult): void {
-      commit({ ...state, placement });
+      const { placementRun: _over, ...rest } = state;
+      commit({ ...rest, placement });
+    },
+
+    /** Keep the diagnostic under way and the exercise on screen, so a reload goes on from there. */
+    setPlacementRun(run: PlacementRun): void {
+      commit({ ...state, placementRun: run });
     },
 
     /** The same object until something changes, so it can back `useSyncExternalStore`. */
@@ -497,7 +559,7 @@ export function createAttemptStore(options: AttemptStoreOptions) {
      * dropped and counted; a file that is not exercise data changes nothing.
      */
     importJson(text: string): ImportResult {
-      const parsed = parseExerciseState(text);
+      const parsed = parseExerciseState(text, EXERCISE_FILE_VERSION);
       if (parsed.kind !== 'ok') return { ok: false, reason: parsed.kind };
       commit(parsed.state);
       return { ok: true, attempts: parsed.state.attempts.length, dropped: parsed.dropped };

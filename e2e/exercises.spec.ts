@@ -874,7 +874,8 @@ test.describe('placement and the record', () => {
       version: number;
       attempts: { exerciseId: string; outcome: string; checkPresses: number }[];
     };
-    expect(record.version).toBe(1);
+    // Version 2: the file carries the course, the tests and the reviews too (REQ-757).
+    expect(record.version).toBe(2);
     expect(record.attempts).toHaveLength(1);
     expect(record.attempts[0]).toMatchObject({
       exerciseId: HOST,

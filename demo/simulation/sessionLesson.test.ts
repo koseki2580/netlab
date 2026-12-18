@@ -35,10 +35,14 @@ describe('TC-3565: the session’s end is read from its two traces', () => {
   it('R2 down: the request is lost, and the why names the device and that no response was sent', async () => {
     const { request, response } = await exchange({ downNodeIds: new Set(['r2']) });
     expect(sessionEnd(request, response)).toBe('request-lost');
-    const why = sessionWhy(request, response);
+    const why = sessionWhy(request, response, SESSION_DEMO_TOPOLOGY);
     expect(why.en).toContain('R2');
     expect(why.en).toContain('no response');
     expect(why.ja).toContain('R2');
+    // R2 is off, so it answers no ARP: R1 keeps the request (REQ-742).
+    expect(packetEnd(request)).toMatchObject({ nodeLabel: 'R1', reason: 'arp-no-reply' });
+    expect(why.en).toContain('R2 is off and did not answer');
+    expect(why.ja).toContain('R2 は止まっていて答えませんでした');
   });
 
   it('the Client down: nothing leaves it', async () => {
