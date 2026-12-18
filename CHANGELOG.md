@@ -6,6 +6,8 @@ release may change the public API.
 
 ## Unreleased
 
+## 0.6.0
+
 - Feature: `TopologyEditor` lays itself out for its own width. Below 640px (`layout="auto"`, the
   default) the canvas takes the full width and at least 200px of height, the side panel stands under
   it, the toolbar wraps with 44px-high buttons, and the device list, the minimap and the mouse hint
