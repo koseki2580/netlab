@@ -44,8 +44,6 @@ import {
 const MEMBERS = haMembers();
 
 const VRRP_GROUP = MEMBERS[0]!.config.vrid;
-/** The address the hosts use as their gateway; the master answers for it. */
-const VIRTUAL_GATEWAY = '10.10.0.1';
 const VRRP_GROUP_HEX = VRRP_GROUP.toString(16).padStart(2, '0');
 
 /** The colour each member of po1 is drawn in, named in the panel's key (REQ-793). */
@@ -58,6 +56,12 @@ const MEMBER_COLOUR_NAME: Record<LacpMember, { en: string; ja: string }> = {
   'fa0/2': { en: 'green', ja: '緑' },
 };
 
+/**
+ * The lesson's diagram. Both routers carry VRRP group 10 on their LAN
+ * interface; the engine elects the master among those up and lets it alone
+ * answer for 10.10.0.1 with the virtual MAC (REQ-802). `masterId` only names
+ * the routers on the diagram, which follows the lesson's failover clock.
+ */
 export function haTopology(
   masterDown: boolean,
   r2Priority: number,
@@ -75,8 +79,6 @@ export function haTopology(
           label: masterDown ? 'R1 down' : masterId === 'r1' ? 'R1 master' : 'R1 backup',
           role: 'router',
           layerId: 'l3',
-          // The master answers for the virtual gateway (REQ-800).
-          ...(masterId === 'r1' ? { ip: VIRTUAL_GATEWAY } : {}),
           interfaces: [
             {
               id: 'r1-lan',
@@ -97,8 +99,6 @@ export function haTopology(
           label: masterId === 'r2' ? 'R2 master' : 'R2 backup',
           role: 'router',
           layerId: 'l3',
-          // The master answers for the virtual gateway (REQ-800).
-          ...(masterId === 'r2' ? { ip: VIRTUAL_GATEWAY } : {}),
           interfaces: [
             {
               id: 'r2-lan',
@@ -421,6 +421,7 @@ function HaLesson() {
             pending={running || lacpSending}
           />
           <LacpPanel
+            held={running}
             memberDown={memberDown}
             setMemberDown={setMemberDown}
             sending={lacpSending}
@@ -566,11 +567,14 @@ function LacpVerdict({ testId, right, why }: { testId: string; right: boolean; w
  * seen crossing its member, and what the lesson says waits until it stops.
  */
 function LacpPanel({
+  held,
   memberDown,
   setMemberDown,
   sending,
   send,
 }: {
+  /** The gateway is changing over (the VRRP clock runs): nothing is sent until it settles (REQ-804). */
+  held: boolean;
   memberDown: boolean;
   setMemberDown: (down: boolean) => void;
   /** Whether a flow sent by this part is still on its way. */
@@ -589,7 +593,8 @@ function LacpPanel({
   const failAnswer = lacpFailAnswer();
   const bundle = lacpBundle(memberDown);
   const activeMembers = bundle.members.filter((member) => member.up);
-  const ready = LACP_FLOWS.every((flow) => guesses[flow.id] !== undefined);
+  const ready = !held && LACP_FLOWS.every((flow) => guesses[flow.id] !== undefined);
+  const failReady = !held && failGuess !== undefined;
   const hashRight = LACP_FLOWS.every((flow) => guesses[flow.id] === answers[flow.id]);
   const memberChoices = LACP_MEMBERS.map((member) => ({
     id: memberChoice(member),
@@ -698,7 +703,9 @@ function LacpPanel({
           >
             {ready
               ? t('Hash the two flows', '2 つの通信をハッシュする')
-              : t('Predict first', '先に予想を選んでください')}
+              : held
+                ? t('Wait for the new master', '新しいマスタを待っています')
+                : t('Predict first', '先に予想を選んでください')}
           </button>
         )}
         {hashShown ? (
@@ -737,7 +744,8 @@ function LacpPanel({
             <button
               type="button"
               data-testid="ha-fail-lacp"
-              style={{ ...LESSON_BUTTON, minHeight: 44 }}
+              disabled={held}
+              style={{ ...LESSON_BUTTON, minHeight: 44, ...(held ? { opacity: 0.5 } : {}) }}
               onClick={() => {
                 setMemberDown(!memberDown);
                 send(['A']);
@@ -751,17 +759,19 @@ function LacpPanel({
             <button
               type="button"
               data-testid="ha-lacp-fail-send"
-              disabled={failGuess === undefined}
-              style={failGuess !== undefined ? LESSON_TEAL_BUTTON : LESSON_TEAL_BUTTON_DISABLED}
+              disabled={!failReady}
+              style={failReady ? LESSON_TEAL_BUTTON : LESSON_TEAL_BUTTON_DISABLED}
               onClick={() => {
                 setFailed(true);
                 setMemberDown(true);
                 send(['A']);
               }}
             >
-              {failGuess !== undefined
+              {failReady
                 ? t('Fail LACP member', 'LACP のメンバを落とす')
-                : t('Predict first', '先に予想を選んでください')}
+                : held
+                  ? t('Wait for the new master', '新しいマスタを待っています')
+                  : t('Predict first', '先に予想を選んでください')}
             </button>
           )}
           {failShown && memberDown ? (
