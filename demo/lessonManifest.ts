@@ -43,6 +43,39 @@ export const LESSON_CATEGORIES: readonly LessonCategory[] = [
   { id: 'comprehensive', label: 'Comprehensive', color: '#14b8a6' },
 ];
 
+/**
+ * Japanese for the lesson tags that are words rather than protocol names
+ * (REQ-787). Only the label changes: the tag itself stays the key the gallery
+ * filter and its address (`?tags=`) use, in either language.
+ */
+export const LESSON_TAG_LABELS_JA: Readonly<Record<string, string>> = {
+  'All-in-one': 'オールインワン',
+  Canvas: 'キャンバス',
+  'Data center': 'データセンター',
+  Drill: '演習',
+  Drop: '破棄',
+  Edge: 'エッジ',
+  Editor: 'エディタ',
+  Embed: '埋め込み',
+  Engine: 'エンジン',
+  Failure: '障害',
+  Firewall: 'ファイアウォール',
+  Loss: 'パケット損失',
+  Operations: '運用',
+  Overlay: 'オーバーレイ',
+  Protocols: 'プロトコル',
+  Quiz: 'クイズ',
+  Routing: 'ルーティング',
+  Session: 'セッション',
+  Static: '静的経路',
+  Trace: 'トレース',
+};
+
+/** How a lesson tag reads in `locale`; a protocol name reads the same in both. */
+export function lessonTagLabel(tag: string, locale: 'en' | 'ja'): string {
+  return locale === 'ja' ? (LESSON_TAG_LABELS_JA[tag] ?? tag) : tag;
+}
+
 interface Bilingual {
   readonly en: string;
   readonly ja: string;

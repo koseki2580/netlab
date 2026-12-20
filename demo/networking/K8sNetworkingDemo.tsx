@@ -11,6 +11,7 @@ import { LessonChallenges } from '../components/LessonChallenges';
 import { RuleBreak } from '../components/RuleBreak';
 import DemoShell from '../DemoShell';
 import { useT } from '../localeContext';
+import { oneOf, useStoredLocks } from '../hooks/useStoredLocks';
 import {
   BACKEND_POD,
   CLIENT_POD,
@@ -37,6 +38,35 @@ const OUTCOMES: readonly Outcome[] = ['kept', 'snat', 'dropped'];
 
 /** The source answer for a request that never reaches the backend. */
 const NO_SOURCE = 'none';
+
+/** What the learner has locked; kept across a reload (REQ-789). */
+interface Locks {
+  readonly first?: First;
+  readonly cluster?: Outcome;
+  readonly local?: Outcome;
+  /** The source predicted per NodePort path (`<entry>-<policy>`). */
+  readonly sources: Readonly<Record<string, string>>;
+}
+
+function readLocks(saved: Readonly<Record<string, unknown>>): Locks {
+  const sources =
+    saved.sources && typeof saved.sources === 'object' && !Array.isArray(saved.sources)
+      ? Object.fromEntries(
+          Object.entries(saved.sources as Record<string, unknown>).filter(
+            (entry): entry is [string, string] => typeof entry[1] === 'string',
+          ),
+        )
+      : {};
+  const first = oneOf(FIRSTS, saved.first);
+  const cluster = oneOf(OUTCOMES, saved.cluster);
+  const local = oneOf(OUTCOMES, saved.local);
+  return {
+    sources,
+    ...(first ? { first } : {}),
+    ...(cluster ? { cluster } : {}),
+    ...(local ? { local } : {}),
+  };
+}
 
 const outcomeOf = (result: Trace): Outcome =>
   !result.delivered ? 'dropped' : result.backendSees === EXTERNAL.ip ? 'kept' : 'snat';
@@ -344,19 +374,21 @@ function NodePortQuestion({
 /** The lesson, inside DemoShell so it reads the page's language (L023). */
 function K8sNetworkingLesson() {
   const t = useT();
-  const [first, setFirst] = useState<First | null>(null);
-  const [firstShown, setFirstShown] = useState(false);
-  const [cluster, setCluster] = useState<Outcome | null>(null);
-  const [clusterShown, setClusterShown] = useState(false);
-  const [local, setLocal] = useState<Outcome | null>(null);
-  const [localShown, setLocalShown] = useState(false);
+  // REQ-789: a prediction once locked stays locked after a reload.
+  const [locks, setLocks] = useStoredLocks('k8s-networking', readLocks);
+  const [first, setFirst] = useState<First | null>(locks.first ?? null);
+  const firstShown = locks.first !== undefined;
+  const [cluster, setCluster] = useState<Outcome | null>(locks.cluster ?? null);
+  const clusterShown = locks.cluster !== undefined;
+  const [local, setLocal] = useState<Outcome | null>(locks.local ?? null);
+  const localShown = locks.local !== undefined;
   const [target, setTarget] = useState<Target>('node-port');
   const [entry, setEntry] = useState<NodeId>('node-b');
   const [policy, setPolicy] = useState<Policy>('Local');
   // REQ-736: a NodePort path's trace shows only after the learner has locked a
   // prediction of the source the backend sees on it; one prediction per path.
   const [sourceDraft, setSourceDraft] = useState<string | null>(null);
-  const [sourcePicks, setSourcePicks] = useState<Readonly<Record<string, string>>>({});
+  const sourcePicks = locks.sources;
   const [reverseNatBroken, setReverseNatBroken] = useState(false);
 
   const viaService = trace('cluster-ip');
@@ -524,7 +556,7 @@ function K8sNetworkingLesson() {
           <RevealButton
             testId="k8s-reveal-button"
             ready={first !== null}
-            onReveal={() => setFirstShown(true)}
+            onReveal={() => first && setLocks((saved) => ({ ...saved, first }))}
           />
         )}
       </div>
@@ -536,7 +568,7 @@ function K8sNetworkingLesson() {
           guess={cluster}
           setGuess={setCluster}
           shown={clusterShown}
-          onReveal={() => setClusterShown(true)}
+          onReveal={() => cluster && setLocks((saved) => ({ ...saved, cluster }))}
         />
       ) : null}
 
@@ -547,7 +579,7 @@ function K8sNetworkingLesson() {
           guess={local}
           setGuess={setLocal}
           shown={localShown}
-          onReveal={() => setLocalShown(true)}
+          onReveal={() => local && setLocks((saved) => ({ ...saved, local }))}
         />
       ) : null}
 
@@ -637,7 +669,11 @@ function K8sNetworkingLesson() {
                   }}
                   onClick={() => {
                     if (sourceDraft === null) return;
-                    setSourcePicks({ ...sourcePicks, [pathKey]: sourceDraft });
+                    const locked = sourceDraft;
+                    setLocks((saved) => ({
+                      ...saved,
+                      sources: { ...saved.sources, [pathKey]: locked },
+                    }));
                     setSourceDraft(null);
                   }}
                 >

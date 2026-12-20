@@ -139,3 +139,19 @@ test('TC-3755: a fix shows R2’s path and tables only after a locked prediction
   await page.getByTestId('redist-fix-tag').click();
   await expect(page.getByTestId('redist-fix-verdict')).toHaveAttribute('data-right', 'false');
 });
+
+/** REQ-790 — a locked prediction is still locked after the page is reloaded (TC-3863). */
+test('TC-3863: after a reload the AD answer stays shown and cannot be predicted again', async ({
+  page,
+  demoPage,
+}) => {
+  await demoPage.goto('/networking/redistribution');
+  await page.getByTestId('redist-ad-guess-rip-r9').click();
+  await page.getByTestId('redist-ad-reveal-button').click();
+  await expect(page.getByTestId('redist-ad-reveal')).toHaveAttribute('data-right', 'false');
+  await page.reload();
+  await expect(page.getByTestId('redist-ad-reveal')).toHaveAttribute('data-right', 'false');
+  await expect(page.getByTestId('redist-ad-reveal-button')).toHaveCount(0);
+  await expect(page.getByTestId('redist-ad-guess-static')).toBeDisabled();
+  await expect(page.getByTestId('redist-ad-guess-rip-r9')).toHaveAttribute('aria-checked', 'true');
+});

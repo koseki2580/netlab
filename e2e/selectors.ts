@@ -45,6 +45,9 @@ export const SEL = {
     progressImportJsonInput: 'gallery-progress-import-json',
     progressExportJsonOutput: 'gallery-progress-export-json',
     assessmentEntryLink: 'gallery-assessment-link',
+    /** A tag filter chip, by its tag key (`Drill`), whatever language its label is in. */
+    tagChip: (tag: string) => `gallery-tag-chip-${tag}`,
+    activeFilters: 'gallery-active-filters',
   },
   commandPalette: {
     search: 'command-palette-search',

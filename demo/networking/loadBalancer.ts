@@ -145,7 +145,7 @@ export function lbTopology(
         type: 'router',
         position: { x: 260, y: 200 },
         data: {
-          label: 'load balancer',
+          label: 'LB',
           role: 'router',
           layerId: 'l3',
           interfaces: [

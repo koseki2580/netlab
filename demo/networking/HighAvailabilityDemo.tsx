@@ -1,12 +1,23 @@
-import { useEffect, useMemo, useState } from 'react';
+import { useEffect, useMemo, useRef, useState } from 'react';
 import { NetlabCanvas } from '../../src/components/NetlabCanvas';
 import { NetlabProvider } from '../components/PhoneNetlabProvider';
+import { usePacketInFlight } from '../../src/components/simulation/usePacketInFlight';
+import { SimulationProvider, useSimulation } from '../../src/simulation/SimulationContext';
 import { virtualRouterMac } from '../../src/layers/l3-network/VrrpStateMachine';
 import type { NetworkTopology } from '../../src/types/topology';
 import DemoShell from '../DemoShell';
 import { useT } from '../localeContext';
-import { LessonChallenges } from '../components/LessonChallenges';
-import { LESSON_BUTTON, LESSON_CARD, LESSON_LABEL, LESSON_PANEL } from '../components/lessonStyles';
+import { LessonChallenges, type Bilingual } from '../components/LessonChallenges';
+import {
+  LESSON_BUTTON,
+  LESSON_CARD,
+  LESSON_LABEL,
+  LESSON_PANEL,
+  LESSON_TEAL_BUTTON,
+  LESSON_TEAL_BUTTON_DISABLED,
+  lessonChoice,
+  predictionMark,
+} from '../components/lessonStyles';
 import { LessonCanvas, LessonPanel, LessonPinned, LessonSplit } from '../components/LessonPanel';
 import {
   R2_DEFAULT_PRIORITY,
@@ -17,17 +28,41 @@ import {
 } from './haChallenges';
 import { haChange, haMasterAfter, haQuestion, haWhy, seconds, type HaChange } from './haFailover';
 import { PredictAndSend } from './PredictAndSend';
-import { LACP_FLOWS, lacpBundle, type LacpBundle } from './haLacp';
+import {
+  LACP_FLOWS,
+  LACP_MEMBERS,
+  lacpBundle,
+  lacpFailAnswer,
+  lacpFailWhy,
+  lacpFlowPacket,
+  lacpHashAnswers,
+  lacpHashWhy,
+  memberChoice,
+  type LacpMember,
+} from './haLacp';
 
 const MEMBERS = haMembers();
 
 const VRRP_GROUP = MEMBERS[0]!.config.vrid;
+/** The address the hosts use as their gateway; the master answers for it. */
+const VIRTUAL_GATEWAY = '10.10.0.1';
 const VRRP_GROUP_HEX = VRRP_GROUP.toString(16).padStart(2, '0');
 
-function topology(
+/** The colour each member of po1 is drawn in, named in the panel's key (REQ-793). */
+const MEMBER_COLOUR: Record<LacpMember, string> = {
+  'fa0/1': 'var(--netlab-accent-blue)',
+  'fa0/2': 'var(--netlab-accent-green)',
+};
+const MEMBER_COLOUR_NAME: Record<LacpMember, { en: string; ja: string }> = {
+  'fa0/1': { en: 'blue', ja: '青' },
+  'fa0/2': { en: 'green', ja: '緑' },
+};
+
+export function haTopology(
   masterDown: boolean,
   r2Priority: number,
   masterId: string | undefined,
+  fa01Down: boolean,
 ): NetworkTopology {
   const members = haMembers(r2Priority);
   return {
@@ -40,6 +75,8 @@ function topology(
           label: masterDown ? 'R1 down' : masterId === 'r1' ? 'R1 master' : 'R1 backup',
           role: 'router',
           layerId: 'l3',
+          // The master answers for the virtual gateway (REQ-800).
+          ...(masterId === 'r1' ? { ip: VIRTUAL_GATEWAY } : {}),
           interfaces: [
             {
               id: 'r1-lan',
@@ -60,6 +97,8 @@ function topology(
           label: masterId === 'r2' ? 'R2 master' : 'R2 backup',
           role: 'router',
           layerId: 'l3',
+          // The master answers for the virtual gateway (REQ-800).
+          ...(masterId === 'r2' ? { ip: VIRTUAL_GATEWAY } : {}),
           interfaces: [
             {
               id: 'r2-lan',
@@ -124,9 +163,16 @@ function topology(
     edges: [
       { id: 'r1-sw', source: 'r1', target: 'sw1', data: { state: masterDown ? 'down' : 'up' } },
       { id: 'r2-sw', source: 'r2', target: 'sw1' },
-      // po1 is one logical link: it stays up while a member is up. Its two
-      // members are drawn in the LACP card, which can show them apart.
-      { id: 'po1', source: 'sw1', target: 'server' },
+      // po1's two members, side by side (REQ-784, REQ-793). po1 stays up
+      // while one of them is up.
+      ...LACP_MEMBERS.map((member) => ({
+        id: `po1-${memberChoice(member)}`,
+        source: 'sw1',
+        target: 'server',
+        sourceHandle: member,
+        style: { stroke: MEMBER_COLOUR[member], strokeWidth: 3 },
+        data: { state: fa01Down && member === 'fa0/1' ? ('down' as const) : ('up' as const) },
+      })),
     ],
     areas: [],
     routeTables: new Map(),
@@ -232,6 +278,10 @@ function HaLesson() {
   /** The first failure, which the question is about. */
   const [answered, setAnswered] = useState<HaChange | null>(null);
   const [memberDown, setMemberDown] = useState(false);
+  /** The flows the LACP part last asked to send, and the last send that has stopped (REQ-800). */
+  const [lacpSend, setLacpSend] = useState<LacpSend | null>(null);
+  const [lacpDone, setLacpDone] = useState(-1);
+  const lacpSending = lacpSend !== null && lacpDone !== lacpSend.seq;
   const [r2Priority, setR2Priority] = useState<number>(R2_DEFAULT_PRIORITY);
   const elapsed = useElapsed(change);
   const masterDown = change?.kind === 'fail';
@@ -241,11 +291,9 @@ function HaLesson() {
     ? haMasterAfter(change, elapsed)
     : (haMaster(r2Priority, masterDown)?.nodeId ?? null);
   const currentTopology = useMemo(
-    () => topology(masterDown, r2Priority, master ?? undefined),
-    [masterDown, r2Priority, master],
+    () => haTopology(masterDown, r2Priority, master ?? undefined, memberDown),
+    [masterDown, r2Priority, master, memberDown],
   );
-  const bundle = lacpBundle(memberDown);
-  const activeMembers = bundle.members.filter((member) => member.up);
   const fail = () => {
     const next = haChange('fail', r2Priority);
     setChange(next);
@@ -257,11 +305,20 @@ function HaLesson() {
   return (
     <LessonSplit pinned>
       {/* The provider reads its topology once; keyed by the failure state, the
-          canvas is drawn again so its labels and link states follow a failover. */}
+          canvas is drawn again so its labels and link states follow a failover
+          and a failed member of po1. */}
       <LessonCanvas
         canvas={
-          <NetlabProvider key={`${masterDown}-${master}`} topology={currentTopology}>
-            <NetlabCanvas />
+          <NetlabProvider key={`${masterDown}-${master}-${memberDown}`} topology={currentTopology}>
+            <SimulationProvider>
+              <NetlabCanvas />
+              <LacpSender
+                request={lacpSend}
+                done={lacpDone}
+                gateway={master ?? 'r1'}
+                onDone={setLacpDone}
+              />
+            </SimulationProvider>
           </NetlabProvider>
         }
       />
@@ -361,189 +418,380 @@ function HaLesson() {
           <LessonChallenges
             lessonId="ha"
             challenges={haChallenges({ r2Priority, r1Down: masterDown })}
-            pending={running}
+            pending={running || lacpSending}
           />
-          <div style={LESSON_PANEL}>
-            <h3 style={{ marginTop: 0 }}>
-              {t('LACP port-channel', 'LACP によるリンク束ね（ポートチャネル）')}
-            </h3>
-            <div style={{ fontSize: 13, lineHeight: 1.7 }}>
-              {t(
-                'LACP (IEEE 802.1AX) bundles the two links between the switch and the server, fa0/1 and fa0/2, into one logical link, po1: the diagram draws po1 as one line, and the drawing here shows its two members. The switch hashes each flow’s addresses and ports onto one member, so a flow’s packets stay in order. Flows A and B differ only in the client port and land on different members. When a member fails, LACP takes it out of po1 and the flows on it move to the member left; po1 stays up.',
-                'LACP（IEEE 802.1AX）は、スイッチとサーバの間の 2 本のリンク fa0/1 と fa0/2 を、1 本の論理リンク po1 に束ねます。図では po1 を 1 本の線で描き、ここの絵で 2 本のメンバを見せます。スイッチは通信ごとにアドレスとポート番号のハッシュで 1 本のメンバを選ぶので、1 つの通信のパケットは順番が入れ替わりません。通信 A と B はクライアント側のポート番号だけが違い、別々のメンバに乗ります。メンバが落ちると、LACP はそれを po1 から外し、そのメンバの通信は残ったメンバへ移ります。po1 自体はつながったままです。',
-              )}
-            </div>
-            <button
-              type="button"
-              data-testid="ha-fail-lacp"
-              style={{ ...LESSON_BUTTON, minHeight: 44, margin: '8px 0' }}
-              onClick={() => setMemberDown((value) => !value)}
-            >
-              {memberDown
-                ? t('Restore LACP Member', 'LACP のメンバを戻す')
-                : t('Fail LACP Member', 'LACP のメンバを落とす')}
-            </button>
-            <div data-testid="member-count">
-              {activeMembers.length}
-              {t(
-                activeMembers.length === 1 ? ' active member' : ' active members',
-                ' 本のメンバが稼働中',
-              )}
-            </div>
-            <LacpBundleDrawing bundle={bundle} />
-            {LACP_FLOWS.map((flow) => {
-              const member = bundle.flows.find((item) => item.id === flow.id)!.member;
-              const what = `${flow.key.srcIp}:${flow.key.srcPort} → ${flow.key.dstIp}:${flow.key.dstPort}`;
-              return (
-                <div
-                  key={flow.id}
-                  data-testid={flow.id === 'A' ? 'lacp-member' : 'lacp-flow-b'}
-                  style={{ fontFamily: 'monospace', fontSize: 12 }}
-                >
-                  {t(
-                    `Flow ${flow.id} (${what}) uses ${member}`,
-                    `通信 ${flow.id}（${what}）は ${member} を使う`,
-                  )}
-                </div>
-              );
-            })}
-          </div>
+          <LacpPanel
+            memberDown={memberDown}
+            setMemberDown={setMemberDown}
+            sending={lacpSending}
+            send={(flows) => setLacpSend((last) => ({ seq: (last?.seq ?? 0) + 1, flows }))}
+          />
         </div>
       </LessonPanel>
     </LessonSplit>
   );
 }
 
-/** The bundle's two members side by side, the flows on each, and a failed member. */
-function LacpBundleDrawing({ bundle }: { bundle: LacpBundle }) {
-  const t = useT();
-  const rows = [52, 104];
+type FlowId = (typeof LACP_FLOWS)[number]['id'];
+
+/** A press of the LACP part's button: the flows to send, one after the other. */
+interface LacpSend {
+  readonly seq: number;
+  readonly flows: readonly FlowId[];
+}
+
+/**
+ * Sends the LACP part's flows through the simulation engine (REQ-800), each
+ * once the one before has stopped on the diagram, so the learner sees flow A
+ * cross its member and then flow B cross its own. Tells `onDone` when the last
+ * has stopped. Inside the diagram's provider, which is drawn again when a
+ * member fails: a send already done is not sent again.
+ */
+function LacpSender({
+  request,
+  done,
+  gateway,
+  onDone,
+}: {
+  request: LacpSend | null;
+  done: number;
+  gateway: string;
+  onDone: (seq: number) => void;
+}) {
+  const { sendPacket } = useSimulation();
+  const [sent, setSent] = useState<{ seq: number; index: number } | null>(null);
+  const inFlight = usePacketInFlight(sent ? `lacp-${sent.seq}-${sent.index}` : null);
+  const asked = useRef<string | null>(null);
+  const sendAt = (seq: number, index: number) => {
+    const key = `${seq}-${index}`;
+    if (!request || asked.current === key) return;
+    asked.current = key;
+    void sendPacket(lacpFlowPacket(request.flows[index]!, gateway, seq * 10 + index)).then(() =>
+      setSent({ seq, index }),
+    );
+  };
+  useEffect(() => {
+    if (request && request.seq !== done && sent?.seq !== request.seq) sendAt(request.seq, 0);
+  });
+  useEffect(() => {
+    if (!request || !sent || sent.seq !== request.seq || inFlight) return;
+    if (sent.index + 1 < request.flows.length) sendAt(sent.seq, sent.index + 1);
+    else if (done !== sent.seq) onDone(sent.seq);
+  });
+  return null;
+}
+
+/** Where flow A may go when fa0/1 fails: the member left, nowhere until fa0/1 returns, or nowhere at all. */
+const FAIL_CHOICES = [
+  { id: 'fa0-2', en: 'To fa0/2, the member left', ja: '残ったメンバ fa0/2 へ' },
+  { id: 'fa0-1', en: 'It waits for fa0/1 to come back', ja: 'fa0/1 が戻るまで待つ' },
+  {
+    id: 'none',
+    en: 'Nowhere: po1 goes down with fa0/1',
+    ja: 'どこへも行けない（fa0/1 と一緒に po1 も落ちる）',
+  },
+] as const;
+
+/** One question with its choices, marked once the answer is known. */
+function LacpQuestion({
+  testId,
+  question,
+  choices,
+  guess,
+  answer,
+  revealed,
+  marked = revealed,
+  onGuess,
+}: {
+  testId: string;
+  question: string;
+  choices: readonly { id: string; label: string }[];
+  guess: string | undefined;
+  answer: string;
+  /** Locked: the prediction is made. */
+  revealed: boolean;
+  /** The right answer is marked; not while the packet that shows it is on its way. */
+  marked?: boolean;
+  onGuess: (id: string) => void;
+}) {
   return (
-    <svg
-      data-testid="ha-bundle"
-      role="img"
-      aria-label={t(
-        bundle.members
-          .map(
-            (member) =>
-              `${member.id} ${member.up ? 'up' : 'down'}: ${
-                bundle.flows
-                  .filter((flow) => flow.member === member.id)
-                  .map((flow) => `flow ${flow.id}`)
-                  .join(', ') || 'no flow'
-              }`,
-          )
-          .join('; '),
-        bundle.members
-          .map(
-            (member) =>
-              `${member.id} ${member.up ? '稼働' : '停止'}：${
-                bundle.flows
-                  .filter((flow) => flow.member === member.id)
-                  .map((flow) => `通信 ${flow.id}`)
-                  .join('、') || '通信なし'
-              }`,
-          )
-          .join('。'),
-      )}
-      viewBox="0 0 320 150"
-      style={{ width: '100%', maxWidth: 420, display: 'block', margin: '4px 0 8px' }}
-    >
-      <rect
-        x="4"
-        y="22"
-        width="92"
-        height="114"
-        rx="8"
-        fill="var(--netlab-bg-surface)"
-        stroke="var(--netlab-accent-blue, var(--netlab-border-strong))"
-        strokeWidth="2"
-      />
-      <text x="50" y="16" textAnchor="middle" fontSize="12" fill="var(--netlab-text-primary)">
-        Access pair
-      </text>
-      <rect
-        x="224"
-        y="22"
-        width="92"
-        height="114"
-        rx="8"
-        fill="var(--netlab-bg-surface)"
-        stroke="var(--netlab-accent-purple, var(--netlab-border-strong))"
-        strokeWidth="2"
-      />
-      <text x="270" y="16" textAnchor="middle" fontSize="12" fill="var(--netlab-text-primary)">
-        Server
-      </text>
-      <text
-        x="160"
-        y="16"
-        textAnchor="middle"
-        fontSize="12"
-        fontWeight="700"
-        fill="var(--netlab-text-primary)"
-      >
-        po1
-      </text>
-      {bundle.members.map((member, index) => {
-        const y = rows[index]!;
-        const flows = bundle.flows.filter((flow) => flow.member === member.id);
-        const colour = member.up ? 'var(--netlab-accent-green)' : 'var(--netlab-accent-red)';
-        return (
-          <g
-            key={member.id}
-            data-testid={`ha-member-${member.id.replace('/', '-')}`}
-            data-state={member.up ? 'up' : 'down'}
-            data-flows={flows.map((flow) => flow.id).join(' ')}
+    <div style={{ marginBottom: 10 }}>
+      <p style={{ margin: '0 0 6px', fontWeight: 700, lineHeight: 1.6 }}>{question}</p>
+      <div role="radiogroup" aria-label={question} style={{ display: 'grid', gap: 6 }}>
+        {choices.map((choice) => (
+          <button
+            key={choice.id}
+            type="button"
+            role="radio"
+            aria-checked={guess === choice.id}
+            data-testid={`${testId}-${choice.id}`}
+            disabled={revealed}
+            onClick={() => onGuess(choice.id)}
+            style={{ ...lessonChoice(guess === choice.id), textAlign: 'left' }}
           >
-            <text
-              x="50"
-              y={y + 4}
-              textAnchor="middle"
-              fontSize="12"
-              fontFamily="monospace"
-              fill="var(--netlab-text-primary)"
-            >
-              {member.id}
-            </text>
-            <line
-              x1="96"
-              y1={y}
-              x2="224"
-              y2={y}
-              stroke={colour}
-              strokeWidth="3"
-              strokeDasharray={member.up ? undefined : '6 5'}
-            />
-            {member.up ? (
-              flows.length > 0 ? (
-                <text
-                  x="160"
-                  y={y - 7}
-                  textAnchor="middle"
-                  fontSize="12"
-                  fontWeight="700"
-                  fill="var(--netlab-text-primary)"
-                >
-                  {`◀ ${flows.map((flow) => flow.id).join(' ')}`}
-                </text>
-              ) : null
-            ) : (
-              <text
-                x="160"
-                y={y - 7}
-                textAnchor="middle"
-                fontSize="12"
-                fontWeight="700"
-                fill={colour}
-              >
-                {t('✕ down', '✕ 停止')}
-              </text>
+            {predictionMark(choice.id, guess, marked ? answer : undefined, marked)}
+            {choice.label}
+          </button>
+        ))}
+      </div>
+    </div>
+  );
+}
+
+/** The verdict on a prediction, with the reason. */
+function LacpVerdict({ testId, right, why }: { testId: string; right: boolean; why: Bilingual }) {
+  const t = useT();
+  return (
+    <div
+      role="status"
+      data-testid={testId}
+      data-right={String(right)}
+      style={{ marginTop: 10, lineHeight: 1.7 }}
+    >
+      <strong>
+        {right
+          ? t('As you predicted. ', '予想どおりです。')
+          : t('Not what you predicted. ', '予想とちがいました。')}
+      </strong>
+      {t(why.en, why.ja)}
+    </div>
+  );
+}
+
+/**
+ * po1 (REQ-793 to REQ-795): which member each flow is hashed onto, then where
+ * flow A goes when fa0/1 fails, each predicted first. The members are the two
+ * links on the diagram. Hashing sends flow A and then flow B through the
+ * simulation engine, and failing fa0/1 sends flow A again (REQ-800): each is
+ * seen crossing its member, and what the lesson says waits until it stops.
+ */
+function LacpPanel({
+  memberDown,
+  setMemberDown,
+  sending,
+  send,
+}: {
+  memberDown: boolean;
+  setMemberDown: (down: boolean) => void;
+  /** Whether a flow sent by this part is still on its way. */
+  sending: boolean;
+  send: (flows: readonly FlowId[]) => void;
+}) {
+  const t = useT();
+  const [guesses, setGuesses] = useState<Partial<Record<FlowId, string>>>({});
+  const [hashed, setHashed] = useState(false);
+  const [failGuess, setFailGuess] = useState<string | undefined>(undefined);
+  const [failed, setFailed] = useState(false);
+  // Nothing about where a flow went shows while its packet is on its way.
+  const hashShown = hashed && (failed || !sending);
+  const failShown = failed && !sending;
+  const answers = lacpHashAnswers();
+  const failAnswer = lacpFailAnswer();
+  const bundle = lacpBundle(memberDown);
+  const activeMembers = bundle.members.filter((member) => member.up);
+  const ready = LACP_FLOWS.every((flow) => guesses[flow.id] !== undefined);
+  const hashRight = LACP_FLOWS.every((flow) => guesses[flow.id] === answers[flow.id]);
+  const memberChoices = LACP_MEMBERS.map((member) => ({
+    id: memberChoice(member),
+    label: `${member} (${t(MEMBER_COLOUR_NAME[member].en, MEMBER_COLOUR_NAME[member].ja)})`,
+  }));
+  const again = () => {
+    setGuesses({});
+    setHashed(false);
+    setFailGuess(undefined);
+    setFailed(false);
+    setMemberDown(false);
+  };
+
+  return (
+    <div style={LESSON_PANEL}>
+      <h3 style={{ marginTop: 0 }}>
+        {t('LACP port-channel', 'LACP によるリンク束ね（ポートチャネル）')}
+      </h3>
+      <div style={{ fontSize: 13, lineHeight: 1.7 }}>
+        {t(
+          'LACP (IEEE 802.1AX) bundles the two links between the switch and the server, fa0/1 and fa0/2, into one logical link, po1. Both are on the diagram. Each end of po1 puts every flow it sends on one member, chosen by a hash of the flow’s addresses and ports, so a flow’s packets stay in order. Flows A and B are two replies from the server that differ only in the client port.',
+          'LACP（IEEE 802.1AX）は、スイッチとサーバの間の 2 本のリンク fa0/1 と fa0/2 を、1 本の論理リンク po1 に束ねます。図には 2 本とも描いてあります。po1 の両端は、送る通信ごとにアドレスとポート番号のハッシュで 1 本のメンバを選ぶので、1 つの通信のパケットは順番が入れ替わりません。通信 A と B はサーバからの 2 つの応答で、クライアント側のポート番号だけが違います。',
+        )}
+      </div>
+      <div
+        data-testid="ha-lacp-key"
+        style={{ display: 'flex', flexWrap: 'wrap', gap: 12, margin: '8px 0' }}
+      >
+        {LACP_MEMBERS.map((member) => (
+          <span
+            key={member}
+            style={{
+              display: 'inline-flex',
+              alignItems: 'center',
+              gap: 6,
+              fontFamily: 'monospace',
+              fontSize: 13,
+            }}
+          >
+            <svg width="28" height="8" aria-hidden="true">
+              <line x1="0" y1="4" x2="28" y2="4" stroke={MEMBER_COLOUR[member]} strokeWidth="3" />
+            </svg>
+            {t(
+              `${member}: ${MEMBER_COLOUR_NAME[member].en} line`,
+              `${member}：${MEMBER_COLOUR_NAME[member].ja}の線`,
             )}
-          </g>
-        );
-      })}
-    </svg>
+          </span>
+        ))}
+      </div>
+      <div data-testid="member-count">
+        {activeMembers.length}
+        {t(
+          activeMembers.length === 1 ? ' active member' : ' active members',
+          ' 本のメンバが稼働中',
+        )}
+      </div>
+      <div style={{ ...LESSON_CARD, marginTop: 8 }} data-testid="ha-lacp-predict">
+        <div style={LESSON_LABEL}>{t('Predict first', 'まず予想')}</div>
+        {LACP_FLOWS.map((flow) => {
+          const what = `${flow.key.srcIp}:${flow.key.srcPort} → ${flow.key.dstIp}:${flow.key.dstPort}`;
+          return (
+            <LacpQuestion
+              key={flow.id}
+              testId={`ha-lacp-guess-${flow.id.toLowerCase()}`}
+              question={t(
+                `Which member does flow ${flow.id} (${what}) use?`,
+                `通信 ${flow.id}（${what}）はどのメンバを使う？`,
+              )}
+              choices={memberChoices}
+              guess={guesses[flow.id]}
+              answer={answers[flow.id]}
+              revealed={hashed}
+              marked={hashShown}
+              onGuess={(id) => setGuesses((now) => ({ ...now, [flow.id]: id }))}
+            />
+          );
+        })}
+        {hashed && !hashShown ? (
+          <button
+            type="button"
+            data-testid="ha-lacp-sending"
+            disabled
+            style={LESSON_TEAL_BUTTON_DISABLED}
+          >
+            {t('Sending flows A and B…', '通信 A と B を送っています…')}
+          </button>
+        ) : hashed ? (
+          <button
+            type="button"
+            data-testid="ha-lacp-again"
+            style={LESSON_TEAL_BUTTON}
+            onClick={again}
+          >
+            {t('Predict again', 'もう一度予想する')}
+          </button>
+        ) : (
+          <button
+            type="button"
+            data-testid="ha-lacp-send"
+            disabled={!ready}
+            style={ready ? LESSON_TEAL_BUTTON : LESSON_TEAL_BUTTON_DISABLED}
+            onClick={() => {
+              setHashed(true);
+              send(['A', 'B']);
+            }}
+          >
+            {ready
+              ? t('Hash the two flows', '2 つの通信をハッシュする')
+              : t('Predict first', '先に予想を選んでください')}
+          </button>
+        )}
+        {hashShown ? (
+          <LacpVerdict testId="ha-lacp-verdict" right={hashRight} why={lacpHashWhy()} />
+        ) : null}
+      </div>
+      {hashShown ? (
+        <div style={{ ...LESSON_CARD, marginTop: 8 }} data-testid="ha-lacp-fail-predict">
+          <div style={LESSON_LABEL}>{t('Predict first', 'まず予想')}</div>
+          <LacpQuestion
+            testId="ha-lacp-guess-moved"
+            question={t(
+              'fa0/1 fails. Where does flow A go?',
+              'fa0/1 が落ちます。通信 A はどこへ行く？',
+            )}
+            choices={FAIL_CHOICES.map((choice) => ({
+              id: choice.id,
+              label: t(choice.en, choice.ja),
+            }))}
+            guess={failGuess}
+            answer={failAnswer}
+            revealed={failed}
+            marked={failShown}
+            onGuess={setFailGuess}
+          />
+          {failed && sending ? (
+            <button
+              type="button"
+              data-testid="ha-lacp-sending"
+              disabled
+              style={{ ...LESSON_TEAL_BUTTON_DISABLED, minHeight: 44 }}
+            >
+              {t('Sending flow A…', '通信 A を送っています…')}
+            </button>
+          ) : failed ? (
+            <button
+              type="button"
+              data-testid="ha-fail-lacp"
+              style={{ ...LESSON_BUTTON, minHeight: 44 }}
+              onClick={() => {
+                setMemberDown(!memberDown);
+                send(['A']);
+              }}
+            >
+              {memberDown
+                ? t('Restore LACP member', 'LACP のメンバを戻す')
+                : t('Fail LACP member again', 'LACP のメンバをまた落とす')}
+            </button>
+          ) : (
+            <button
+              type="button"
+              data-testid="ha-lacp-fail-send"
+              disabled={failGuess === undefined}
+              style={failGuess !== undefined ? LESSON_TEAL_BUTTON : LESSON_TEAL_BUTTON_DISABLED}
+              onClick={() => {
+                setFailed(true);
+                setMemberDown(true);
+                send(['A']);
+              }}
+            >
+              {failGuess !== undefined
+                ? t('Fail LACP member', 'LACP のメンバを落とす')
+                : t('Predict first', '先に予想を選んでください')}
+            </button>
+          )}
+          {failShown && memberDown ? (
+            <LacpVerdict
+              testId="ha-lacp-fail-verdict"
+              right={failGuess === failAnswer}
+              why={lacpFailWhy()}
+            />
+          ) : null}
+        </div>
+      ) : null}
+      {hashShown && !sending
+        ? LACP_FLOWS.map((flow) => {
+            const member = bundle.flows.find((item) => item.id === flow.id)!.member;
+            const what = `${flow.key.srcIp}:${flow.key.srcPort} → ${flow.key.dstIp}:${flow.key.dstPort}`;
+            return (
+              <div
+                key={flow.id}
+                data-testid={flow.id === 'A' ? 'lacp-member' : 'lacp-flow-b'}
+                style={{ fontFamily: 'monospace', fontSize: 12, marginTop: 4 }}
+              >
+                {t(
+                  `Flow ${flow.id} (${what}) uses ${member}`,
+                  `通信 ${flow.id}（${what}）は ${member} を使う`,
+                )}
+              </div>
+            );
+          })
+        : null}
+    </div>
   );
 }
 

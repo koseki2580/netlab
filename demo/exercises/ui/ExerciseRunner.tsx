@@ -54,6 +54,7 @@ import { DraftReportContext } from './fields';
 import { SettingsForm } from './SettingsForm';
 import { CARD, PRIMARY, SECONDARY } from './styles';
 import { exerciseMeta } from '../exerciseSource';
+import { exercisePhonePlaces } from './exercisePhoneLayout';
 
 export interface ExerciseRunnerProps {
   /** With its devices named in the learner's language (`exerciseSource.exerciseById`). */
@@ -72,8 +73,24 @@ const NO_CHANGES: readonly SettingChange[] = [];
 /** From this many columns of devices, the legend is shown beside the panel too. */
 const LEGEND_COLUMNS = 5;
 
-/** The least height the diagram keeps on a phone: below this its devices cannot be told apart. */
-const NARROW_DIAGRAM_MIN_HEIGHT = 150;
+/**
+ * On a phone the diagram is pinned above the text (REQ-779): it is as tall as
+ * its rows of devices need for names and addresses of 7.5px or more (TC-721),
+ * and never shorter than the 240px a lesson's pinned diagram keeps. A device
+ * box is 88px high, and the fit draws the devices' span about 1.5 times over
+ * (padding and the cables' room); 0.78 of their size is 7.8px text.
+ */
+const NARROW_DIAGRAM = { least: 240, device: 88, fit: 1.5, zoom: 0.78 } as const;
+/** What the pinned diagram leaves for the brief under it, at least: a title and a line of the task. */
+const NARROW_TEXT_MIN_HEIGHT = 100;
+
+/** The height the phone diagram needs for its rows of devices to be read. */
+function narrowDiagramHeight(places: Record<string, { x: number; y: number }>): number {
+  const rows = Object.values(places).map((place) => place.y);
+  const span = rows.length ? Math.max(...rows) - Math.min(...rows) : 0;
+  const { least, device, fit, zoom } = NARROW_DIAGRAM;
+  return Math.max(least, Math.round((span + device) * fit * zoom));
+}
 
 /** The goal a prediction is about: the first "reaches" goal of the exercise. */
 function predictedCheck(exercise: Exercise) {
@@ -231,6 +248,8 @@ export function ExerciseRunner({
     [exercise.nodeLabels, exercise.start, locale, option],
   );
   const topology = useMemo(() => applyChanges(base, changes), [base, changes]);
+  // The rows the phone arrangement stands the devices in (ExerciseDiagram) decide the pinned height.
+  const narrowHeight = useMemo(() => narrowDiagramHeight(exercisePhonePlaces(base)), [base]);
   const stale = graded !== null && graded.changes !== changes;
   /** The network as Check judged it. */
   const gradedTopology = useMemo(
@@ -241,16 +260,16 @@ export function ExerciseRunner({
 
   // The result is what Check was pressed for: put it at the top of the panel,
   // so what to change next is on screen right under it, and move focus to it.
-  // On a phone the diagram comes first (REQ-623): it is brought to the top, with
-  // the result's first line under it, so the replayed packet and the verdict
-  // are seen together.
+  // On a phone the diagram comes first (REQ-623): it stays pinned at the top
+  // (REQ-779) and the result's first line is brought to the top of the text
+  // under it, so the replayed packet and the verdict are seen together. To the
+  // top, not just into view: the bar under it grows with the hint button.
   useEffect(() => {
     if (!graded) return;
     if (isNarrow) {
-      diagramRef.current?.scrollIntoView?.({ block: 'start' });
       resultRef.current
         ?.querySelector('[data-testid="exercise-result-summary"]')
-        ?.scrollIntoView?.({ block: 'nearest' });
+        ?.scrollIntoView?.({ block: 'start' });
     } else {
       (resultRef.current?.parentElement ?? resultRef.current)?.scrollIntoView?.({
         block: 'start',
@@ -670,31 +689,37 @@ export function ExerciseRunner({
 
   return (
     <div style={{ display: 'flex', flexDirection: 'column', height: '100%' }}>
-      <LessonSplit style={{ flex: 1, minHeight: 0 }}>
-        {isNarrow ? (
-          // On a phone the brief and the diagram share the first screen: the
-          // diagram takes what the brief leaves above the Check bar, so a
-          // learner sees the task, the network and the button without
-          // scrolling. A brief too long for that pushes the diagram just
-          // below itself, at its smallest height.
-          <div
-            data-testid="exercise-first-screen"
-            style={{ display: 'flex', flexDirection: 'column', flexShrink: 0, minHeight: '100%' }}
-          >
-            <div style={{ padding: '12px 16px', color: 'var(--netlab-text-primary)' }}>{brief}</div>
-            <div
-              ref={diagramRef}
-              style={{
-                flex: 1,
-                minHeight: NARROW_DIAGRAM_MIN_HEIGHT,
-                position: 'relative',
-                scrollMarginTop: 8,
-              }}
-            >
-              {diagram}
-            </div>
-          </div>
-        ) : (
+      {isNarrow ? (
+        // On a phone the diagram is pinned at the top, as tall as its devices
+        // need to be read (REQ-779), and only the text under it scrolls: the
+        // brief, the goals and the form, with Check in its bar below. The
+        // brief above the diagram left it 155px, and eight devices were drawn
+        // with 2.5px names. On a short phone it gives way to the text first.
+        <div
+          ref={diagramRef}
+          style={{
+            flex: `0 1 ${narrowHeight}px`,
+            minHeight: Math.min(narrowHeight, NARROW_DIAGRAM.least - 40),
+            position: 'relative',
+          }}
+        >
+          {diagram}
+        </div>
+      ) : null}
+      <LessonSplit
+        style={
+          isNarrow
+            ? {
+                flex: '1 1 0',
+                minHeight: NARROW_TEXT_MIN_HEIGHT,
+                borderTop: '1px solid var(--netlab-border)',
+                // What is scrolled to stops clear of the diagram's edge and the bar's.
+                scrollPaddingBlock: 8,
+              }
+            : { flex: 1, minHeight: 0 }
+        }
+      >
+        {isNarrow ? null : (
           <LessonCanvas
             canvas={
               <div
@@ -740,7 +765,8 @@ export function ExerciseRunner({
                   : { flex: 1, minHeight: 0, overflowY: 'auto' }),
               }}
             >
-              {isNarrow ? null : brief}
+              {/* On a phone too: under the pinned diagram, where the text scrolls. */}
+              {brief}
               {/* On a phone the story opens below the first screen: above the diagram
                   it took the room the devices need (TC-525, TC-1600). */}
               {/* The picture in words, under the first screen: on it, it took the

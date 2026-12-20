@@ -53,7 +53,7 @@ describe('TC-2888: the IPv6 challenges are reached only by who the engine made a
     const reached = scene.byId('router-only-asks');
     expect(reached.reached).toBe(true);
     expect(reached.why.en).toContain(
-      'R1 asked for 2001:db8:2::20 at ff02::1:ff00:20 (MAC 33:33:ff:00:00:20) and Dual-stack Server answered 02:00:00:00:00:20',
+      'R1 asked for 2001:db8:2::20 at ff02::1:ff00:20 (MAC 33:33:ff:00:00:20) and Server answered 02:00:00:00:00:20',
     );
     expect(reached.why.ja).toContain('尋ねたのは R1 だけでした');
   });
@@ -66,7 +66,7 @@ describe('TC-3062: client-only-asks needs an echo to R1 with the Client’s cach
     const reached = scene.byId('client-only-asks');
     expect(reached.reached).toBe(true);
     expect(reached.why.en).toContain(
-      'Dual-stack Client asked for 2001:db8:1::1 at ff02::1:ff00:1 (MAC 33:33:ff:00:00:01) and R1 answered 02:00:00:00:01:00',
+      'Client asked for 2001:db8:1::1 at ff02::1:ff00:1 (MAC 33:33:ff:00:00:01) and R1 answered 02:00:00:00:01:00',
     );
     expect(reached.why.en).toContain('The Client asked for 2001:db8:1::1, not for 2001:db8:2::1');
     expect(reached.why.ja).toContain(

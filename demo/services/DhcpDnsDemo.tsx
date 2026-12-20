@@ -51,7 +51,7 @@ const TOPOLOGY: NetworkTopology = {
       type: 'client',
       position: { x: 120, y: 220 },
       data: {
-        label: 'DHCP Client',
+        label: 'Client',
         role: 'client',
         layerId: 'l7',
         dhcpClient: { enabled: true },
@@ -78,7 +78,7 @@ const TOPOLOGY: NetworkTopology = {
       type: 'server',
       position: { x: 560, y: 60 },
       data: {
-        label: 'DHCP Server',
+        label: 'DHCP',
         role: 'server',
         layerId: 'l7',
         ip: '192.168.1.1',
@@ -129,7 +129,8 @@ const TOPOLOGY: NetworkTopology = {
 
 /** The devices' names in Japanese (REQ-619e); the ids, which tests and traces use, stay. */
 const JA_LABELS: Readonly<Record<string, string>> = {
-  'dhcp-client': 'DHCP クライアント',
+  // "DHCP クライアント" ran past its box (REQ-788); the lesson's text says what it asks DHCP for.
+  'dhcp-client': 'クライアント',
   'dhcp-server': 'DHCP サーバ',
   'dns-server': 'DNS サーバ',
   'web-server': 'Web サーバ',
@@ -371,6 +372,375 @@ function DhcpDnsDemoInner() {
       : null,
   ].filter((part): part is string => part !== null);
 
+  const stepping = (
+    <>
+      {shownLabel?.startsWith('DHCP') ? <DhcpFieldsCard message={shownMessage} /> : null}
+      <StepControls continueAcrossTraces />
+    </>
+  );
+
+  const brief = (
+    <div data-testid="lesson-brief" style={{ display: 'grid', gap: 8 }}>
+      <div
+        data-testid="lesson-lead"
+        style={{
+          fontSize: 16,
+          fontWeight: 700,
+          lineHeight: 1.6,
+          color: 'var(--netlab-text-primary)',
+        }}
+      >
+        {t(
+          "First get an address (DHCP). Then find the other side's address from its name (DNS).",
+          'まず住所をもらう（DHCP）。次に、名前から相手の住所を調べる（DNS）。',
+        )}
+      </div>
+      {/* Three rows of devices leave the addresses on a phone-sized
+          diagram about 6px high, so they are written out here. */}
+      {isNarrow ? (
+        <div
+          data-testid="dhcp-dns-addresses"
+          style={{ fontFamily: 'monospace', fontSize: 12, lineHeight: 1.6 }}
+        >
+          {localizedTopology(TOPOLOGY, locale)
+            .nodes.filter((node) => node.data.ip)
+            .map((node) => (
+              <div key={node.id}>
+                {node.data.label}: {node.data.ip}
+              </div>
+            ))}
+          {leaseShown && lease?.assignedIp ? (
+            <div style={{ color: 'var(--netlab-accent-green)' }}>
+              {labelOf('dhcp-client')}: {lease.assignedIp}
+            </div>
+          ) : null}
+        </div>
+      ) : null}
+      <div data-testid="dhcp-card" style={CARD_STYLE}>
+        <div style={ROLE_STYLE}>
+          {t('① DHCP = the desk that hands out addresses', '① DHCP＝住所をくれる係')}
+        </div>
+        <LessonPinned half>
+          <button
+            type="button"
+            data-testid="dhcp-run"
+            data-emphasised={hasAddress ? 'no' : 'yes'}
+            onClick={() => void handleRunDhcp()}
+            style={stepButtonStyle(!hasAddress, false)}
+          >
+            {t('▶ ① Get an address', '▶ ① 住所をもらう')}
+          </button>
+        </LessonPinned>
+        <div>
+          {t(
+            'A machine that has just been plugged in has no address (IP address) yet. It asks the network, and the DHCP server lends it one.',
+            'つないだばかりの機器には、まだ住所（IP アドレス）がありません。ネットワークに尋ねると、DHCP サーバが住所を貸してくれます。',
+          )}
+        </div>
+        <div data-testid="dhcp-predict" style={{ marginTop: 6 }}>
+          <div style={{ fontWeight: 700 }}>
+            {t(
+              'First predict: the client has no address yet. Which source IP address can its first message use?',
+              `まず予想：${labelOf('dhcp-client')} にはまだ住所がありません。最初のメッセージの送信元 IP アドレスは何になる？`,
+            )}
+          </div>
+          <div
+            role="radiogroup"
+            aria-label={t('Source address', '送信元アドレス')}
+            style={{ display: 'flex', flexWrap: 'wrap', gap: 6, marginTop: 4 }}
+          >
+            {SOURCE_CHOICES.map((choice) => (
+              <button
+                key={choice}
+                type="button"
+                role="radio"
+                aria-checked={sourceGuess === choice}
+                data-testid={`dhcp-predict-${choice}`}
+                disabled={discoverSource !== null}
+                onClick={() => setSourceGuess(choice)}
+                style={{
+                  ...lessonChoice(sourceGuess === choice),
+                  width: 'auto',
+                  padding: '6px 10px',
+                }}
+              >
+                {predictionMark(
+                  choice,
+                  sourceGuess,
+                  discoverSource ?? undefined,
+                  discoverSource !== null,
+                )}
+                {choice}
+              </button>
+            ))}
+          </div>
+          {discoverSource !== null ? (
+            <div
+              data-testid="dhcp-predict-result"
+              data-right={sourceGuess === null ? 'none' : String(sourceGuess === discoverSource)}
+              role="status"
+              style={{ marginTop: 4 }}
+            >
+              {sourceGuess !== null ? (
+                <strong>
+                  {sourceGuess === discoverSource
+                    ? t('Right. ', '正解。')
+                    : t('Not quite. ', '不正解。')}
+                </strong>
+              ) : null}
+              {t(
+                `DISCOVER left from ${discoverSource}: the client has no address yet, so it says "no address" and sends to 255.255.255.255, everyone on the LAN.`,
+                `DISCOVER の送信元は ${discoverSource} でした。まだ住所がないので「住所なし」として、LAN の全員（255.255.255.255）へ送ります。`,
+              )}
+            </div>
+          ) : null}
+        </div>
+        <div data-testid="dhcp-extras">
+          {t(
+            'It also tells the machine its subnet mask (how far its own network reaches), its default gateway (the way out) and the DNS server to use: options 1, 3 and 6 of the OFFER and the ACK.',
+            'サブネットマスク（どこまでが同じネットワークか）、デフォルトゲートウェイ（外への出口）、使う DNS サーバも一緒に教えてくれます。OFFER と ACK のオプション 1、3、6 です。',
+          )}
+        </div>
+        {clientNow && shownLabel && !inFlight ? (
+          <div
+            data-testid="dhcp-client-now"
+            data-state={clientNow.state}
+            style={{ marginTop: 6, fontFamily: 'monospace' }}
+          >
+            {t(
+              `On screen: ${shownLabel}. Client now: `,
+              `表示中：${shownLabel}。いまの ${labelOf('dhcp-client')}：`,
+            )}
+            <strong>{clientNow.state}</strong>
+            {' — '}
+            {clientNow.state === 'BOUND' && clientNow.address
+              ? t(`it may use ${clientNow.address}.`, `${clientNow.address} を使えます。`)
+              : clientNow.state === 'REQUESTING'
+                ? t(
+                    'it has asked for the offered address, but may not use it until the ACK arrives.',
+                    '申し出られた住所を「ください」と頼みました。ACK が届くまでは使えません。',
+                  )
+                : clientNow.state === 'SELECTING'
+                  ? t(
+                      'no address yet: it is looking for a DHCP server and its offer.',
+                      'まだ住所はありません。DHCP サーバと、その申し出を探しています。',
+                    )
+                  : t('no address.', '住所はありません。')}
+          </div>
+        ) : null}
+        {ignored.length > 0 ? (
+          <div data-testid="dhcp-broadcast" style={{ marginTop: 6 }}>
+            {t(
+              `Broadcast: everyone on the LAN hears it. SW-1 sent a copy out of every port, so ${ignored.map(({ nodeId }) => labelOf(nodeId)).join(' and ')} got one too, and ignored it (${ignoredWhy(ignored[0]!.why)}).`,
+              `ブロードキャスト：同じ LAN の全員に届きます。SW-1 がすべてのポートへコピーを送るので、${ignored.map(({ nodeId }) => labelOf(nodeId)).join(' と ')} にも届き、無視されました（${ignoredWhy(ignored[0]!.why)}）。`,
+            )}
+          </div>
+        ) : null}
+        {leaseShown && lease ? (
+          <div
+            data-testid="dhcp-result"
+            style={{ marginTop: 6, fontWeight: 700, color: 'var(--netlab-accent-green)' }}
+          >
+            {t(
+              `At the end of the four messages the client has the address ${lease.assignedIp}${leaseExtras.length > 0 ? ` (${leaseExtras.join('; ')})` : ''}.`,
+              `4 通のやり取りが終わると、Client は住所 ${lease.assignedIp} をもらっています${leaseExtras.length > 0 ? `（${leaseExtras.join('、')}）` : ''}。`,
+            )}
+            <div data-testid="dhcp-result-where" style={{ fontWeight: 400 }}>
+              {t(
+                'The diagram now shows it under Client, in green.',
+                `図の ${labelOf('dhcp-client')} の下にも、緑の字で出ました。`,
+              )}
+            </div>
+          </div>
+        ) : hasAddress ? (
+          <div
+            data-testid="dhcp-result-pending"
+            style={{ marginTop: 6, color: 'var(--netlab-text-secondary)' }}
+          >
+            {t(
+              'The address comes with the last message, ACK. Press "Next Step" to follow the four messages; the address shows here and under Client once the ACK has arrived.',
+              `住所は最後のメッセージ ACK で届きます。「次のステップ」で 4 通を順に見てください。ACK が届くと、ここと図の ${labelOf('dhcp-client')} の下に住所が出ます。`,
+            )}
+          </div>
+        ) : (
+          // The canvas marks the client's link with ⚠ because the client
+          // has no address yet ("Missing IP configuration"); the mark
+          // goes once DHCP has run. Unexplained, it read as a fault.
+          <div
+            data-testid="dhcp-warning-caption"
+            style={{ marginTop: 6, color: 'var(--netlab-accent-yellow)' }}
+          >
+            {t(
+              'The ⚠ on the diagram means "Client has no address yet". Nothing is broken. It goes away when you press ①.',
+              `図の ⚠ は「${labelOf('dhcp-client')} にまだ住所がない」という印です。故障ではありません。① を押すと消えます。`,
+            )}
+          </div>
+        )}
+      </div>
+    </div>
+  );
+
+  const dnsCard = (
+    <div data-testid="dns-card" style={CARD_STYLE}>
+      <div style={ROLE_STYLE}>
+        {t(
+          '② DNS = the phone book that turns a name into an address',
+          '② DNS＝名前から住所を調べる電話帳',
+        )}
+      </div>
+      <LessonPinned half order={1}>
+        <button
+          type="button"
+          data-testid="dns-run"
+          data-emphasised={hasAddress ? 'yes' : 'no'}
+          disabled={!hasAddress}
+          onClick={() => void handleResolveAndFetch()}
+          style={stepButtonStyle(hasAddress, !hasAddress)}
+        >
+          {t('▶ ② Fetch the page', '▶ ② ページを取りに行く')}
+        </button>
+      </LessonPinned>
+      <label
+        style={{
+          display: 'flex',
+          alignItems: 'center',
+          gap: 8,
+          fontSize: 13,
+          marginBottom: 6,
+        }}
+      >
+        {t('Ask for the page by', 'ページの頼み方')}
+        <select
+          data-testid="fetch-by"
+          value={fetchBy}
+          onChange={(event) => setFetchBy(event.target.value === 'address' ? 'address' : 'name')}
+        >
+          <option value="name">{t(`name: ${WEB_NAME}`, `名前：${WEB_NAME}`)}</option>
+          <option value="address">{t(`address: ${WEB_ADDRESS}`, `住所：${WEB_ADDRESS}`)}</option>
+        </select>
+      </label>
+      {!hasAddress ? (
+        <div data-testid="dns-wait-hint" style={{ color: 'var(--netlab-text-secondary)' }}>
+          {t(
+            'Press ① first: without an address the client cannot send.',
+            '先に ① を押してください。住所がないと送れません。',
+          )}
+        </div>
+      ) : null}
+      <div>
+        {t(
+          'People use names like web.example.com. A packet needs an address (IP address). DNS answers the question "what is the address of this name?". If DNS stops, a page still opens by its address but not by its name.',
+          '人は web.example.com のような名前を使います。でも、パケットを送るには住所（IP アドレス）が要ります。DNS は「この名前の住所は？」に答えます。DNS が止まると、住所を直接入れれば開けますが、名前では開けません。',
+        )}
+      </div>
+      {resolved && !answerShown ? (
+        <div
+          data-testid="dns-result-pending"
+          style={{ marginTop: 6, color: 'var(--netlab-text-secondary)' }}
+        >
+          {t(
+            'DNS\'s answer comes back in the second message, DNS RESPONSE. Press "Next Step" to follow it; the answer shows here once it has arrived.',
+            'DNS の答えは 2 通目の DNS RESPONSE で返ってきます。「次のステップ」で追ってください。届くと、ここに答えが出ます。',
+          )}
+        </div>
+      ) : null}
+      {resolved && answerShown ? (
+        <div
+          data-testid="dns-result"
+          style={{ marginTop: 6, fontWeight: 700, color: 'var(--netlab-accent-green)' }}
+        >
+          {story.lookedUp
+            ? t(
+                `DNS answered: the address of ${resolved.name} is ${resolved.address}.`,
+                `DNS が「${resolved.name} の住所は ${resolved.address}」と答えました。`,
+              )
+            : fetchedBy === 'address'
+              ? t(
+                  `The page was asked for by its address, ${resolved.address}: there was no name to look up.`,
+                  `ページを住所 ${resolved.address} で頼んだので、調べる名前がありませんでした。`,
+                )
+              : t(
+                  `The client still remembers that ${resolved.name} is ${resolved.address}, so this time it did not ask DNS.`,
+                  `${resolved.name} の住所 ${resolved.address} は、さっき調べて覚えています。だから今回は DNS に聞きませんでした。`,
+                )}
+        </div>
+      ) : null}
+      {/* What the press ran, in the order it ran: the name, the
+          connection, the page. The handshake is the TCP lesson's, so it
+          is one line here that opens. */}
+      {resolved && story.asked ? (
+        <ol
+          data-testid="fetch-story"
+          style={{ margin: '6px 0 0', paddingLeft: 20, display: 'grid', gap: 4 }}
+        >
+          <li data-testid="fetch-story-lookup">
+            {story.lookedUp
+              ? t(
+                  'Look up the name (DNS): the question (DNS QUERY) and its answer (DNS RESPONSE).',
+                  '名前を調べる（DNS）：質問（DNS QUERY）と、その答え（DNS RESPONSE）。',
+                )
+              : fetchedBy === 'address'
+                ? t(
+                    'Look up the name (DNS): not needed. No name was used.',
+                    '名前を調べる（DNS）：不要です。名前を使っていません。',
+                  )
+                : t(
+                    'Look up the name (DNS): not needed this time. The answer is remembered.',
+                    '名前を調べる（DNS）：今回は不要です。答えを覚えています。',
+                  )}
+          </li>
+          <li>
+            <details data-testid="fetch-handshake">
+              <summary data-testid="fetch-handshake-summary" style={{ cursor: 'pointer' }}>
+                {t(
+                  `Open a TCP connection (${story.handshake.length} messages)`,
+                  `TCP の接続（${story.handshake.length} 回のやり取り）`,
+                )}
+              </summary>
+              <div
+                data-testid="fetch-handshake-detail"
+                style={{ color: 'var(--netlab-text-secondary)' }}
+              >
+                {t(
+                  'SYN = "Hello?" (Client → Web Server) → SYN-ACK = "Yes, I hear you" (Web Server → Client) → ACK = "Right, let us talk" (Client → Web Server). The same three messages as in the TCP lesson. Only after them does the client ask for the page.',
+                  'SYN＝「もしもし」（Client → Web Server） → SYN-ACK＝「はい、聞こえます」（Web Server → Client） → ACK＝「では話します」（Client → Web Server）。TCP のレッスンと同じ 3 回です。ページを頼むのは、このあとです。',
+                )}
+              </div>
+            </details>
+          </li>
+          <li data-testid="fetch-story-page">
+            {story.answered
+              ? t(
+                  'Fetch the page (HTTP): GET = "please send me this page" → 200 = "here it is", with the page inside.',
+                  'ページを取りに行く（HTTP）：GET＝「このページをください」 → 200＝「どうぞ」。この返事にページが入っています。',
+                )
+              : t(
+                  'Ask for the page (HTTP): GET = "please send me this page".',
+                  'ページを頼む（HTTP）：GET＝「このページをください」。',
+                )}
+          </li>
+        </ol>
+      ) : null}
+      {resolved && story.asked ? (
+        <div data-testid="fetch-story-steps" style={{ marginTop: 4 }}>
+          {t(
+            `"Next step" walks these ${state.traces.length} messages one at a time.`,
+            `「次のステップ」で、この ${state.traces.length} 通を 1 通ずつ見られます。`,
+          )}
+        </div>
+      ) : null}
+      <div
+        data-testid="dhcp-details-hint"
+        style={{ marginTop: 6, fontSize: 12, color: 'var(--netlab-text-muted)' }}
+      >
+        {t(
+          'Pressing a device on the diagram shows its settings at the end of the whole exchange, not at the step on screen. The "Client now" line follows the step.',
+          `図の機器を押すと、やり取りがすべて終わったあとの設定が見られます。いま表示中のステップの設定ではありません。ステップに合わせて変わるのは「いまの ${labelOf('dhcp-client')}」の行です。`,
+        )}
+      </div>
+    </div>
+  );
+
   return (
     <LessonSplit pinned>
       <LessonCanvas
@@ -386,407 +756,25 @@ function DhcpDnsDemoInner() {
                 )}
               </style>
             ) : null}
-            <NetlabCanvas />
+            <NetlabCanvas holdUnreached />
           </>
         }
       >
         <LessonStepBar continueAcrossTraces />
         {/* Two services, two cards, in the order they are used. Sharing one
             heading and one box, learners filed "hands out addresses" under
-            both names. */}
-        <LessonNote
-          data-canvas-overlay=""
-          style={{
-            position: 'absolute',
-            top: 12,
-            left: 12,
-            width: 'calc(50% - 18px)',
-            maxWidth: 440,
-            zIndex: 20,
-          }}
-        >
-          <div data-testid="lesson-brief" style={{ display: 'grid', gap: 8 }}>
-            <div
-              data-testid="lesson-lead"
-              style={{
-                fontSize: 16,
-                fontWeight: 700,
-                lineHeight: 1.6,
-                color: 'var(--netlab-text-primary)',
-              }}
-            >
-              {t(
-                "First get an address (DHCP). Then find the other side's address from its name (DNS).",
-                'まず住所をもらう（DHCP）。次に、名前から相手の住所を調べる（DNS）。',
-              )}
-            </div>
-            {/* Three rows of devices leave the addresses on a phone-sized
-                diagram about 6px high, so they are written out here. */}
-            {isNarrow ? (
-              <div
-                data-testid="dhcp-dns-addresses"
-                style={{ fontFamily: 'monospace', fontSize: 12, lineHeight: 1.6 }}
-              >
-                {localizedTopology(TOPOLOGY, locale)
-                  .nodes.filter((node) => node.data.ip)
-                  .map((node) => (
-                    <div key={node.id}>
-                      {node.data.label}: {node.data.ip}
-                    </div>
-                  ))}
-                {leaseShown && lease?.assignedIp ? (
-                  <div style={{ color: 'var(--netlab-accent-green)' }}>
-                    {labelOf('dhcp-client')}: {lease.assignedIp}
-                  </div>
-                ) : null}
-              </div>
-            ) : null}
-            <div data-testid="dhcp-card" style={CARD_STYLE}>
-              <div style={ROLE_STYLE}>
-                {t('① DHCP = the desk that hands out addresses', '① DHCP＝住所をくれる係')}
-              </div>
-              <LessonPinned half>
-                <button
-                  type="button"
-                  data-testid="dhcp-run"
-                  data-emphasised={hasAddress ? 'no' : 'yes'}
-                  onClick={() => void handleRunDhcp()}
-                  style={stepButtonStyle(!hasAddress, false)}
-                >
-                  {t('▶ ① Get an address', '▶ ① 住所をもらう')}
-                </button>
-              </LessonPinned>
-              <div>
-                {t(
-                  'A machine that has just been plugged in has no address (IP address) yet. It asks the network, and the DHCP server lends it one.',
-                  'つないだばかりの機器には、まだ住所（IP アドレス）がありません。ネットワークに尋ねると、DHCP サーバが住所を貸してくれます。',
-                )}
-              </div>
-              <div data-testid="dhcp-predict" style={{ marginTop: 6 }}>
-                <div style={{ fontWeight: 700 }}>
-                  {t(
-                    'First predict: the client has no address yet. Which source IP address can its first message use?',
-                    `まず予想：${labelOf('dhcp-client')} にはまだ住所がありません。最初のメッセージの送信元 IP アドレスは何になる？`,
-                  )}
-                </div>
-                <div
-                  role="radiogroup"
-                  aria-label={t('Source address', '送信元アドレス')}
-                  style={{ display: 'flex', flexWrap: 'wrap', gap: 6, marginTop: 4 }}
-                >
-                  {SOURCE_CHOICES.map((choice) => (
-                    <button
-                      key={choice}
-                      type="button"
-                      role="radio"
-                      aria-checked={sourceGuess === choice}
-                      data-testid={`dhcp-predict-${choice}`}
-                      disabled={discoverSource !== null}
-                      onClick={() => setSourceGuess(choice)}
-                      style={{
-                        ...lessonChoice(sourceGuess === choice),
-                        width: 'auto',
-                        padding: '6px 10px',
-                      }}
-                    >
-                      {predictionMark(
-                        choice,
-                        sourceGuess,
-                        discoverSource ?? undefined,
-                        discoverSource !== null,
-                      )}
-                      {choice}
-                    </button>
-                  ))}
-                </div>
-                {discoverSource !== null ? (
-                  <div
-                    data-testid="dhcp-predict-result"
-                    data-right={
-                      sourceGuess === null ? 'none' : String(sourceGuess === discoverSource)
-                    }
-                    role="status"
-                    style={{ marginTop: 4 }}
-                  >
-                    {sourceGuess !== null ? (
-                      <strong>
-                        {sourceGuess === discoverSource
-                          ? t('Right. ', '正解。')
-                          : t('Not quite. ', '不正解。')}
-                      </strong>
-                    ) : null}
-                    {t(
-                      `DISCOVER left from ${discoverSource}: the client has no address yet, so it says "no address" and sends to 255.255.255.255, everyone on the LAN.`,
-                      `DISCOVER の送信元は ${discoverSource} でした。まだ住所がないので「住所なし」として、LAN の全員（255.255.255.255）へ送ります。`,
-                    )}
-                  </div>
-                ) : null}
-              </div>
-              <div data-testid="dhcp-extras">
-                {t(
-                  'It also tells the machine its subnet mask (how far its own network reaches), its default gateway (the way out) and the DNS server to use: options 1, 3 and 6 of the OFFER and the ACK.',
-                  'サブネットマスク（どこまでが同じネットワークか）、デフォルトゲートウェイ（外への出口）、使う DNS サーバも一緒に教えてくれます。OFFER と ACK のオプション 1、3、6 です。',
-                )}
-              </div>
-              {clientNow && shownLabel && !inFlight ? (
-                <div
-                  data-testid="dhcp-client-now"
-                  data-state={clientNow.state}
-                  style={{ marginTop: 6, fontFamily: 'monospace' }}
-                >
-                  {t(
-                    `On screen: ${shownLabel}. DHCP Client now: `,
-                    `表示中：${shownLabel}。いまの ${labelOf('dhcp-client')}：`,
-                  )}
-                  <strong>{clientNow.state}</strong>
-                  {' — '}
-                  {clientNow.state === 'BOUND' && clientNow.address
-                    ? t(`it may use ${clientNow.address}.`, `${clientNow.address} を使えます。`)
-                    : clientNow.state === 'REQUESTING'
-                      ? t(
-                          'it has asked for the offered address, but may not use it until the ACK arrives.',
-                          '申し出られた住所を「ください」と頼みました。ACK が届くまでは使えません。',
-                        )
-                      : clientNow.state === 'SELECTING'
-                        ? t(
-                            'no address yet: it is looking for a DHCP server and its offer.',
-                            'まだ住所はありません。DHCP サーバと、その申し出を探しています。',
-                          )
-                        : t('no address.', '住所はありません。')}
-                </div>
-              ) : null}
-              {ignored.length > 0 ? (
-                <div data-testid="dhcp-broadcast" style={{ marginTop: 6 }}>
-                  {t(
-                    `Broadcast: everyone on the LAN hears it. SW-1 sent a copy out of every port, so ${ignored.map(({ nodeId }) => labelOf(nodeId)).join(' and ')} got one too, and ignored it (${ignoredWhy(ignored[0]!.why)}).`,
-                    `ブロードキャスト：同じ LAN の全員に届きます。SW-1 がすべてのポートへコピーを送るので、${ignored.map(({ nodeId }) => labelOf(nodeId)).join(' と ')} にも届き、無視されました（${ignoredWhy(ignored[0]!.why)}）。`,
-                  )}
-                </div>
-              ) : null}
-              {leaseShown && lease ? (
-                <div
-                  data-testid="dhcp-result"
-                  style={{ marginTop: 6, fontWeight: 700, color: 'var(--netlab-accent-green)' }}
-                >
-                  {t(
-                    `At the end of the four messages the client has the address ${lease.assignedIp}${leaseExtras.length > 0 ? ` (${leaseExtras.join('; ')})` : ''}.`,
-                    `4 通のやり取りが終わると、Client は住所 ${lease.assignedIp} をもらっています${leaseExtras.length > 0 ? `（${leaseExtras.join('、')}）` : ''}。`,
-                  )}
-                  <div data-testid="dhcp-result-where" style={{ fontWeight: 400 }}>
-                    {t(
-                      'The diagram now shows it under DHCP Client, in green.',
-                      `図の ${labelOf('dhcp-client')} の下にも、緑の字で出ました。`,
-                    )}
-                  </div>
-                </div>
-              ) : hasAddress ? (
-                <div
-                  data-testid="dhcp-result-pending"
-                  style={{ marginTop: 6, color: 'var(--netlab-text-secondary)' }}
-                >
-                  {t(
-                    'The address comes with the last message, ACK. Press "Next Step" to follow the four messages; the address shows here and under DHCP Client once the ACK has arrived.',
-                    `住所は最後のメッセージ ACK で届きます。「次のステップ」で 4 通を順に見てください。ACK が届くと、ここと図の ${labelOf('dhcp-client')} の下に住所が出ます。`,
-                  )}
-                </div>
-              ) : (
-                // The canvas marks the client's link with ⚠ because the client
-                // has no address yet ("Missing IP configuration"); the mark
-                // goes once DHCP has run. Unexplained, it read as a fault.
-                <div
-                  data-testid="dhcp-warning-caption"
-                  style={{ marginTop: 6, color: 'var(--netlab-accent-yellow)' }}
-                >
-                  {t(
-                    'The ⚠ on the diagram means "DHCP Client has no address yet". Nothing is broken. It goes away when you press ①.',
-                    `図の ⚠ は「${labelOf('dhcp-client')} にまだ住所がない」という印です。故障ではありません。① を押すと消えます。`,
-                  )}
-                </div>
-              )}
-            </div>
-          </div>
-        </LessonNote>
-
-        <LessonNote
-          data-canvas-overlay=""
-          // Beside the first card on a wide screen; on a narrow one, under the
-          // diagram, so the diagram is on screen while step ① runs.
-          style={
-            isNarrow
-              ? { bottom: 0 }
-              : {
-                  position: 'absolute',
-                  top: 12,
-                  left: 'calc(50% + 6px)',
-                  width: 'calc(50% - 18px)',
-                  maxWidth: 440,
-                  zIndex: 20,
-                }
-          }
-        >
-          <div data-testid="dns-card" style={CARD_STYLE}>
-            <div style={ROLE_STYLE}>
-              {t(
-                '② DNS = the phone book that turns a name into an address',
-                '② DNS＝名前から住所を調べる電話帳',
-              )}
-            </div>
-            <LessonPinned half order={1}>
-              <button
-                type="button"
-                data-testid="dns-run"
-                data-emphasised={hasAddress ? 'yes' : 'no'}
-                disabled={!hasAddress}
-                onClick={() => void handleResolveAndFetch()}
-                style={stepButtonStyle(hasAddress, !hasAddress)}
-              >
-                {t('▶ ② Fetch the page', '▶ ② ページを取りに行く')}
-              </button>
-            </LessonPinned>
-            <label
-              style={{
-                display: 'flex',
-                alignItems: 'center',
-                gap: 8,
-                fontSize: 13,
-                marginBottom: 6,
-              }}
-            >
-              {t('Ask for the page by', 'ページの頼み方')}
-              <select
-                data-testid="fetch-by"
-                value={fetchBy}
-                onChange={(event) =>
-                  setFetchBy(event.target.value === 'address' ? 'address' : 'name')
-                }
-              >
-                <option value="name">{t(`name: ${WEB_NAME}`, `名前：${WEB_NAME}`)}</option>
-                <option value="address">
-                  {t(`address: ${WEB_ADDRESS}`, `住所：${WEB_ADDRESS}`)}
-                </option>
-              </select>
-            </label>
-            {!hasAddress ? (
-              <div data-testid="dns-wait-hint" style={{ color: 'var(--netlab-text-secondary)' }}>
-                {t(
-                  'Press ① first: without an address the client cannot send.',
-                  '先に ① を押してください。住所がないと送れません。',
-                )}
-              </div>
-            ) : null}
-            <div>
-              {t(
-                'People use names like web.example.com. A packet needs an address (IP address). DNS answers the question "what is the address of this name?". If DNS stops, a page still opens by its address but not by its name.',
-                '人は web.example.com のような名前を使います。でも、パケットを送るには住所（IP アドレス）が要ります。DNS は「この名前の住所は？」に答えます。DNS が止まると、住所を直接入れれば開けますが、名前では開けません。',
-              )}
-            </div>
-            {resolved && !answerShown ? (
-              <div
-                data-testid="dns-result-pending"
-                style={{ marginTop: 6, color: 'var(--netlab-text-secondary)' }}
-              >
-                {t(
-                  'DNS\'s answer comes back in the second message, DNS RESPONSE. Press "Next Step" to follow it; the answer shows here once it has arrived.',
-                  'DNS の答えは 2 通目の DNS RESPONSE で返ってきます。「次のステップ」で追ってください。届くと、ここに答えが出ます。',
-                )}
-              </div>
-            ) : null}
-            {resolved && answerShown ? (
-              <div
-                data-testid="dns-result"
-                style={{ marginTop: 6, fontWeight: 700, color: 'var(--netlab-accent-green)' }}
-              >
-                {story.lookedUp
-                  ? t(
-                      `DNS answered: the address of ${resolved.name} is ${resolved.address}.`,
-                      `DNS が「${resolved.name} の住所は ${resolved.address}」と答えました。`,
-                    )
-                  : fetchedBy === 'address'
-                    ? t(
-                        `The page was asked for by its address, ${resolved.address}: there was no name to look up.`,
-                        `ページを住所 ${resolved.address} で頼んだので、調べる名前がありませんでした。`,
-                      )
-                    : t(
-                        `The client still remembers that ${resolved.name} is ${resolved.address}, so this time it did not ask DNS.`,
-                        `${resolved.name} の住所 ${resolved.address} は、さっき調べて覚えています。だから今回は DNS に聞きませんでした。`,
-                      )}
-              </div>
-            ) : null}
-            {/* What the press ran, in the order it ran: the name, the
-                connection, the page. The handshake is the TCP lesson's, so it
-                is one line here that opens. */}
-            {resolved && story.asked ? (
-              <ol
-                data-testid="fetch-story"
-                style={{ margin: '6px 0 0', paddingLeft: 20, display: 'grid', gap: 4 }}
-              >
-                <li data-testid="fetch-story-lookup">
-                  {story.lookedUp
-                    ? t(
-                        'Look up the name (DNS): the question (DNS QUERY) and its answer (DNS RESPONSE).',
-                        '名前を調べる（DNS）：質問（DNS QUERY）と、その答え（DNS RESPONSE）。',
-                      )
-                    : fetchedBy === 'address'
-                      ? t(
-                          'Look up the name (DNS): not needed. No name was used.',
-                          '名前を調べる（DNS）：不要です。名前を使っていません。',
-                        )
-                      : t(
-                          'Look up the name (DNS): not needed this time. The answer is remembered.',
-                          '名前を調べる（DNS）：今回は不要です。答えを覚えています。',
-                        )}
-                </li>
-                <li>
-                  <details data-testid="fetch-handshake">
-                    <summary data-testid="fetch-handshake-summary" style={{ cursor: 'pointer' }}>
-                      {t(
-                        `Open a TCP connection (${story.handshake.length} messages)`,
-                        `TCP の接続（${story.handshake.length} 回のやり取り）`,
-                      )}
-                    </summary>
-                    <div
-                      data-testid="fetch-handshake-detail"
-                      style={{ color: 'var(--netlab-text-secondary)' }}
-                    >
-                      {t(
-                        'SYN = "Hello?" (Client → Web Server) → SYN-ACK = "Yes, I hear you" (Web Server → Client) → ACK = "Right, let us talk" (Client → Web Server). The same three messages as in the TCP lesson. Only after them does the client ask for the page.',
-                        'SYN＝「もしもし」（Client → Web Server） → SYN-ACK＝「はい、聞こえます」（Web Server → Client） → ACK＝「では話します」（Client → Web Server）。TCP のレッスンと同じ 3 回です。ページを頼むのは、このあとです。',
-                      )}
-                    </div>
-                  </details>
-                </li>
-                <li data-testid="fetch-story-page">
-                  {story.answered
-                    ? t(
-                        'Fetch the page (HTTP): GET = "please send me this page" → 200 = "here it is", with the page inside.',
-                        'ページを取りに行く（HTTP）：GET＝「このページをください」 → 200＝「どうぞ」。この返事にページが入っています。',
-                      )
-                    : t(
-                        'Ask for the page (HTTP): GET = "please send me this page".',
-                        'ページを頼む（HTTP）：GET＝「このページをください」。',
-                      )}
-                </li>
-              </ol>
-            ) : null}
-            {resolved && story.asked ? (
-              <div data-testid="fetch-story-steps" style={{ marginTop: 4 }}>
-                {t(
-                  `"Next step" walks these ${state.traces.length} messages one at a time.`,
-                  `「次のステップ」で、この ${state.traces.length} 通を 1 通ずつ見られます。`,
-                )}
-              </div>
-            ) : null}
-            <div
-              data-testid="dhcp-details-hint"
-              style={{ marginTop: 6, fontSize: 12, color: 'var(--netlab-text-muted)' }}
-            >
-              {t(
-                'Pressing a device on the diagram shows its settings at the end of the whole exchange, not at the step on screen. The "DHCP Client now" line follows the step.',
-                `図の機器を押すと、やり取りがすべて終わったあとの設定が見られます。いま表示中のステップの設定ではありません。ステップに合わせて変わるのは「いまの ${labelOf('dhcp-client')}」の行です。`,
-              )}
-            </div>
-          </div>
-        </LessonNote>
+            both names. On a wide screen they are in the panel (REQ-796): laid
+            over the canvas they covered the diagram at 1280×720 and shrank it
+            below a readable size at 1440×900. On a narrow one they are read
+            in the panel too, the DNS card after the diagram. */}
+        {isNarrow ? (
+          <>
+            <LessonNote data-canvas-overlay="">{brief}</LessonNote>
+            <LessonNote data-canvas-overlay="" style={{ bottom: 0 }}>
+              {dnsCard}
+            </LessonNote>
+          </>
+        ) : null}
       </LessonCanvas>
 
       <LessonPanel
@@ -797,6 +785,15 @@ function DhcpDnsDemoInner() {
           borderLeft: '1px solid var(--netlab-bg-surface)',
         }}
       >
+        {/* On a wide screen the cards come first, then what steps through the
+            messages they start. */}
+        {isNarrow ? null : (
+          <div style={{ display: 'grid', gap: 12, padding: '12px 12px 0' }}>
+            {brief}
+            {dnsCard}
+          </div>
+        )}
+        {isNarrow ? null : stepping}
         {/* From the start: the goals and hints; reached only by a finished press of ②. */}
         <LessonChallenges
           lessonId="dhcp-dns"
@@ -804,8 +801,7 @@ function DhcpDnsDemoInner() {
             dhcpDnsObservation(state, engine.getDnsCache('dhcp-client')),
           )}
         />
-        {shownLabel?.startsWith('DHCP') ? <DhcpFieldsCard message={shownMessage} /> : null}
-        <StepControls continueAcrossTraces />
+        {isNarrow ? stepping : null}
       </LessonPanel>
     </LessonSplit>
   );

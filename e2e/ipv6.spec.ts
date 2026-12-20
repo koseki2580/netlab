@@ -16,7 +16,7 @@ test(
     await expect(traceLog).toContainText('ICMPv6 hops');
     // The node's real label, so this asserts the echo reached the server rather
     // than that the word appears somewhere in some casing.
-    await expect(traceLog).toContainText('Dual-stack Server');
+    await expect(traceLog).toContainText('Server');
     await expect(traceLog).toContainText('2001:db8:2::20');
 
     const results = await excludingCanvasInternals(new AxeBuilder({ page }))

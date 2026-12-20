@@ -26,7 +26,7 @@ test('sandbox intro guides the learner through the NAT rule flow', async ({
   await nodeDetailPage.close();
 
   await sandboxPage.clickTab('traffic');
-  await sandboxPage.trafficSource().selectOption({ label: 'Internet Host' });
+  await sandboxPage.trafficSource().selectOption({ label: 'Web Server' });
   await sandboxPage.trafficDestination().selectOption({ label: 'R-Edge' });
   await sandboxPage.launchTraffic();
 
@@ -35,7 +35,7 @@ test('sandbox intro guides the learner through the NAT rule flow', async ({
   await sandboxPage.popoverNatEditorRemoveFirst().click();
 
   await sandboxPage.clickTab('traffic');
-  await sandboxPage.trafficSource().selectOption({ label: 'Internet Host' });
+  await sandboxPage.trafficSource().selectOption({ label: 'Web Server' });
   await sandboxPage.trafficDestination().selectOption({ label: 'R-Edge' });
   await sandboxPage.launchTraffic();
 

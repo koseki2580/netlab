@@ -1,7 +1,7 @@
 import { useMemo, useRef, useState, type CSSProperties } from 'react';
 import { Link } from 'react-router-dom';
 import { createReviewStore } from '../../src/learning/review';
-import { useOptionalProgress } from '../../src/progress';
+import { safeStorage, useOptionalProgress, type SafeProgressStorage } from '../../src/progress';
 import { useGalleryLocale, useT } from '../localeContext';
 import { OFFERED_LEVELS, levelTemplates } from './exerciseSource';
 import {
@@ -13,7 +13,7 @@ import {
 } from './packet/packetSource';
 import { EXERCISE_FILE_VERSION, parseExerciseState, type AttemptStore } from './store/attemptStore';
 import { estimatedLevel, explain, headline, levelSummary } from './store/estimate';
-import { recordExtras, recordFileJson } from './store/recordFile';
+import { readCourseStep, recordExtras, recordFileJson, writeCourseStep } from './store/recordFile';
 import { cycleReport, type CycleSetCount } from './store/studyCycle';
 import { CeilingNote } from './ui/CeilingNote';
 import { lessonTitle } from './ui/lessonTitle';
@@ -49,20 +49,25 @@ const TAP: CSSProperties = {
 export function ReportPageBody({
   store: injected,
   reviewStore: injectedReview,
+  storage: injectedStorage,
 }: {
   store?: AttemptStore;
   reviewStore?: ReturnType<typeof createReviewStore>;
+  /** The browser storage the course step is kept in (REQ-791). */
+  storage?: SafeProgressStorage;
 }) {
   const t = useT();
   const locale = useGalleryLocale();
   const { store, state } = useExerciseStore(injected);
   const progress = useOptionalProgress();
   const reviewStore = useMemo(() => injectedReview ?? createReviewStore(), [injectedReview]);
+  const storage = useMemo(() => injectedStorage ?? safeStorage(), [injectedStorage]);
   /** The whole record as one file: the exercises, the course and tests, and the reviews (REQ-757). */
   const fileJson = () =>
     recordFileJson(store.getState(), {
       progress: progress.enabled ? progress.exportJson() : null,
       review: reviewStore.load(),
+      courseStep: readCourseStep(storage),
     });
   const [copied, setCopied] = useState<Copied>('idle');
   const [confirming, setConfirming] = useState(false);
@@ -99,6 +104,7 @@ export function ReportPageBody({
       progress.importJson(extras.progress, { forceLearnerId: true });
     }
     if (extras.review) reviewStore.save(extras.review);
+    if (extras.courseStep !== null) writeCourseStep(storage, extras.courseStep);
     setLoaded({ ...result, everything: extras.progress !== null || extras.review !== null });
   };
   /** A file that cannot be read changes nothing; one that can asks before it replaces a record. */

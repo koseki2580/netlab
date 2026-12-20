@@ -112,7 +112,7 @@ function ActionButton({
 
 // An address and its port are one thing to read: 「203.0.113.1:1 / 024」 broke
 // in the middle of the number on a phone.
-/** The Internet Host's address, the sender of every send from outside. */
+/** The Web Server's address, the sender of every send from outside. */
 const INTERNET_HOST = '198.51.100.10';
 
 const ADDRESS: CSSProperties = { whiteSpace: 'nowrap', fontFamily: 'monospace' };
@@ -515,8 +515,8 @@ function NatDemoInner() {
             </div>
             <div>
               {t(
-                'Machines at home use addresses that only work inside (private addresses, such as 192.168.1.10). On the way out, the router at the exit rewrites the sender to its own address (the global address, 203.0.113.1). When the reply comes back, it puts the private address back. After a send, the Internet Host can reply to the address and port it saw.',
-                '家の中の機器は、中だけで通じる住所（プライベートアドレス。例：192.168.1.10）を使います。外へ出るとき、出口のルータが送り主を自分の住所（グローバルアドレス 203.0.113.1）に書き換えます。返事が戻ったら、元の住所に戻します。送ったあとは、Internet Host から、自分に見えた住所とポートへ返事を送れます。',
+                'Machines at home use addresses that only work inside (private addresses, such as 192.168.1.10). On the way out, the router at the exit rewrites the sender to its own address (the global address, 203.0.113.1). When the reply comes back, it puts the private address back. After a send, the Web Server can reply to the address and port it saw.',
+                '家の中の機器は、中だけで通じる住所（プライベートアドレス。例：192.168.1.10）を使います。外へ出るとき、出口のルータが送り主を自分の住所（グローバルアドレス 203.0.113.1）に書き換えます。返事が戻ったら、元の住所に戻します。送ったあとは、Web Server から、自分に見えた住所とポートへ返事を送れます。',
               )}
             </div>
             <div style={{ marginTop: 6 }}>
@@ -569,7 +569,7 @@ function NatDemoInner() {
                 <ActionButton
                   testId="nat-send-reply"
                   disabled
-                  label={t('▶ Send the reply from Internet Host', '▶ Internet Host から返事を送る')}
+                  label={t('▶ Send the reply from Web Server', '▶ Web Server から返事を送る')}
                   onClick={() => undefined}
                 />
               ) : (
@@ -583,8 +583,8 @@ function NatDemoInner() {
                         key={to}
                         testId={`nat-send-reply-${connection.seen.port}`}
                         label={t(
-                          `▶ Reply from Internet Host to ${to}`,
-                          `▶ Internet Host から ${to} へ返事を送る`,
+                          `▶ Reply from Web Server to ${to}`,
+                          `▶ Web Server から ${to} へ返事を送る`,
                         )}
                         onClick={() => void actions.sendReply(connection)}
                       />
@@ -635,8 +635,8 @@ function NatDemoInner() {
               }}
             >
               {t(
-                `Sender port at the Internet Host (${INTERNET_HOST}):`,
-                `Internet Host（${INTERNET_HOST}）の送り主ポート：`,
+                `Sender port at the Web Server (${INTERNET_HOST}):`,
+                `Web Server（${INTERNET_HOST}）の送り主ポート：`,
               )}
               <select
                 data-testid="nat-inbound-sender-port"

@@ -11,6 +11,7 @@ import {
 } from '../components/lessonStyles';
 import DemoShell from '../DemoShell';
 import { useT } from '../localeContext';
+import { oneOf, useStoredLocks } from '../hooks/useStoredLocks';
 import {
   DEFAULT_AD,
   E2_SEED_METRIC,
@@ -45,6 +46,33 @@ const AD_ANSWERS: readonly AdAnswer[] = ['rip-r9', 'static', 'ospf-r8', 'share']
 
 type Answer = 'direct' | 'long' | 'loop' | 'none';
 const ANSWERS: readonly Answer[] = ['long', 'direct', 'loop', 'none'];
+
+const REASONS: readonly FixReason[] = ['tag', 'ad', 'ospf-wins'];
+
+type FixPicks = Partial<Record<Fix, { readonly path: PathAnswer; readonly reason: FixReason }>>;
+
+/** What the learner has locked; kept across a reload (REQ-790). */
+interface Locks {
+  readonly ad?: AdAnswer;
+  readonly path?: Answer;
+  readonly fixes: FixPicks;
+}
+
+function readLocks(saved: Readonly<Record<string, unknown>>): Locks {
+  const fixes: FixPicks = {};
+  const savedFixes = saved.fixes as
+    | Record<string, { path?: unknown; reason?: unknown }>
+    | undefined;
+  for (const fix of FIXES) {
+    const pick = savedFixes && typeof savedFixes === 'object' ? savedFixes[fix] : undefined;
+    const path = oneOf(ANSWERS, pick?.path);
+    const reason = oneOf(REASONS, pick?.reason);
+    if (path && reason) fixes[fix] = { path, reason };
+  }
+  const ad = oneOf(AD_ANSWERS, saved.ad);
+  const path = oneOf(ANSWERS, saved.path);
+  return { fixes, ...(ad ? { ad } : {}), ...(path ? { path } : {}) };
+}
 
 const PROTOCOLS: readonly Protocol[] = ['connected', 'static', 'ebgp', 'ospf', 'rip', 'ibgp'];
 
@@ -175,18 +203,18 @@ function Topology({ path }: { readonly path: readonly RouterId[] | null }) {
 /** The lesson, inside DemoShell so it reads the page's language (L023). */
 function RedistributionLesson() {
   const t = useT();
-  const [adGuess, setAdGuess] = useState<AdAnswer | null>(null);
-  const [adRevealed, setAdRevealed] = useState(false);
+  // REQ-790: a prediction once locked stays locked after a reload.
+  const [locks, setLocks] = useStoredLocks('redistribution', readLocks);
+  const [adGuess, setAdGuess] = useState<AdAnswer | null>(locks.ad ?? null);
+  const adRevealed = locks.ad !== undefined;
   const [present, setPresent] = useState<readonly SourceId[]>(SOURCES.map((s) => s.id));
-  const [guess, setGuess] = useState<Answer | null>(null);
-  const [revealed, setRevealed] = useState(false);
+  const [guess, setGuess] = useState<Answer | null>(locks.path ?? null);
+  const revealed = locks.path !== undefined;
   const [fix, setFix] = useState<Fix>('none');
   // REQ-737: a fix's outcome shows only after the learner has locked a
   // prediction of R2's path and why; one prediction per fix.
   const [fixDraft, setFixDraft] = useState<{ path?: PathAnswer; reason?: FixReason }>({});
-  const [fixPicks, setFixPicks] = useState<
-    Partial<Record<Fix, { readonly path: PathAnswer; readonly reason: FixReason }>>
-  >({});
+  const fixPicks = locks.fixes;
   // REQ-451: with the rule off (border routers redistribute every route they
   // hear, not only the installed one), the tables show the question's case
   // (no fix); the learner's fix is kept and comes back when the rule is restored.
@@ -409,7 +437,7 @@ function RedistributionLesson() {
               ...(adGuess ? LESSON_TEAL_BUTTON : LESSON_TEAL_BUTTON_DISABLED),
               marginTop: 8,
             }}
-            onClick={() => setAdRevealed(true)}
+            onClick={() => adGuess && setLocks((saved) => ({ ...saved, ad: adGuess }))}
           >
             {adGuess
               ? t('See the routing table', '経路表を見る')
@@ -548,7 +576,7 @@ function RedistributionLesson() {
             data-testid="redist-reveal-button"
             disabled={!guess}
             style={{ ...(guess ? LESSON_TEAL_BUTTON : LESSON_TEAL_BUTTON_DISABLED), marginTop: 8 }}
-            onClick={() => setRevealed(true)}
+            onClick={() => guess && setLocks((saved) => ({ ...saved, path: guess }))}
           >
             {guess
               ? t('Run the redistribution', '再配布を動かす')
@@ -661,7 +689,7 @@ function RedistributionLesson() {
                 aria-label={t('Why', '理由')}
                 style={{ display: 'grid', gap: 6 }}
               >
-                {(['tag', 'ad', 'ospf-wins'] as const).map((reason) => (
+                {REASONS.map((reason) => (
                   <button
                     key={reason}
                     type="button"
@@ -729,7 +757,11 @@ function RedistributionLesson() {
                   onClick={() => {
                     const { path, reason } = fixDraft;
                     if (!path || !reason) return;
-                    setFixPicks({ ...fixPicks, [shownFix]: { path, reason } });
+                    const locked = shownFix;
+                    setLocks((saved) => ({
+                      ...saved,
+                      fixes: { ...saved.fixes, [locked]: { path, reason } },
+                    }));
                     setFixDraft({});
                   }}
                 >

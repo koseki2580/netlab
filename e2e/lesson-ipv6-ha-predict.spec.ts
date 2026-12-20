@@ -43,7 +43,7 @@ test('TC-3549: DHCPv6 shows the host’s address and the messages once it is con
   for (const id of ['slaac-mode', 'host-ipv6', 'host-dns', 'dhcpv6-messages']) {
     await expect(page.getByTestId(id)).toHaveCount(0);
   }
-  await expect(page.getByTestId('topology-node-ip')).toContainText(['fe80::ff:fe00:a']);
+  await expect(page.getByTestId('topology-node-ipv6')).toContainText(['fe80::ff:fe00:a']);
   await page.getByTestId('dhcpv6-guess-address-dhcp').click();
   await page.getByTestId('dhcpv6-guess-dns-dhcp').click();
   await page.getByTestId('dhcpv6-send').click();
@@ -56,7 +56,7 @@ test('TC-3549: DHCPv6 shows the host’s address and the messages once it is con
   await expect(page.getByTestId('dhcpv6-guess-address-self')).toContainText('✓');
   await expect(page.getByTestId('dhcpv6-guess-address-dhcp')).toContainText('✗');
   await expect(page.getByTestId('dhcpv6-verdict')).toContainText('2001:db8::53');
-  await expect(page.getByTestId('topology-node-ip')).toContainText(['2001:db8:30::ff:fe00:a']);
+  await expect(page.getByTestId('topology-node-ipv6')).toContainText(['2001:db8:30::ff:fe00:a']);
 });
 
 test('TC-3551: IPv6 routing asks what is left before a link can fail', async ({

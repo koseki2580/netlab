@@ -26,7 +26,7 @@ function lesson() {
     challenges,
     harness,
     ...actions,
-    /** The reply button for the connection the Internet Host saw on this outside port. */
+    /** The reply button for the connection the Web Server saw on this outside port. */
     replyTo: async (port: number) => {
       const connection = natConnectionsSeen(harness.state()).find((c) => c.seen.port === port);
       if (!connection) throw new Error(`no reply button for port ${port}`);
@@ -117,7 +117,7 @@ describe('TC-3050: reply-shared counts only the trace of the learner’s last se
   });
 });
 
-describe('TC-3051: the reply answers the connection the learner picks, by the port the Internet Host saw', () => {
+describe('TC-3051: the reply answers the connection the learner picks, by the port the Web Server saw', () => {
   it('there is one reply per connection seen, by outside port, and none before a send', async () => {
     const scene = lesson();
     expect(natConnectionsSeen(scene.harness.state())).toEqual([]);

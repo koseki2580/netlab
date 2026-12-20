@@ -31,7 +31,7 @@ import { CategoryLanding, type CategoryLandingDemo } from './components/Category
 import { COURSE_STEPS, courseProgressId } from './course/courseSteps';
 import './components/gallery.css';
 import { CATEGORY_LABELS_JA, DEMO_COPY_JA } from './galleryJa';
-import { LESSON_CATEGORIES, LESSONS, type Lesson } from './lessonManifest';
+import { LESSON_CATEGORIES, LESSONS, lessonTagLabel, type Lesson } from './lessonManifest';
 import { GalleryLocaleProvider, useT } from './localeContext';
 import { readLearningLocale } from './learning/learningLocale';
 import { systemThemeMode } from './sitePreferences';
@@ -453,6 +453,8 @@ function getDemoSearchText(category: Category, demo: DemoCard): string {
     demo.scenarioId,
     demo.meta?.difficulty,
     ...(demo.meta?.tags ?? []),
+    // A Japanese reader searches for the word the card shows (REQ-787).
+    ...(demo.meta?.tags ?? []).map((tag) => lessonTagLabel(tag, 'ja')),
   ]);
 }
 

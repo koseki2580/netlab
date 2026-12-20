@@ -64,7 +64,7 @@ test('TC-625, TC-626: the page is fetched over a connection opened after the nam
   await expect(page.getByTestId('dhcp-ack-note')).toContainText('TCP の ACK とは別');
   const lease = page.getByTestId('dhcp-result');
   await expect(lease).toContainText('192.168.1.101');
-  await expect(page.getByTestId('dhcp-result-where')).toContainText('DHCP クライアント の下');
+  await expect(page.getByTestId('dhcp-result-where')).toContainText('クライアント の下');
   // The first device drawn is the DHCP client; its leased address is under it.
   await expect
     .poll(() =>

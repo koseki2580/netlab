@@ -264,6 +264,7 @@ function DnsLesson() {
           // On a phone the diagram's own zoom controls and overview took a
           // third of the pinned diagram and left the names unreadably small.
           <NetlabCanvas
+            holdUnreached
             {...(isNarrow ? { controls: false, minimap: false, fitViewPadding: 0.01 } : {})}
           />
         }

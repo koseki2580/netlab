@@ -1,6 +1,7 @@
 /** REQ-665 — an exercise's devices on a phone, with no link drawn through another device (TC-3590). */
 import { describe, expect, it } from 'vitest';
 import { TEMPLATES } from '../templates';
+import { diagramNotes } from './diagramNotes';
 import { exercisePhonePlaces, linksThroughDevices } from './exercisePhoneLayout';
 
 const SEEDS = [0, 1, 2, 3, 4, 5];
@@ -43,6 +44,26 @@ describe('TC-3590: no link of an exercise diagram passes through a device it doe
       const places = exercisePhonePlaces(start);
       expect(new Set(Object.values(places).map((p) => p.y)).size, `seed ${seed}`).toBe(2);
       expect(linksThroughDevices(start.edges, places), `seed ${seed}`).toEqual([]);
+    }
+  });
+
+  it('leaves room under a router for every line of its addresses (TC-3590)', () => {
+    // The school router's two addresses, two lines under its 88px box, ran into the switch below.
+    for (const template of TEMPLATES) {
+      for (const seed of SEEDS) {
+        const { start } = template.generate(seed);
+        const places = exercisePhonePlaces(start);
+        for (const note of diagramNotes(start).filter((each) => !each.underAddress)) {
+          const at = places[note.nodeId]!;
+          // Box, 4px, the lines at 12.5px each, 4px clear.
+          const needed = 88 + 4 + 12.5 * note.lines.length + 4;
+          const below = Object.values(places)
+            .filter((place) => place.y > at.y)
+            .map((place) => place.y - at.y);
+          if (below.length === 0) continue;
+          expect(Math.min(...below), `${template.id}~${seed}`).toBeGreaterThanOrEqual(needed);
+        }
+      }
     }
   });
 

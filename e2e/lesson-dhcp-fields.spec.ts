@@ -65,7 +65,7 @@ test.describe('in Japanese', () => {
   }, testInfo) => {
     await demoPage.goto('/services/dhcp-dns');
     const nodes = page.getByTestId(S.node);
-    await expect(nodes.filter({ hasText: 'DHCP クライアント' })).toHaveCount(1);
+    await expect(nodes.filter({ hasText: 'クライアント' })).toHaveCount(1);
     await expect(nodes.filter({ hasText: 'DHCP サーバ' })).toHaveCount(1);
     await expect(nodes.filter({ hasText: 'DHCP Client' })).toHaveCount(0);
 

@@ -65,7 +65,7 @@ function makePacket(
   };
 }
 
-/** A connection the Internet Host saw, and so can answer. */
+/** A connection the Web Server saw, and so can answer. */
 export interface NatLastOut {
   readonly from: string;
   readonly seen: { readonly ip: string; readonly port: number };
@@ -78,7 +78,7 @@ export const NAT_INBOUND_PORTS = [80, 1024, 8080] as const;
 export type NatInboundPort = (typeof NAT_INBOUND_PORTS)[number];
 
 /**
- * The Internet Host's port for a send from outside: 55000, a new connection,
+ * The Web Server's port for a send from outside: 55000, a new connection,
  * or 80, the port its web service answers from — the other side a row
  * written by a send out to it remembers (REQ-480).
  */
@@ -86,7 +86,7 @@ export const NAT_INBOUND_SENDER_PORTS = [55000, 80] as const;
 export type NatInboundSenderPort = (typeof NAT_INBOUND_SENDER_PORTS)[number];
 
 /**
- * Every connection the Internet Host has seen, one per address and port it
+ * Every connection the Web Server has seen, one per address and port it
  * saw (the latest send on each), in port order. A reply answers one of them:
  * the address and port the server saw, read from that send's trace by the rule
  * the engine's own TCP uses (RFC 3022 §2.2, REQ-381). The learner picks which,
@@ -128,7 +128,7 @@ export function natLessonActions(sendPacket: (packet: InFlightPacket) => Promise
           80,
         ),
       ),
-    /** The Internet Host answers one connection it saw: to the shared address and the port the router chose. */
+    /** The Web Server answers one connection it saw: to the shared address and the port the router chose. */
     sendReply: async (connection: NatLastOut) => {
       const replyTo = NAT_HOME_NODE[connection.from];
       if (!replyTo) return;
@@ -237,12 +237,12 @@ export function natChallenges(observation: NatObservation): Challenge[] {
     simChallenge({
       id: 'reply-shared',
       goal: {
-        en: 'While Client A uses the same outside address, get the Internet Host’s reply back to Client B.',
-        ja: 'Client A も同じ外側の住所を使っている状態で、Internet Host の返事を Client B に届けてください。',
+        en: 'While Client A uses the same outside address, get the Web Server’s reply back to Client B.',
+        ja: 'Client A も同じ外側の住所を使っている状態で、Web Server の返事を Client B に届けてください。',
       },
       hint: {
-        en: 'The Internet Host knows only the address and port it saw, and both machines share the address. Which port belongs to Client B, and where is that written down?',
-        ja: 'Internet Host が知っているのは、自分から見えた住所とポートだけで、住所は 2 台で共有しています。Client B のものはどのポートで、それはどこに書いてあるでしょうか？',
+        en: 'The Web Server knows only the address and port it saw, and both machines share the address. Which port belongs to Client B, and where is that written down?',
+        ja: 'Web Server が知っているのは、自分から見えた住所とポートだけで、住所は 2 台で共有しています。Client B のものはどのポートで、それはどこに書いてあるでしょうか？',
       },
       placeholder: {
         en: 'When several machines share one address, the router picks the machine for a reply by its port number, from the translation table.',

@@ -386,7 +386,7 @@ function MulticastDemoInner() {
                 CANVAS_SCOPE,
               ).join('\n')}
             </style>
-            <NetlabCanvas />
+            <NetlabCanvas holdUnreached />
           </>
         }
       >

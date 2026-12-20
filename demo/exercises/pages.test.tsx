@@ -721,7 +721,7 @@ describe('the record page and levels without exercises', () => {
   const recordPage = (store: AttemptStore, storage: SafeProgressStorage) =>
     render(
       <ProgressProvider learnerId="local-test" storage={storage}>
-        <ReportPageBody store={store} reviewStore={createReviewStore(storage)} />
+        <ReportPageBody store={store} reviewStore={createReviewStore(storage)} storage={storage} />
       </ProgressProvider>,
     );
   const courseRecord = (storage: SafeProgressStorage) => {
@@ -782,6 +782,47 @@ describe('the record page and levels without exercises', () => {
     await loadFile(view, JSON.stringify({ version: 3, attempts: [], cycles: [] }));
     await view.until(() => view.get('report-load-status').textContent!.includes('新しい版'));
     expect(store.getState().attempts).toHaveLength(clearingRun(1).length);
+  });
+
+  it('TC-3864: the file carries the course step to resume at, and loading it puts the learner back there', async () => {
+    const here = createMemoryProgressStorage();
+    here.set('netlab-course-step', '4');
+    let copied = '';
+    Object.defineProperty(navigator, 'clipboard', {
+      configurable: true,
+      value: { writeText: (text: string) => ((copied = text), Promise.resolve()) },
+    });
+    screen = recordPage(storeWith(clearingRun(1)), here);
+    await screen.click('report-copy');
+    await screen.until(() => copied !== '');
+    screen.unmount();
+
+    const there = createMemoryProgressStorage();
+    screen = recordPage(testStore(), there);
+    const view = screen;
+    await loadFile(view, copied);
+    await view.until(() => view.get('report-load-status').textContent !== '');
+    const step = there.get('netlab-course-step');
+    expect(step.ok && step.value).toBe('4');
+  });
+
+  it('TC-3865: a version 2 file saved without a course step still loads and leaves the step as it was', async () => {
+    const here = createMemoryProgressStorage();
+    here.set('netlab-course-step', '2');
+    const store = testStore();
+    screen = recordPage(store, here);
+    const view = screen;
+    const older = {
+      ...JSON.parse(SAVED()),
+      version: 2,
+      review: { 'arp:q1': { box: 1, dueAt: 10 } },
+    };
+    await loadFile(view, JSON.stringify(older));
+    await view.until(() => view.get('report-load-status').textContent !== '');
+    expect(store.getState().attempts).toHaveLength(clearingRun(1).length);
+    expect(createReviewStore(here).load()).toEqual({ 'arp:q1': { box: 1, dueAt: 10 } });
+    const step = here.get('netlab-course-step');
+    expect(step.ok && step.value).toBe('2');
   });
 
   it('TC-3602: every lesson an exercise links to has a title in both languages', () => {

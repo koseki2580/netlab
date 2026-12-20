@@ -26,27 +26,31 @@ test.describe('at 1280×720 in English', () => {
     }
   });
 
-  test('TC-3818: the LACP drawing shows each member, the flow on it, and the member that failed', async ({
+  test('TC-3818: the diagram draws each member of po1, and the member that failed', async ({
     page,
     demoPage,
   }) => {
     await demoPage.goto('/networking/ha');
-    const fa01 = page.getByTestId('ha-member-fa0-1');
-    const fa02 = page.getByTestId('ha-member-fa0-2');
-    await expect(fa01).toHaveAttribute('data-state', 'up');
-    await expect(fa01).toHaveAttribute('data-flows', 'A');
-    await expect(fa02).toHaveAttribute('data-flows', 'B');
+    const fa01 = page.locator('[data-edge-id="po1-fa0-1"]');
+    const fa02 = page.locator('[data-edge-id="po1-fa0-2"]');
+    await expect(fa01).toHaveAttribute('data-edge-state', 'up');
+    await expect(fa02).toHaveAttribute('data-edge-state', 'up');
+
+    // Which member a flow uses is predicted first (REQ-794, REQ-795).
+    await page.getByTestId('ha-lacp-guess-a-fa0-1').click();
+    await page.getByTestId('ha-lacp-guess-b-fa0-2').click();
+    await page.getByTestId('ha-lacp-send').click();
     await expect(page.getByTestId('lacp-member')).toContainText('Flow A');
     await expect(page.getByTestId('lacp-member')).toContainText('uses fa0/1');
 
-    await page.getByTestId('ha-fail-lacp').click();
-    await expect(fa01).toHaveAttribute('data-state', 'down');
-    await expect(fa01).toHaveAttribute('data-flows', '');
-    await expect(fa02).toHaveAttribute('data-flows', 'A B');
+    await page.getByTestId('ha-lacp-guess-moved-fa0-2').click();
+    await page.getByTestId('ha-lacp-fail-send').click();
+    await expect(fa01).toHaveAttribute('data-edge-state', 'down');
+    await expect(fa02).toHaveAttribute('data-edge-state', 'up');
     await expect(page.getByTestId('lacp-member')).toContainText('uses fa0/2');
     await expect(page.getByTestId('lacp-flow-b')).toContainText('uses fa0/2');
-    // po1 itself stays up on the diagram: one member is left.
-    await expect(page.locator('[data-edge-state="down"]')).toHaveCount(0);
+    // po1 itself stays up: one member is left, and it is the only link down.
+    await expect(page.locator('[data-edge-state="down"]')).toHaveCount(1);
   });
 });
 
@@ -70,13 +74,17 @@ test.describe('on a phone in Japanese', () => {
     await expect(page.getByTestId('trace-summary')).toContainText('届いた', ARRIVES);
   });
 
-  test('TC-3818: the LACP drawing says in Japanese which flow each member carries', async ({
+  test('TC-3818: the LACP lesson says in Japanese which member flow A uses after a failure', async ({
     page,
     demoPage,
   }) => {
     await demoPage.goto('/networking/ha');
-    await page.getByTestId('ha-fail-lacp').click();
-    await expect(page.getByTestId('ha-bundle')).toBeInViewport();
+    await page.getByTestId('ha-lacp-guess-a-fa0-1').click();
+    await page.getByTestId('ha-lacp-guess-b-fa0-2').click();
+    await page.getByTestId('ha-lacp-send').click();
+    await page.getByTestId('ha-lacp-guess-moved-fa0-2').click();
+    await page.getByTestId('ha-lacp-fail-send').click();
+    await expect(page.getByTestId('lesson-diagram')).toBeInViewport();
     await expect(page.getByTestId('lacp-member')).toContainText('通信 A');
     await expect(page.getByTestId('lacp-member')).toContainText('fa0/2 を使う');
   });

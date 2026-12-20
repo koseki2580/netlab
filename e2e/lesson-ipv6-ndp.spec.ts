@@ -39,7 +39,7 @@ test.describe('English', () => {
     await demoPage.goto('/networking/ipv6');
     const log = page.getByTestId('demo-trace-log').first();
     await page.getByTestId('ipv6-send-echo').click();
-    await expect(log).toContainText('Dual-stack Client NS → ff02::1:ff00:1');
+    await expect(log).toContainText('Client NS → ff02::1:ff00:1');
     await expect(log).toContainText('R1 NA → 2001:db8:1::10');
     await expect(log).toContainText('R1 NS → ff02::1:ff00:20');
     const solicitations = async () => ((await log.textContent()) ?? '').split(' NS → ').length - 1;

@@ -101,7 +101,7 @@ export const NAT_DEMO_TOPOLOGY: NetworkTopology = {
       id: 'server-1',
       type: 'server',
       position: { x: 900, y: 200 },
-      data: { label: 'Internet Host', role: 'server', layerId: 'l7', ip: '198.51.100.10' },
+      data: { label: 'Web Server', role: 'server', layerId: 'l7', ip: '198.51.100.10' },
     },
   ],
   edges: [

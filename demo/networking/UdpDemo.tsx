@@ -255,7 +255,7 @@ function UdpDemoInner() {
 
   return (
     <LessonSplit pinned>
-      <LessonCanvas canvas={<NetlabCanvas />}>
+      <LessonCanvas canvas={<NetlabCanvas holdUnreached />}>
         <LessonNote
           data-testid="lesson-brief"
           data-canvas-overlay=""

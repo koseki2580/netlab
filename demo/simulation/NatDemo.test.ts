@@ -23,7 +23,7 @@ describe('the rows the NAT lesson lists', () => {
 
 /**
  * TC-3745 — private addresses work only inside: the ISP router has no route
- * to 192.168.1.0/24, so a packet from the Internet Host to a private address
+ * to 192.168.1.0/24, so a packet from the Web Server to a private address
  * stops at R-ISP instead of reaching the home network.
  */
 describe('TC-3745: a packet from outside to a private address never gets past the ISP router', () => {

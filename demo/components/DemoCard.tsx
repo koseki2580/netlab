@@ -4,7 +4,8 @@ import { useOptionalProgress } from '../../src/progress';
 import type { NetlabAudience } from '../../src/theme';
 import { getDemoIcon } from './demoIcons';
 import './DemoCard.css';
-import { useT } from '../localeContext';
+import { useGalleryLocale, useT } from '../localeContext';
+import { lessonTagLabel } from '../lessonManifest';
 
 /** The three levels as a reader meets them on a card. */
 const DIFFICULTY_BADGE: Record<
@@ -105,6 +106,7 @@ export function DemoCard({
   audience = 'pro',
 }: DemoCardProps) {
   const t = useT();
+  const locale = useGalleryLocale();
   const difficulty = demo.meta?.difficulty;
   const tags = demo.meta?.tags ?? [];
   const [layerTag, ...protoTags] = tags;
@@ -146,9 +148,9 @@ export function DemoCard({
         {(difficulty || layerTag || protoTags.length > 0) && (
           <div className="nl-demo-card__tags">
             {difficulty && <Tag label={DIFFICULTY_BADGE[difficulty](t)} kind={difficulty} />}
-            {layerTag && <Tag label={layerTag} kind="layer" />}
+            {layerTag && <Tag label={lessonTagLabel(layerTag, locale)} kind="layer" />}
             {protoTags.map((tag) => (
-              <Tag key={tag} label={tag} kind="proto" />
+              <Tag key={tag} label={lessonTagLabel(tag, locale)} kind="proto" />
             ))}
             {showProgressBadge && progressTargetId && <ProgressBadge targetId={progressTargetId} />}
           </div>

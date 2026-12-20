@@ -80,7 +80,7 @@ const WIDE_TOPOLOGY: NetworkTopology = {
       type: 'server',
       position: { x: 120, y: 430 },
       data: {
-        label: 'DHCP Server',
+        label: 'LAN DHCP',
         role: 'server',
         layerId: 'l7',
         ip: '10.0.1.50',
@@ -99,7 +99,7 @@ const WIDE_TOPOLOGY: NetworkTopology = {
       type: 'server',
       position: { x: 360, y: 430 },
       data: {
-        label: 'Internal DNS',
+        label: 'LAN DNS',
         role: 'server',
         layerId: 'l7',
         ip: '10.0.1.53',
@@ -114,7 +114,7 @@ const WIDE_TOPOLOGY: NetworkTopology = {
       type: 'switch',
       position: { x: 320, y: 215 },
       data: {
-        label: 'SW-Internal',
+        label: 'SW-LAN',
         role: 'switch',
         layerId: 'l2',
         ports: [
@@ -218,7 +218,7 @@ const WIDE_TOPOLOGY: NetworkTopology = {
       type: 'switch',
       position: { x: 975, y: 215 },
       data: {
-        label: 'SW-External',
+        label: 'SW-ISP',
         role: 'switch',
         layerId: 'l2',
         ports: [
@@ -233,7 +233,7 @@ const WIDE_TOPOLOGY: NetworkTopology = {
       type: 'server',
       position: { x: 920, y: 430 },
       data: {
-        label: 'External DNS',
+        label: 'Public DNS',
         role: 'server',
         layerId: 'l7',
         ip: '203.0.113.53',
@@ -561,7 +561,7 @@ function EnterpriseActions({ topology }: { topology: NetworkTopology }) {
   const handleDns = async () => {
     await runAction(
       t(
-        'Resolving www.example.com through Internal DNS.',
+        'Resolving www.example.com through LAN DNS.',
         '社内 DNS で www.example.com を名前解決しています。',
       ),
       async () => {
@@ -591,7 +591,7 @@ function EnterpriseActions({ topology }: { topology: NetworkTopology }) {
         setStatusText(
           resolved
             ? t(
-                `Internal DNS resolved www.example.com to ${resolved}.`,
+                `LAN DNS resolved www.example.com to ${resolved}.`,
                 `社内 DNS が www.example.com を ${resolved} に解決しました。`,
               )
             : t(
@@ -1085,7 +1085,7 @@ function EnterpriseDemoInner({
         >
           <div data-testid="lesson-brief" style={{ fontSize: 13, lineHeight: 1.7 }}>
             {t(
-              'Client A starts with no address. Run the steps in order and watch which devices answer: the DHCP server and Internal DNS inside the corporate LAN, then the web server on the Internet through GW-Router. Press a device to read or change its settings.',
+              'Client A starts with no address. Run the steps in order and watch which devices answer: LAN DHCP and LAN DNS inside the corporate LAN, then the web server on the Internet through GW-Router. Press a device to read or change its settings.',
               'Client A は、最初はアドレスを持っていません。順に実行して、どの機器が答えるかを図で見てください。まず社内 LAN の中の DHCP サーバと社内 DNS、次に GW-Router の先、インターネットの Web サーバです。機器を押すと、設定を読んだり変えたりできます。',
             )}
           </div>

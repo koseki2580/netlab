@@ -12,7 +12,8 @@
  */
 
 import { useCallback, useEffect, useState } from 'react';
-import { useT } from './localeContext';
+import { useGalleryLocale, useT } from './localeContext';
+import { lessonTagLabel } from './lessonManifest';
 import './components/gallery.css';
 
 /**
@@ -202,12 +203,15 @@ export interface FilterChipProps {
   active: boolean;
   count?: number;
   onClick: () => void;
+  /** The tag a tag chip filters by: the key, whatever the label's language (REQ-787). */
+  tag?: string;
 }
 
-export function FilterChip({ label, active, count, onClick }: FilterChipProps) {
+export function FilterChip({ label, active, count, onClick, tag }: FilterChipProps) {
   return (
     <button
       type="button"
+      {...(tag !== undefined ? { 'data-testid': `gallery-tag-chip-${tag}`, 'data-tag': tag } : {})}
       role="switch"
       aria-checked={active}
       onClick={onClick}
@@ -263,6 +267,7 @@ export function GalleryFilterControls({
   onSetSandboxOnly,
 }: GalleryFilterControlsProps) {
   const t = useT();
+  const locale = useGalleryLocale();
   const [showAllTags, setShowAllTags] = useState(false);
   const visibleTags = showAllTags ? tags : tags.slice(0, TOP_TAGS);
 
@@ -288,7 +293,8 @@ export function GalleryFilterControls({
         {visibleTags.map(({ tag, count }) => (
           <FilterChip
             key={tag}
-            label={tag}
+            label={lessonTagLabel(tag, locale)}
+            tag={tag}
             count={count}
             active={filters.tags.includes(tag)}
             onClick={() => onToggleTag(tag)}
@@ -343,6 +349,7 @@ export function ActiveFilters({
   onClearAll,
 }: ActiveFiltersProps) {
   const t = useT();
+  const locale = useGalleryLocale();
   return (
     <div
       data-testid="gallery-active-filters"
@@ -364,8 +371,12 @@ export function ActiveFilters({
           onRemove={() => onToggleDifficulty(d)}
         />
       ))}
-      {filters.tags.map((t) => (
-        <RemovableChip key={`t:${t}`} label={t} onRemove={() => onToggleTag(t)} />
+      {filters.tags.map((tag) => (
+        <RemovableChip
+          key={`t:${tag}`}
+          label={lessonTagLabel(tag, locale)}
+          onRemove={() => onToggleTag(tag)}
+        />
       ))}
       {filters.sandboxOnly && (
         <RemovableChip

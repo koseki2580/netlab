@@ -37,10 +37,11 @@ test(
     const lesson = lessonPage.using({ position: page.getByTestId(TID.position) });
     await lesson.open('/services/dhcp-dns');
 
-    // The explanation card floats over the canvas and says so.
+    // The explanation card is in the panel, not over the diagram (REQ-796).
+    await expect(page.getByTestId(TID.brief)).toBeVisible();
     await expect(
       page.locator('[data-canvas-overlay]').filter({ has: page.getByTestId(TID.brief) }),
-    ).toHaveCount(1);
+    ).toHaveCount(0);
 
     await page.getByTestId(TID.dhcpRun).click();
     await expect(page.getByTestId(TID.position)).toContainText('DHCP DISCOVER');

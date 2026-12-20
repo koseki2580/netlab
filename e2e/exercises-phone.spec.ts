@@ -56,12 +56,13 @@ async function noSidewaysScroll(page: Page) {
 
 /**
  * TC-525, TC-903 — level 1 is where a learner with a phone and no background starts:
- * the task, its goals, every device of the network and the button are on the
- * first screen, with nothing to scroll for. Six exercises of each kind,
- * because a longer brief leaves the diagram less room.
+ * the network, the exercise's title and Check are on the first screen, with
+ * nothing to scroll for; the task and its goals are read by scrolling the text
+ * under the diagram, which stays pinned (REQ-779, TC-3837). Six exercises of
+ * each kind, because a longer brief used to leave the diagram less room.
  */
 for (const template of TEMPLATES.filter((entry) => entry.level === 1)) {
-  test(`${template.id}: brief, goals, every device and Check are on the first screen`, async ({
+  test(`${template.id}: every device, the title and Check are on the first screen, the goals under them`, async ({
     page,
   }) => {
     test.setTimeout(120_000);
@@ -73,15 +74,8 @@ for (const template of TEMPLATES.filter((entry) => entry.level === 1)) {
       expect(check.top, id).toBeGreaterThanOrEqual(0);
       expect(check.bottom, id).toBeLessThanOrEqual(HEIGHT);
 
-      // Everything else is above the bar the button sits in, not under it.
-      const brief = await box(page.getByTestId(X.brief));
-      expect(brief.top, id).toBeGreaterThanOrEqual(0);
-      expect(brief.bottom, id).toBeLessThanOrEqual(bar.top);
-      for (const goal of template.generate(seed).checks) {
-        await expect(page.getByTestId(X.goal(goal.id))).toBeInViewport({ ratio: 1 });
-      }
       const diagram = await box(page.getByTestId(X.diagram));
-      expect(diagram.top, id).toBeGreaterThanOrEqual(brief.bottom);
+      expect(diagram.top, id).toBeGreaterThanOrEqual(0);
       const devices = await page.getByTestId(X.diagram).getByTestId(SEL.canvas.node).all();
       expect(devices.length, id).toBe(template.generate(seed).start.nodes.length);
       for (const device of devices) {
@@ -91,13 +85,27 @@ for (const template of TEMPLATES.filter((entry) => entry.level === 1)) {
         expect(drawn.left, id).toBeGreaterThanOrEqual(0);
         expect(drawn.right, id).toBeLessThanOrEqual(WIDTH);
       }
+      // The brief begins under the diagram, its title on screen.
+      const brief = await box(page.getByTestId(X.brief));
+      expect(brief.top, id).toBeGreaterThanOrEqual(diagram.bottom);
+      await expect(page.getByTestId(X.brief).getByRole('heading', { level: 2 })).toBeInViewport({
+        ratio: 1,
+      });
+      // Every goal is reached by scrolling the text, above the bar, the diagram still in place.
+      for (const goal of template.generate(seed).checks) {
+        const line = page.getByTestId(X.goal(goal.id));
+        await line.scrollIntoViewIfNeeded();
+        await expect(line).toBeInViewport({ ratio: 1 });
+        expect((await box(line)).bottom, id).toBeLessThanOrEqual(bar.top);
+      }
+      expect((await box(page.getByTestId(X.diagram))).top, id).toBeCloseTo(diagram.top, 0);
       await noSidewaysScroll(page);
     }
   });
 }
 
 /**
- * TC-526, TC-904 — at every level: Check never leaves the screen, nothing scrolls
+ * TC-526, TC-904, TC-3839 — at every level: Check never leaves the screen, nothing scrolls
  * sideways, the diagram at least begins on the first screen and can be
  * scrolled to, and the result is brought into view when Check is pressed.
  */

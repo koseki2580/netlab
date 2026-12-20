@@ -157,3 +157,19 @@ test('TC-3753: a NodePort path in the explore card shows its trace only after a 
   await page.getByTestId('k8s-entry-node-a').click();
   await expect(page.getByTestId('k8s-trace')).toHaveAttribute('data-backend-sees', '10.0.0.1');
 });
+
+/** REQ-789 — a locked prediction is still locked after the page is reloaded (TC-3861). */
+test('TC-3861: after a reload the first answer stays shown and cannot be predicted again', async ({
+  page,
+  demoPage,
+}) => {
+  await demoPage.goto('/networking/k8s-networking');
+  await page.getByTestId('k8s-guess-cluster-ip').click();
+  await page.getByTestId('k8s-reveal-button').click();
+  await expect(page.getByTestId('k8s-reveal')).toHaveAttribute('data-right', 'false');
+  await page.reload();
+  await expect(page.getByTestId('k8s-reveal')).toHaveAttribute('data-right', 'false');
+  await expect(page.getByTestId('k8s-reveal-button')).toHaveCount(0);
+  await expect(page.getByTestId('k8s-guess-pod')).toBeDisabled();
+  await expect(page.getByTestId('k8s-guess-cluster-ip')).toHaveAttribute('aria-checked', 'true');
+});

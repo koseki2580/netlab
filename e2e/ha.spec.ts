@@ -15,7 +15,12 @@ test('high availability demo fails over VRRP and rehashes LACP members', async (
   // R2 waits for its Master Down timer, about 3.6 s (REQ-643).
   await expect(page.getByTestId(SEL.demo.vrrpMaster)).toContainText('R2', { timeout: 15_000 });
 
-  await page.getByTestId(SEL.demo.haFailLacp).click();
+  // The member is predicted before it is failed (REQ-794).
+  await page.getByTestId('ha-lacp-guess-a-fa0-1').click();
+  await page.getByTestId('ha-lacp-guess-b-fa0-2').click();
+  await page.getByTestId('ha-lacp-send').click();
+  await page.getByTestId('ha-lacp-guess-moved-fa0-2').click();
+  await page.getByTestId('ha-lacp-fail-send').click();
   await expect(page.getByTestId(SEL.demo.memberCount)).toContainText('1 active member');
   await expect(page.getByTestId(SEL.demo.lacpMember)).toContainText('fa0/2');
 });

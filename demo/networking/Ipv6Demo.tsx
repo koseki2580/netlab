@@ -42,7 +42,7 @@ export function buildIpv6DualStackTopology(): NetworkTopology {
         type: 'client',
         position: { x: 80, y: 180 },
         data: {
-          label: 'Dual-stack Client',
+          label: 'Client',
           role: 'client',
           layerId: 'l7',
           ip: '10.0.1.10',
@@ -93,7 +93,7 @@ export function buildIpv6DualStackTopology(): NetworkTopology {
         type: 'server',
         position: { x: 540, y: 180 },
         data: {
-          label: 'Dual-stack Server',
+          label: 'Server',
           role: 'server',
           layerId: 'l7',
           ip: '10.0.2.20',
@@ -185,7 +185,7 @@ function DemoInner() {
           >
             {IPV6_ECHO_TARGETS.map((address) => (
               <option key={address} value={address}>
-                {`${address} (${address === '2001:db8:2::20' ? 'Dual-stack Server' : 'R1'})`}
+                {`${address} (${address === '2001:db8:2::20' ? 'Server' : 'R1'})`}
               </option>
             ))}
           </select>

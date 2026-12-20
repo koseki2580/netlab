@@ -33,7 +33,7 @@ function buildTopology(hostAddress: string): NetworkTopology {
         type: 'router',
         position: { x: 220, y: 170 },
         data: {
-          label: 'RA + DHCPv6 Router',
+          label: 'Router',
           role: 'router',
           layerId: 'l3',
           interfaces: [
@@ -57,8 +57,9 @@ function buildTopology(hostAddress: string): NetworkTopology {
           label: 'IPv6 Host',
           role: 'client',
           layerId: 'l7',
-          // Drawn under the host: the address this lesson is about.
-          ip: hostAddress,
+          // Drawn under the host: the address this lesson is about. Only as
+          // `ipv6`: `ip` is the IPv4 address, and set to the same address it
+          // drew the line twice (REQ-797).
           ipv6: hostAddress,
           mac: '02:00:00:00:00:0a',
         },
