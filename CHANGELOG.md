@@ -6,6 +6,20 @@ release may change the public API.
 
 ## Unreleased
 
+- Fix: a router interface's `vrrp` group now owns its `virtualIp` in the engine (RFC 9568). The master,
+  elected among the members that are up (node, interface and link) by priority and then real address,
+  answers ARP for the virtual address with the virtual router MAC (`00:00:5e:00:01:{VRID}`), and a host's
+  frame to the virtual address, or to another network through that gateway, goes to that MAC and is
+  taken or routed by the master. The backup answers nothing; when the master is down, the next member
+  answers with the same MAC. Before, nobody owned the virtual address and a packet to it was dropped
+  with `arp-no-reply`. Both engines alike. The engine does not model the new master's gratuitous ARP.
+- Fix: each send elects the VRRP master from its own failure state. Two sends under way at once with
+  different failures (one with the master down, one with nothing down) could elect from the other's and
+  route through the wrong router or be dropped. Both engines alike.
+- Fix: a router reaches an address on a connected network out of the interface on that network. When a
+  second router joined both the client LAN and the server LAN, and the LAN link was drawn first, a router
+  could send a packet to the server back down the LAN, and it ended as `routing-loop`.
+
 ## 0.7.0
 
 - Fix: a device's screen-reader description names its IPv6 address too, as the diagram draws it

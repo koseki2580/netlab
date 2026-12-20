@@ -163,3 +163,31 @@ test.describe('on a phone in Japanese', () => {
     await expect(page.getByTestId('lacp-member')).toContainText('fa0/2 を使う');
   });
 });
+
+test.describe('while the gateway changes over, at 1280×720 in English', () => {
+  test.use({ appLocale: 'en' });
+  test.beforeEach(async ({ page }) => page.setViewportSize({ width: 1280, height: 720 }));
+
+  test('TC-3905: the flows wait for the new master, then reach R2 through the virtual gateway', async ({
+    page,
+    demoPage,
+  }) => {
+    await demoPage.goto('/networking/ha');
+    await page.getByTestId('ha-lacp-guess-a-fa0-1').click();
+    await page.getByTestId('ha-lacp-guess-b-fa0-2').click();
+    await page.getByTestId('ha-guess-gap-three').click();
+    await page.getByTestId('ha-send').click();
+    // R2's Master Down timer runs: nobody answers for 10.10.0.1 yet.
+    await expect(page.getByTestId('ha-clock')).toHaveAttribute('data-done', 'false');
+    const hash = page.getByTestId('ha-lacp-send');
+    await expect(hash).toBeDisabled();
+    await expect(hash).toHaveText('Wait for the new master');
+
+    await expect(page.getByTestId('vrrp-master')).toContainText('R2', { timeout: 15_000 });
+    await expect(hash).toBeEnabled();
+    await hash.click();
+    await expect(page.getByTestId('ha-lacp-verdict')).toHaveAttribute('data-right', 'true', {
+      timeout: 30_000,
+    });
+  });
+});

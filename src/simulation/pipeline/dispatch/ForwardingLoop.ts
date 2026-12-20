@@ -161,7 +161,8 @@ export class ForwardingLoop {
       icmpBuilder: this.icmpBuilder,
       frameMaterializer: this.frameMaterializer,
       arpDispatcher: this.arpDispatcher,
-      addresses: this.addresses,
+      // This send's own view: who holds a VRRP virtual address depends on its failures.
+      addresses: this.addresses.under(shared.failureState),
       getNeighborsFn: this.getNeighborsFn,
       runFragment: (fragmentParams, fragmentShared) => this.run(fragmentParams, fragmentShared),
     });

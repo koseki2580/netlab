@@ -53,7 +53,8 @@ export default [
   eager({ path: 'dist/protocols/http3/index.js', limit: '2 kB' }),
   // The simulation worker, inlined with the wire tiers it loads on first use (REQ-540): one chunk the
   // entry imports only when an engine first starts a worker. 46.5 kB as a separate file before.
-  eager({ name: 'worker', path: 'dist/startSimulationWorker.inline-*.mjs', limit: '59 kB' }),
+  // REQ-802/805/806: VRRP virtual gateway, per-send failure view, connected next hop (59.18 kB measured).
+  eager({ name: 'worker', path: 'dist/startSimulationWorker.inline-*.mjs', limit: '60 kB' }),
   // 66.2 kB with the copies a switch makes of a VLAN's broadcast (REQ-606).
   // REQ-781/785/799: held device panels, the DRR credit reset and LACP member choice (68.06 kB measured).
   eager({ name: 'ui:simulation-context', path: 'dist/SimulationContext-*.mjs', limit: '69 kB' }),

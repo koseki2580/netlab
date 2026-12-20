@@ -28,6 +28,16 @@ function isEchoForTwin(ctx: HopContext): boolean {
   return ctx.workingPacket.frame.dstMac === ownMac && addresses.ownsIp(meantFor, ipPacket.dstIp);
 }
 
+/**
+ * A frame to the VRRP virtual MAC for the virtual address this router holds as
+ * master: it is the router's own, whichever router the sender meant (RFC 9568 §6.4.3).
+ */
+function isForVirtualRouter(ctx: HopContext): boolean {
+  const { node, ipPacket } = ctx.hop;
+  const virtualMac = ctx.deps.addresses.vrrpMacFor(node, ipPacket.dstIp);
+  return virtualMac !== null && ctx.workingPacket.frame.dstMac === virtualMac;
+}
+
 export function runDeliverToSelfStage(ctx: HopContext): StageResult {
   const node = ctx.hop.node;
   const hopBase = ctx.hop.base;
@@ -43,7 +53,9 @@ export function runDeliverToSelfStage(ctx: HopContext): StageResult {
   }
 
   if (
-    (ctx.workingPacket.dstNodeId === ctx.current || isEchoForTwin(ctx)) &&
+    (ctx.workingPacket.dstNodeId === ctx.current ||
+      isEchoForTwin(ctx) ||
+      isForVirtualRouter(ctx)) &&
     node.data.role !== 'switch' &&
     ctx.deps.addresses.ownsIp(node, ipPacket.dstIp)
   ) {

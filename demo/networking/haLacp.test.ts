@@ -16,6 +16,8 @@ import {
   lacpHashWhy,
 } from './haLacp';
 
+const lastOf = <T>(items: readonly T[]): T => items[items.length - 1]!;
+
 /** REQ-771: the bundle's members and the member each flow uses. */
 describe('the HA lesson’s LACP bundle', () => {
   it('TC-3817: with both members up the two flows use different members; with fa0/1 down both use fa0/2 and only flow A moved', () => {
@@ -109,5 +111,44 @@ describe('the HA lesson’s flows through the simulation engine', () => {
     const [moved] = await sendAll(true, ['A']);
     expect(moved!.status).toBe('delivered');
     expect(linksOf(moved!)).toEqual([`po1-${lacpFailAnswer()}`]);
+  });
+});
+
+/** REQ-803: the lesson's gateway is real VRRP, not an address written onto the master. */
+describe('the HA lesson’s virtual gateway', () => {
+  const VIRTUAL_MAC = '00:00:5e:00:01:0a';
+  const send = async (r1Down: boolean, r2Priority: number, gateway: string) => {
+    const engine = new MainThreadEngine(
+      enrichTopology(haTopology(r1Down, r2Priority, gateway, false)),
+      new HookEngine(),
+    );
+    await engine.send(lacpFlowPacket('A', gateway, 0));
+    const trace = lastOf(engine.getState().traces);
+    engine.dispose();
+    const reply = trace.hops.find((hop) => hop.event === 'arp-reply');
+    return {
+      status: trace.status,
+      at: lastOf(trace.hops).nodeId,
+      answeredBy: reply?.nodeId,
+      answeredWith: reply?.arpFrame?.payload.senderMac,
+      frameTo: trace.hops.find((hop) => hop.nodeId === 'server' && hop.event === 'forward')?.dstMac,
+    };
+  };
+
+  it('TC-3904: neither router has 10.10.0.1 written on it; the master answers for it with the virtual MAC, R2 once R1 is down or outranks it', async () => {
+    const topology = haTopology(false, R2_DEFAULT_PRIORITY, 'r1', false);
+    for (const node of topology.nodes.filter((item) => item.data.role === 'router')) {
+      expect(node.data.ip).toBeUndefined();
+    }
+    const expected = (at: string) => ({
+      status: 'delivered',
+      at,
+      answeredBy: at,
+      answeredWith: VIRTUAL_MAC,
+      frameTo: VIRTUAL_MAC,
+    });
+    expect(await send(false, R2_DEFAULT_PRIORITY, 'r1')).toEqual(expected('r1'));
+    expect(await send(true, R2_DEFAULT_PRIORITY, 'r2')).toEqual(expected('r2'));
+    expect(await send(false, 200, 'r2')).toEqual(expected('r2'));
   });
 });
