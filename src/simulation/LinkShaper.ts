@@ -119,6 +119,8 @@ export class LinkShaper {
         if (!queued) continue;
         klass.deficit -= queued.segment.byteLength;
         const nextHead = klass.queue[0];
+        // Deficit round robin: credit is kept only while packets wait (REQ-785).
+        if (!nextHead) klass.deficit = 0;
         this.activeIdx =
           nextHead && klass.deficit >= nextHead.segment.byteLength
             ? index

@@ -41,7 +41,8 @@ export default [
   eager({ name: 'ui:graph-maxgraph', path: 'dist/MaxGraphEngineInner-*.mjs', limit: '139 kB' }),
   eager({ name: 'ui:drill-kit', path: 'dist/drillKit-*.mjs', limit: '28 kB' }),
   eager({ path: 'dist/layers/l1-physical/index.js', limit: '4 kB' }),
-  eager({ path: 'dist/layers/l2-datalink/index.js', limit: '7.5 kB' }),
+  // REQ-799: a bundle member is chosen by the flow hash (7.65 kB measured).
+  eager({ path: 'dist/layers/l2-datalink/index.js', limit: '7.9 kB' }),
   // 20.1 kB with BGP's IGP-cost step and explainDecision (REQ-630..634).
   eager({ path: 'dist/layers/l3-network/index.js', limit: '20.5 kB' }),
   eager({ path: 'dist/layers/l4-transport/index.js', limit: '8 kB' }),
@@ -54,7 +55,8 @@ export default [
   // entry imports only when an engine first starts a worker. 46.5 kB as a separate file before.
   eager({ name: 'worker', path: 'dist/startSimulationWorker.inline-*.mjs', limit: '59 kB' }),
   // 66.2 kB with the copies a switch makes of a VLAN's broadcast (REQ-606).
-  eager({ name: 'ui:simulation-context', path: 'dist/SimulationContext-*.mjs', limit: '67 kB' }),
+  // REQ-781/785/799: held device panels, the DRR credit reset and LACP member choice (68.06 kB measured).
+  eager({ name: 'ui:simulation-context', path: 'dist/SimulationContext-*.mjs', limit: '69 kB' }),
   // The canvas and what it imports statically: what a static diagram downloads besides the root
   // entry (REQ-550). The sandbox, tutorials and assessments load in other chunks.
   eager({ name: 'ui:canvas', path: 'dist/NetlabCanvas-*.mjs', limit: '48 kB' }),

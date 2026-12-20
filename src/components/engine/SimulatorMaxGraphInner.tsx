@@ -1,10 +1,19 @@
-import { useCallback, useEffect, useMemo, useRef, useState, type ComponentType } from 'react';
+import {
+  useCallback,
+  useContext,
+  useEffect,
+  useMemo,
+  useRef,
+  useState,
+  type ComponentType,
+} from 'react';
 import { createPortal } from 'react-dom';
 import { Cell, Graph, Outline, type PanningHandler, type TooltipHandler } from '@maxgraph/core';
 import { AREA_CLUSTER_NODE_TYPE } from '../../areas/areaLod';
 import { useI18n } from '../../i18n/useI18n';
 import { useLazyDropWords } from '../simulation/useLazyDropWords';
 import { DefaultNode } from '../DefaultNode';
+import { NetlabContext } from '../NetlabContext';
 import { MaxGraphControls } from '../../maxgraph/MaxGraphControls';
 import { useGridToggle, useMaxGraph } from '../../maxgraph/useMaxGraph';
 import type { GraphNodeProps } from '../../types/graph';
@@ -58,8 +67,8 @@ export const MINIMAP_MIN_CANVAS_HEIGHT = 400;
 
 /** What a device is and its address, as its drawing says them. */
 function deviceDescription(node: NetlabNode): string {
-  const { role, ip } = node.data as { role?: string; ip?: string };
-  return [role, ip].filter(Boolean).join(', ');
+  const { role, ip, ipv6 } = node.data as { role?: string; ip?: string; ipv6?: string };
+  return [role, ip, ipv6].filter(Boolean).join(', ');
 }
 
 /** Read by a screen reader, not drawn. */
@@ -106,12 +115,15 @@ export default function SimulatorMaxGraphInner({
   packet: packetSource,
 }: SimulatorCanvasProps) {
   const { t, locale, has } = useI18n();
+  // The whole topology, so a neighbour lookup travels along its links (REQ-783).
+  const topology = useContext(NetlabContext)?.topology;
   const packet = useMemo(
     () =>
       packetSource
-        ? (canvasPacketFrom(packetSource, new Set(nodes.map((node) => node.id))) ?? undefined)
+        ? (canvasPacketFrom(packetSource, new Set(nodes.map((node) => node.id)), topology) ??
+          undefined)
         : undefined,
-    [packetSource, nodes],
+    [packetSource, nodes, topology],
   );
   // A drop whose words load on demand (REQ-350, REQ-353), unless the catalogue
   // in use names its own words for the reason (REQ-460).

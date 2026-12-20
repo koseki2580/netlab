@@ -4,6 +4,7 @@ import type { PacketHop } from '../../../../types/simulation';
 import { topologyWithAddressView } from '../../../addressView';
 import { bestRoute, buildRoutingDecision } from '../routingHelpers';
 import { followCopies } from './floodCopies';
+import { hostFirstLink } from '../../../../layers/l2-datalink/bundleMember';
 import {
   appendDropHop,
   appendHop,
@@ -170,7 +171,13 @@ export async function runForwarderDispatchStage(ctx: RoutedContext): Promise<Sta
       }
     }
   } else if (ctx.ingressFrom === null) {
-    ctx.routing.next = ctx.routing.neighbors[0] ?? null;
+    // A host's first link, or the LACP member its flow hashes onto (REQ-799).
+    ctx.routing.next = hostFirstLink(
+      ctx.deps.topology,
+      ctx.current,
+      ctx.routing.neighbors,
+      ctx.workingPacket,
+    );
   }
 
   if (node.data.role === 'router') {

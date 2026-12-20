@@ -13,6 +13,7 @@ import type { PrecomputeOptions } from '../../types';
 import type { FrameMaterializer, IcmpBuilder } from '../builders';
 import type { InterfaceResolver, MacResolver, PortResolver } from '../resolvers';
 import { isPlaceholderMac, type AddressPlane } from '../../AddressPlane';
+import { hostFirstLink } from '../../../layers/l2-datalink/bundleMember';
 import { arpKey, type ArpDispatcher } from './ArpDispatcher';
 import { FORWARDING_STAGES, MAX_HOPS, createLoopContext, runStage } from './forwardingStages';
 
@@ -83,7 +84,12 @@ export class ForwardingLoop {
 
     const next =
       currentNode?.data.role === 'client' || currentNode?.data.role === 'server'
-        ? (this.getNeighborsFn(packet.currentDeviceId, null, failureState)[0] ?? null)
+        ? hostFirstLink(
+            this.topology,
+            packet.currentDeviceId,
+            this.getNeighborsFn(packet.currentDeviceId, null, failureState),
+            packet,
+          )
         : null;
 
     // A router frames what it sends once its own forwarding decision is made,

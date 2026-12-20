@@ -7,6 +7,7 @@ import { addressViewOf } from '../../simulation/addressView';
 import { reachesFrom } from '../reachability';
 import { ipToMulticastMac, isMulticastMac } from '../../utils/multicastMac';
 import { MulticastTable } from './MulticastTable';
+import { bundleMember } from './bundleMember';
 import { isVlanAllowedOnPort, prepareEgressFrame, resolveIngressVlan } from './vlan';
 
 const BROADCAST_MAC = 'ff:ff:ff:ff:ff:ff';
@@ -333,18 +334,6 @@ export class SwitchForwarder implements Forwarder {
       return { action: 'drop', reason: 'no-egress-in-vlan' };
     }
 
-    const learnedPort = this.macTable.get(this.macKey(vlanId, frame.dstMac));
-    if (learnedPort && this.isPortForwarding(learnedPort)) {
-      const learnedEdge = this.resolveConnectedEdgeForPort(learnedPort);
-      // Not over a link that has since gone down or been blocked.
-      if (learnedEdge && open(learnedEdge.id)) {
-        return { action: 'forward', ...out(learnedPort, learnedEdge.id, far(learnedEdge)) };
-      }
-    }
-
-    // Multicast, IGMP snooping included, keeps its own rules.
-    const multicast =
-      isIgmpControl || (frame.dstMac !== BROADCAST_MAC && isMulticastMac(frame.dstMac));
     // With no neighbours given, every link but the one the frame came in on.
     const neighbors =
       ctx.neighbors.length > 0
@@ -354,7 +343,42 @@ export class SwitchForwarder implements Forwarder {
               ? []
               : [{ nodeId: far(edge), edgeId: edge.id }],
           );
-    const selectedNeighbor = this.selectNeighbor(packet, neighbors, multicast);
+    // A member of an LACP channel stands for the whole channel: the frame goes
+    // on the member its flow hashes onto among those up (REQ-799). A member
+    // that carries no frame of this VLAN is not one to choose.
+    const usable = neighbors.filter((neighbor) => {
+      if (!open(neighbor.edgeId)) return false;
+      const portId = this.resolvePortForEdge(neighbor.edgeId);
+      return (
+        portId === undefined ||
+        (this.isPortForwarding(portId) &&
+          isVlanAllowedOnPort(this.resolvePortConfig(ports, portId), vlanId))
+      );
+    });
+    const onBundle = (edgeId: string) =>
+      bundleMember(this.topology, this.nodeId, edgeId, usable, packet);
+
+    const learnedPort = this.macTable.get(this.macKey(vlanId, frame.dstMac));
+    if (learnedPort && this.isPortForwarding(learnedPort)) {
+      const learnedEdge = this.resolveConnectedEdgeForPort(learnedPort);
+      // Learned on any member, the channel counts as one port: the flow's hash
+      // picks the member, so the learned one does not pin it.
+      const member = learnedEdge ? onBundle(learnedEdge.id) : null;
+      const memberPort = member ? this.resolvePortForEdge(member.edgeId) : undefined;
+      if (member && memberPort) {
+        return { action: 'forward', ...out(memberPort, member.edgeId, member.nodeId) };
+      }
+      // Not over a link that has since gone down or been blocked.
+      if (learnedEdge && open(learnedEdge.id)) {
+        return { action: 'forward', ...out(learnedPort, learnedEdge.id, far(learnedEdge)) };
+      }
+    }
+
+    // Multicast, IGMP snooping included, keeps its own rules.
+    const multicast =
+      isIgmpControl || (frame.dstMac !== BROADCAST_MAC && isMulticastMac(frame.dstMac));
+    const picked = this.selectNeighbor(packet, neighbors, multicast);
+    const selectedNeighbor = (picked && onBundle(picked.edgeId)) ?? picked;
     // A broadcast, or a MAC this switch has not learned: a copy goes out of
     // every port that may carry it. The one toward the destination goes on.
     // With no port to copy out of, nothing is copied and it goes as it always has.
@@ -362,7 +386,10 @@ export class SwitchForwarder implements Forwarder {
       ? []
       : egressPorts.flatMap((portId): FloodTarget[] => {
           const edge = this.resolveConnectedEdgeForPort(portId);
-          return edge && open(edge.id) ? [out(portId, edge.id, far(edge))] : [];
+          if (!edge || !open(edge.id)) return [];
+          // One copy over a channel, on the member the flow hashes onto.
+          const member = onBundle(edge.id);
+          return member && member.edgeId !== edge.id ? [] : [out(portId, edge.id, far(edge))];
         });
     if (targets.length > 0) {
       const forward = targets.find((target) => target.edgeId === selectedNeighbor?.edgeId);

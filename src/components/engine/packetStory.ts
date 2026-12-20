@@ -100,6 +100,17 @@ export interface StoryOptions {
   showNeighborLookups?: boolean;
   /** Show the TTL on the packet, and wait where a device changes it (REQ-707). */
   showPacketFacts?: boolean;
+  /**
+   * The devices and links, so a neighbour lookup to a device the packet does
+   * not go to next travels along the links rather than straight (REQ-783).
+   */
+  topology?: StoryTopology;
+}
+
+/** The part of a topology a journey is told along. */
+export interface StoryTopology {
+  readonly nodes: readonly { readonly id: string; readonly data: { readonly role?: string } }[];
+  readonly edges: readonly { readonly source: string; readonly target: string }[];
 }
 
 /** Drop reasons, as the forwarding pipeline names them, to the words for them. */
@@ -234,19 +245,51 @@ interface ToldLeg {
 
 /**
  * The devices a question from `asker` crosses to reach `asked`: the way the
- * packet itself goes there next, which runs through the same switches; the two
- * devices alone when the packet never gets there.
+ * packet itself goes there next, which runs through the same switches; else
+ * the shortest way over the links through devices that are neither routers nor
+ * hosts (REQ-783); the two devices alone when there is neither.
  */
-function wayBetween(onPath: readonly PacketHop[], asker: string, asked: string): string[] {
+function wayBetween(
+  onPath: readonly PacketHop[],
+  asker: string,
+  asked: string,
+  topology?: StoryTopology,
+): string[] {
   const ids: string[] = [];
   for (const candidate of onPath) pushNode(ids, candidate.nodeId);
   const start = ids.indexOf(asker);
   const end = start < 0 ? -1 : ids.indexOf(asked, start + 1);
-  return end < 0 ? [asker, asked] : ids.slice(start, end + 1);
+  if (end >= 0) return ids.slice(start, end + 1);
+  return (topology && segmentWay(topology, asker, asked)) ?? [asker, asked];
+}
+
+const ENDPOINT_ROLES = new Set(['router', 'client', 'server']);
+
+/** The shortest way from `from` to `to` over the links, crossing only devices a frame passes through. */
+function segmentWay(topology: StoryTopology, from: string, to: string): string[] | null {
+  const role = new Map(topology.nodes.map((node) => [node.id, node.data.role]));
+  const cameFrom = new Map<string, string>([[from, from]]);
+  const queue = [from];
+  while (queue.length > 0) {
+    const at = queue.shift()!;
+    if (at === to) {
+      const way = [to];
+      while (way[0] !== from) way.unshift(cameFrom.get(way[0]!)!);
+      return way;
+    }
+    if (at !== from && ENDPOINT_ROLES.has(role.get(at) ?? '')) continue;
+    for (const edge of topology.edges) {
+      const next = edge.source === at ? edge.target : edge.target === at ? edge.source : null;
+      if (next === null || cameFrom.has(next)) continue;
+      cameFrom.set(next, at);
+      queue.push(next);
+    }
+  }
+  return null;
 }
 
 /** The whole journey with each neighbour lookup gone to and come back from. */
-function journeyWithLookups(leg: readonly PacketHop[]): ToldLeg {
+function journeyWithLookups(leg: readonly PacketHop[], topology?: StoryTopology): ToldLeg {
   const route: string[] = [];
   const stops: PacketStop[] = [];
   const placed: ToldLeg['placed'] = [];
@@ -269,7 +312,12 @@ function journeyWithLookups(leg: readonly PacketHop[]): ToldLeg {
       arrivedAt ??= route.length - 1;
       if (bubble) stopHere([bubble]);
       if (!hop.toNodeId) return;
-      const way = wayBetween(leg.slice(index + 1).filter(isOnPath), hop.nodeId, hop.toNodeId);
+      const way = wayBetween(
+        leg.slice(index + 1).filter(isOnPath),
+        hop.nodeId,
+        hop.toNodeId,
+        topology,
+      );
       for (const id of way.slice(1)) pushNode(route, id);
       const copies = (hop.flood?.copies ?? []).filter((copy) => way.includes(copy.fromNodeId));
       stopHere(
@@ -282,9 +330,16 @@ function journeyWithLookups(leg: readonly PacketHop[]): ToldLeg {
       return;
     }
     if (hop.event === 'arp-reply' || hop.event === 'ndp-advert') {
+      // A further answer to a question already answered (REQ-637): the flooded
+      // question reached this device too, so the packet goes there first.
+      const way =
+        asked?.way ??
+        (hop.toNodeId
+          ? wayBetween(leg.slice(index + 1).filter(isOnPath), hop.toNodeId, hop.nodeId, topology)
+          : [hop.nodeId]);
+      if (!asked) for (const id of way) pushNode(route, id);
       pushNode(route, hop.nodeId);
       if (bubble) stopHere([bubble]);
-      const way = asked?.way ?? [hop.nodeId, ...(hop.toNodeId ? [hop.toNodeId] : [])];
       for (const id of [...way].reverse().slice(1)) pushNode(route, id);
       asked = null;
       return;
@@ -313,7 +368,7 @@ function journeyWithLookups(leg: readonly PacketHop[]): ToldLeg {
  */
 export function packetStoryFrom(
   state: StoryState,
-  { showNeighborLookups = false, showPacketFacts = false }: StoryOptions = {},
+  { showNeighborLookups = false, showPacketFacts = false, topology }: StoryOptions = {},
 ): PacketStory | null {
   const trace = state.traces.find((candidate) => candidate.packetId === state.currentTraceId);
   if (!trace || trace.hops.length === 0) return null;
@@ -336,7 +391,9 @@ export function packetStoryFrom(
   }
 
   const leg = packetLeg(trace);
-  const tell = showNeighborLookups ? journeyWithLookups : plainJourney;
+  const tell = showNeighborLookups
+    ? (told: readonly PacketHop[]) => journeyWithLookups(told, topology)
+    : plainJourney;
   const { route, stops, placed: sent } = tell(leg);
   const replyFrom = sent.findIndex(({ hop: own }, at) => at > 0 && own.event === 'create');
   const placed: PlacedHop[] = sent.map((own, at) => ({
@@ -485,10 +542,12 @@ function drawnReached(
 export function canvasPacketFrom(
   source: CanvasPacketSource,
   drawnIds: ReadonlySet<string>,
+  topology?: StoryTopology,
 ): CanvasPacket | null {
   const story = packetStoryFrom(source.state, {
     showNeighborLookups: source.showNeighborLookups ?? false,
     showPacketFacts: source.showPacketFacts ?? false,
+    ...(topology ? { topology } : {}),
   });
   if (!story) return null;
   const drawnId = (id: string): string | null => {

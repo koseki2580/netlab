@@ -186,6 +186,12 @@ export interface NetlabCanvasProps {
    * `'hop'` it changes nothing.
    */
   pathHighlight?: 'whole' | 'travelled';
+  /**
+   * While a sent packet travels, a device's detail panel keeps what the device
+   * learned back until the packet has made its last visit to it, and says so
+   * (REQ-781). Default `false`: the panel shows the device's state at once.
+   */
+  holdUnreached?: boolean;
 }
 
 /** A canvas pan and zoom. */
@@ -223,6 +229,7 @@ export function NetlabCanvas({
   showNeighborLookups = false,
   showPacketFacts = false,
   pathHighlight = 'whole',
+  holdUnreached = false,
 }: NetlabCanvasProps) {
   const { topology, areas } = useNetlabContext();
   const reducedMotion = usePrefersReducedMotion();
@@ -494,6 +501,7 @@ export function NetlabCanvas({
         />
         <NodeDetailPanel
           editable={nodeDetailsEditable}
+          holdUnreached={holdUnreached}
           {...(onTopologyChange !== undefined ? { onTopologyChange } : {})}
         />
         {children}

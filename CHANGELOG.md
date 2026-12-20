@@ -6,6 +6,27 @@ release may change the public API.
 
 ## Unreleased
 
+- Fix: a device's screen-reader description names its IPv6 address too, as the diagram draws it
+  (it named only the IPv4 address, so an IPv6-only host was described without one).
+- Feature: `NetlabCanvas` and `NodeDetailPanel` accept `holdUnreached` (default `false`). With it, while
+  a sent packet travels on the diagram, a device's detail panel keeps what the device learned (a
+  snooping entry, a lease, a DNS cache entry, a UDP binding, a joined group) back until the packet has
+  made its last visit of the journey to that device, and says so (`data-testid="node-panel-held"`).
+- Fix: with `showNeighborLookups`, an ARP or NDP question or answer to a device the packet does not go to
+  next travels along the links through the switches between, not in a straight line across them; a
+  second answer to one question (one address on two devices) goes to the device that answers and back.
+- Fix: two or more links between the same two devices are drawn side by side, each bent apart, instead
+  of on top of each other. A link alone between its devices is drawn as before.
+- Fix: the link shaper follows deficit round robin: a class's deficit is 0 as soon as its queue empties,
+  so credit left over is no longer kept for a packet that arrives later (before, it was kept until the
+  class's next turn found the queue empty). The main-thread and the worker engine share the shaper.
+- Fix: a frame to a device joined by two or more up links of one LACP channel (switch ports naming the
+  same `lacp.channelId`) leaves on the member `PortChannel.selectMember` picks for its flow, from a host
+  and from a switch alike. Before, every flow left on the first link. A MAC learned on any member no
+  longer pins a flow to that member, and a flooded frame crosses the channel once. Both engines alike.
+- Fix: where two devices are joined by more than one link, the packet's dot on the diagram travels the
+  link the trace crossed, not the first one drawn.
+
 ## 0.6.0
 
 - Feature: `TopologyEditor` lays itself out for its own width. Below 640px (`layout="auto"`, the

@@ -1,5 +1,4 @@
 import {
-  createContext,
   useCallback,
   useContext,
   useEffect,
@@ -12,7 +11,6 @@ import { useNetlabContext } from '../components/NetlabContext';
 import { LearningSurfaces } from '../components/sandbox/LearningSurfaces';
 import { NetlabError } from '../errors';
 import type { InFlightPacket } from '../types/packets';
-import type { DhcpLeaseState, DnsCache } from '../types/services';
 import type { SimulationState } from '../types/simulation';
 import { useOptionalFailure } from './FailureContext';
 import { installDnsRecords } from '../protocols/dns/records';
@@ -21,21 +19,8 @@ import { SimulationEngine } from './SimulationEngine';
 // Packets from the engine may carry any DNS record type; the packet views write them all.
 installDnsRecords();
 
-export interface SimulationContextValue {
-  engine: SimulationEngine;
-  state: SimulationState;
-  sendPacket: (packet: InFlightPacket) => Promise<void>;
-  simulateDhcp: (clientNodeId: string) => Promise<boolean>;
-  simulateDns: (clientNodeId: string, hostname: string) => Promise<string | null>;
-  getDhcpLeaseState: (nodeId: string) => DhcpLeaseState | null;
-  getDnsCache: (nodeId: string) => DnsCache | null;
-  exportPcap: (traceId?: string) => Uint8Array;
-  animationSpeed: number;
-  setAnimationSpeed: (ms: number) => void;
-  isRecomputing: boolean;
-}
-
-export const SimulationContext = createContext<SimulationContextValue | null>(null);
+export { SimulationContext, type SimulationContextValue } from './SimulationContextValue';
+import { SimulationContext, type SimulationContextValue } from './SimulationContextValue';
 
 export interface SimulationProviderProps {
   children: ReactNode;

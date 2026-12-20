@@ -226,6 +226,8 @@ export const simulation: Catalog = {
     'ARP caches map IPv4 addresses to MACs on the local subnet. Entries expire after a few minutes so stale mappings recover automatically.',
   'simulation.nodeDetail.aclPending': 'ACL inspection is not yet wired to runtime state.',
   'simulation.nodeDetail.noSimulation': 'No simulation runtime attached.',
+  'simulation.nodeDetail.heldUntilReached':
+    'The packet is on its way. What {{device}} learns from it shows once the packet gets there.',
   'simulation.nodeDetail.noServiceState':
     'No ARP, DHCP, DNS, or UDP state observed for this router yet.',
   'simulation.nodeDetail.wireless': 'WIRELESS',

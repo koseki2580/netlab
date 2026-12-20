@@ -1,6 +1,7 @@
-import { useEffect, useLayoutEffect, useRef, useState } from 'react';
+import { useContext, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import type { Graph } from '@maxgraph/core';
 import type { NetlabEdge } from '../../types/topology';
+import { SimulationContext } from '../../simulation/SimulationContextValue';
 import type { CanvasPacket } from './canvasEngine';
 import { factTag, factTrail } from './packetFacts';
 import type { HopBubble, HopBubbleKind, PacketStop } from './packetStory';
@@ -96,6 +97,20 @@ function linkPoints(graph: Graph, edges: readonly NetlabEdge[], from: string, to
   const drawn = points.filter((point): point is NonNullable<typeof point> => point != null);
   const oriented = edge?.source === to ? [...drawn].reverse() : drawn;
   return oriented.map((point) => ({ x: point.x, y: point.y }));
+}
+
+/**
+ * The links with the ones the packet crossed first, so that where two devices
+ * are joined by more than one link the dot takes the one it crossed (REQ-801).
+ */
+export function edgesTakenFirst(
+  edges: readonly NetlabEdge[],
+  taken: readonly string[],
+): readonly NetlabEdge[] {
+  if (taken.length === 0) return edges;
+  const order = new Map(taken.map((id, index) => [id, index]));
+  const rank = (edge: NetlabEdge) => order.get(edge.id) ?? taken.length;
+  return [...edges].sort((a, b) => rank(a) - rank(b));
 }
 
 /** Every point the dot passes through, from the first device of the route to the last. */
@@ -350,7 +365,7 @@ function Bubble({
 
 export function PacketMarker({
   graph,
-  edges,
+  edges: drawnEdges,
   packet,
   revision,
   label,
@@ -373,6 +388,18 @@ export function PacketMarker({
 }) {
   const markerRef = useRef<HTMLDivElement>(null);
   const copiesRef = useRef<HTMLDivElement>(null);
+  // The links the shown trace crossed, the shown hop's first (REQ-801).
+  const simulation = useContext(SimulationContext)?.state;
+  const trace = simulation?.traces.find((item) => item.packetId === simulation.currentTraceId);
+  const shownHop = simulation && trace ? trace.hops[simulation.currentStep] : undefined;
+  const taken = [shownHop, ...(trace?.hops ?? [])].flatMap((hop) =>
+    hop?.activeEdgeId ? [hop.activeEdgeId] : [],
+  );
+  const takenKey = taken.join(' ');
+  const edges = useMemo(
+    () => edgesTakenFirst(drawnEdges, takenKey ? takenKey.split(' ') : []),
+    [drawnEdges, takenKey],
+  );
   const [moving, setMoving] = useState(false);
   /** The stop the packet is waiting at, while it waits. */
   const [waitingAt, setWaitingAt] = useState<number | null>(null);

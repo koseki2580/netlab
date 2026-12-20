@@ -222,6 +222,8 @@ export const simulation: Catalog = {
   'simulation.nodeDetail.aclPending':
     'ACL の中身は、まだシミュレーションの状態と連動していません。',
   'simulation.nodeDetail.noSimulation': 'シミュレーションがつながっていません。',
+  'simulation.nodeDetail.heldUntilReached':
+    'パケットが向かっています。{{device}}がこのパケットで覚えることは、パケットが届いてから表示します。',
   'simulation.nodeDetail.noServiceState':
     'このルータでは、まだ ARP・DHCP・DNS・UDP の状態が見られません。',
   'simulation.nodeDetail.wireless': '無線',

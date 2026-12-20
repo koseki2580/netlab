@@ -1,5 +1,9 @@
 import { describe, expect, it } from 'vitest';
+import { enrichTopology } from '../../cli/runtime';
+import { HookEngine } from '../../hooks/HookEngine';
+import { MainThreadEngine } from '../../simulation/worker/MainThreadEngine';
 import type { PacketHop, PacketTrace } from '../../types/simulation';
+import type { NetlabEdge, NetlabNode } from '../../types/topology';
 import { bubbleForHop, canvasPacketFrom, packetStoryFrom } from './packetStory';
 
 function hop(step: number, nodeId: string, extra: Partial<PacketHop> = {}): PacketHop {
@@ -752,5 +756,119 @@ describe('how far the travelling packet has got (REQ-749)', () => {
     const source = { state: state({ currentStep: 1 }), areas, color: 'red', animate: true };
     const packet = canvasPacketFrom(source, new Set(['client', 'sw', 'router', 'server']));
     expect(packet?.reached).toBeUndefined();
+  });
+});
+
+/** One address on two hosts, the far one behind a second switch (REQ-637, REQ-783). */
+describe('an ARP question two devices answer follows the links (REQ-783)', () => {
+  const host = (id: string, ip: string, mac: string): NetlabNode => ({
+    id,
+    type: 'client',
+    position: { x: 0, y: 0 },
+    data: { label: id, role: 'client', layerId: 'l7', ip, mac },
+  });
+  const bridge = (id: string, ports: number): NetlabNode => ({
+    id,
+    type: 'switch',
+    position: { x: 0, y: 0 },
+    data: {
+      label: id,
+      role: 'switch',
+      layerId: 'l2',
+      ports: Array.from({ length: ports }, (_, index) => ({
+        id: `p${index + 1}`,
+        name: `fa0/${index + 1}`,
+        macAddress: `02:00:00:99:0${id.length}:0${index + 1}`,
+        vlanMode: 'access' as const,
+        accessVlan: 1,
+      })),
+    },
+  });
+  const plug = (hostId: string, switchId: string, port: string): NetlabEdge => ({
+    id: `e-${hostId}`,
+    source: hostId,
+    target: switchId,
+    targetHandle: port,
+  });
+  const topology = enrichTopology({
+    nodes: [
+      host('asker', '10.0.0.10', '02:00:00:00:00:01'),
+      host('far', '10.0.0.20', '02:00:00:00:00:21'),
+      host('near', '10.0.0.20', '02:00:00:00:00:22'),
+      bridge('sw', 3),
+      bridge('sw22', 2),
+    ],
+    edges: [
+      plug('asker', 'sw', 'p1'),
+      plug('near', 'sw', 'p2'),
+      plug('far', 'sw22', 'p1'),
+      { id: 'e-trunk', source: 'sw', target: 'sw22', sourceHandle: 'p3', targetHandle: 'p2' },
+    ],
+    areas: [],
+    routeTables: new Map(),
+  });
+  const ping = async () => {
+    const engine = new MainThreadEngine(topology, new HookEngine());
+    const trace = await engine.ping('asker', '10.0.0.20');
+    engine.dispose();
+    return trace;
+  };
+  const told = (trace: PacketTrace, withLinks: boolean) =>
+    packetStoryFrom(
+      { traces: [trace], currentTraceId: trace.packetId, currentStep: -1, selectedHop: null },
+      { showNeighborLookups: true, ...(withLinks ? { topology } : {}) },
+    );
+  const linked = (a: string, b: string) =>
+    topology.edges.some(
+      (edge) =>
+        (edge.source === a && edge.target === b) || (edge.source === b && edge.target === a),
+    );
+
+  it('TC-3845: every move is along a link, and both answers come back through the switches', async () => {
+    const route = told(await ping(), true)?.route ?? [];
+    const jumps = route.slice(1).flatMap((id, index) => {
+      const from = route[index]!;
+      return linked(from, id) ? [] : [`${from}->${id}`];
+    });
+    expect(jumps).toEqual([]);
+    expect(route).toEqual([
+      'asker',
+      'sw',
+      'near',
+      'sw',
+      'asker',
+      'sw',
+      'sw22',
+      'far',
+      'sw22',
+      'sw',
+      'asker',
+      'sw',
+      'sw22',
+      'far',
+      'sw22',
+      'sw',
+      'asker',
+    ]);
+  });
+
+  it("TC-3846: told without the links, only the answer from off the packet's way is drawn straight", async () => {
+    expect(told(await ping(), false)?.route).toEqual([
+      'asker',
+      'near',
+      'asker',
+      'sw',
+      'sw22',
+      'far',
+      'sw22',
+      'sw',
+      'asker',
+      'sw',
+      'sw22',
+      'far',
+      'sw22',
+      'sw',
+      'asker',
+    ]);
   });
 });

@@ -210,3 +210,33 @@ describe('drawing the simulator topology with maxGraph', () => {
     expect(graph.getDataModel().getCell('e1')?.value).toBe('\u2715');
   });
 });
+
+describe('links between the same two devices (REQ-784)', () => {
+  it('TC-3847: draws them side by side, each its own cell, and leaves a lone link as it was', () => {
+    const nodes = [node('r1'), node('r2', 300), node('r3', 600)];
+    const edges = [edge('m1', 'r1', 'r2'), edge('m2', 'r2', 'r1'), edge('solo', 'r2', 'r3')];
+    syncSimulatorCells(graph, parent, nodes, edges, drawnHost);
+
+    const model = graph.getDataModel();
+    const view = graph.getView();
+    const line = (id: string) =>
+      (view.getState(model.getCell(id)!)?.absolutePoints ?? []).map((point) =>
+        point ? [Math.round(point.x), Math.round(point.y)] : null,
+      );
+    expect(model.getCell('m1')?.isEdge()).toBe(true);
+    expect(model.getCell('m2')?.isEdge()).toBe(true);
+    expect(line('m1').length).toBeGreaterThan(1);
+    // Apart along their length, whichever way each runs: their middles are apart.
+    const centre = (id: string) => {
+      const points = line(id).filter((point): point is number[] => point !== null);
+      const sum = points.reduce((acc, [x, y]) => [acc[0]! + x!, acc[1]! + y!], [0, 0]);
+      return sum.map((value) => value / points.length);
+    };
+    const [m1x, m1y] = centre('m1');
+    const [m2x, m2y] = centre('m2');
+    expect(Math.hypot(m1x! - m2x!, m1y! - m2y!)).toBeGreaterThanOrEqual(8);
+    // A lone link gets no bend and the style it always had.
+    expect(model.getCell('solo')?.geometry?.points ?? []).toEqual([]);
+    expect(model.getCell('solo')?.style).toMatchObject(edgeStyle(edges[2]!));
+  });
+});

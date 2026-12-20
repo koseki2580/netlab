@@ -1,4 +1,4 @@
-import { Cell, type CellStyle, type Graph } from '@maxgraph/core';
+import { Cell, Point, type CellStyle, type Graph } from '@maxgraph/core';
 import { markDrawnLinks } from '../../maxgraph/maxGraphLinkMarks';
 import { getValidationMessages, type ValidationEdgeData } from '../ValidationEdgeLabel';
 import type { NetlabEdge, NetlabNode } from '../../types/topology';
@@ -140,6 +140,46 @@ export function edgeVerdictMessages(edge: NetlabEdge): string {
   ).join('\n');
 }
 
+/** How far apart links between the same two devices are drawn, at their middle. */
+export const PARALLEL_LINK_GAP = 18;
+
+/**
+ * Where each link that shares its two devices with another bends (REQ-784): a
+ * point off the middle of the line between the devices' centres, the links of
+ * one pair spread evenly on both sides of it. A link alone between its devices
+ * is not listed and is drawn as it always was.
+ */
+function parallelBends(
+  edges: readonly NetlabEdge[],
+  centres: ReadonlyMap<string, { x: number; y: number }>,
+): Map<string, { x: number; y: number }> {
+  const pairs = new Map<string, NetlabEdge[]>();
+  for (const edge of edges) {
+    if (!centres.has(edge.source) || !centres.has(edge.target)) continue;
+    const key = [edge.source, edge.target].sort().join('\u0000');
+    pairs.set(key, [...(pairs.get(key) ?? []), edge]);
+  }
+  const bends = new Map<string, { x: number; y: number }>();
+  for (const members of pairs.values()) {
+    if (members.length < 2) continue;
+    // One direction for the whole pair, so a link drawn the other way round
+    // is spread the same way.
+    const [first, second] = [members[0]!.source, members[0]!.target].sort();
+    const a = centres.get(first!)!;
+    const b = centres.get(second!)!;
+    const length = Math.hypot(b.x - a.x, b.y - a.y) || 1;
+    const normal = { x: -(b.y - a.y) / length, y: (b.x - a.x) / length };
+    members.forEach((edge, index) => {
+      const offset = (index - (members.length - 1) / 2) * PARALLEL_LINK_GAP;
+      bends.set(edge.id, {
+        x: (a.x + b.x) / 2 + normal.x * offset,
+        y: (a.y + b.y) / 2 + normal.y * offset,
+      });
+    });
+  }
+  return bends;
+}
+
 /**
  * Replace every drawn cell with the current topology.
  *
@@ -159,8 +199,13 @@ export function syncSimulatorCells(
   try {
     for (const child of [...(parent.children ?? [])]) model.remove(child);
 
+    const centres = new Map<string, { x: number; y: number }>();
     for (const node of nodes) {
       const host = drawn(node);
+      centres.set(node.id, {
+        x: node.position.x + host.width / 2,
+        y: node.position.y + host.height / 2,
+      });
       byId.set(
         node.id,
         graph.insertVertex({
@@ -174,20 +219,35 @@ export function syncSimulatorCells(
       );
     }
 
+    const bends = parallelBends(edges, centres);
     for (const edge of edges) {
       const source = byId.get(edge.source);
       const target = byId.get(edge.target);
       // A link to a device that is not drawn — a collapsed area, a half-built
       // topology — must not throw and take the canvas down with it.
       if (!source || !target) continue;
-      graph.insertEdge({
+      const bend = bends.get(edge.id);
+      // A link beside another between the same two devices runs through its own
+      // point, so neither is hidden under the other (REQ-784).
+      const style: CellStyle = edgeStyle(edge);
+      if (bend) {
+        delete style.edgeStyle;
+        style.rounded = false;
+        style.curved = true;
+      }
+      const cell = graph.insertEdge({
         parent,
         id: edge.id,
         source,
         target,
         value: edgeLabel(edge),
-        style: edgeStyle(edge),
+        style,
       });
+      if (bend && cell.geometry) {
+        const geometry = cell.geometry.clone();
+        geometry.points = [new Point(bend.x, bend.y)];
+        model.setGeometry(cell, geometry);
+      }
     }
   } finally {
     model.endUpdate();

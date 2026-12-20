@@ -26,11 +26,17 @@ export { vlanColor };
 export interface NodeDetailPanelProps {
   editable?: boolean;
   onTopologyChange?: (topology: TopologySnapshot) => void;
+  /**
+   * Keep a device's learned state back until the travelling packet has made
+   * its last visit to it (REQ-781). Default `false`.
+   */
+  holdUnreached?: boolean;
 }
 
 export const NodeDetailPanel = memo(function NodeDetailPanel({
   editable = false,
   onTopologyChange,
+  holdUnreached = false,
 }: NodeDetailPanelProps = {}) {
   const { t } = useI18n();
   const { selectedNodeId, setSelectedNodeId, selectedEdgeId, setSelectedEdgeId } = useNetlabUI();
@@ -209,6 +215,7 @@ export const NodeDetailPanel = memo(function NodeDetailPanel({
                 topology={topology}
                 updateSnapshot={updateSnapshot}
                 simCtx={simCtx}
+                holdUnreached={holdUnreached}
               />
             ) : null}
           </div>
