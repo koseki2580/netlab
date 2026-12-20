@@ -1,1 +1,0 @@
-function e(){return new Worker(new URL(`/netlab/assets/worker.entry-DrljzvIz.js`,``+import.meta.url),{type:`module`})}export{e as startSimulationWorker};

@@ -1,0 +1,1 @@
+import{i as e,o as t}from"./learningLocale-WEf9iNTA.js";import{t as n}from"./examLevels-DIwdfrBB.js";function r(r){for(let e of n){let t=e.path.find(e=>e.path===r);if(t)return t.title}let i=t.find(e=>e.path===r);return{en:i?.title.en??`Lesson`,ja:e[r]?.title??i?.title.ja??`レッスン`}}export{r as t};

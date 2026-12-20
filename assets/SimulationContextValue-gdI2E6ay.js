@@ -1,0 +1,1 @@
+import{a as e,n as t}from"./jsx-runtime-D57Vegw5.js";import{t as n}from"./NetlabError-W8WZnlel.js";var r=e(t()),i=(0,r.createContext)(null);function a(){let e=(0,r.useContext)(i);if(!e)throw new n({code:`config/missing-provider`,message:`[netlab] useNetlabContext must be used within <NetlabProvider>`});return e}var o=(0,r.createContext)(null);export{i as n,a as r,o as t};

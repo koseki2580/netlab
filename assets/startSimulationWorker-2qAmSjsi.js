@@ -1,0 +1,1 @@
+function e(){return new Worker(new URL(`/netlab/assets/worker.entry-p2V-8a2I.js`,``+import.meta.url),{type:`module`})}export{e as startSimulationWorker};
