@@ -1,3 +1,4 @@
+import type { VrrpConfig } from '../../types/vrrp';
 import type { RouteEntry } from '../../types/routing';
 import type { NetlabNode } from '../../types/topology';
 import { isInSubnet, prefixLength } from '../../utils/cidr';
@@ -18,6 +19,8 @@ export interface LogicalRouterInterface {
   mtu?: number;
   parentInterfaceId?: string;
   vlanId?: number;
+  /** The VRRP group a physical interface takes part in (RFC 9568); sub-interfaces carry none. */
+  vrrp?: VrrpConfig;
 }
 
 /** A router's logical interfaces; none for any other device. */

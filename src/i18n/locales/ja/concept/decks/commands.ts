@@ -49,16 +49,16 @@ export const commands: Catalog = {
   'learning.concept.commands.q4.b.why': 'curl は接続まで進んでいるので、名前はもう引けています。',
   'learning.concept.commands.q4.c': 'サーバでそのポートを待つ者がいない',
   'learning.concept.commands.q5.prompt':
-    'traceroute が「 1  10.0.1.1 (10.0.1.1)」のあと「* * *」の行ばかりを出しました。問題はどこを探すべきでしょう？',
+    'traceroute が「 1  10.0.1.1 (10.0.1.1)」のあと「 2  10.0.1.1 (10.0.1.1) !N」を出しました。問題はどこを探すべきでしょう？',
   'learning.concept.commands.q5.why':
-    '1 行が 1 ホップです。最初のルータは答え、その先は何も答えていません。故障は 10.0.1.1 より先（その先の回線、次のルータ、または帰り道）にあります。',
+    '1 行が 1 ホップです。最初のルータが 1 番目に答え、2 番目にも自分で !N（ネットワーク到達不能）と答えました。10.0.2.80 への使える経路がない（ここではそのネットワークへの回線が切れている）という意味です。故障は 10.0.1.1 より先、その先の回線かさらに向こうにあります。',
   'learning.concept.commands.q5.a': '自分の機器のアドレスの設定',
   'learning.concept.commands.q5.a.why':
     '最初のルータまで届いて応答があるので、自分の機器の設定でパケットは出ています。',
   'learning.concept.commands.q5.b': '最初のルータ 10.0.1.1 より先',
   'learning.concept.commands.q5.c': '機器が使う DNS サーバ',
   'learning.concept.commands.q5.c.why':
-    'アドレスへの traceroute に DNS はいりません。調査パケットそのものが 1 番目のあとで止まっています。',
+    'アドレスへの traceroute に DNS はいりません。そのネットワークに届けられないと答えたのは 1 番目のルータです。',
   'learning.concept.commands.q6.prompt':
     '別のネットワークのサーバに ping したあと、arp -a には「? (10.0.1.1) at 02:00:00:00:00:01 [ether] on eth0」しかありません。なぜサーバが出ないのでしょう？',
   'learning.concept.commands.q6.why':

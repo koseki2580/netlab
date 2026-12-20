@@ -117,12 +117,42 @@ export class RouterForwarder implements Forwarder {
     });
   }
 
+  /** The interface id this router's end of `edgeId` names, if it names one. */
+  private ownHandle(edgeId: string): string | undefined {
+    const edge = this.topology.edges.find((candidate) => candidate.id === edgeId);
+    if (edge?.source === this.nodeId) return edge.sourceHandle ?? undefined;
+    if (edge?.target === this.nodeId) return edge.targetHandle ?? undefined;
+    return undefined;
+  }
+
+  /**
+   * The neighbours on the link of the interface whose connected network holds
+   * `target` (the route's own interface, when it names one): a connected
+   * network is reached out of the interface on it, never through another
+   * router that also joins it. A link whose end names no interface of this
+   * router could be any, so it stays.
+   */
+  private neighborsOnLinkTo(target: string, outIfId: string | undefined, neighbors: Neighbor[]) {
+    const own = this.ownInterfaces();
+    const onNetwork = own.filter(
+      (iface) => (!outIfId || iface.id === outIfId) && interfaceMatchesTarget(iface, target),
+    );
+    if (onNetwork.length === 0) return neighbors;
+    const ports = new Set(onNetwork.map((iface) => iface.parentInterfaceId ?? iface.id));
+    const known = new Set(own.map((iface) => iface.id));
+    return neighbors.filter((neighbor) => {
+      const handle = this.ownHandle(neighbor.edgeId);
+      return handle === undefined || !known.has(handle) || ports.has(handle);
+    });
+  }
+
   private resolveNeighborForRoute(
     dstIp: string,
-    nextHop: string,
-    neighbors: Neighbor[],
+    nextHop: EqualCostNextHop,
+    allNeighbors: Neighbor[],
   ): Neighbor | null {
-    const target = nextHop === 'direct' ? dstIp : nextHop;
+    const target = nextHop.nextHop === 'direct' ? dstIp : nextHop.nextHop;
+    const neighbors = this.neighborsOnLinkTo(target, nextHop.outIfId, allNeighbors);
     for (const neighbor of neighbors) {
       const neighborNode = this.topology.nodes.find((node) => node.id === neighbor.nodeId);
       if (!neighborNode) continue;
@@ -175,7 +205,7 @@ export class RouterForwarder implements Forwarder {
       const reachable = nextHops
         .map((nextHop) => ({
           nextHop,
-          neighbor: this.resolveNeighborForRoute(dstIp, nextHop.nextHop, neighbors),
+          neighbor: this.resolveNeighborForRoute(dstIp, nextHop, neighbors),
         }))
         .filter(
           (candidate): candidate is { nextHop: EqualCostNextHop; neighbor: Neighbor } =>

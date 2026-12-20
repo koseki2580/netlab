@@ -54,7 +54,7 @@ export class MacResolver {
 
       const matchesTarget =
         (targetNodeId !== undefined && node.id === targetNodeId) ||
-        (targetIp !== null && this.addresses.ownsIp(node, targetIp));
+        (targetIp !== null && this.addresses.under(failureState).ownsIp(node, targetIp));
 
       if (matchesTarget) {
         return node;
@@ -134,8 +134,16 @@ export class MacResolver {
           failureState,
         );
         if (gateway && !interfaceMatchesTarget(gateway.iface, targetIp)) {
-          return gateway.node;
+          // Behind VRRP the gateway is whichever router is master now (RFC 9568).
+          const master = gateway.iface.vrrp
+            ? this.addresses.under(failureState).vrrpMaster(gateway.iface.vrrp.virtualIp)
+            : null;
+          return (master && this.ifaceResolver.findNode(master.nodeId)) ?? gateway.node;
         }
+      }
+      // A VRRP virtual address on the LAN: the frame goes to its master, whoever was meant.
+      if (targetIp && this.addresses.under(failureState).vrrpMaster(targetIp)) {
+        targetNodeId = undefined;
       }
     }
 
@@ -163,14 +171,27 @@ export class MacResolver {
     currentNodeId: string,
     routerNodeId: string,
     packet: InFlightPacket,
+    failureState: FailureState,
     egressInterfaceId?: string,
     nextHopIp?: string,
   ): string | null {
     const routerNode = this.ifaceResolver.findNode(routerNodeId);
     if (routerNode?.data.role !== 'router') return null;
+    // Who holds a VRRP virtual address depends on what is off in this send.
+    const addresses = this.addresses.under(failureState);
 
     const routerInterfaces = this.ifaceResolver.getLogical(routerNode);
     const currentNode = this.ifaceResolver.findNode(currentNodeId);
+    const dstIp = packet.frame.payload.dstIp;
+
+    // The address the sender asked for is a VRRP virtual address this router
+    // holds as master: it answers with the virtual MAC (RFC 9568 §7.3).
+    const asked =
+      currentNode?.data.role === 'router' && nextHopIp !== undefined && nextHopIp !== dstIp
+        ? nextHopIp
+        : dstIp;
+    const virtualMac = addresses.vrrpMacFor(routerNode, asked);
+    if (virtualMac) return virtualMac;
 
     if (currentNode?.data.role === 'router') {
       if (nextHopIp !== undefined && nextHopIp !== packet.frame.payload.dstIp) {
@@ -196,6 +217,13 @@ export class MacResolver {
     const ingressFacingInterface = routerInterfaces.find((iface) =>
       interfaceMatchesTarget(iface, sourceIp),
     );
+    // A host's gateway behind VRRP is the virtual address, unless it sends to
+    // one of the router's own addresses.
+    const gatewayVip = ingressFacingInterface?.vrrp?.virtualIp;
+    if (gatewayVip && !addresses.ownsIp(routerNode, dstIp)) {
+      const gatewayMac = addresses.vrrpMacFor(routerNode, gatewayVip);
+      if (gatewayMac) return gatewayMac;
+    }
 
     return ingressFacingInterface?.macAddress ?? routerInterfaces[0]?.macAddress ?? null;
   }
@@ -224,6 +252,7 @@ export class MacResolver {
           currentNodeId,
           destinationNode.id,
           packet,
+          failureState,
           egressInterfaceId,
           nextHopIp,
         ) ?? deriveDeterministicMac(destinationNode.id)

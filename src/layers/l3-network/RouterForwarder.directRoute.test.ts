@@ -170,3 +170,49 @@ describe('a router resolving a directly connected route', () => {
     expect(decision.action === 'forward' ? decision.nextNodeId : null).toBe('sw-public');
   });
 });
+
+/**
+ * The same two subnets with a second router joined to both, as two gateways
+ * of one LAN are. The links name the interface each one leaves from.
+ */
+function twoRoutersOnBothSubnets(): NetworkTopology {
+  const topology = clientServer();
+  const router = topology.nodes.find((node) => node.id === 'router')!;
+  return {
+    ...topology,
+    nodes: [
+      ...topology.nodes,
+      { ...router, id: 'router-2', data: { ...router.data, label: 'R-2' } },
+    ],
+    edges: [
+      { id: 'e1', source: 'client', target: 'sw-private' },
+      { id: 'e2', source: 'sw-private', target: 'router', targetHandle: 'eth0' },
+      { id: 'e3', source: 'router', target: 'sw-public', sourceHandle: 'eth1' },
+      { id: 'e4', source: 'sw-public', target: 'server' },
+      { id: 'e5', source: 'sw-private', target: 'router-2', targetHandle: 'eth0' },
+      { id: 'e6', source: 'router-2', target: 'sw-public', sourceHandle: 'eth1' },
+    ],
+  };
+}
+
+describe('a router whose subnets another router also joins', () => {
+  /**
+   * TC-3912 — a connected network is reached through the link of the
+   * interface on that network. Through the other router, the client's switch
+   * reaches the server too; picking it by that sent the packet back down the
+   * link it came in on.
+   */
+  it('TC-3912: sends it out of the interface on the destination subnet, whichever link is listed first', async () => {
+    const forwarder = new RouterForwarder('router', twoRoutersOnBothSubnets());
+
+    const decision = await forwarder.receive(toServer(), 'eth0', {
+      neighbors: [
+        { nodeId: 'sw-private', edgeId: 'e2' },
+        { nodeId: 'sw-public', edgeId: 'e3' },
+      ],
+    });
+
+    expect(decision.action === 'forward' ? decision.nextNodeId : decision).toBe('sw-public');
+    expect(decision.action === 'forward' ? decision.egressInterfaceId : null).toBe('eth1');
+  });
+});

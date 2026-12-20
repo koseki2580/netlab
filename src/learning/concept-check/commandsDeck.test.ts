@@ -56,7 +56,8 @@ describe('TC-1733: the command-output deck quotes what the terminal prints', () 
     ).toContain(q('q4'));
     const trace = await printed(['traceroute 10.0.2.80'], cutPastRouter);
     expect(trace).toContain(q('q5'));
-    expect(trace.slice(2).every((line) => line.endsWith('* * *'))).toBe(true);
+    // The router answers for itself that the network is unreachable (RFC 1812).
+    expect(trace[2]).toBe(' 2  10.0.1.1 (10.0.1.1) !N');
     expect(await printed(['ping -c 1 10.0.2.80', 'arp -a'])).toContain(q('q6'));
   });
 });

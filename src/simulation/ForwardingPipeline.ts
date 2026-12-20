@@ -170,13 +170,18 @@ export class ForwardingPipeline {
    * own, after dropping any entry whose address no longer belongs to a device
    * with the MAC it records (two may hold one address); a probe gets a copy, so it learns nothing for later.
    */
-  private arpCacheForSend(options: PrecomputeOptions): Map<string, string> {
+  private arpCacheForSend(
+    options: PrecomputeOptions,
+    failureState: FailureState,
+  ): Map<string, string> {
     const learned = this.learnedArp;
     if (!learned) return new Map();
+    // Who holds a VRRP virtual address depends on what is off in this send (RFC 9568).
+    const addresses = this.addresses.under(failureState);
     for (const [key, mac] of learned) {
       const ip = key.slice(key.lastIndexOf(' ') + 1);
       const held = this.topology.nodes.some(
-        (node) => this.addresses.ownsIp(node, ip) && this.macsOf(node).includes(mac),
+        (node) => addresses.ownsIp(node, ip) && this.macsOf(node).includes(mac),
       );
       if (!held) learned.delete(key);
     }
@@ -207,7 +212,7 @@ export class ForwardingPipeline {
     const hops: PacketHop[] = [];
     const snapshots: InFlightPacket[] = [];
     const nodeArpTables: Record<string, Record<string, string>> = {};
-    const arpCache = this.arpCacheForSend(options);
+    const arpCache = this.arpCacheForSend(options, failureState);
     // A probe works on a copy of what the switches know, so it leaves nothing learned.
     const macTables = !this.learnedMacs
       ? new Map<string, Map<string, string>>()

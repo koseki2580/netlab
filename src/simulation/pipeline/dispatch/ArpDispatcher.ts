@@ -46,6 +46,8 @@ export class ArpDispatcher {
     const currentNode = this.ifaceResolver.findNode(currentNodeId);
     if (!currentNode) return null;
     if (packet.frame.payload.dstIp === BROADCAST_IP) return null;
+    // Who holds a VRRP virtual address depends on what is off in this send.
+    const addresses = this.addresses.under(failureState);
 
     if (currentNode.data.role === 'router') {
       // Whom to ask for: the next hop the router's decision named.
@@ -58,7 +60,7 @@ export class ArpDispatcher {
         failureState,
         nextHopIp,
       );
-      if (!targetNode || !this.addresses.ownsIp(targetNode, targetIp)) return null;
+      if (!targetNode || !addresses.ownsIp(targetNode, targetIp)) return null;
 
       const egressInterface =
         this.ifaceResolver.findLogicalById(currentNodeId, egressInterfaceId) ??
@@ -106,12 +108,23 @@ export class ArpDispatcher {
           (iface) =>
             senderIp.length > 0 && isInSubnet(senderIp, `${iface.ipAddress}/${iface.prefixLength}`),
         );
-      targetIp = gatewayInterface?.ipAddress ?? '';
+      const dstIp = packet.frame.payload.dstIp;
+      const virtualIp = gatewayInterface?.vrrp?.virtualIp;
+      // A host asks for the address it sends to when that is on its LAN; else
+      // for its gateway, which behind VRRP is the virtual address (RFC 9568 §1).
+      targetIp =
+        virtualIp !== undefined && dstIp === virtualIp
+          ? dstIp
+          : virtualIp !== undefined &&
+              !addresses.ownsIp(targetNode, dstIp) &&
+              addresses.ownsIp(targetNode, virtualIp)
+            ? virtualIp
+            : (gatewayInterface?.ipAddress ?? '');
     } else if (targetNode.data.role === 'client' || targetNode.data.role === 'server') {
       targetIp = this.addresses.nodeIp(targetNode) ?? '';
     }
 
-    if (!targetIp || !this.addresses.ownsIp(targetNode, targetIp)) return null;
+    if (!targetIp || !addresses.ownsIp(targetNode, targetIp)) return null;
 
     return {
       targetIp,
@@ -148,6 +161,7 @@ export class ArpDispatcher {
           currentNodeId,
           targetNodeId,
           packet,
+          failureState,
           egressInterfaceId,
           nextHopIp,
         ) ?? deriveDeterministicMac(targetNodeId)

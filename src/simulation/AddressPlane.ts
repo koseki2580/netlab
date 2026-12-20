@@ -1,4 +1,7 @@
 import type { NetlabNode, NetworkTopology } from '../types/topology';
+import { EMPTY_FAILURE_STATE, makeInterfaceFailureId, type FailureState } from '../types/failure';
+import type { VrrpMember } from '../types/vrrp';
+import { electVrrpMaster, virtualRouterMac } from '../layers/l3-network/VrrpStateMachine';
 import { interfaceMatchesTarget, logicalInterfaces } from '../layers/l3-network/logicalInterfaces';
 import { reservedAddressKind } from '../utils/cidr';
 import { canonicalizeIpv6, isIpv6Address } from '../utils/ipv6';
@@ -52,10 +55,81 @@ export function sameAddress(left: string | undefined, right: string): boolean {
  * the moment it is granted and disappears when the leases are cleared.
  */
 export class AddressPlane implements AddressView {
+  /**
+   * @param failure What is off or cut where this plane is asked: a VRRP member
+   *   there is not elected. The engine's own plane has nothing off; a send
+   *   asks the plane `under` its own failure state.
+   */
   constructor(
     private readonly topology: NetworkTopology,
     private readonly runtime: RuntimeAddressSource | null = null,
+    private readonly failure: FailureState = EMPTY_FAILURE_STATE,
   ) {}
+
+  /**
+   * The same addresses seen under `failure`. Who holds a VRRP virtual address
+   * depends on it: when the master is off, or its link is cut, the backup with
+   * the highest priority holds it (RFC 9568 §6.4.2). Each send carries its own
+   * view, so sends under way at once never see each other's failures.
+   */
+  under(failure: FailureState): AddressPlane {
+    return failure === this.failure ? this : new AddressPlane(this.topology, this.runtime, failure);
+  }
+
+  /** A router interface's links: those that name it, else all of the router's links. */
+  private interfaceUp(node: NetlabNode, interfaceId: string): boolean {
+    if (this.failure.downNodeIds.has(node.id)) return false;
+    if (this.failure.downInterfaceIds.has(makeInterfaceFailureId(node.id, interfaceId))) {
+      return false;
+    }
+    const links = this.topology.edges.filter(
+      (edge) => edge.source === node.id || edge.target === node.id,
+    );
+    const named = links.filter(
+      (edge) =>
+        (edge.source === node.id && edge.sourceHandle === interfaceId) ||
+        (edge.target === node.id && edge.targetHandle === interfaceId),
+    );
+    const own = named.length > 0 ? named : links;
+    return (
+      own.length === 0 ||
+      own.some((edge) => edge.data?.state !== 'down' && !this.failure.downEdgeIds.has(edge.id))
+    );
+  }
+
+  /**
+   * The VRRP master for virtual address `ip` now (RFC 9568 §6.4): among the
+   * routers whose interface carries `ip` as its virtual address and is up,
+   * the highest priority, then the highest real address. `null` when `ip` is
+   * no virtual address, or every member is down.
+   */
+  vrrpMaster(ip: string): VrrpMember | null {
+    const members: VrrpMember[] = [];
+    for (const node of this.topology.nodes) {
+      if (node.data.role !== 'router') continue;
+      for (const iface of node.data.interfaces ?? []) {
+        if (!iface.vrrp || !sameAddress(iface.vrrp.virtualIp, ip)) continue;
+        if (!this.interfaceUp(node, iface.id)) continue;
+        members.push({
+          nodeId: node.id,
+          interfaceId: iface.id,
+          realIp: iface.ipAddress,
+          config: iface.vrrp,
+        });
+      }
+    }
+    return members.length === 0 ? null : electVrrpMaster(members);
+  }
+
+  /**
+   * The MAC `node` answers with for `ip` when `ip` is a VRRP virtual address
+   * it holds as master: the virtual router MAC, 00-00-5E-00-01-{VRID} for
+   * IPv4 (RFC 9568 §7.3). `null` otherwise.
+   */
+  vrrpMacFor(node: NetlabNode, ip: string): string | null {
+    const master = this.vrrpMaster(ip);
+    return master?.nodeId === node.id ? virtualRouterMac(master.config) : null;
+  }
 
   findNode(nodeId: string): NetlabNode | null {
     return this.topology.nodes.find((candidate) => candidate.id === nodeId) ?? null;
@@ -77,7 +151,13 @@ export class AddressPlane implements AddressView {
     ) {
       return false;
     }
-    return nodeOwnsIp(node, ip, this.nodeIp(node), sameAddress);
+    if (nodeOwnsIp(node, ip, this.nodeIp(node), sameAddress)) return true;
+    // A VRRP virtual address belongs to the master alone (RFC 9568 §6.4.3).
+    return (
+      node.data.role === 'router' &&
+      (node.data.interfaces ?? []).some((iface) => sameAddress(iface.vrrp?.virtualIp, ip)) &&
+      this.vrrpMacFor(node, ip) !== null
+    );
   }
 
   /**

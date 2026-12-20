@@ -49,16 +49,16 @@ export const commands: Catalog = {
     'curl got as far as connecting, so the name was already resolved.',
   'learning.concept.commands.q4.c': 'Nothing listens on that port on the server',
   'learning.concept.commands.q5.prompt':
-    'traceroute prints “ 1  10.0.1.1 (10.0.1.1)” and then only “* * *” lines. Where should you look for the problem?',
+    'traceroute prints “ 1  10.0.1.1 (10.0.1.1)” and then “ 2  10.0.1.1 (10.0.1.1) !N”. Where should you look for the problem?',
   'learning.concept.commands.q5.why':
-    'Each line is one hop: the first router answered, nothing after it did. The fault is in what comes after 10.0.1.1 — its next link, the next router, or the way back.',
+    'Each line is one hop. The first router answered hop 1, then answered hop 2 itself with !N: “network unreachable”, it has no working route to 10.0.2.80 (here its link toward that network is down). The fault is past 10.0.1.1: its next link or what lies beyond it.',
   'learning.concept.commands.q5.a': 'At your own host’s address settings',
   'learning.concept.commands.q5.a.why':
     'Your host reached the first router, which answered: its own settings got the probe out.',
   'learning.concept.commands.q5.b': 'Past the first router, 10.0.1.1',
   'learning.concept.commands.q5.c': 'At the DNS server the host uses',
   'learning.concept.commands.q5.c.why':
-    'A traceroute to an address needs no DNS, and the probes themselves stopped after hop 1.',
+    'A traceroute to an address needs no DNS, and it was the router at hop 1 that said it cannot reach the network.',
   'learning.concept.commands.q6.prompt':
     'After pinging a server on another network, arp -a shows only “? (10.0.1.1) at 02:00:00:00:00:01 [ether] on eth0”. Why is the server not listed?',
   'learning.concept.commands.q6.why':
