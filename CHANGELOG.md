@@ -6,6 +6,8 @@ release may change the public API.
 
 ## Unreleased
 
+## 0.7.0
+
 - Fix: a device's screen-reader description names its IPv6 address too, as the diagram draws it
   (it named only the IPv4 address, so an IPv6-only host was described without one).
 - Feature: `NetlabCanvas` and `NodeDetailPanel` accept `holdUnreached` (default `false`). With it, while
