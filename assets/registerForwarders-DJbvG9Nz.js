@@ -1,1 +1,0 @@
-import{a as e,o as t}from"./addressView-Dyru-nqI.js";import{n,t as r}from"./RouterForwarder-CGEwMErd.js";e.getForwarder(`l2`)||t({layerId:`l2`,nodeTypes:{},deviceRoles:[`switch`],forwarder:(e,t)=>new n(e,t)}),e.getForwarder(`l3`)||t({layerId:`l3`,nodeTypes:{},deviceRoles:[`router`],forwarder:(e,t)=>new r(e,t)});
